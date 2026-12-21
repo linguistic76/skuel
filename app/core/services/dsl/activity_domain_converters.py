@@ -388,8 +388,8 @@ def activity_to_choice_request(activity: ParsedActivityLine) -> Result[Conversio
     # Title from description
     title = derive_choice_title(activity.description)
 
-    # Infer domain from energy states
-    domain = Domain.PERSONAL
+    # A category is inferred from an energy state; a line that names none has none.
+    domain: Domain | None = None
     if activity.energy_states:
         energy_to_domain = {
             "focus": Domain.TECH,

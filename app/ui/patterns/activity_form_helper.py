@@ -21,6 +21,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
+from fasthtml.common import Option
+
+from core.models.enums.entity_enums import Domain
+from ui.forms import Select
 from ui.patterns.entity_picker import EntityPicker
 from ui.patterns.form_generator import FormGenerator
 
@@ -70,6 +74,35 @@ class FormFill:
 
 
 NO_FILL = FormFill()
+
+
+def category_select(stored: Domain | None, fill: FormFill = NO_FILL) -> FT:
+    """The ``domain`` control of a form: no category, or one subject area.
+
+    A select generated from the ``Domain`` enum would offer every member; a
+    category is a subject area only (``Category``), and no choice is a choice.
+    ``stored`` is the entity's category on an edit form; what a refused submit
+    posted shows in its place.
+
+    A stored value that is no category stays selected, labelled as such, so a
+    save that leaves it alone is refused with the list and never clears it
+    unasked. ``knowledge`` is the exception: it is what an entity holds when
+    nobody chose, so it shows as no category.
+    """
+    posted = fill.values
+    chosen = posted.get("domain") if posted is not None and "domain" in posted else stored
+    if chosen == Domain.KNOWLEDGE.value:
+        chosen = None
+    areas = [area.value for area in Domain.subject_areas()]
+    kept = [] if not chosen or chosen in areas else [str(chosen)]
+    # boundary: fasthtml-elements — the select's HTML attributes, one of them Alpine's
+    attrs: dict[str, Any] = {"name": "domain", "@input": "clearError('domain')"}
+    return Select(
+        Option("No category", value="", selected=not chosen),
+        *(Option(f"{value} (not a category)", value=value, selected=True) for value in kept),
+        *(Option(area, value=area, selected=area == chosen) for area in areas),
+        **attrs,
+    )
 
 
 def render_activity_form(

@@ -11,9 +11,14 @@ from pydantic import BaseModel, Field
 
 from core.constants import SatisfactionScale
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
-from core.models.enums import Domain, Priority
+from core.models.enums import Priority
 from core.models.enums.choice_enums import ChoiceType
-from core.models.request_base import ClientDateTime, CreateRequestBase, UpdateRequestBase
+from core.models.request_base import (
+    Category,
+    ClientDateTime,
+    CreateRequestBase,
+    UpdateRequestBase,
+)
 from core.models.update_contracts import WhenSet
 
 # =============================================================================
@@ -53,7 +58,7 @@ class ChoiceCreateRequest(CreateRequestBase):
 
     # Decision characteristics
     choice_type: ChoiceType = Field(default=ChoiceType.MULTIPLE, description="Choice type")
-    domain: Domain = Field(default=Domain.PERSONAL, description="Domain")
+    domain: Category | None = Field(default=None, description="Category (a subject area)")
     decision_context: str | None = Field(
         default=None,
         max_length=1000,
@@ -89,7 +94,7 @@ class ChoiceUpdateRequest(UpdateRequestBase):
         default=None, min_length=1, max_length=1000, description="Choice description"
     )
     choice_type: ChoiceType | None = Field(default=None, description="Choice type")
-    domain: Domain | None = Field(default=None, description="Domain")
+    domain: Category | None = Field(default=None, description="Category (a subject area)")
     decision_context: str | None = Field(
         default=None,
         max_length=1000,

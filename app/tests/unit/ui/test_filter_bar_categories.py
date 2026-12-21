@@ -72,3 +72,15 @@ def test_filter_bar_renders_live_options() -> None:
     assert 'value="learning" selected' in html
     # The static enum noise (categories the user has no habits in) is gone.
     assert 'value="mindfulness"' not in html
+
+
+def test_one_category_beside_uncategorised_entities_keeps_the_dropdown() -> None:
+    """One category narrows a list that also holds entities with none."""
+    rebuilt = with_user_categories(FILTER_CONFIGS[EntityType.GOAL], ["health"], some_have_none=True)
+    category = next(f for f in rebuilt.filters if f.name == "category")
+    assert category.options == [("All", "all"), ("Health", "health")]
+
+
+def test_no_category_drops_the_dropdown_whoever_holds_none() -> None:
+    rebuilt = with_user_categories(FILTER_CONFIGS[EntityType.GOAL], [], some_have_none=True)
+    assert "category" not in _filter_names(rebuilt)

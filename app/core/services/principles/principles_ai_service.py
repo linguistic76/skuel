@@ -14,7 +14,7 @@ They enhance the user experience but are not required for core functionality.
 from typing import TYPE_CHECKING, Any
 
 from core.models.entity import Entity
-from core.models.enums.entity_enums import EntityType
+from core.models.enums.entity_enums import NO_CATEGORY_LABEL, EntityType
 from core.models.principle.principle import Principle
 from core.models.type_hints import EntityUID
 from core.ports import PrinciplesOperations
@@ -82,7 +82,7 @@ class PrinciplesAIService(BaseAIService[PrinciplesOperations, Entity]):
         if not principle:
             return Result.fail(Errors.not_found(resource="Principle", identifier=principle_uid))
 
-        category = "personal"
+        category = NO_CATEGORY_LABEL
         if isinstance(principle, Principle) and principle.category:
             category = principle.category
 
@@ -132,7 +132,7 @@ class PrinciplesAIService(BaseAIService[PrinciplesOperations, Entity]):
         if not principle:
             return Result.fail(Errors.not_found(resource="Principle", identifier=principle_uid))
 
-        category = "personal"
+        category = NO_CATEGORY_LABEL
         if isinstance(principle, Principle) and principle.category:
             category = principle.category
 

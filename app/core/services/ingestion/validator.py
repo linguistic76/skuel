@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from core.ports.ingestion_protocols import IngestionWriteOperations
 
 from core.models.enum_field_registry import ENUM_FIELD_TYPES
-from core.models.enums.entity_enums import EntityType, NonEntityDomain
+from core.models.enums.entity_enums import Domain, EntityType, NonEntityDomain
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.user_entry_enums import ExerciseScope
 from core.models.relationship_names import RelationshipName
@@ -214,6 +214,28 @@ def validate_entity_data(
     Returns:
         Result[None] - Ok if valid, Fail with validation error if missing
     """
+    # Category gate. ``domain`` is the category of an entity: a subject area. A
+    # system domain (knowledge, tasks, ...) is a member of the enum and no
+    # category, so this gate reads ``domain`` before the vocabulary gate does and
+    # answers any other word with the list a category may come from, as the Goal
+    # and Choice requests do (``Category``).
+    authored_domain = entity_data.get("domain")
+    if entity_type is not EntityType.USER_ENTRY and authored_domain is not None:
+        allowed = [member.value for member in Domain.subject_areas()]
+        if not isinstance(authored_domain, str) or authored_domain not in allowed:
+            listed = ", ".join(allowed)
+            return Result.fail(
+                Errors.validation(
+                    f"'domain' is a category, one of: {listed}; got {authored_domain!r}",
+                    field="domain",
+                    user_message=(
+                        f"File {file_path.name} ({entity_type.value}): 'domain' is a category, "
+                        f"one of: {listed}; got {authored_domain!r}. "
+                        "Use a listed value, or write 'domain: none' for no category."
+                    ),
+                )
+            )
+
     # Vocabulary gate — generic over the registry, so every field the casing
     # pass canonicalizes is also membership-checked (None = absent, skipped;
     # a present non-string is a non-member by definition). USER_ENTRY is

@@ -18,7 +18,12 @@ from typing import Any
 
 from core.models.choice.choice import Choice
 from core.models.choice.choice_request import ChoiceCreateRequest, ChoiceUpdateRequest
-from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
+from ui.patterns.activity_form_helper import (
+    NO_FILL,
+    FormFill,
+    category_select,
+    render_activity_form,
+)
 
 _SECTIONS: dict[str, dict[str, Any]] = {
     "Basics": {"icon": "info", "accent": "blue", "fields": ["title", "description"]},
@@ -38,7 +43,7 @@ _FIELD_LABELS: dict[str, str] = {
     "title": "Title",
     "description": "Description",
     "choice_type": "Choice type",
-    "domain": "Domain",
+    "domain": "Category",
     "priority": "Priority",
     "decision_context": "Situation",
     "decision_deadline": "Decision deadline",
@@ -62,6 +67,7 @@ def ChoiceCreateForm(fill: FormFill = NO_FILL) -> Any:
         sections=_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
+        custom_widgets={"domain": category_select(None, fill)},
         values=fill.values,
     )
 
@@ -77,6 +83,7 @@ def ChoiceEditForm(choice: Choice, fill: FormFill = NO_FILL) -> Any:
         sections=_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
+        custom_widgets={"domain": category_select(choice.domain, fill)},
         entity=choice,
         values=fill.values,
     )

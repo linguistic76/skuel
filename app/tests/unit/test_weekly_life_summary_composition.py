@@ -53,7 +53,9 @@ import pytest
 from neo4j.exceptions import ServiceUnavailable
 
 from core.models.choice.choice import Choice
-from core.models.enums import AnalyticsDomain, Domain, EntityStatus, PrincipleStrength
+from core.models.enums import AnalyticsDomain, EntityStatus, PrincipleStrength
+from core.models.enums.entity_enums import NO_CATEGORY_LABEL
+from core.models.enums.principle_enums import PrincipleCategory
 from core.models.event.event import Event
 from core.models.goal.goal import Goal
 from core.models.habit.habit import Habit
@@ -385,7 +387,7 @@ class TestWeeklyLifeSummaryComposition:
         assert substance["practiced_knowledge"] == 0
         assert substance["embodied_knowledge"] == 1
         assert substance["knowledge_by_domain"] == {
-            str(Domain.KNOWLEDGE): {"count": 2, "avg_substance": 0.6}
+            NO_CATEGORY_LABEL: {"count": 2, "avg_substance": 0.6}
         }
         assert substance["date_range"] == f"{START_DATE} to {END_DATE}"
 
@@ -884,6 +886,23 @@ class TestRangeReadFailuresPropagate:
 
         assert result.is_ok
         assert result.value[zero_key] == 0
+
+    async def test_a_principle_with_no_category_is_counted_under_the_shared_label(self) -> None:
+        principles = [
+            Principle(uid="principle_00000000000000a1", user_uid=USER, title="Honesty"),
+            Principle(
+                uid="principle_00000000000000a2",
+                user_uid=USER,
+                title="Rest",
+                principle_category=PrincipleCategory.ETHICAL,
+            ),
+        ]
+        service = AnalyticsMetricsService(principle_service=_StubDomainService(principles))
+
+        result = await service.calculate_principle_metrics(USER, START_DATE, END_DATE)
+
+        assert result.is_ok, result.expect_error()
+        assert result.value["principles_by_category"] == {NO_CATEGORY_LABEL: 1, "ethical": 1}
 
     @pytest.mark.parametrize(("_kwarg", "method_name", "_zero_key"), _LAYER1_METHODS)
     async def test_unwired_layer1_service_fails_the_metric(

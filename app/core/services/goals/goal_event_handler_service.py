@@ -449,16 +449,15 @@ class GoalEventHandlerService:
             List of recommendation dicts (max 5)
         """
         recommendations: list[dict[str, Any]] = []
-        domain = goal_context.get("domain", "KNOWLEDGE")
+        domain = goal_context.get("domain")  # the goal's category; None when it has none
         goal_type = goal_context.get("goal_type", "OUTCOME")
         knowledge_units = goal_context.get("knowledge_units", [])
         habits = goal_context.get("habits", [])
         principles = goal_context.get("principles", [])
 
-        # Strategy 1: Domain progression
-        domain_rec = self._recommend_domain_progression(domain, goal_type)
-        if domain_rec:
-            recommendations.append(domain_rec)
+        # Strategy 1: Domain progression, for a goal that has a category
+        if domain:
+            recommendations.append(self._recommend_domain_progression(domain, goal_type))
 
         # Strategy 2: Knowledge expansion
         if knowledge_units:
@@ -480,7 +479,7 @@ class GoalEventHandlerService:
 
         return recommendations[:5]
 
-    def _recommend_domain_progression(self, domain: str, goal_type: str) -> dict | None:
+    def _recommend_domain_progression(self, domain: str, goal_type: str) -> dict[str, str | float]:
         """Recommend a progressive goal in the same domain."""
         # FUTURE-IMPL-001: See docs/reference/PLACEHOLDER_INDEX.md § E2
         domain_progressions = {

@@ -1,7 +1,7 @@
 ---
 title: LP (Learning Path) Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: domains
 tags:
@@ -150,7 +150,7 @@ All Cypher queries are encapsulated in `LpBackend` (decomposed into 3 focused mi
 | `stream` | `str?` | Learning stream category |
 | `estimated_hours` | `float` | Estimated completion time |
 | `difficulty` | `Difficulty` | Beginner, Intermediate, Advanced |
-| `domain` | `Domain` | TECH, HEALTH, PERSONAL, etc. |
+| `domain` | `Domain?` | The subject area its vault file authors, or none |
 | `is_published` | `bool` | Whether publicly available |
 
 ## Sections

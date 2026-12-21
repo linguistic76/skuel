@@ -60,7 +60,7 @@ type: ku
 title: {title}
 description: A node whose writes the sync reports
 uid: {KU_UID}
-domain: knowledge
+domain: tech
 ---
 
 Body for {KU_UID}.

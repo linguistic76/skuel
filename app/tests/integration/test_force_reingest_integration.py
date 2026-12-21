@@ -37,7 +37,7 @@ _PS_FIXTURE = """---
 type: path_step
 uid: ps.test.force-reingest
 title: Force Reingest Fixture
-domain: knowledge
+domain: tech
 ---
 
 # Heading One

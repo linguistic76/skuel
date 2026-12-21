@@ -86,6 +86,8 @@ class FilterBarConfig:
 def with_user_categories(
     config: FilterBarConfig,
     categories: list[str] | None,
+    *,
+    some_have_none: bool = False,
 ) -> FilterBarConfig:
     """Rebuild the "category" dropdown from the user's live category values.
 
@@ -96,15 +98,18 @@ def with_user_categories(
     Behavior:
         - ``categories is None`` (fetch failed): return ``config`` unchanged —
           conservative static fallback.
-        - 0-1 distinct categories: drop the category dropdown entirely
-          (a filter that cannot narrow anything is noise).
-        - 2+ categories: replace the existing "category" dropdown in place
-          (or insert one before Sort if the domain had none) with
-          "All" + the live values.
+        - A filter that cannot narrow anything is noise: with no category, or
+          with one that every entity holds, the dropdown is dropped.
+        - Otherwise (two or more categories, or one beside entities that hold
+          none) the existing "category" dropdown is replaced in place (or one
+          is inserted before Sort if the domain had none) with "All" + the
+          live values.
 
     Args:
         config: The domain's static FilterBarConfig.
         categories: Live category values for this user, or None on fetch failure.
+        some_have_none: Whether any of the user's entities holds no category, so
+            that a single category still narrows the list.
 
     Returns:
         A FilterBarConfig copy with the category dropdown rebuilt.
@@ -113,7 +118,8 @@ def with_user_categories(
         return config
 
     others = [f for f in config.filters if f.name != "category"]
-    if len(categories) < 2:
+    narrows = len(categories) >= 2 or (len(categories) == 1 and some_have_none)
+    if not narrows:
         return replace(config, filters=others, columns=None)
 
     options = [("All", "all")] + [

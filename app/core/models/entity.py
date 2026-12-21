@@ -122,7 +122,7 @@ class Entity:
     else:
         entity_type: EntityType
     parent_entity_uid: EntityUID | None = None  # Derivation chain — what Entity this was based on
-    domain: Domain = Domain.KNOWLEDGE
+    domain: Domain | None = None  # A category (a subject area), when one was chosen
     created_by: str | None = None
 
     # =========================================================================

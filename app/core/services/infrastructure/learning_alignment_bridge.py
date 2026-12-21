@@ -352,7 +352,9 @@ class LearningAlignmentBridge[T]:
         # Step 2: Get entity details for assessment
         entity_title = getattr(entity, "title", "") or getattr(entity, "name", "")
         entity_desc = getattr(entity, "description", None) or entity_title
-        entity_domain_value = str(getattr(entity, "domain", self.domain).value)
+        # An entity with no category matches no path on category.
+        entity_category = getattr(entity, "domain", None)
+        entity_domain_value = str(entity_category.value) if entity_category else None
 
         # Step 3: Assess learning alignment
         try:
@@ -465,8 +467,7 @@ class LearningAlignmentBridge[T]:
 
             # Check domain alignment (0.4 weight)
             for path in learning_position.active_paths:
-                path_domain = str(path.domain.value)
-                if entity_domain_str == path_domain:
+                if path.domain is not None and entity_domain_str == str(path.domain.value):
                     learning_score += 0.4
                     break  # Only count once per entity
 

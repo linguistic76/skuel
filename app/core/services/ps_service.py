@@ -898,10 +898,10 @@ class PsService:
         return await self.graph.find_next_steps(uid=uid, limit=10)
 
     def list_step_domains(self) -> Result[list[str]]:
-        """List all path step domains."""
+        """The subject areas a path step's ``domain`` may name."""
         from core.models.enums import Domain
 
-        return Result.ok([d.value for d in Domain])
+        return Result.ok([area.value for area in Domain.subject_areas()])
 
     async def list_step_categories(self) -> Result[list[str]]:
         """List all path step categories."""

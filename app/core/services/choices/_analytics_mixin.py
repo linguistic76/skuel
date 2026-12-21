@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from core.constants import QueryLimit, SatisfactionScale
 from core.models.choice.choice import Choice
+from core.models.enums.entity_enums import NO_CATEGORY_LABEL
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import ChoicesOperations
 from core.services.base_analytics_service import BaseRelationshipAnalyticsService
@@ -568,7 +569,9 @@ class _AnalyticsMixin(BaseRelationshipAnalyticsService[ChoicesOperations, Choice
         # Group choices by domain.
         domain_choices: dict[str, list[Choice]] = defaultdict(list)
         for choice in choices:
-            domain_choices[choice.domain.value].append(choice)
+            domain_choices[choice.domain.value if choice.domain else NO_CATEGORY_LABEL].append(
+                choice
+            )
 
         # Analyze each domain
         domain_patterns = {}

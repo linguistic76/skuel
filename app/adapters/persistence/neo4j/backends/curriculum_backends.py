@@ -958,7 +958,6 @@ class PsBackend(
         data.setdefault("intent", "Complete this path step")
         data.setdefault("mastery_threshold", 0.7)
         data.setdefault("estimated_hours", 1.0)
-        data.setdefault("domain", "PERSONAL")
         data["knowledge_uids"] = [uid for uid in record["knowledge_uids"] if uid]
         return from_neo4j_node(data, PathStep)
 

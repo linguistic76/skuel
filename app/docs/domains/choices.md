@@ -1,7 +1,7 @@
 ---
 title: Choices Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: domains
 tags: [choices, activity-domain, domain]
@@ -90,7 +90,7 @@ Created via `create_common_sub_services()` factory in facade `__init__` (intelli
 | `choice_type` | `ChoiceType` | Binary, Multiple, Ranking, Strategic, Operational |
 | `status` | `EntityStatus` | `draft`, `active`, `completed`, `archived` (the decision stages are read from fields, § Decision Tracking) |
 | `priority` | `Priority` | Low, Medium, High, Critical |
-| `domain` | `Domain` | Personal, Business, Health, Finance, Social |
+| `domain` | `Domain?` | The category: a subject area (`Domain.subject_areas()`), or none when none was chosen |
 | `options` | `tuple[ChoiceOption, ...]` | Available options (see below) |
 | `selected_option_uid` | `str?` | UID of chosen option |
 | `decision_context` | `str?` | The circumstance forcing the decision — authored up front, survives whichever option wins |

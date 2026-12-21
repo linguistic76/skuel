@@ -260,7 +260,7 @@ ActivityFilterBar(FILTER_CONFIGS[EntityType.TASK], {"status": status_filter, "pr
 
 **Config dict:** `FILTER_CONFIGS: dict[EntityType, FilterBarConfig]` in `ui/activities/filter_bar.py` — keyed by the six Activity entity types (`EntityType.TASK` … `EntityType.PRINCIPLE`).
 
-**Live category options:** `with_user_categories(config, categories)` (same file) rebuilds the Category dropdown from `service.search.list_user_categories(user_uid)` — Goals/Habits/Principles wire it via `ActivityUIConfig.list_categories`; the dropdown is dropped at 0-1 categories and falls back to the static config on fetch failure.
+**Live category options:** `with_user_categories(config, categories)` (same file) rebuilds the Category dropdown from `service.search.list_user_categories(user_uid)` — Goals/Habits/Principles wire it via `ActivityUIConfig.list_categories`; the dropdown is dropped when it cannot narrow the list (no category, or one that every entity holds; `some_have_none` keeps it for one category beside entities with none) and falls back to the static config on fetch failure.
 
 **Activity Domain routes pattern:** `create_activity_ui_routes()` generates five routes per domain: `/{domain}` (shell), `/{domain}/content` (filter bar + list + stats), `/{domain}/list-fragment` (the filtered list, with `HX-Push-Url`), `/{domain}/detail` (detail shell) and `/{domain}/detail/content`. `create_activity_form_routes()` generates the create / edit form pages beside them (`GET|POST /{domain}/create`, `GET|POST /{domain}/edit`) from the domain's `ActivityFormConfig`; a refused submit re-renders what was posted.
 

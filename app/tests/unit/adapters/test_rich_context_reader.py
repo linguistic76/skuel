@@ -19,7 +19,7 @@ from neo4j.time import DateTime as DriverDateTime
 from neo4j.time import Time as DriverTime
 
 from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
-from core.models.enums import Domain, Priority
+from core.models.enums import Priority
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.event.event import Event
 from core.models.ku.ku import Ku
@@ -149,8 +149,8 @@ def test_each_curriculum_node_is_its_model_read_once() -> None:
     [ku_item] = merged["rich"]["knowledge"]
     assert isinstance(ku_item["ku"], Ku)
     assert ku_item["uid"] == "ku.t.breath"
-    # A Ku with no stored domain reads as the model's default, as every Ku read does.
-    assert ku_item["ku"].domain is Domain.KNOWLEDGE
+    # A Ku with no stored domain holds none, as every Ku read answers.
+    assert ku_item["ku"].domain is None
 
     [path_item] = merged["rich"]["learning_paths"]
     assert isinstance(path_item["path"], LearningPath)

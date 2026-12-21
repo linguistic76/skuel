@@ -104,7 +104,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 3b | The base's predicates nothing calls | `is_failed`, `is_draft`, `is_archived`, `has_tag()` and `matches_domain()` are deleted from `Entity`. | nothing (ruled 2026-12-22) | **done** (#1888; [§ Row 3b](#row-3b-the-bases-predicates-nothing-calls)) |
 | 4 | The enum of domains outside `Entity` is renamed | NonKuDomain becomes `NonEntityDomain`: one mechanical rename across code, tests, docs and skills. | nothing (ruled 2026-12-22) | **done** (#1887; [§ Row 4](#row-4-the-enum-of-domains-outside-entity-is-renamed)) |
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | **done** (#1886; [§ Row 5](#row-5-the-vector-leaves-the-model)) |
-| 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live Activity nodes. | nothing (ruled 2026-12-22) | open |
+| 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live nodes of a person's own content. | nothing (ruled 2026-12-22) | in review (#1889; [§ Row 6](#row-6-domain-with-no-default-category)) |
 | 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | open |
 | 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | open |
 | 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | open |
@@ -405,6 +405,86 @@ of a ranking, where it scored 0.0 and came last. ADR-092 D8.2 ("the result carri
 mapper drops it. Keeping it off the wire needs a projection in every read statement. Filed.
 The vector index reads still call `db.index.vector.queryNodes`; the manual now prefers the
 `SEARCH` clause. Filed.
+
+## Row 6: `domain` with no default category
+
+Ruled 2026-12-22 (question 1): no category is stored as no category and reads as `None`; a
+category is one of the subject areas; the default `knowledge` comes off the live nodes once.
+
+**The census, on `66a170a71`** (a trace of both test tiers, then the type checker).
+
+- A model's `domain` is read by name in 22 places. Sixteen already guarded `None`, as if the
+  field were optional. Six did not, and failed the type check once the field was typed
+  `Domain | None`; each is fixed.
+- A category is chosen at two doors only: a Goal's and a Choice's requests. Every other type
+  got `knowledge` from the base. `UserEntryCreateRequest` declared a `domain` nothing read.
+- The Goal form's select offered every member of `Domain` (24, with `knowledge` selected); the
+  Choice form the same, with `personal` selected.
+
+**What changed.**
+
+- `Entity.domain: Domain | None = None`. A node with no `domain` reads `None`; an entity with
+  none stores no `domain`.
+- `Category` (`core/models/request_base.py`) is a `Domain` that is a subject area. The Goal and
+  Choice create and update requests are typed with it and default to none; a system domain
+  (`knowledge`, `tasks`, …) is a 400. `Domain.subject_areas()` lists what a category may be.
+- The Goal and Choice forms show a "Category" select: "No category", then the subject areas
+  (`category_select`).
+- A grouping by category files an entity with none under `NO_CATEGORY_LABEL`
+  (`"uncategorized"`): the choice metrics, the choice decision patterns, the knowledge metrics
+  (which said `"UNKNOWN"`).
+- `UserEntryCreateRequest.domain` is deleted.
+- The vault door refuses a file whose `domain:` is a system domain, on every type
+  (`validate_entity_data`). No file in either local vault authors one (28 files author a
+  `domain:`, all subject areas).
+- An entity with no category matches no learning path on category
+  (`LpPosition.assess_goal_alignment` takes `None`; the bridge lends it no domain).
+- On an edit form a stored value that is no category stays selected, labelled "(not a
+  category)", so a save that leaves it alone is refused with the list. A stored `knowledge`
+  shows as "No category".
+- `scripts/migrations/entity_base_stored_keys_2026_12.py`: a census by default, `--confirm` to
+  write. Its first entry removes `domain: "knowledge"` from every entity type: the word names
+  a kind and no door accepts it. Rows 7 to 9 add their entries to the same script.
+
+**What a page or a read answers differently.**
+
+| Where | Before | After |
+|---|---|---|
+| A Task, Habit, Event, Principle, UserEntry or report in JSON | `"domain": "knowledge"` | `"domain": null` |
+| A Goal created with no category | `knowledge` | none |
+| A Choice created with no category | `personal` | none |
+| A choice written as a DSL line with no `@energy(…)` | `personal` | none |
+| A Ku, PathStep, LearningPath or Resource whose file authors no `domain` | reads `knowledge` | reads none |
+| `POST` of a Goal or Choice with `domain=knowledge` (or any system domain) | accepted | 400 |
+| A vault file with `domain: knowledge` (or any system domain) | stored | the file is refused against `domain`, with the list (`domain: none` clears a stored one) |
+| Achieving a goal with no category | a "Next Level: Knowledge Goal" recommendation | no domain-progression recommendation; the other three strategies answer |
+| Saving an edit of a Goal or Choice that stores a system domain other than `knowledge` | saved | refused until a category or "No category" is chosen |
+| Learning alignment of an Activity against a learning path | an uncategorised activity and a path with no authored subject matched on `knowledge` (+0.4) | no match: neither has a category |
+| Knowledge metrics' bucket for a step with no subject | `knowledge` | `uncategorized` |
+| A PathStep with no `domain`, read by the step page's own reader (`get_step_with_knowledge`, `list_steps_raw`) | `personal`, injected by the reader | none, as the generic read answers |
+| Principle metrics' bucket for a principle with no category | `knowledge` | `uncategorized` |
+| The principle AI prompts, for a principle with no category | `knowledge` | `uncategorized` |
+| The goals page's Category filter, for one category beside goals with none | shown (the default `knowledge` was the second value) | shown: one category narrows a list that holds goals with none |
+| `GET /api/path-steps/domains` | every member of `Domain` | the subject areas |
+
+**Decided on Mike's behalf, his to reverse.** The Choice's default `personal` goes with the
+rule (no category chosen is none), at its request and at its DSL line; the eight live choices that store `personal` are left,
+because `personal` is a subject area and nothing says who chose it. The script reads every
+entity type, not only "Activity nodes": `knowledge` is a category on none. The vault door's
+rule covers curriculum files too. `finance` and `learning` are system domains, so neither is a
+category; a goal about money has `business` or none (filed as a question).
+
+**The live graph.** Nothing was written. The census reads what the script would change; Mike
+runs `--confirm` when he chooses. Until then a live Task reads `knowledge`, as before.
+
+**Tests.** `tests/unit/models/test_entity_category.py` (96 cases: no class names a default; a
+node with none reads none and one with a category reads its member; the four requests take
+none, every subject area, and refuse four system domains; the select offers exactly "No
+category" and the subject areas; a DSL choice line with no energy state has none; the vault
+door refuses a system domain on a Goal, a Task and a Ku; no category matches no path; a stored
+system domain stays selected on the edit form). `tests/integration/migrations/test_entity_base_stored_keys.py`
+(the census counts by type and writes nothing; the removal leaves every subject area and every other property; a second run finds nothing; a Task
+created through the production backend stores no `domain`).
 
 ## Left out, on purpose
 
