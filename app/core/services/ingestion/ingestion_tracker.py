@@ -566,6 +566,18 @@ class IngestionTracker:
                 fingerprints[key] = sorted(moved_from[uid])
         return Result.ok(fingerprints)
 
+    async def tracked_uids(self, uids: list[str]) -> Result[frozenset[str]]:
+        """Which of ``uids`` some tracker row holds, at whatever path.
+
+        Backend: IngestionBackend.get_ingestion_metadata_by_uids.
+        """
+        if not uids:
+            return Result.ok(frozenset())
+        rows = await self.backend.get_ingestion_metadata_by_uids(uids)
+        if rows.is_error:
+            return Result.fail(rows)
+        return Result.ok(frozenset(str(row["entity_uid"]) for row in rows.value or []))
+
     async def update_ingestion_metadata(
         self,
         file_path: Path,
@@ -1305,7 +1317,13 @@ class IngestionTracker:
                 wall_folders,
             )
             if title_result.is_error:
-                return Result.fail(title_result)
+                # The other passes' pairs stand; only the title pairs are lost.
+                warning = (
+                    f"Move detection by title failed ({title_result.error}); a renamed "
+                    "Activity file may be treated as delete + create this sync"
+                )
+                self.logger.warning(warning)
+                return Result.ok(MovePlan(moves=tuple(moves), warnings=(warning,)))
             moves.extend(title_result.value)
 
         return Result.ok(MovePlan(moves=tuple(moves)))

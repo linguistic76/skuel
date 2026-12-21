@@ -81,6 +81,7 @@ from .vault_policy import (
     missing_target_warning,
     personal_file_uid,
     read_tracked_identities,
+    read_uids_held_elsewhere,
     uid_in_use_reason,
     unstorable_value_reason,
     vault_refusal,
@@ -189,6 +190,7 @@ def parse_file_sync(
     owner_is_authoritative: bool = False,
     vault_kind: VaultKind | None = None,
     identities: Mapping[str, TrackedIdentity] | None = None,
+    held_uids: frozenset[str] = frozenset(),
 ) -> tuple[EntityType | NonKuDomain, dict[str, Any], None] | tuple[None, None, dict[str, Any]]:
     """
     Synchronous file parsing for use in thread pool.
@@ -212,6 +214,8 @@ def parse_file_sync(
         identities: The tracker's identity per canonical path, when the vault
             gives its uid-less files their own identity (a personal vault; empty
             when no tracker is wired). ``None`` derives ``{prefix}.{file stem}``.
+        held_uids: The derived uids another path's row holds, which a file with
+            no row skips (``vault_policy.read_uids_held_elsewhere``).
 
     Returns:
         Tuple of (entity_type, entity_data, None) on success
@@ -387,6 +391,7 @@ def parse_file_sync(
                 file_path,
                 default_user_uid,
                 identities.get(str(file_path.resolve())),
+                held_elsewhere=held_uids,
             )
             if identities is not None
             and isinstance(entity_type, EntityType)
@@ -473,6 +478,7 @@ async def parse_file_for_batch(
     owner_is_authoritative: bool = False,
     vault_kind: VaultKind | None = None,
     identities: Mapping[str, TrackedIdentity] | None = None,
+    held_uids: frozenset[str] = frozenset(),
 ) -> tuple[EntityType | NonKuDomain, dict[str, Any], None] | tuple[None, None, dict[str, Any]]:
     """
     Parse and validate a single file for batch ingestion.
@@ -501,6 +507,7 @@ async def parse_file_for_batch(
                 owner_is_authoritative=owner_is_authoritative,
                 vault_kind=vault_kind,
                 identities=identities,
+                held_uids=held_uids,
             )
         except (OSError, RuntimeError) as e:
             error = create_error(
@@ -1062,6 +1069,7 @@ async def ingest_directory(
         if move_result.is_ok:
             moves_detected = len(move_result.value.moves)
             applied_moves = [move.line for move in move_result.value.moves]
+            move_warnings.extend(move_result.value.warnings)
             if moves_detected:
                 logger.info(
                     f"Move detection: {moves_detected} renamed file(s) preserved "
@@ -1082,7 +1090,10 @@ async def ingest_directory(
     # its row at the new path — or takes the uid derived from its owner and path
     # (``vault_policy.personal_file_uid``). A failed read fails the sync: it
     # would otherwise hand a renamed file a new identity.
+    # A file with no row skips any uid derived from its path that another path's
+    # row holds — a moved file's (``vault_policy.read_uids_held_elsewhere``).
     identities: dict[str, TrackedIdentity] | None = None
+    held_uids: frozenset[str] = frozenset()
     if vault_kind is VaultKind.PERSONAL:
         identities = {}
         if tracker is not None and write_backend is not None:
@@ -1092,6 +1103,12 @@ async def ingest_directory(
             if identities_result.is_error:
                 return Result.fail(identities_result)
             identities = identities_result.value
+            held_result = await read_uids_held_elsewhere(
+                tracker, files_to_process, default_user_uid, identities
+            )
+            if held_result.is_error:
+                return Result.fail(held_result)
+            held_uids = held_result.value
 
     # PARALLEL PARSING: Process all files concurrently with semaphore limiting
     semaphore = asyncio.Semaphore(max_concurrent)
@@ -1104,6 +1121,7 @@ async def ingest_directory(
             owner_is_authoritative=owner_is_authoritative,
             vault_kind=vault_kind,
             identities=identities,
+            held_uids=held_uids,
         )
         for fp in files_to_process
     ]

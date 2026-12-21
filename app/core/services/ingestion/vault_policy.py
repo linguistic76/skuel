@@ -293,11 +293,20 @@ def keeps_tracked_uid(entity_type: EntityType, owner_uid: str, tracked: TrackedI
     ].entity_label in tracked.labels and tracked.owners == frozenset({owner_uid})
 
 
+def _derived_uid(prefix: str, owner_uid: str, canonical_path: str, step: int) -> str:
+    """The ``step``-th uid a file at ``canonical_path`` may derive (0 is its own)."""
+    if step == 0:
+        return hashed_uid(prefix, owner_uid, canonical_path)
+    return hashed_uid(prefix, owner_uid, canonical_path, str(step))
+
+
 def personal_file_uid(
     entity_type: EntityType,
     file_path: Path,
     owner_uid: str,
     tracked: TrackedIdentity | None,
+    *,
+    held_elsewhere: frozenset[str] = frozenset(),
 ) -> str:
     """The uid a uid-less personal file takes: its tracked one, or its own derived one.
 
@@ -308,10 +317,56 @@ def personal_file_uid(
     ``hashed_uid(prefix, owner, path)``. Derived, not random, so a sync whose tracker
     stamp was lost derives the same uid next time instead of creating a second entity,
     and two owners never derive the same one.
+
+    A move keeps the uid derived from the old path, so a new file at that path would
+    derive the moved file's uid. ``held_elsewhere`` (``read_uids_held_elsewhere``)
+    names the derived uids another path's row holds; the file takes the first uid of
+    its path's sequence (``hashed_uid(prefix, owner, path, "1")``, then ``"2"``, …)
+    that is not one of them.
     """
     if tracked is not None and keeps_tracked_uid(entity_type, owner_uid, tracked):
         return tracked.uid
-    return hashed_uid(ENTITY_CONFIGS[entity_type].uid_prefix, owner_uid, str(file_path.resolve()))
+    prefix = ENTITY_CONFIGS[entity_type].uid_prefix
+    canonical = str(file_path.resolve())
+    step = 0
+    while (uid := _derived_uid(prefix, owner_uid, canonical, step)) in held_elsewhere:
+        step += 1
+    return uid
+
+
+async def read_uids_held_elsewhere(
+    tracker: IngestionTracker,
+    files: Sequence[Path],
+    owner_uid: str,
+    identities: Mapping[str, TrackedIdentity],
+) -> Result[frozenset[str]]:
+    """The uids a file with no row would derive that a tracker row already holds.
+
+    For each file with no row at its path (absent from ``identities``) and each type
+    that mints its identity, the uids of its path's sequence, read until one no row
+    holds. Any row holding one is at another path: a moved file's, whose uid was
+    derived from the path this file now has. ``personal_file_uid`` skips them, so the
+    new file never takes the moved file's entity. No file without a row, no read.
+    Fails closed, as ``read_tracked_identities`` does.
+    """
+    prefixes = sorted({ENTITY_CONFIGS[t].uid_prefix for t in MINTED_IDENTITY_TYPES})
+    pending = {
+        _derived_uid(prefix, owner_uid, canonical, 0): (prefix, canonical, 0)
+        for canonical in sorted({str(f.resolve()) for f in files} - set(identities))
+        for prefix in prefixes
+    }
+    held: set[str] = set()
+    while pending:
+        tracked = await tracker.tracked_uids(sorted(pending))
+        if tracked.is_error:
+            return Result.fail(tracked)
+        held |= tracked.value
+        pending = {
+            _derived_uid(prefix, owner_uid, canonical, step + 1): (prefix, canonical, step + 1)
+            for uid, (prefix, canonical, step) in pending.items()
+            if uid in tracked.value
+        }
+    return Result.ok(frozenset(held))
 
 
 # ---------------------------------------------------------------------------
@@ -403,6 +458,7 @@ __all__ = [
     "personal_file_uid",
     "personal_vault_refusal",
     "read_tracked_identities",
+    "read_uids_held_elsewhere",
     "uid_in_use_reason",
     "vault_refusal",
 ]

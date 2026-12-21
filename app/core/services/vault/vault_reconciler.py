@@ -610,6 +610,14 @@ class VaultReconciler:
             )
             if move_result.is_error:
                 return Result.fail(move_result)
+            if move_result.value.warnings:
+                # A pass the sync goes on without: shown, its renames would read
+                # as deletions, so the preview reports the failure instead.
+                return Result.fail(
+                    Errors.database(
+                        operation="plan_moves", message="; ".join(move_result.value.warnings)
+                    )
+                )
             moves = move_result.value.moves
 
             # The tracker as the sync will have it after its move pre-pass and

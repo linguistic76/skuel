@@ -1,11 +1,11 @@
 """A renamed personal Activity file keeps its entity when its title is unchanged.
 
 A personal file authors no uid, so a rename is a new path. The content-hash pass pairs a
-rename with no edit and the similarity pass pairs a note's; an Activity node stores no body,
-so a rename with an edit had nothing to be matched by. The title pass pairs it by the title:
-a gone file's node and a new file of the same Activity type whose ``title:`` is the node's
-stored title, each the only one of its kind in that sync, keep one entity — its uid, links,
-status and the fields set in the app (ADR-070 amendment 2026-12-21, rule B).
+rename with no edit and the similarity pass pairs a note's by its body; an Activity node
+stores no body, so the similarity pass cannot pair an Activity file renamed and edited. The
+title pass pairs it by the title: a gone file's node and a new file of the same Activity type
+whose ``title:`` is the node's stored title, each the only one of its kind in that sync, keep
+one entity — its uid, links, status and the fields set in the app (ADR-070 amendment, rule B).
 
 Measured here:
 
@@ -19,10 +19,14 @@ Measured here:
 - a goal renamed with a value the write refuses is paired before the write and kept through
   its fix to other text; one renamed with a syntax error is held, then paired at the fix;
 - a gone file still on disk but walled, or under a folder the agent's wall hides, is never a
-  title pair; the hash and similarity passes pair those as they did before;
+  title pair; the hash and similarity passes still pair those;
 - on ``local_agent``, a renamed file the mirror could not fetch is held, then paired by the
   sync that fetches it;
-- ten goals moved and edited keep all ten entities.
+- ten goals moved and edited keep all ten entities;
+- a new goal at the path a moved goal left (by either pass) is its own entity, the moved goal
+  untouched, through the sync, the single-file door and the preview; a path given away twice
+  takes a third uid, and keeps it through a lost row;
+- a failed title read keeps the hash pass's pairs, warns, and fails the preview.
 
 The syncs run through the real ``VaultReconciler`` over temp vaults and the test container.
 """
@@ -58,7 +62,7 @@ from core.services.user_entry.user_entry_service import UserEntryService
 from core.services.vault.mirror_sync import VaultMirrorPuller
 from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
 from core.services.vault.vault_reconciler import VaultReconciler, VaultSyncPreview
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 
@@ -668,6 +672,134 @@ async def test_ten_goals_moved_and_edited_keep_their_entities(world: World) -> N
         False,
         *[True] * 9,
     ]
+
+
+# =============================================================================
+# The path a moved file left, given to a new file: its own entity
+# =============================================================================
+
+SWIM_EDITED = GOAL_TEXT + "Lessons on Tuesday evenings.\n"
+MARATHON = _goal("Run a marathon", "Twenty-six miles in the spring.")
+
+
+async def _goals(world: World) -> dict[str, str]:
+    found = await world.read("MATCH (n:Goal) RETURN n.uid AS uid, n.title AS title")
+    return {row["uid"]: row["title"] for row in found}
+
+
+@pytest.mark.parametrize(
+    ("moved_text", "pass_suffix"),
+    [(GOAL_TEXT, ""), (SWIM_EDITED, " (same title)")],
+    ids=["hash-a-pure-rename", "title-an-edited-rename"],
+)
+async def test_a_new_goal_at_the_path_a_moved_goal_left_is_its_own_entity(
+    world: World, moved_text: str, pass_suffix: str
+) -> None:
+    goal_uid = await _settle_goal(world)
+    world.rename(GOAL_FILE, GOAL_RENAMED, moved_text)
+    assert (await world.sync()).moves == [f"{GOAL_FILE} → {GOAL_RENAMED}{pass_suffix}"]
+    world.write(GOAL_FILE, MARATHON)
+
+    preview = await world.preview()
+    synced = await world.sync()
+
+    rows = await world.rows()
+    assert preview.would_delete_entity_examples == () and synced.entities_deleted == 0
+    assert rows[GOAL_RENAMED] == goal_uid
+    assert rows[GOAL_FILE] != goal_uid
+    assert await _goals(world) == {goal_uid: "Learn to swim", rows[GOAL_FILE]: "Run a marathon"}
+    assert await world.goal_links(goal_uid) == 2
+    assert (await world.node(goal_uid))["why"] == "To swim with my kids"
+
+
+async def test_the_moved_goal_deleted_as_a_new_goal_takes_its_old_path_is_previewed_and_deleted(
+    world: World,
+) -> None:
+    goal_uid = await _settled(world, GOAL_FILE, GOAL_TEXT)
+    world.rename(GOAL_FILE, GOAL_RENAMED, SWIM_EDITED)
+    await world.sync()
+    (world.root / GOAL_RENAMED).unlink()
+    world.write(GOAL_FILE, MARATHON)
+
+    preview = await world.preview()
+    synced = await world.sync()
+
+    rows = await world.rows()
+    assert preview.would_delete_entity_examples == (GOAL_RENAMED,)
+    assert synced.entities_deleted == 1 and not await world.alive(goal_uid)
+    assert await _goals(world) == {rows[GOAL_FILE]: "Run a marathon"}
+
+
+async def test_the_single_file_door_gives_a_new_file_at_the_old_path_its_own_uid(
+    world: World,
+) -> None:
+    goal_uid = await _settled(world, GOAL_FILE, GOAL_TEXT)
+    world.rename(GOAL_FILE, GOAL_RENAMED, SWIM_EDITED)
+    await world.sync()
+    world.write(GOAL_FILE, MARATHON)
+
+    ingested = await world.ingestion.ingest_file(world.root / GOAL_FILE, user_uid=OWNER)
+
+    assert ingested.is_ok, ingested
+    assert set((await _goals(world)).values()) == {"Learn to swim", "Run a marathon"}
+    assert (await world.node(goal_uid))["title"] == "Learn to swim"
+
+
+async def test_a_path_given_away_twice_takes_a_third_uid_and_keeps_it_through_a_lost_stamp(
+    world: World,
+) -> None:
+    first = await _settled(world, GOAL_FILE, GOAL_TEXT)
+    world.rename(GOAL_FILE, GOAL_RENAMED, SWIM_EDITED)
+    await world.sync()
+    second = await _settled(world, GOAL_FILE, MARATHON)
+    world.rename(GOAL_FILE, "personal_notes/marathon.md")
+    await world.sync()
+
+    third = await _settled(world, GOAL_FILE, _goal("Climb a hill", "Every Sunday in May."))
+    async with world.driver.session() as session:
+        await session.run(
+            "MATCH (m:IngestionMetadata {file_path: $path}) DELETE m",
+            path=str((world.root / GOAL_FILE).resolve()),
+        )
+    world.write(GOAL_FILE, _goal("Climb a hill", "Every Sunday in May, and June."))
+    await world.sync()
+
+    rows = await world.rows()
+    assert len({first, second, third}) == 3
+    assert rows[GOAL_RENAMED] == first and rows["personal_notes/marathon.md"] == second
+    assert rows[GOAL_FILE] == third
+    assert await _goals(world) == {
+        first: "Learn to swim",
+        second: "Run a marathon",
+        third: "Climb a hill",
+    }
+
+
+# =============================================================================
+# The title read failing: the other passes' pairs stand
+# =============================================================================
+
+
+async def test_a_failed_title_read_keeps_the_hash_pairs_and_says_so(world: World) -> None:
+    pure_uid = await _settled(world, "activity_notes/stretch.md", ACTIVITY["habit"][0])
+    edited_uid = await _settled(world, GOAL_FILE, GOAL_TEXT)
+    world.rename("activity_notes/stretch.md", "personal_notes/stretch.md")
+    world.rename(GOAL_FILE, GOAL_RENAMED, SWIM_EDITED)
+    backend = world.ingestion.ingestion_backend
+    backend.get_rename_identities = AsyncMock(
+        return_value=Result.fail(Errors.database(operation="title read", message="unavailable"))
+    )
+
+    assert world.reconciler is not None
+    preview = await world.reconciler.preview(VaultKind.PERSONAL, OWNER)
+    synced = await world.sync()
+
+    rows = await world.rows()
+    assert preview.is_error and "Move detection by title failed" in str(preview.error)
+    assert synced.moves == ["activity_notes/stretch.md → personal_notes/stretch.md"]
+    assert rows["personal_notes/stretch.md"] == pure_uid
+    assert rows[GOAL_RENAMED] != edited_uid and not await world.alive(edited_uid)
+    assert [w for w in synced.warnings if w.startswith("Move detection by title failed")] != []
 
 
 # =============================================================================

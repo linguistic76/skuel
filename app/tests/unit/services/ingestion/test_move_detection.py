@@ -33,8 +33,14 @@ from core.services.ingestion.move_detection import (
     similarity_score,
 )
 from core.services.ingestion.types import FileMove
-from core.services.ingestion.vault_policy import TrackedIdentity, personal_file_uid
-from core.utils.result_simplified import Result
+from core.services.ingestion.vault_policy import (
+    MINTED_IDENTITY_TYPES,
+    TrackedIdentity,
+    personal_file_uid,
+    read_uids_held_elsewhere,
+)
+from core.utils.result_simplified import Errors, Result
+from core.utils.uid_grammar import hashed_uid
 
 
 def _sha(content: str) -> str:
@@ -1483,3 +1489,118 @@ class TestTitleMoves:
         )
 
         assert move.line == "a.md → b.md (same title)"
+
+    @pytest.mark.asyncio
+    async def test_a_failed_title_read_keeps_the_hash_pair_and_warns(self, tmp_path) -> None:
+        habit = "---\ntype: habit\ntitle: Stretch\n---\n\nTen minutes.\n"
+        copy = {
+            **_gone(tmp_path, "notes/stretch.md", "habit_2b2b2b2b2b2b2b2b"),
+            "content_hash": _sha(habit),
+        }
+        gone = [_gone(tmp_path, "notes/learn-to-swim.md"), copy]
+        files = {"notes/swimming.md": _GOAL_EDITED, "notes/stretching.md": habit}
+        paths = []
+        for name, text in files.items():
+            (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / name).write_text(text, encoding="utf-8")
+            paths.append(tmp_path / name)
+        backend = _title_backend(gone, {})
+        backend.get_rename_identities = AsyncMock(
+            return_value=Result.fail(Errors.database(operation="title read", message="down"))
+        )
+
+        result = await IngestionTracker(backend).plan_moves(
+            tmp_path, paths, owner_uid=_OWNER, owner_only=True
+        )
+
+        assert result.is_ok
+        assert [move.line for move in result.value.moves] == [
+            "notes/stretch.md → notes/stretching.md"
+        ]
+        assert len(result.value.warnings) == 1
+        assert result.value.warnings[0].startswith("Move detection by title failed")
+
+
+# ---------------------------------------------------------------------------
+# The path a moved file left: a new file there skips the moved file's uid
+# ---------------------------------------------------------------------------
+
+
+class TestAPathAMovedFileLeft:
+    """``personal_file_uid``'s sequence and ``read_uids_held_elsewhere``'s rounds."""
+
+    def _sequence(self, path: Path, steps: int) -> list[str]:
+        canonical = str(path.resolve())
+        return [hashed_uid("goal", _OWNER, canonical)] + [
+            hashed_uid("goal", _OWNER, canonical, str(n)) for n in range(1, steps)
+        ]
+
+    @pytest.mark.parametrize("held", [0, 1, 2])
+    def test_the_first_uid_of_the_path_no_other_row_holds(self, tmp_path, held) -> None:
+        path = tmp_path / "goals/a.md"
+        sequence = self._sequence(path, 3)
+
+        uid = personal_file_uid(
+            EntityType.GOAL, path, _OWNER, None, held_elsewhere=frozenset(sequence[:held])
+        )
+
+        assert uid == sequence[held]
+
+    def test_a_kept_row_is_kept_whatever_is_held(self, tmp_path) -> None:
+        path = tmp_path / "goals/a.md"
+        tracked = TrackedIdentity(
+            uid=_GOAL_UID, labels=frozenset({"Entity", "Goal"}), owners=frozenset({_OWNER})
+        )
+
+        uid = personal_file_uid(
+            EntityType.GOAL, path, _OWNER, tracked, held_elsewhere=frozenset({_GOAL_UID})
+        )
+
+        assert uid == _GOAL_UID
+
+    @pytest.mark.asyncio
+    async def test_no_file_without_a_row_no_read(self, tmp_path) -> None:
+        tracker = MagicMock()
+        tracker.tracked_uids = AsyncMock(return_value=Result.ok(frozenset()))
+        path = tmp_path / "goals/a.md"
+        tracked = TrackedIdentity(uid=_GOAL_UID, labels=frozenset(), owners=frozenset())
+
+        held = await read_uids_held_elsewhere(
+            tracker, [path], _OWNER, {str(path.resolve()): tracked}
+        )
+
+        assert held.is_ok and held.value == frozenset()
+        tracker.tracked_uids.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_each_round_reads_the_next_uid_of_a_held_one_only(self, tmp_path) -> None:
+        path = tmp_path / "goals/a.md"
+        sequence = self._sequence(path, 3)
+        tracker = MagicMock()
+
+        def _rows_holding(uids: list[str]) -> Result[frozenset[str]]:
+            return Result.ok(frozenset(uids) & set(sequence[:2]))
+
+        tracker.tracked_uids = AsyncMock(side_effect=_rows_holding)
+
+        held = await read_uids_held_elsewhere(tracker, [path], _OWNER, {})
+
+        assert held.is_ok and held.value == frozenset(sequence[:2])
+        rounds = [call.args[0] for call in tracker.tracked_uids.await_args_list]
+        assert [len(uids) for uids in rounds] == [len(MINTED_IDENTITY_TYPES), 1, 1]
+        assert rounds[1:] == [[sequence[1]], [sequence[2]]]
+        assert (
+            personal_file_uid(EntityType.GOAL, path, _OWNER, None, held_elsewhere=held.value)
+            == sequence[2]
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_failed_read_fails(self, tmp_path) -> None:
+        tracker = MagicMock()
+        tracker.tracked_uids = AsyncMock(
+            return_value=Result.fail(Errors.database(operation="tracked uids", message="down"))
+        )
+
+        held = await read_uids_held_elsewhere(tracker, [tmp_path / "goals/a.md"], _OWNER, {})
+
+        assert held.is_error

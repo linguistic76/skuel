@@ -359,9 +359,13 @@ class FileMove:
 
 @dataclass(frozen=True)
 class MovePlan:
-    """The renames the move-detection pre-pass matched (exact hash, similarity, title)."""
+    """The renames the move-detection pre-pass matched (exact hash, similarity, title).
+
+    ``warnings``: a pass that failed while the others' pairs stand (the title read).
+    """
 
     moves: tuple[FileMove, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

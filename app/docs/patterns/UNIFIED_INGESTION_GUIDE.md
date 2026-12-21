@@ -48,7 +48,9 @@ A personal vault belongs to one user, so a file in it may write only that user's
 - **Identity.** A uid-less personal Activity or life-path file takes `{prefix}_{16 hex}`,
   the hex a hash of its owner and path (`personal_file_uid`), and keeps it through its tracker row — a re-sync, a
   rename, a retried file and a sync whose stamp was lost all land on the same entity, and two
-  users with the same filename hold two entities.
+  users with the same filename hold two entities. A moved file keeps the uid its old path gave,
+  so a new file at that path takes the next uid of its path's sequence that no other path's row
+  holds (`read_uids_held_elsewhere`), never the moved file's entity.
   A personal file never authors a `uid:` line: uids share one namespace across every user and
   the curriculum, so one is refused (ignored-with-reason: "a personal file never sets its own
   uid — remove the 'uid:' line …") by every door and the preview.
@@ -428,7 +430,9 @@ when some new file is a destination and some gone row a source. Not kept, as
 ruled: a rename that also changes the title (case and spacing included), a
 file with no `title:` line, LifePath. One wrong pair is accepted: an Activity
 file deleted in the same sync that another of its type and title is made hands
-the new file the old entity.
+the new file the old entity. If the title read fails, the hash and similarity
+pairs stand, the sync warns `Move detection by title failed …`, and the preview
+fails rather than show a rename as a deletion.
 
 **Threshold rationale (`SIMILARITY_MOVE_THRESHOLD = 0.8`).** Measured
 2026-07-12 by scoring all 81 real vault notes (≥10 tokens) pairwise:
