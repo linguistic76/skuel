@@ -37,7 +37,7 @@ from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
 from core.models.user_entry.user_entry import PERIODIC_NOTE_KINDS
 from core.services.ingestion.config import is_ingestible_path
-from core.services.ingestion.detector import detect_entity_type
+from core.services.ingestion.detector import detect_entity_type, is_non_entity_note
 from core.services.ingestion.move_detection import (
     MoveCandidate,
     NewFileCandidate,
@@ -98,6 +98,38 @@ PENDING_MTIME = 0.0
 # metadata.entry_kind values that derive a periodic uid in
 # build_user_entry_request — such files never honor a prior (rewritten) uid.
 # The vocabulary is the model's PERIODIC_NOTE_KINDS (one list, no drift).
+
+
+#: How many file names one hold line lists before "and N more".
+_HOLD_LINE_NAMES = 3
+
+
+def _named(paths: Sequence[str]) -> str:
+    """``a.md``, ``a.md and b.md``, ``a.md, b.md, c.md and 2 more``."""
+    shown = list(paths[:_HOLD_LINE_NAMES])
+    rest = len(paths) - len(shown)
+    if rest:
+        return f"{', '.join(shown)} and {rest} more"
+    if len(shown) == 1:
+        return shown[0]
+    return f"{', '.join(shown[:-1])} and {shown[-1]}"
+
+
+def deletion_hold_warning(held: Sequence[str], unstored: Sequence[str]) -> str:
+    """The one line a sync and its preview give for the unstored-file hold.
+
+    ``held``: the gone files whose deletion waits; ``unstored``: the new files
+    that could not be stored, which the person fixes or removes (both
+    vault-relative).
+    """
+    held_part = held[0] if len(held) == 1 else f"{len(held)} files ({_named(held)})"
+    which = "it" if len(unstored) == 1 else "either" if len(unstored) == 2 else "any of them"
+    target = "that file" if len(held) == 1 else "one of them"
+    fix = "it" if len(unstored) == 1 else "them"
+    return (
+        f"deletion held for {held_part} until {_named(unstored)} can be stored — "
+        f"{which} may be {target}, renamed; fix or remove {fix} and sync again"
+    )
 
 
 def _similarity_candidate_content(file_path: Path) -> str | None:
@@ -817,6 +849,7 @@ class IngestionTracker:
         owner_only: bool = False,
         projection: TrackerProjection | None = None,
         held: Mapping[str, Sequence[str]] | None = None,
+        new_files: Sequence[Path] = (),
     ) -> Result[DeletionPlan]:
         """
         Classify what deletion reconciliation WOULD do — read-only.
@@ -869,6 +902,18 @@ class IngestionTracker:
           YAMLs (relationships carry no owner) stay path-scoped — except that
           with ``owner_only`` (a personal vault) a live ownerless node is kept
           as well (``_classify_gone_rows``).
+
+        - **Unstored new file** (``new_files``, ADR-070 amendment 2026-12-21): a
+          file at a new path that could not be stored may be any gone file,
+          renamed: a syntax error names no uid, and a personal file never
+          authors one. Each of
+          ``new_files`` that holds no tracker row when the plan is made (in
+          ``projection``, for a dry run) and is not a non-entity note
+          (``is_non_entity_note``) is such a file; while one exists, every entity
+          and Edge deletion is held (``held_for_unstored``, rows and entities kept,
+          ``hold_warning`` naming the files to fix). Applied after the valves, so
+          they and the metadata-only cleanup decide exactly as without it. The
+          hold ends on the first sync where every new file is stored, or removed.
 
         ``projection`` (a dry run's): the tracker as the sync will have it after
         its move pre-pass and ingest — see ``_classify_gone_rows``.
@@ -964,25 +1009,49 @@ class IngestionTracker:
             )
             self.logger.warning("%s [vault root: %s]", refusal_warning, directory)
 
+        entity_deletions = tuple(
+            PlannedEntityDeletion(
+                file_path=str(row["file_path"]),
+                entity_uid=str(row["entity_uid"]),
+                display_path=display_path(str(row["file_path"]), directory),
+                content_hash=(str(row["content_hash"]) if row.get("content_hash") else None),
+            )
+            for row in entity_rows
+        )
+        edge_deletions = tuple(deletable_edges)
+        held_for_unstored: tuple[PlannedEntityDeletion | PlannedEdgeDeletion, ...] = ()
+        unstored: list[str] = []
+        hold_warning: str | None = None
+        if (entity_deletions or edge_deletions) and new_files:
+            tracked_paths = {str(row["file_path"]) for row in all_tracked}
+            unstored = sorted(
+                {
+                    self._canonical(path)
+                    for path in new_files
+                    if self._canonical(path) not in tracked_paths and not is_non_entity_note(path)
+                }
+            )
+        if unstored:
+            held_for_unstored = (*entity_deletions, *edge_deletions)
+            entity_deletions, edge_deletions = (), ()
+            hold_warning = deletion_hold_warning(
+                sorted({planned.display_path for planned in held_for_unstored}),
+                [display_path(path, directory) for path in unstored],
+            )
+            self.logger.warning("%s [vault root: %s]", hold_warning, directory)
+
         return Result.ok(
             DeletionPlan(
-                entity_deletions=tuple(
-                    PlannedEntityDeletion(
-                        file_path=str(row["file_path"]),
-                        entity_uid=str(row["entity_uid"]),
-                        display_path=display_path(str(row["file_path"]), directory),
-                        content_hash=(
-                            str(row["content_hash"]) if row.get("content_hash") else None
-                        ),
-                    )
-                    for row in entity_rows
-                ),
-                edge_deletions=tuple(deletable_edges),
+                entity_deletions=entity_deletions,
+                edge_deletions=edge_deletions,
                 stale_file_paths=tuple(str(row["file_path"]) for row in stale_rows),
                 renames=tuple(classification.renames),
                 unparseable_edge_file_paths=tuple(unparseable_edge_paths),
                 ownership_mismatches=tuple(ownership_mismatches),
                 kept_for_refused=tuple(classification.kept_for_refused),
+                held_for_unstored=held_for_unstored,
+                unstored_file_paths=tuple(unstored),
+                hold_warning=hold_warning,
                 mass_deletion_refused=refusal_warning is not None,
                 refusal_warning=refusal_warning,
             )
@@ -1300,6 +1369,7 @@ class IngestionTracker:
         owner_uid: UserUID | None = None,
         owner_only: bool = False,
         held: Mapping[str, Sequence[str]] | None = None,
+        new_files: Sequence[Path] = (),
     ) -> Result[DeletionReconciliation]:
         """
         Propagate vault deletions to the graph for one directory.
@@ -1310,6 +1380,8 @@ class IngestionTracker:
         the metadata-only cleanup (stale rows, unparseable edge rows) — only
         graph-data deletion is refused. ``held``: each uid a file this sync
         refused claims, with that file's paths (the refused-claimant guard).
+        ``new_files``: the files this sync read, or could not read, at a path
+        that may hold no tracker row (the unstored-file hold).
 
         Backend: IngestionBackend.get_tracked_files_under / get_entity_owner_uids /
         delete_entities_with_metadata.
@@ -1321,6 +1393,7 @@ class IngestionTracker:
             owner_uid=owner_uid,
             owner_only=owner_only,
             held=held,
+            new_files=new_files,
         )
         if plan_result.is_error:
             return Result.fail(plan_result)
@@ -1330,6 +1403,11 @@ class IngestionTracker:
         self, plan: DeletionPlan, directory: Path
     ) -> Result[DeletionReconciliation]:
         """Execute a :class:`DeletionPlan`: metadata cleanup, then graph deletes."""
+        held_entity_uids = [
+            planned.entity_uid
+            for planned in plan.held_for_unstored
+            if isinstance(planned, PlannedEntityDeletion)
+        ]
         stale_removed = 0
         if plan.stale_file_paths:
             stale_result = await self.delete_ingestion_metadata(
@@ -1358,6 +1436,9 @@ class IngestionTracker:
                     renames=[rename.line for rename in plan.renames],
                     ownership_mismatches=list(plan.ownership_mismatches),
                     kept_for_refused=list(plan.kept_for_refused),
+                    held_entity_uids=held_entity_uids,
+                    unstored_file_paths=list(plan.unstored_file_paths),
+                    hold_warning=plan.hold_warning,
                 )
             )
 
@@ -1418,6 +1499,9 @@ class IngestionTracker:
                 renames=[rename.line for rename in plan.renames],
                 ownership_mismatches=list(plan.ownership_mismatches),
                 kept_for_refused=list(plan.kept_for_refused),
+                held_entity_uids=held_entity_uids,
+                unstored_file_paths=list(plan.unstored_file_paths),
+                hold_warning=plan.hold_warning,
                 goals_losing_contributions=sorted(set(goals_losing_contributions)),
                 goals_losing_habits=sorted(set(goals_losing_habits)),
                 failure=failure,

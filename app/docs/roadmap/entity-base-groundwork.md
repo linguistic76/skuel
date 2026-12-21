@@ -1,7 +1,7 @@
 ---
 title: "Groundwork Before the Entity Base — Ledger"
-updated: 2026-12-20
-status: "active — ruled 2026-12-20; six rows; rows 1 and 2 measured, rows 2, 3, 4 and 5 built; one fresh context per row, orchestrator mode"
+updated: 2026-12-21
+status: "active — ruled 2026-12-20, row 6 ruled 2026-12-21; six rows; rows 1 and 2 measured, rows 2, 3, 4 and 5 built, row 6's hold built and its rule B next; one fresh context per row, orchestrator mode"
 registered: 2026-12-20
 ruled: 2026-12-20
 ---
@@ -60,7 +60,7 @@ Earlier rulings the rows rest on:
 | 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#1877; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
 | 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | **done** (#1878; [§ Row 4](#row-4-the-mapper-refuses-a-stored-entity_type-that-names-another-kind)) |
 | 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | **done** (#1879; [§ Row 5](#row-5-a-designation-with-no-saved-vision-reads-none)) |
-| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | waits on Mike's ruling (row 1 is measured) |
+| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | **in progress:** the hold built (#PRNUM); keeping a renamed personal Activity file is ruled and is the next PR ([§ Row 6](#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store)) |
 
 The first row that opens a PR carries this ledger into `docs/roadmap/`. A measurement row's
 result is written here by the next PR.
@@ -419,13 +419,87 @@ link moves to a refused file, a fingerprint that holds an edge never drawn. The 
 already has one rule for the same situation: it holds over any incomplete inbound pass
 (`inbound_pass_incomplete`, [ADR-070](../decisions/ADR-070-bidirectional-vault-bridge.md)).
 
-**The candidate rule, not ruled:** a sync that refused a file deletes and retracts nothing that
-file could claim.
+**Ruled (Mike, 2026-12-21).** "Let's go with your recommendations for the two questions." The
+two recommendations, as ruled:
 
-**How the row runs.** After row 1 the orchestrator puts the question to Mike in prose, with row
-1's table and a recommendation, and goes on with rows 2 to 5. The row is built once he rules. If
-he has not ruled when rows 2 to 5 are done, the run ends with this row open: the wording part of
-the Entity-base work may start, and the part that takes fields off types waits for this row.
+- **Rule A** (what may a sync delete or retract when it could not store a file?). While at least
+  one file at a new path (one with no tracker row) could not be stored, the sync holds every
+  deletion and retraction, says what it held and which file to fix, and makes the deletion on the
+  first sync where every new file is stored or removed. It is wider than the candidate rule (a
+  sync that refused a file deletes and retracts nothing that file could claim), because a file
+  with a syntax error claims nothing. Its cost: one broken new file delays that vault's deletions
+  until it is fixed or removed.
+- **Rule B** (should a personal Activity file keep its entity through a rename with an edit, and
+  by what evidence?). Yes, by the similarity pass that already carries a note through the same
+  rename, extended to personal Activity files. SKUEL writing an id into the file was not
+  recommended: it writes into the person's notes, and a personal file authors no uid
+  ([ADR-070](../decisions/ADR-070-bidirectional-vault-bridge.md) Decision 11).
+
+The similarity pass has nothing to compare for an Activity file: the node stores no body (the
+scores the recommendation quoted were a note's). So the evidence went back to Mike with the
+scores measured below, and he ruled the title match alone, the node's stored title equal to the
+new file's title, with no new stored data: "yes, let's move forward with your recommendation"
+(2026-12-21). A rename that also changes the title, and a file with no `title:` line, stay
+today's deletion and are filed.
+
+Measured on 2026-12-21 over 22 true renames (the six Activity types, each with a body, a
+frontmatter or a title edit, and row 1's goal) and 8 false pairs (two files from one template, a
+goal deleted while another of the same title is made, short files with no body):
+
+| Evidence | True renames kept (of 22) | Wrong pairs (of 8) | Needs new stored data |
+|---|---|---|---|
+| File-text similarity, floor 0.8 | 16 | 1: two habits from one template (0.879) | yes: the file's text, on the node or the tracker row |
+| The stored title equal to the new file's title | 12: every rename that keeps the title | 1: a goal deleted while another of the same title is made | no |
+| Either of the two | 20 | 2 | yes |
+
+**How the row runs.** Two PRs, the hold first. PR A builds rule A (#PRNUM); PR B builds rule B
+with the title match, in a fresh context after A merges.
+
+### Measured and built: the hold
+
+Measured through the sync in a test graph, on `edae87f92` and on the branch: row 6's probe (74
+cells) and row 1's probe (48 cells, every one the same before and after). Rule A alone: keeping
+a renamed personal Activity file through its fix is rule B, not built yet.
+
+| Case | Before | With the hold |
+|---|---|---|
+| A personal goal renamed and left broken (a syntax error, a refused value, a `uid:` line, a type a personal vault refuses, an unreadable file) | deleted with its links (0/2) | kept with its row and both links while broken; fixed back to its text, the move pass pairs it (same uid, 2/2) |
+| The same goal fixed to other text | deleted in the broken sync | kept while broken; the fix stores it under the uid its new path gives and deletes the old goal (0/2): today's outcome, one sync later |
+| A daily note renamed and refused (a `private:` value, a pipeline, syntax, a type a personal vault refuses, unreadable) | entry deleted, its task stamped | entry, task edge and task kept; the fix pairs it; while held, the outbound pass reports the gone note unreadable |
+| A knowledge note renamed and left with a syntax error, or unreadable | deleted | kept; the fix pairs it |
+| A knowledge note renamed with a refused `private:` value | paired by the similarity pass | the same |
+| A content step renamed and left broken (syntax, an unknown `type:`, a personal type, unreadable) | deleted with its bookmark and path link | kept with both; the fix pairs it |
+| A content step renamed with a value the write refuses | kept by the refused-claimant hold (#1841) | the same, #1841's line alone |
+| An Edge YAML renamed and left broken (syntax, an unknown relationship, unreadable) | its edge deleted | the edge kept; the fix pairs it |
+| A map linking a renamed, broken step, its link moved or not | the `ORGANIZES` edge and the step deleted | both kept, the map left pending; when the map also drops `organizes:`, the edge is gone for one sync and drawn again at the fix, as #1841 accepted |
+| A file deleted beside an unrelated new file that could not be stored (both vaults, every refusal kind, a teacher who names no user, an Edge whose target is missing) | deleted | kept until the new file is stored or removed, then deleted |
+| The same beside a valid new file, an untyped note or an empty `.md` | deleted | the same |
+| The task-line sweep: a daily note deleted beside a broken new file | stamped on sync 1, cancelled on sync 2 | not stamped through three broken syncs; once the file is removed, stamped, and cancelled on the sync after |
+| A renamed personal Activity file (the six types; body, frontmatter or title edit), the two false pairs, a renamed template | deleted, a new uid | the same (rule B) |
+| `local_agent`: a renamed file the mirror could not fetch | the old entity deleted | kept; the sync that fetches it pairs it |
+| `local_agent`: a changed tracked file not fetched, beside a deletion | deleted | the same (the file holds a row) |
+| The preview | the gone file listed to delete; an unreadable new file listed as an ingest | the sync's hold line and nothing to delete; an unreadable file listed as not ingested, with its reason; a value the write refuses, a teacher, or a missing Edge target is held by the sync without the preview foreseeing it |
+
+**Built.** The hold is decided in one place: `IngestionTracker.plan_deletions` takes the files
+the sync read (`new_files`), keeps those that hold no tracker row once the sync has stamped and
+are not non-entity notes, and while one is left moves every entity and Edge deletion to
+`DeletionPlan.held_for_unstored`, with one line naming the files (`deletion_hold_warning`). The
+valves, the metadata-only cleanup, renames, owner scope and the refused-claimant hold run first,
+unchanged. `batch.ingest_directory` passes the files it processed, and the files the
+`local_agent` mirror listed and could not fetch (`MirrorPullStats.unfetched`, handed on by the
+reconciler as `unread_files`), at its three reconcile call sites; a map linking a file the sync
+could not store stays pending and spares its edges to the held entities. The preview passes the
+files it would process (its projection decides which hold rows), shows the line among its
+warnings, and lists a file its parse stage cannot read as not ingested. The sync result page
+shows the line in its existing warnings list; no page element is new.
+
+**Left filed** (in the arc's to-do file): a deleted goal's links are not reported; the one-file
+vault whose only new file is unreadable (the global valve decides first); LifePath has the same
+rename defect, outside "Activity"; the preview does not foresee a refusal decided at the write;
+`docs/guides/ACTIVITY_TEMPLATE_AUTHORING.md`'s sentence on a renamed template; the
+`is_non_entity_note` docstring; a tracked file edited to claim a gone uid and broken before the
+write gate; the outbound pass's `read_note failed` line for a held note (the same line the
+mass-deletion valve's kept notes give).
 
 ## What this arc does not take
 

@@ -598,6 +598,45 @@ class TestDeletionCancels:
         assert base == line
         assert await rig.stamps() == []
 
+    async def test_a_note_deleted_beside_a_broken_new_note_starts_its_grace_once_that_is_gone(
+        self, rig: Rig
+    ) -> None:
+        """The broken new note may be the deleted one renamed, so the deletion is
+        held (the unstored-file hold): the entry and its task's edge stay, and no
+        stamp is written, for as many syncs as the broken note stays. Once it is
+        removed, the deletion runs and the sweep's rule is the one it always is —
+        stamped on that sync, cancelled on the next. Only the timing moves. While
+        held, the outbound pass reports the gone note unreadable."""
+        rig.note_at(NOTE_B).write_text(FRONTMATTER_B + "A quiet day.\n", encoding="utf-8")
+        task_uid, _vault_id, _line = await _seeded_note(rig)
+        rig.note.unlink()
+        broken = rig.note_at("periodic_notes/sunday.md")
+        broken.write_text(FRONTMATTER.replace("---\n\n", "  bad: [unclosed\n---\n\n", 1))
+
+        for _ in range(3):
+            result = await rig.reconciler.sync(VaultKind.PERSONAL, OWNER)
+            assert result.is_ok, result
+            held = result.value
+            assert held.entities_deleted == 0, held
+            assert held.tasks_cancelled_by_deletion == 0, held
+            assert any(w.startswith(f"deletion held for {NOTE} until") for w in held.warnings)
+            assert held.errors == [
+                f"read_note failed for {NOTE}: [Errno 2] No such file or directory: '{NOTE}'"
+            ]
+            assert await rig.owned_tasks() == [(task_uid, EntityStatus.DRAFT.value)]
+            assert await rig.stamps() == []
+            assert len(await rig.edges()) == 1
+
+        broken.unlink()
+        deleted = await rig.sync()
+        assert deleted.entities_deleted == 1, deleted
+        assert deleted.tasks_cancelled_by_deletion == 0
+        [stamp] = await rig.stamps()
+        assert stamp.uid == task_uid
+        swept = await rig.sync()
+        assert swept.tasks_cancelled_by_deletion == 1, swept
+        assert await rig.owned_tasks() == [(task_uid, EntityStatus.CANCELLED.value)]
+
     async def test_a_vault_that_reads_empty_holds_the_sweep_instead_of_cancelling(
         self, rig: Rig
     ) -> None:

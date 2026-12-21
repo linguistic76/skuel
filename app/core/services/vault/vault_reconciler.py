@@ -143,7 +143,9 @@ class VaultSyncPreview:
     # file in a personal vault), or one its parse stage refuses (a malformed
     # field, a template over a spawn rule): the sync reports them as
     # ignored-with-reason, so the preview lists them that way — "path — reason"
-    # lines — and leaves them out of every would_ingest_* figure.
+    # lines — and leaves them out of every would_ingest_* figure. A file the parse
+    # stage cannot read is listed here too, with its reason: the sync reports it
+    # as a failed file, and ingests it no more than an ignored one.
     would_ignore_count: int = 0
     would_ignore_examples: tuple[str, ...] = ()
     # Renamed files whose entity a sync keeps, as the sync's ``moves`` lines
@@ -158,6 +160,13 @@ class VaultSyncPreview:
     stale_cleanup_count: int = 0
     ownership_mismatches: tuple[str, ...] = ()
     refusal_warning: str | None = None
+    # A new file the sync could not store, beside a gone one: the sync's hold
+    # line (``plan_deletions``' unstored-file hold); its deletions are listed in
+    # no would-delete figure. Foreseen only for the refusals the parse stage
+    # sees (a syntax error, a refused field or type, an unreadable file), not
+    # for one the write decides (a value the write refuses, a teacher who names
+    # no user, an Edge whose target is missing).
+    hold_warning: str | None = None
 
 
 def _rel_visit_order(
@@ -401,6 +410,7 @@ class VaultReconciler:
             # (consent covers the first list/read RPC as much as a local read).
             # Pull warnings survive into the sync stats (G10): a torn read or
             # walled row is a real "your sync did not cover this" signal.
+            unread_files: list[Path] = []
             if descriptor.mirror_pull is not None:
                 pull_result = await descriptor.mirror_pull.refresh(owner)
                 if pull_result.is_error:
@@ -408,8 +418,11 @@ class VaultReconciler:
                 stats.warnings.extend(pull_result.value.warnings)
                 # A file the mirror could not refresh is read stale (or not at
                 # all) by the ingest below — it has not had its say, and the
-                # retirement sweep must hold on it like on a failed file.
+                # retirement sweep must hold on it like on a failed file. One
+                # the mirror never held is a new file the ingest cannot see:
+                # the deletions wait for it as for a new file it could not store.
                 stats.mirror_files_stale = pull_result.value.stale
+                unread_files = pull_result.value.unfetched
 
             # Step 3: ingest (inbound — smart mode skips unchanged files). The
             # descriptor's own fail-closed allowlist scopes which folders are
@@ -429,6 +442,7 @@ class VaultReconciler:
                 validate_targets=True,
                 user_uid=owner,
                 allowlist=descriptor.allowlist,
+                unread_files=unread_files,
             )
             if ingest_result.is_error:
                 return Result.fail(ingest_result)
@@ -561,10 +575,12 @@ class VaultReconciler:
             )
             if verdicts.is_error:
                 return Result.fail(verdicts)
+            # A file the stage cannot read (``file_io``) is not ingested either:
+            # it is listed with the reason the stage gives, never as an ingest.
             accepted: list[IngestionDecision] = []
             for decision in would_ingest:
                 error = verdicts.value.refusals.get(decision.file_path)
-                if error is not None and error.get("stage") in _CONTENT_FAULT_STAGES:
+                if error is not None and error.get("stage") in _PREVIEW_UNINGESTED_STAGES:
                     would_ignore.append(_format_ignored_file(error, descriptor.root))
                 else:
                     accepted.append(decision)
@@ -620,6 +636,7 @@ class VaultReconciler:
                 owner_uid=descriptor.owner_uid,
                 owner_only=owner_only,
                 projection=projection,
+                new_files=[d.file_path for d in decisions if d.needs_ingestion],
             )
             if plan_result.is_error:
                 return Result.fail(plan_result)
@@ -649,6 +666,7 @@ class VaultReconciler:
                     + len(plan.unparseable_edge_file_paths),
                     ownership_mismatches=plan.ownership_mismatches,
                     refusal_warning=plan.refusal_warning,
+                    hold_warning=plan.hold_warning,
                 )
             )
 
@@ -1312,6 +1330,10 @@ _CONTENT_FAULT_STAGES: frozenset[str] = frozenset(
     {"parsing", "type_detection", "validation", "preparation"}
 )
 
+#: The parse-stage refusals a preview lists as not ingested: the content faults,
+#: and a file the stage could not read.
+_PREVIEW_UNINGESTED_STAGES: frozenset[str] = _CONTENT_FAULT_STAGES | {"file_io"}
+
 
 def _merge_ingest_stats(
     stats: VaultSyncStats,
@@ -1388,17 +1410,22 @@ def _format_ingest_error(error: dict[str, Any], vault_root: Path) -> str:
 def _format_ignored_file(error: dict[str, Any], vault_root: Path) -> str:
     """One vault-relative ``path — reason`` line per ignored file.
 
-    Two flavors the reason text keeps distinct: a file with no ``type:`` at
+    Three flavors the reason text keeps distinct: a file with no ``type:`` at
     all (likely a deliberate non-entity note — the detector's message says
-    so), and a file that DECLARED a type but has a malformed field — that
+    so), a file that DECLARED a type but has a malformed field — that
     author opted in and probably wants to fix it, so the declared type is
-    called out up front.
+    called out up front — and a file the parse stage could not read, with the
+    stage's suggestion.
     """
     file = error.get("file") or ""
     message = strip_root_prefix(
         str(error.get("error") or error.get("message") or str(error)), vault_root
     )
     path = display_path(str(file), vault_root) if file else "(unknown file)"
+    if error.get("stage") == "file_io":
+        suggestion = str(error.get("suggestion") or "").strip()
+        reason = f"could not be read: {message.rstrip('.')}"
+        return f"{path} — {reason}. {suggestion}" if suggestion else f"{path} — {reason}"
     entity_type = error.get("entity_type")
     if entity_type:
         return f"{path} — declared 'type: {entity_type}' but not ingested: {message}"

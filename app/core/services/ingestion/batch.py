@@ -690,6 +690,7 @@ async def ingest_directory(
     ]
     | None = None,
     vault_kind: VaultKind | None = None,
+    unread_files: Sequence[Path] = (),
 ) -> Result[IngestionStats | IncrementalStats]:
     """
     Ingest all supported files in a directory.
@@ -790,6 +791,11 @@ async def ingest_directory(
             life-path file its own identity through the tracker, and admits a
             file's frontmatter targets only when they are its owner's
             (``default_user_uid``) or nobody's — see ``vault_policy``.
+        unread_files: Files the vault holds that this sync could not read — on
+            the ``local_agent`` transport, the listed files the mirror could not
+            fetch. With every file this sync processed, they are the
+            ``new_files`` deletion reconciliation holds its deletions over while
+            one of them holds no tracker row (the unstored-file hold).
 
     Returns:
         Result with IngestionStats (full mode) or IncrementalStats (incremental/smart mode)
@@ -861,6 +867,7 @@ async def ingest_directory(
                 allowlist=allowlist,
                 owner_uid=deletion_owner_scope,
                 owner_only=vault_kind is VaultKind.PERSONAL,
+                new_files=unread_files,
             )
             if reconcile_result.is_ok:
                 entities_deleted = reconcile_result.value.entities_deleted
@@ -875,6 +882,8 @@ async def ingest_directory(
                 mass_deletion_refused = reconcile_result.value.mass_deletion_refused
                 if reconcile_result.value.refusal_warning:
                     empty_warnings.append(reconcile_result.value.refusal_warning)
+                if reconcile_result.value.hold_warning:
+                    empty_warnings.append(reconcile_result.value.hold_warning)
                 if reconcile_result.value.failure:
                     empty_errors.append(_reconcile_failure(reconcile_result.value.failure))
             else:
@@ -967,6 +976,7 @@ async def ingest_directory(
                 allowlist=allowlist,
                 owner_uid=deletion_owner_scope,
                 owner_only=vault_kind is VaultKind.PERSONAL,
+                new_files=unread_files,
             )
             if reconcile_result.is_ok:
                 entities_deleted = reconcile_result.value.entities_deleted
@@ -981,6 +991,8 @@ async def ingest_directory(
                 mass_deletion_refused = reconcile_result.value.mass_deletion_refused
                 if reconcile_result.value.refusal_warning:
                     reconcile_warnings.append(reconcile_result.value.refusal_warning)
+                if reconcile_result.value.hold_warning:
+                    reconcile_warnings.append(reconcile_result.value.hold_warning)
                 if reconcile_result.value.failure:
                     reconcile_errors.append(_reconcile_failure(reconcile_result.value.failure))
             else:
@@ -1859,6 +1871,10 @@ async def ingest_directory(
     edges_deleted = 0
     stale_metadata_removed = 0
     mass_deletion_refused = False
+    # The unstored-file hold: a new file this sync could not store holds no
+    # tracker row now, and may be a gone file renamed (``plan_deletions``).
+    held_entity_uids: list[str] = []
+    unstored_paths: list[str] = []
     if tracker is not None and ingestion_mode != "full":
         reconcile_result = await tracker.reconcile_deletions(
             directory,
@@ -1867,6 +1883,7 @@ async def ingest_directory(
             owner_uid=deletion_owner_scope,
             owner_only=vault_kind is VaultKind.PERSONAL,
             held=held_by_refusal,
+            new_files=[*files_to_process, *unread_files],
         )
         if reconcile_result.is_ok:
             entities_deleted = reconcile_result.value.entities_deleted
@@ -1877,6 +1894,10 @@ async def ingest_directory(
             touched_habit_goal_uids.update(reconcile_result.value.goals_losing_habits)
             validation_warnings.extend(reconcile_result.value.ownership_mismatches)
             validation_warnings.extend(reconcile_result.value.kept_for_refused)
+            held_entity_uids = reconcile_result.value.held_entity_uids
+            unstored_paths = reconcile_result.value.unstored_file_paths
+            if reconcile_result.value.hold_warning:
+                validation_warnings.append(reconcile_result.value.hold_warning)
             mass_deletion_refused = reconcile_result.value.mass_deletion_refused
             if reconcile_result.value.refusal_warning:
                 validation_warnings.append(reconcile_result.value.refusal_warning)
@@ -1899,10 +1920,13 @@ async def ingest_directory(
     #
     # A link to a file this sync refused finds no tracker row for its path: the
     # refresh spares the edge to that file's entity, and the MOC stays pending, so
-    # the sync after the file is fixed resolves the link.
+    # the sync after the file is fixed resolves the link. A link to a new file
+    # this sync could not store is the same, with the entities whose deletion it
+    # held spared: it may be one of them renamed.
     refused_by_path = {
         Path(path).as_posix(): uid for uid, paths in held_by_refusal.items() for path in paths
     }
+    unstored_posix = [Path(path).as_posix() for path in unstored_paths]
     if moc_items and moc_pass_fn is not None:
         for moc_uid, moc_links, moc_path, moc_protected in moc_items:
             linked_refused = sorted(
@@ -1912,11 +1936,15 @@ async def ingest_directory(
                     if any(path.endswith(suffix) for suffix in moc_links)
                 }
             )
-            moc_pending = bool(linked_refused)
+            linked_unstored = any(
+                path.endswith(suffix) for path in unstored_posix for suffix in moc_links
+            )
+            spared = held_entity_uids if linked_unstored else []
+            moc_pending = bool(linked_refused) or linked_unstored
             try:
                 validation_warnings.extend(
                     await moc_pass_fn(
-                        moc_uid, moc_links, moc_path, [*moc_protected, *linked_refused]
+                        moc_uid, moc_links, moc_path, [*moc_protected, *linked_refused, *spared]
                     )
                 )
             except NEO4J_EXCEPTIONS as e:

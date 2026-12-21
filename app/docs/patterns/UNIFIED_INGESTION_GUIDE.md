@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-20
+updated: 2026-12-21
 category: patterns
 related_skills: []
 related_docs:
@@ -606,6 +606,8 @@ MOC because it has ORGANIZES edges (the "ORGANIZES Path" to knowledge).
   *content* vault keeps Arc E strict dangling-target warnings. A link to a
   file this sync refused spares the edge to that file's entity and leaves
   the MOC file unstamped, so the sync after the file is fixed resolves it.
+  A link to a new file the sync could not store does the same for the
+  entities the deletion hold kept.
 - **Re-sync semantics:** editing the MOC re-draws its edges on next sync —
   removed links drop their edges (full refresh, mirroring how rel-config
   `order_property` values refresh); an unchanged file is skipped entirely
@@ -631,6 +633,11 @@ Implementation: `core/services/ingestion/moc_links.py` (extraction),
 The one dry run is the reconciler's: `./dev vault-sync --preview [--vault content]`, or
 the "Preview sync" button / `POST /api/vault/preview` for a personal vault — see
 [API Endpoints](#api-endpoints). `ingest_directory` has no preview mode of its own.
+A new file the parse stage refuses or cannot read, beside a gone file, makes the preview give
+the sync's hold line (`hold_warning`, among the warnings) and list nothing to delete; the
+preview foresees the hold only for the refusals it can see, so a value the write refuses, a
+teacher who names no user or an Edge whose target is missing is held by the sync unforeseen.
+A file the parse stage cannot read is listed as not ingested, with its reason.
 
 ### Ingestion History & Audit Trail
 
@@ -1479,6 +1486,23 @@ it names keeps its entity and its row, and the sync warns (`kept_for_refused` �
 `warnings`) until a sync reads the file fixed and finds the rename. The hold is the sync's
 own: a run whose `pattern` does not read the refused file holds nothing (every vault door
 reads the whole vault).
+**A new file the sync could not store holds every deletion** (ADR-070, amendment 2026-12-21).
+A new file the sync could not store — a syntax error, a refused field, type or vault, an
+unreadable file, a value the write refuses, an Edge whose target is missing — may be any gone
+file, renamed: a syntax error names no uid, and a personal file never authors one. While a file the sync read (or, on `local_agent`, one the
+mirror listed and could not fetch) holds no tracker row once the sync has stamped, every
+entity and Edge deletion waits: rows and entities kept (`DeletionPlan.held_for_unstored`), and
+one line in the sync's `warnings`: `deletion held for <gone> until <new> can be stored — it may
+be that file, renamed; fix or remove it and sync again`. A non-entity note
+(`is_non_entity_note`) and a file the move pass paired hold nothing. The valves, the
+metadata-only cleanup, renames, owner scope and the refused-claimant hold run as without it;
+when the refused-claimant hold has kept every gone row there is no hold line. The hold ends on
+the first sync that stores every new file or finds it removed. A personal Activity file fixed
+to text other than it had is then stored under the uid its new path gives and the old entity
+is deleted, one sync later than without the hold; keeping it through that fix is rule B of
+[the groundwork ledger's row 6](../roadmap/entity-base-groundwork.md#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store),
+which its own PR builds. While a gone note with extracted tasks is held, the outbound
+pass reports it unreadable (`read_note failed for …`).
 Reconciliation honors the run's `pattern` — a `*.md`-scoped
 run never deletes tracked YAML entities. Two mass-deletion safety valves: the **GLOBAL valve**
 refuses when NO tracked file under the directory physically exists (unmounted vault, sync

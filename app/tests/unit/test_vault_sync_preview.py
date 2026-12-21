@@ -291,10 +291,11 @@ class TestVaultPreview:
         _assert_no_deletes(backend)
 
     @pytest.mark.asyncio
-    async def test_preview_lists_a_parse_stage_content_refusal_as_ignored(self, tmp_path) -> None:
+    async def test_preview_lists_a_parse_stage_refusal_as_not_ingested(self, tmp_path) -> None:
         """A file the sync's parse stage refuses for its content is listed as the
-        sync lists it, ignored with the stage's reason; a system-caused refusal is
-        not the file's fault, so the file stays a pending ingest the sync attempts."""
+        sync lists it, ignored with the stage's reason. A file the stage could not
+        read is no ingest either: it is listed with that reason and the stage's
+        suggestion, never as a pending ingest."""
         reconciler, backend, notes = _preview_harness(tmp_path)
         refused = notes / "refused.md"
         refused.write_text("---\ntype: user_entry\npipeline: knowledge\n---\nbody")
@@ -312,8 +313,9 @@ class TestVaultPreview:
                         },
                         unreadable: {
                             "file": str(unreadable),
-                            "error": "denied",
+                            "error": "An unexpected error occurred",
                             "stage": "file_io",
+                            "suggestion": "Check file permissions and encoding (UTF-8).",
                         },
                     }
                 )
@@ -323,12 +325,83 @@ class TestVaultPreview:
         result = await reconciler.preview(VaultKind.PERSONAL, "user_owner")
         assert result.is_ok
         preview = result.value
-        assert preview.would_ignore_examples == (
+        assert set(preview.would_ignore_examples) == {
             "periodic_notes/refused.md — declared 'type: user_entry' but not ingested: "
             "'status' must be one of: active; got 'banana'",
-        )
-        assert preview.would_ingest_examples == ("periodic_notes/unreadable.md (new)",)
+            "periodic_notes/unreadable.md — could not be read: An unexpected error "
+            "occurred. Check file permissions and encoding (UTF-8).",
+        }
+        assert preview.would_ingest_examples == ()
+        assert preview.would_ingest_count == 0
         _assert_no_deletes(backend)
+
+    @pytest.mark.asyncio
+    async def test_a_refused_new_file_beside_a_gone_one_holds_the_deletion(self, tmp_path) -> None:
+        """The sync will hold the deletion (the unstored-file hold), so the preview
+        lists nothing to delete and gives the sync's own line instead."""
+        reconciler, backend, notes = _preview_harness(tmp_path)
+        (notes / "kept.md").write_text("---\ntype: task\n---\nkept")
+        broken = notes / "renamed.md"
+        broken.write_text("---\ntype: task\ntitle: [unclosed\n---\nbody")
+        backend.get_tracked_files_under = AsyncMock(
+            return_value=Result.ok(
+                [
+                    {"file_path": str((notes / "old.md").resolve()), "entity_uid": "task_a"},
+                    {"file_path": str((notes / "kept.md").resolve()), "entity_uid": "task_b"},
+                ]
+            )
+        )
+        backend.get_entity_owner_uids = AsyncMock(
+            return_value=Result.ok([{"uid": "task_a", "user_uid": "user_owner"}])
+        )
+        reconciler._ingestion.parse_verdicts = AsyncMock(
+            return_value=Result.ok(
+                ParseVerdicts(
+                    refusals={
+                        broken: {
+                            "file": str(broken),
+                            "error": "File renamed.md has a frontmatter syntax error",
+                            "stage": "parsing",
+                        }
+                    }
+                )
+            )
+        )
+
+        result = await reconciler.preview(VaultKind.PERSONAL, "user_owner")
+
+        assert result.is_ok
+        preview = result.value
+        assert preview.would_delete_entities == 0
+        assert preview.would_delete_entity_examples == ()
+        assert preview.hold_warning == (
+            "deletion held for periodic_notes/old.md until periodic_notes/renamed.md can be "
+            "stored — it may be that file, renamed; fix or remove it and sync again"
+        )
+        _assert_no_deletes(backend)
+
+    @pytest.mark.asyncio
+    async def test_an_accepted_new_file_beside_a_gone_one_holds_nothing(self, tmp_path) -> None:
+        reconciler, backend, notes = _preview_harness(tmp_path)
+        (notes / "kept.md").write_text("---\ntype: task\n---\nkept")
+        (notes / "new.md").write_text("---\ntype: task\n---\nanother body")
+        backend.get_tracked_files_under = AsyncMock(
+            return_value=Result.ok(
+                [
+                    {"file_path": str((notes / "old.md").resolve()), "entity_uid": "task_a"},
+                    {"file_path": str((notes / "kept.md").resolve()), "entity_uid": "task_b"},
+                ]
+            )
+        )
+        backend.get_entity_owner_uids = AsyncMock(
+            return_value=Result.ok([{"uid": "task_a", "user_uid": "user_owner"}])
+        )
+
+        result = await reconciler.preview(VaultKind.PERSONAL, "user_owner")
+
+        assert result.is_ok
+        assert result.value.would_delete_entity_examples == ("periodic_notes/old.md",)
+        assert result.value.hold_warning is None
 
     @pytest.mark.asyncio
     async def test_preview_reports_would_delete_without_deleting(self, tmp_path) -> None:
@@ -653,6 +726,17 @@ class TestPreviewRoute:
         assert "already in sync" not in html
         assert "warning" in html.lower()
         assert "Deletion reconciliation refused" in html
+
+    def test_a_held_deletion_is_a_warning_not_in_sync(self) -> None:
+        line = (
+            "deletion held for notes/old.md until notes/renamed.md can be stored — it may "
+            "be that file, renamed; fix or remove it and sync again"
+        )
+        html = to_xml(preview_fragment(VaultSyncPreview(hold_warning=line)))
+
+        assert "already in sync" not in html
+        assert "1 warning" in html
+        assert line in html
 
     def test_preview_button_posts_to_preview_door(self) -> None:
         # The sync page composes preview_button next to sync_button (page-level

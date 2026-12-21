@@ -77,12 +77,16 @@ class MirrorPullStats:
     is what the inbound pass then reads: those notes have not had their say
     this sync, and the retirement sweep holds while any exist (R4). A wall
     refusal is not stale: that file is outside what SKUEL may read at all.
+    ``unfetched`` names them, as mirror paths: one the mirror never held is a
+    new file the ingest cannot see, and deletion reconciliation holds its
+    deletions over it (the unstored-file hold).
     """
 
     fetched: int = 0
     unchanged: int = 0
     deleted: int = 0
     stale: int = 0
+    unfetched: list[Path] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -178,12 +182,14 @@ class VaultMirrorPuller:
             snapshot = await self._transport.read_note(user_uid, relative_path)
         except FILE_IO_EXCEPTIONS as exc:
             stats.stale += 1
+            stats.unfetched.append(target)
             stats.warnings.append(f"mirror refresh could not fetch {relative_path!r}: {exc}")
             return
         if snapshot.sha256 != expected_sha256:
             # Torn-read guard: the file changed on the device between listing
             # and fetch — skip it; the next sync's listing catches it.
             stats.stale += 1
+            stats.unfetched.append(target)
             stats.warnings.append(
                 f"mirror refresh skipped {relative_path!r}: content changed mid-sync"
             )
@@ -201,6 +207,7 @@ class VaultMirrorPuller:
                 raise
         except OSError as exc:
             stats.stale += 1
+            stats.unfetched.append(target)
             stats.warnings.append(
                 f"mirror refresh could not write {relative_path!r}: {type(exc).__name__}"
             )

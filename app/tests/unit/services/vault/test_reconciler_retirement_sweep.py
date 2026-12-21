@@ -436,6 +436,30 @@ async def test_a_stale_mirror_file_holds_the_sweep(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_files_the_mirror_could_not_fetch_reach_the_ingest(tmp_path: Path) -> None:
+    """The ingest's deletion reconciliation holds over a new file it cannot see
+    (the unstored-file hold), so the refresh's ``unfetched`` paths are handed
+    to it; a filesystem vault (no mirror) hands none."""
+    unfetched = [tmp_path / "notes" / "new.md"]
+    puller = Mock(spec=VaultMirrorPuller)
+    puller.refresh = AsyncMock(
+        return_value=Result.ok(MirrorPullStats(stale=1, unfetched=list(unfetched)))
+    )
+    reconciler, _user_entry, _tasks, _order = _harness(tmp_path, pending=[], mirror_pull=puller)
+
+    assert (await reconciler.sync(VaultKind.PERSONAL, OWNER)).is_ok
+    ingest = cast("AsyncMock", reconciler._ingestion.ingest_directory)
+    assert ingest.await_args is not None
+    assert ingest.await_args.kwargs["unread_files"] == unfetched
+
+    reconciler, _user_entry, _tasks, _order = _harness(tmp_path, pending=[])
+    assert (await reconciler.sync(VaultKind.PERSONAL, OWNER)).is_ok
+    ingest = cast("AsyncMock", reconciler._ingestion.ingest_directory)
+    assert ingest.await_args is not None
+    assert ingest.await_args.kwargs["unread_files"] == []
+
+
+@pytest.mark.asyncio
 async def test_a_loose_note_does_not_hold_the_sweep(tmp_path: Path) -> None:
     """A file with no ``type:`` at all is deliberately not an entity — the
     ingest gate's own verdict. It is ignored on every sync by design, so it

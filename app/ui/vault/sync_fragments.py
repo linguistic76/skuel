@@ -447,6 +447,8 @@ def preview_fragment(preview: VaultSyncPreview) -> FT:
     warnings = list(preview.ownership_mismatches)
     if preview.refusal_warning:
         warnings.append(preview.refusal_warning)
+    if preview.hold_warning:
+        warnings.append(preview.hold_warning)
     warning_section = (
         Div(
             H3("Warnings", cls="text-sm font-semibold text-warning mt-3 mb-1"),
