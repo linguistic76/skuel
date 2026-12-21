@@ -1,6 +1,6 @@
 ---
 title: SKUEL Architecture — 25 Entity Types + 5 Cross-Cutting Systems
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: architecture
 version: 8.1.0
@@ -31,6 +31,8 @@ SKUEL is a **knowledge-centric productivity platform** where every operation con
 This doc is **Model A at the fine grain** per ADR-055 — the 25 EntityTypes. For the coarse rollup into 7 subsystems (Object / Context / Meta), see [`SEVEN_SUBSYSTEMS.md`](SEVEN_SUBSYSTEMS.md). For the flow-of-information view (Curriculum → Action → Feedback), see [`THREE_LAYER_LENS.md`](THREE_LAYER_LENS.md). The 5 Cross-Cutting Systems below are infrastructure layers orthogonal to both lenses.
 
 ### 25 Entity Types + 5 Cross-Cutting Systems
+
+An Entity is a thing a user or the curriculum authors, or a record made for a user, with a type, a status and a visibility; a Ku is one of the 25 types. The full definition, and what is no Entity (User, Group, Askesis), is in [MODEL_ARCHITECTURE.md § What an Entity is](MODEL_ARCHITECTURE.md#what-an-entity-is).
 
 | EntityType | What It Is | UID Format | Ownership |
 |------------|-----------|-----------|-----------|

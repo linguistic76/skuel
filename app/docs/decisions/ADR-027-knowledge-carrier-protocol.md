@@ -1,6 +1,6 @@
 ---
 title: "ADR-027: KnowledgeCarrier Protocol"
-updated: 2026-09-04
+updated: 2026-12-21
 status: superseded
 category: decisions
 tags: [adr, decisions, protocol, knowledge, curriculum]
@@ -13,10 +13,14 @@ related: [ADR-017, ADR-023]
 
 > ⚠️ **This ADR's entire artifact is gone.** `KnowledgeCarrier` was implemented as decided
 > below, acquired no consumer, and was removed in the commit that deleted stale legacy
-> model docs and the unused protocol. Nothing replaced it: what the protocol was meant to
-> encode — that every domain type is a knowledge carrier — is carried today by `Entity`
-> being the universal base and by `EntityType`'s own trait methods
-> (`is_applied_knowledge()`, `is_curriculum_structure()`), not by a structural protocol.
+> model docs and the unused protocol. Nothing replaced it, and the idea it encoded — that
+> every domain type is a knowledge carrier — is not the design: a Ku is one entity type
+> among 25, and an Activity reaches knowledge through graph edges
+> ([ADR-046](ADR-046-activity-domains-not-ku-subtypes.md)). The protocol's last two methods,
+> `knowledge_relevance()` and `get_knowledge_uids()` on `Entity`, had no caller and were
+> deleted on 2026-12-21 ([the Entity base ledger](../roadmap/entity-base.md), row 1). Which
+> types are knowledge is answered by `EntityType`'s own trait methods (`is_knowledge()`,
+> `is_applied_knowledge()`, `is_curriculum_structure()`).
 >
 > Everything below this line is the record of the decision as made. The file paths it
 > names are what the change touched at the time, not where to look now.

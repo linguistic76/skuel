@@ -1,25 +1,34 @@
 """
-Entity - Common Fields and Methods for All Knowledge Types
-==========================================================
+Entity - Common Fields and Methods for Every Entity Type
+========================================================
 
-Base frozen dataclass shared by all 25 EntityType domain subclasses.
-Contains ~19 fields genuinely common to every manifestation of knowledge:
-Identity (5), Content (4), Status (1), Sharing (1), Meta (6), Embedding (3).
+An Entity is a thing a user or the curriculum authors, or a record made for a
+user (a report, an interaction). It has a type, a status and a visibility, and
+it is stored as an ``:Entity`` node with its type's label. A Ku is one of the 25
+types. A User owns Entities, a Group is a set of users, and an Askesis record is
+a user's settings: each has a frozen model of its own and is no Entity.
+
+``Entity`` is the base frozen dataclass of the 25 EntityType leaf models. It
+declares 19 fields: Identity (6), Content (4), Status (1), Sharing (1), Meta (4),
+Embedding (3).
 
 User ownership fields (user_uid, priority) live on UserOwnedEntity — the
-intermediate class for user-owned types (Activity Domains, Submissions, LifePath).
+intermediate class for user-owned types.
 
 Learning metadata, substance tracking, and curriculum-specific methods live
 on Curriculum (the intermediate class for curriculum-carrying types).
 
 Hierarchy:
-    Entity (~19 fields)
+    Entity (19 fields)
     ├── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
     │   ├── Task, Goal, Habit, Event, Choice, Principle
     │   ├── UserEntry (ADR-054), EntryReport, ActivityReport
+    │   ├── RevisedExercise, FormSubmission, Interaction
     │   └── LifePath
     ├── Curriculum(Entity) → PathStep, LearningPath, Exercise
-    └── Resource(Entity)
+    ├── Ku(Entity)
+    ├── Resource(Entity), FormTemplate(Entity)
+    └── the six Activity Templates (TaskTemplate, GoalTemplate, ...)
 
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
@@ -43,10 +52,14 @@ from core.utils.timestamp_helpers import as_utc, now_utc
 @dataclass(frozen=True, kw_only=True)
 class Entity:
     """
-    Base frozen dataclass for all knowledge types.
+    Base frozen dataclass of every entity type.
 
-    Contains ~19 fields shared by every EntityType manifestation:
-    Identity (5), Content (4), Status (1), Sharing (1), Meta (6), Embedding (3).
+    An Entity is a thing a user or the curriculum authors, or a record made
+    for a user: it has a type, a status and a visibility. A Ku is one type
+    among 25.
+
+    Declares the 19 fields every leaf inherits:
+    Identity (6), Content (4), Status (1), Sharing (1), Meta (4), Embedding (3).
 
     User ownership (user_uid, priority) lives on UserOwnedEntity.
     Learning metadata and substance tracking live on Curriculum.
@@ -96,10 +109,10 @@ class Entity:
     # =========================================================================
     uid: EntityUID
     title: str
-    # Base default is Ku-flavored for direct Entity/Curriculum construction only
-    # (tests, seed scripts). Concrete leaf models declare
-    # ``entity_type=EntityType.<X>`` on the class header; __init_subclass__ derives
-    # the field default and __post_init__ rejects a mismatch.
+    # A concrete leaf declares ``entity_type=EntityType.<X>`` on its class header;
+    # __init_subclass__ derives its field default and __post_init__ rejects a
+    # mismatch. The default below is taken only by Entity, UserOwnedEntity or
+    # Curriculum constructed directly, which no production code does.
     entity_type: EntityType = EntityType.KU
     parent_entity_uid: EntityUID | None = None  # Derivation chain — what Entity this was based on
     domain: Domain = Domain.KNOWLEDGE
@@ -226,18 +239,6 @@ class Entity:
     def is_shareable(self) -> bool:
         """Only completed entities can be shared (quality control)."""
         return self.status == EntityStatus.COMPLETED
-
-    # =========================================================================
-    # KNOWLEDGE CARRIER PROTOCOL
-    # =========================================================================
-
-    def knowledge_relevance(self) -> float:
-        """Entity IS knowledge — always returns 1.0."""
-        return 1.0
-
-    def get_knowledge_uids(self) -> tuple[str, ...]:
-        """Entity IS knowledge — returns its own UID."""
-        return (self.uid,)
 
     # =========================================================================
     # GENERIC BUSINESS LOGIC (applies to all entity types)

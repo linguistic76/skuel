@@ -46,7 +46,7 @@ class ChoiceOptionRequest(BaseModel):
 
 
 class ChoiceCreateRequest(CreateRequestBase):
-    """Create a Choice entity (knowledge about decisions you make)."""
+    """Create a Choice entity (a decision you make)."""
 
     title: str = Field(min_length=1, max_length=200, description="Choice title")
     description: str = Field(min_length=1, max_length=1000, description="Choice description")

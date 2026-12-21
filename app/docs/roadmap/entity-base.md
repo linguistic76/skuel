@@ -1,0 +1,210 @@
+---
+title: "The Entity Base Without the Ku's Shape — Ledger"
+updated: 2026-12-21
+status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; row 1 (the wording, the definition, two caller-less methods) in its PR; rows 4, 6, 7 and 10 each wait on one answer from Mike"
+registered: 2026-12-21
+---
+
+# The Entity Base Without the Ku's Shape — Ledger
+
+**Status:** ACTIVE. Mike asked for the plan and its building on 2026-12-21. One pull request per
+row ([Working Through an Arc](../development/ARC_WORKFLOW.md)). The **Status** column of
+[§ The rows](#the-rows) is the progress ledger.
+**Measured on:** `main` at `02fac7fdd`, 2026-12-21, and the live graph the same day (read-only).
+Every figure below is dated and is a hypothesis: re-measure it before relying on it.
+
+## Why this arc exists
+
+On 2026-02-10 SKUEL decided "Everything is a Ku": one `Ku` model, one status list, one node label
+([ADR-041](../decisions/ADR-041-unified-ku-model.md)). Within two weeks that was taken apart. The
+Ku base became `Entity`, each type got its own model, and on 2026-03-06 ADR-041's Phase 9 said it
+in words: Entity is the universal base and Ku is one type of Entity.
+[ADR-046](../decisions/ADR-046-activity-domains-not-ku-subtypes.md) added that an Activity reaches
+knowledge through graph edges, not by being a kind of it.
+
+`Entity` was made by slimming and renaming the old Ku base, and some of the Ku's shape stayed on
+it. The over-engineering review of 2026-12-15 found it at three depths: wording that calls every
+type "knowledge", defaults and fields that only some types use, and one enum name (`NonKuDomain`)
+that reads right only if everything else is a Ku. This arc removes that residue. It is the third
+item of the review, after the values page ([VALUES.md](../design-principles/VALUES.md)) and the
+DTO tier ([its ledger](done/dto-tier-retirement.md)), and it follows
+[the groundwork](done/entity-base-groundwork.md) that was built so a field could leave a type
+without a vault sync deleting anything.
+
+The values direct how each row is done: a change that leaves SKUEL smaller and still working
+counts as much as one that adds, and a new check or script is asked the four questions before it
+is written.
+
+## What an Entity is
+
+An Entity is a thing a user or the curriculum authors, or a record made for a user (a report, an
+interaction). It has a type, a status and a visibility, and it is stored as an `:Entity` node
+with its type's label. A Ku is one of the 25 types. A User owns Entities, a Group is a set of
+users, and an Askesis record is a user's settings: each has a frozen model of its own and is no
+Entity.
+
+The sentence handed over from the DTO arc also gave every Entity "an owner" and "a place in
+search". Neither holds for all 25: curriculum has no owner
+([ADR-091](../decisions/ADR-091-one-door-for-curriculum.md) S1), and search covers 12 types
+([SEARCH_ARCHITECTURE.md](../architecture/SEARCH_ARCHITECTURE.md)). They are left out.
+
+## The rulings
+
+| When | Mike's ruling |
+|---|---|
+| 2026-12-15 | "Everything is a Ku" is fine as a way of thinking. The design is that a Ku is an atomic unit of knowledge. |
+| 2026-12-15 | The vector leaves the model in this work: "yes". (Row 5.) |
+| 2026-12-15 | User, Group and Askesis stay outside `Entity`: "Yes". |
+| 2026-12-16 | A Task carrying a `domain` is correct. A domain is a category. Each of the Activity Domains carries the field, and so does a Ku. |
+| 2026-12-16 | The shared status list stays a separate question. It is not in this arc. |
+| 2026-12-21 | "Make a plan to implement #3 and then implement the plan." |
+
+Standing rulings the rows rest on: staged work is kept by default and retired only on evidence;
+a value its model refuses fails the read
+([ADR-092](../decisions/ADR-092-one-model-one-reader.md) D8.1); a moved read keeps `main`'s
+answer unless Mike ruled otherwise; the live graph is written only on his word.
+
+## Questions for Mike
+
+Each has a recommendation. A row that waits on one says so in its Status cell. The rows that wait
+on none are built first.
+
+1. **What does an Activity hold when no category was chosen?** (Row 6.) Today `Entity.domain`
+   defaults to `knowledge`, so a Task nobody categorised stores `domain: "knowledge"`. The enum
+   already has a word for this (`Domain.is_subject_area()` calls `knowledge` "the `Entity`
+   model's default when no subject was authored"). *Recommended:* no category is stored as no
+   category (`domain` may be absent and reads as `None`); a category is one of the subject areas
+   (`personal`, `health`, `tech` …); the `knowledge` stored on live Activity nodes by default is
+   removed once, because no person chose it.
+2. **How do stored keys leave the live graph when a field leaves a type?** (Rows 6 to 9.) A
+   stored key that is no longer a field is read by nothing, and the stored-value census reports
+   it. *Recommended:* each row that takes a field off a type ships a one-shot script with a dry
+   run, in `scripts/migrations/`, that removes that key from that type's nodes; Mike runs it, or
+   says the word for it to be run, after reading the dry run. No migration record and no boot
+   guard: a leftover key breaks no read.
+3. **What is `NonKuDomain` called?** (Row 4.) Its docstring says what it means: "domains outside
+   the Entity model hierarchy". *Recommended:* `NonEntityDomain`.
+4. **Is `created_at` a required stored property?** (Row 10.) The model answers "now" for a node
+   that stores none, so such a node reads as created at the moment of each read. Every live
+   `:Entity` node stores both stamps (measured below). *Recommended:* yes for both `created_at`
+   and `updated_at`: a create stamps them as it does today, and a stored node without one is
+   refused by its read and named by the census, like any other required property.
+
+Not asked here, because it reaches further than this arc: whether the `Domain` enum should be
+split into subject areas and system areas. It is filed (see [§ Left out](#left-out-on-purpose)).
+
+## The rows
+
+| # | Row | What it does | Waits on | Status |
+|---|---|---|---|---|
+| 1 | The wording, the definition, two caller-less methods | `entity.py` and `EntityType` stop calling every type "knowledge"; the sentence above is written where the base is defined and in the architecture doc; `knowledge_relevance()` and `get_knowledge_uids()` are deleted. No behaviour change. Carries this ledger. | nothing | **in its PR** ([§ Row 1](#row-1-the-wording-the-definition-two-caller-less-methods)) |
+| 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; `Entity(...)` and `Curriculum(...)` built directly must name one. | nothing | open |
+| 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the stubs and the caller-less predicates leave, or move to the type they describe. | nothing | open |
+| 4 | `NonKuDomain` is renamed | One mechanical rename across code, tests, docs and skills. | question 3 | open |
+| 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | open |
+| 6 | `domain` with no default category | Built as question 1 is answered. | questions 1, 2 | open |
+| 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it. | question 2 | open |
+| 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | question 2 | open |
+| 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then one home for them. | question 2 if a field moves | open |
+| 10 | `created_at` and `updated_at` | Built as question 4 is answered. | question 4 | open |
+| 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | open |
+
+A row whose Status says "open" and whose question is unanswered is skipped for the next row that
+waits on nothing. Rows 6 to 9 are review-first: the session measures, writes its table here, and
+puts any change in what a page or a file's sync answers to Mike before building it.
+
+## Measured, 2026-12-21
+
+**The code, on `02fac7fdd`.**
+
+- 25 leaf classes: 13 extend `UserOwnedEntity`, three extend `Curriculum` (`PathStep`,
+  `LearningPath`, `Exercise`), and nine extend `Entity` directly (`Ku`, `Resource`,
+  `FormTemplate` and the six templates).
+- `knowledge_relevance` and `get_knowledge_uids`: defined in `core/models/entity.py`, named
+  nowhere else in code or tests (`git grep` of both names).
+- `Entity(…)`, `Curriculum(…)` or `UserOwnedEntity(…)` built directly: no production site; 36
+  lines in 6 test files.
+- Methods on `Entity` with no caller outside `core/models` (attribute reads in `core`,
+  `adapters`, `ui`, `services_bootstrap`, `scripts`; tests in brackets): `is_processing` 0 (0),
+  `is_failed` 0 (0), `is_shareable` 0 (0), `is_draft` 0 (0), `is_archived` 0 (0), `has_tag` 0
+  (0), `matches_domain` 0 (0), `is_updated` 0 (1). The stubs `substance_score()` and
+  `needs_review()` are called only on a `Curriculum` or a `Principle`, each of which defines its
+  own. A count of attribute names is a ceiling: another class with a method of the same name is
+  counted too.
+- `NonKuDomain`: 233 mentions in production code, 53 in tests, 49 in docs, 9 in skills and
+  `CLAUDE.md`; 61 files.
+- `entity.embedding` is read in two places in `core/` (`base_ai_service.py`,
+  `curriculum_similarity.py`); `embedding_model` and `embedding_updated_at` are read by no model
+  reader, only by the embedding writer's own Cypher.
+- `parent_entity_uid` has one writer (`TeacherReviewService`, on a `RevisedExercise`) and one
+  reader (`entity_to_response`, with `is_derived`). `created_by` is read by the activity report
+  page and by `entity_to_response`.
+- The vault door stores a note's body as `content` where the type's ingestion config extracts
+  it, and as a `:Content` subtree plus `word_count` where the config chunks it
+  (`core/services/ingestion/preparer.py`, `batch.py`, `unified_ingestion_service.py`).
+
+**The live graph, read-only, 2026-12-21** (`:Entity` nodes per `entity_type`; a count is the
+number of nodes holding the property at all, the bracket what it holds). No LifePath or
+FormTemplate node exists.
+
+| Type | Nodes | `domain` | `content` | `summary` | `word_count` | `parent_entity_uid` | `created_by` | `embedding` |
+|---|---|---|---|---|---|---|---|---|
+| task | 75 | 75 (`knowledge`) | 0 | 75 (all empty) | 75 (all 0) | 0 | 0 | 75 |
+| event | 5 | 5 (`knowledge`) | 0 | 5 (empty) | 5 (0) | 0 | 0 | 5 |
+| goal | 2 | 2 (`knowledge`) | 0 | 2 (empty) | 2 (0) | 0 | 0 | 2 |
+| habit | 4 | 4 (`knowledge`) | 0 | 4 (empty) | 4 (0) | 0 | 0 | 4 |
+| principle | 1 | 1 (`knowledge`) | 0 | 1 (empty) | 1 (0) | 0 | 0 | 1 |
+| choice | 8 | 8 (`personal`) | 0 | 8 (empty) | 8 (0) | 0 | 0 | 8 |
+| user_entry | 77 | 77 (`knowledge`) | 77 (39 with text) | 77 (empty) | 77 (39 above 0) | 0 | 54 | 34 |
+| activity_report | 2 | 2 (`knowledge`) | 0 | 2 (empty) | 2 (0) | 0 | 1 | 0 |
+| entry_report | 2 | 0 | 0 | 0 | 0 | 0 | 2 | 0 |
+| revised_exercise | 1 | 1 (`knowledge`) | 0 | 1 (empty) | 1 (0) | 1 | 1 | 1 |
+| interaction | 6 | 6 (`knowledge`) | 0 | 6 (empty) | 6 (0) | 0 | 0 | 0 |
+| form_submission | 1 | 1 (`knowledge`) | 0 | 1 (empty) | 1 (0) | 0 | 0 | 0 |
+| ku | 121 | 0 | 0 | 0 | 121 (33 above 0) | 0 | 0 | 121 |
+| path_step | 25 | 12 (`personal`, `spiritual`) | 0 | 0 | 25 (22 above 0) | 0 | 0 | 25 |
+| learning_path | 2 | 2 (`personal`) | 0 | 2 (with text) | 0 | 0 | 2 | 2 |
+| exercise | 14 | 14 (`personal`) | 0 | 0 | 0 | 0 | 0 | 14 |
+| resource | 14 | 0 | 14 (with text) | 0 | 0 | 0 | 0 | 14 |
+| the six templates | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Every one of the 376 nodes stores `created_at` and `updated_at`.
+
+What the table says: a node written by the app's create path stores every default of the base
+(an empty `summary`, a `word_count` of 0, `domain: "knowledge"`), and a node written by the
+content-vault sync stores only what its file authored. `content` is held by two types, a
+non-empty `summary` by one, a `word_count` above 0 by three, `parent_entity_uid` by one.
+
+## Row 1: the wording, the definition, two caller-less methods
+
+**What it changes.** No behaviour.
+
+- `core/models/entity.py`: the module and class docstrings describe a base for every entity type,
+  not "all knowledge types", and carry the definition of an Entity; the comment on `entity_type`
+  says what the default is for without calling it "Ku-flavored".
+- `knowledge_relevance()` and `get_knowledge_uids()` are deleted. They implemented the
+  `KnowledgeCarrier` protocol of
+  [ADR-027](../decisions/ADR-027-knowledge-carrier-protocol.md), which was deleted with no
+  consumer; they answered `1.0` and the entity's own uid for a Task as for a Ku.
+- `core/models/enums/entity_enums.py`: the `EntityType` docstring describes each Activity type as
+  what it is; `ContentOrigin` classifies entity types, not "KuTypes".
+- Two request-model docstrings that describe a Choice and a Principle as "knowledge about".
+- `docs/architecture/MODEL_ARCHITECTURE.md` and ADR-027's banner, where they repeat the wording.
+
+**Not in this row:** the `EntityType.KU` default itself (row 2), any other method (row 3), any
+field.
+
+## Left out, on purpose
+
+- **`EntityStatus`.** One status list of 14 serves all 25 types, and the status-guarded writes
+  ([ADR-087](../decisions/ADR-087-status-guarded-conditional-writes.md)) are built on it. Mike
+  ruled on 2026-12-16 that it stays a separate question.
+- **Splitting the `Domain` enum.** It holds system areas (`tasks`, `habits`, `finance`, `system`,
+  `all`) beside subject areas (`tech`, `health`, `spiritual`). Search facets and the relationship
+  registry read the system members. Row 6 changes the default and nothing else; the split is a
+  design question of its own.
+- **Kept, because it is not residue:** the universal `:Entity` label with a type label; the one
+  generic backend; the `entity_type` discriminator; Ku as a leaf; `ku_type` as a Cypher parameter
+  name where it names the Ku type.
+- **The facades** (the review's item 5) and **`UserContext`'s unread fields** (item 4) are their
+  own work.
