@@ -389,8 +389,6 @@ def create_learning_loop_detail_routes(
             return render_ps_not_found(uid)
 
         step, content_body = result.value
-        if not content_body and getattr(step, "content", None):
-            content_body = str(step.content)
 
         # Learning state
         is_marked_read = False

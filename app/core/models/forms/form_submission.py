@@ -6,7 +6,7 @@ Frozen dataclass for user-submitted form data. Extends UserOwnedEntity
 (not Submission) — stores structured JSON, not uploaded files.
 
 Hierarchy:
-    Entity (16 fields)
+    Entity (13 fields)
     └── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
         └── FormSubmission(UserOwnedEntity) +3 fields
 

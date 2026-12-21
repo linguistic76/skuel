@@ -60,7 +60,7 @@ def RecipientEntryCard(
         standing: The entry's derived review standing (its "reviewed" badges);
             ``None`` renders "Shared with you" alone.
     """
-    description = entry.description or entry.summary or ""
+    description = entry.description or ""
     return Div(
         PageHeader(entry.title or "Shared entry", subtitle=_attribution(entry, from_name)),
         Card(

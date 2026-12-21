@@ -1193,7 +1193,7 @@ class IngestionTracker:
         Three matching strategies in sequence. **Exact hash** catches pure
         renames. **Lexical similarity** over the exact pass's residual
         catches a note renamed and edited in the same sync: the gone node's
-        last-ingested body (``Entity.content``) is compared against each new
+        last-ingested body (``UserEntry.content``) is compared against each new
         markdown file's resolved on-disk content (word-shingle Jaccard), and
         only a MUTUAL best match at or above
         ``SIMILARITY_MOVE_THRESHOLD`` is matched — annotated with its score.
@@ -1392,7 +1392,7 @@ class IngestionTracker:
         """Similarity pass over the exact-hash residual (rename + edit in one sync).
 
         Comparison source is the gone node's own last-ingested body
-        (``Entity.content`` — already in the graph, no new storage) vs each
+        (``UserEntry.content`` — already in the graph, no new storage) vs each
         new markdown file's resolved on-disk content; scoring is cheap
         synchronous lexical similarity (word-shingle Jaccard), CORE-tier-safe
         — deliberately NOT embeddings. Only a mutual best match at or above

@@ -160,7 +160,6 @@ def create_exercises_api_routes(
                 "report_uid": report_entity.uid,
                 "submission_uid": report_request.submission_uid,
                 "exercise_uid": report_request.exercise_uid,
-                "content": report_entity.content,
             }
         )
 

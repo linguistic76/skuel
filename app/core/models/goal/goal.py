@@ -282,14 +282,14 @@ class Goal(UserOwnedEntity, entity_type=EntityType.GOAL):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the goal."""
-        text = self.description or self.vision_statement or self.summary or ""
+        text = self.description or self.vision_statement or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."
 
     def explain_existence(self) -> str:
         """Explain why this goal exists."""
-        return self.why_important or self.description or self.summary or f"goal: {self.title}"
+        return self.why_important or self.description or f"goal: {self.title}"
 
     @property
     def parent_goal_uid(self) -> str | None:

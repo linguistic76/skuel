@@ -32,9 +32,9 @@ from core.models.enums.entity_enums import EntityType
 # in-app update, --stale backfill), even against a legacy node that still
 # carries a content property.
 EMBEDDING_FIELD_MAPS: dict[EntityType, tuple[str, ...]] = {
-    EntityType.PATH_STEP: ("title", "intent", "description", "summary"),
-    EntityType.KU: ("title", "summary", "description"),
-    EntityType.RESOURCE: ("title", "author", "content", "summary"),
+    EntityType.PATH_STEP: ("title", "intent", "description"),
+    EntityType.KU: ("title", "description"),
+    EntityType.RESOURCE: ("title", "author", "content"),
     EntityType.TASK: ("title", "description"),
     EntityType.GOAL: ("title", "description", "vision_statement"),
     # HABIT: "name" was a phantom — Habit has no such field (its name IS
@@ -63,11 +63,8 @@ EMBEDDING_FIELD_MAPS: dict[EntityType, tuple[str, ...]] = {
     # The four maps below are HOLLOW (registered in PLANNED_EMBEDDING_MAPS,
     # ruled keep 2026-08-29): they name what the report-tier and forms vectors
     # WILL carry once ADR-074's event/label/publish/subscribe quartet exists.
-    # ENTRY_REPORT: was ("title", "content", "summary") — ``content`` and
-    # ``summary`` exist on the model (inherited from Entity) but both writers
-    # in EntryReportService populate ``processed_content`` and leave them at
-    # their defaults, so the old map would have embedded the title alone. The
-    # writer decides the field, not the dataclass.
+    # ENTRY_REPORT: both writers in EntryReportService put the report's text in
+    # ``processed_content``, the one body field the model holds.
     EntityType.ENTRY_REPORT: ("title", "processed_content"),
     # ACTIVITY_REPORT: ``processing_error`` is not content. ``annotation_mode``
     # discriminates additive commentary (``user_annotation``) from a sharing

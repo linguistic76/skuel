@@ -462,7 +462,7 @@ def clears_inline_body_for_label(label: str | None) -> bool:
     body was popped at ingest, so the :Content subtree is THE source of truth
     and a lingering inline ``content`` property is legacy to remove. Every
     other chunked parent (UserEntry — canon P3 additive substrate) keeps
-    ``Entity.content`` load-bearing, so a re-chunk must never strip it.
+    ``UserEntry.content`` load-bearing, so a re-chunk must never strip it.
     Unknown/absent label → ``False`` (preserve; never destroy data for a
     parent we can't classify).
     """

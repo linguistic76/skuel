@@ -77,7 +77,7 @@ class MockPrinciple:
 class MockKU:
     title: str
     content: str | None = None
-    summary: str | None = None
+    intent: str | None = None
 
 
 class TestBuildEmbeddingTextFromDict:
@@ -166,7 +166,7 @@ class TestBuildEmbeddingTextFromDict:
         data = {
             "title": "Python",
             "content": "Programming language",
-            "summary": "High-level",
+            "intent": "High-level",
         }
         result = build_embedding_text(EntityType.PATH_STEP, data)
         assert result == "Python\n\nHigh-level"
@@ -255,7 +255,7 @@ class TestBuildEmbeddingTextFromModel:
 
     def test_ku_model_with_all_fields_uses_double_newlines(self):
         # PATH_STEP entity vector = frontmatter only; model content is skipped (ADR-074)
-        ku = MockKU(title="Python", content="Programming language", summary="High-level")
+        ku = MockKU(title="Python", content="Programming language", intent="High-level")
         result = build_embedding_text(EntityType.PATH_STEP, ku)
         assert result == "Python\n\nHigh-level"
 
@@ -315,7 +315,7 @@ class TestSeparatorLogic:
     """Test separator logic for different entity types."""
 
     def test_ku_uses_double_newline(self):
-        data = {"title": "A", "description": "B", "summary": "C"}
+        data = {"title": "A", "intent": "B", "description": "C"}
         result = build_embedding_text(EntityType.PATH_STEP, data)
         assert "\n\n" in result
         assert result == "A\n\nB\n\nC"

@@ -960,19 +960,19 @@ async def populated_test_data(skuel_app: FastHTMLApp):
         {
             "uid": "ku.async-programming",
             "title": "Async Programming",
-            "summary": "Concurrent code patterns in Python",
+            "description": "Concurrent code patterns in Python",
             "domain": "programming",
         },
         {
             "uid": "ku.python-basics",
             "title": "Python Basics",
-            "summary": "Python fundamentals and syntax",
+            "description": "Python fundamentals and syntax",
             "domain": "programming",
         },
         {
             "uid": "ku.concurrency",
             "title": "Concurrency Patterns",
-            "summary": "Making code run in parallel",
+            "description": "Making code run in parallel",
             "domain": "programming",
         },
     ]
@@ -995,13 +995,13 @@ async def populated_test_data(skuel_app: FastHTMLApp):
                 MERGE (k:Entity {uid: $uid})
                 ON CREATE SET
                     k.title = $title,
-                    k.summary = $summary,
+                    k.description = $description,
                     k.domain = $domain,
                     k.created_at = datetime($created_at)
                 """,
                 uid=ku["uid"],
                 title=ku["title"],
-                summary=ku["summary"],
+                description=ku["description"],
                 domain=ku["domain"],
                 created_at=datetime.now().isoformat(),
             )
@@ -1095,7 +1095,7 @@ async def enrolled_user_with_lp(skuel_app: FastHTMLApp):
             MERGE (k:Entity:Ku {uid: $uid})
             SET k.title = 'Test Guided Concept',
                 k.entity_type = 'ku',
-                k.summary = 'A concept used to verify guided pipeline activation',
+                k.description = 'A concept used to verify guided pipeline activation',
                 k.status = 'active',
                 k.created_at = datetime($ts)
             """,
@@ -1165,7 +1165,7 @@ async def enrolled_user_with_lp(skuel_app: FastHTMLApp):
             MERGE (k:Entity:Ku {uid: $prereq_ku_uid})
             SET k.title = 'Test Guided Prerequisite',
                 k.entity_type = 'ku',
-                k.summary = 'What the guided step builds on',
+                k.description = 'What the guided step builds on',
                 k.status = 'active',
                 k.created_at = datetime($ts)
             WITH k

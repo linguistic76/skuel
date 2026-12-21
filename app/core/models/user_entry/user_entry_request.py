@@ -169,7 +169,6 @@ class UserEntryUpdateRequest(UpdateRequestBase):
 
     title: str | None = Field(default=None, min_length=1, max_length=200)
     content: str | None = None
-    summary: str | None = Field(default=None, max_length=500)
     description: str | None = None
     tags: list[str] | None = None
     metadata: dict[str, Any] | None = None

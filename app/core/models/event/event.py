@@ -198,14 +198,14 @@ class Event(UserOwnedEntity, entity_type=EntityType.EVENT):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the event."""
-        text = self.description or self.content or self.summary or ""
+        text = self.description or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."
 
     def explain_existence(self) -> str:
         """Explain why this event exists."""
-        return self.description or self.summary or f"event: {self.title}"
+        return self.description or f"event: {self.title}"
 
     # =========================================================================
     # DISPLAY

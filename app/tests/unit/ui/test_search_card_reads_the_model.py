@@ -1,7 +1,7 @@
 """The search card shows an entity as its model reads it.
 
 Each entity is read from stored properties by the mapper, as the search hub's reads
-read it, and drawn by the card renderer: the description, or the content when no
+read it, and drawn by the card renderer: the description, or for a type that holds one its content when no
 description is stored (an empty description draws neither), cut at 200 characters; the
 title as stored; a badge naming the kind. A card that is only what it shows (a lesson
 body's passage, folded to its step) draws its own title and passage.
@@ -17,6 +17,7 @@ from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.entity import Entity
 from core.models.ku.ku import Ku
 from core.models.pathways.path_step import PathStep
+from core.models.user_entry.user_entry import UserEntry
 from core.ports.query_types import SearchCard, SearchHit
 from ui.search.components import _render_result_card
 
@@ -37,12 +38,18 @@ def test_the_description_is_shown() -> None:
     )
 
 
-def test_the_content_is_shown_when_no_description_is_stored() -> None:
-    assert _description(_card(PathStep, content="The lesson body")) == "The lesson body"
+def test_an_entry_shows_its_content_when_no_description_is_stored() -> None:
+    assert _description(_card(UserEntry, user_uid="user_x", content="What I wrote")) == (
+        "What I wrote"
+    )
 
 
 def test_an_empty_description_shows_neither() -> None:
-    assert _description(_card(PathStep, description="", content="The lesson body")) is None
+    assert _description(_card(UserEntry, user_uid="user_x", description="", content="Body")) is None
+
+
+def test_a_type_with_no_content_shows_no_description() -> None:
+    assert _description(_card(PathStep)) is None
 
 
 def test_the_description_is_cut_at_200_characters() -> None:

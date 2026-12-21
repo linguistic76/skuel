@@ -208,7 +208,7 @@ class BatchChunkingService:
 
         content, _metadata = chunk_result.value
         # Popped-body domains (Ku/PS) may clear a legacy inline body; every
-        # other parent (UserEntry) keeps Entity.content load-bearing.
+        # other parent (UserEntry) keeps UserEntry.content load-bearing.
         stored = await self.content_adapter.store_content_with_chunks(
             parent_uid,
             content,

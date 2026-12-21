@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # How Askesis Works
@@ -150,7 +150,7 @@ The bundle is the **scope window**. Every pedagogical decision operates within i
 
 **Partial failure tolerance:** All 7 entity services (path steps, KUs, habits, tasks, events, principles, LP) are required at construction — missing services cause a clear construction-time error rather than silent empty bundles at query time. At runtime, the bundle fetches entities in parallel via `asyncio.gather(return_exceptions=True)`. If any individual fetch fails (e.g., a network timeout), that collection defaults to empty — the bundle is built from whatever succeeds. Resource fetching also degrades gracefully — a failed read yields an empty resource list, and a Resource whose stored properties hold a value its field cannot read fails that read, so the bundle cites nothing. A minimal bundle (just the PathStep) still enables GuidanceMode decisions like OUT_OF_SCOPE and REDIRECT_TO_CURRICULUM.
 
-**Token truncation:** `curriculum_context_text` (concatenated PathStep content + Resource references) is truncated to `AskesisTokenBudget.MAX_CURRICULUM_CHARS` (~2500 tokens) to prevent exceeding LLM context windows when bundles are large.
+**Token truncation:** `curriculum_context_text` (the cited resources, as references; a step's lesson body is held as its content chunks and reaches a prompt through chunk retrieval, not through the bundle) is truncated to `AskesisTokenBudget.MAX_CURRICULUM_CHARS` (~2500 tokens) to prevent exceeding LLM context windows when bundles are large.
 
 If no bundle is available (no active PS, or the PS's stored properties do not read as a PathStep), Askesis falls back to context-aware LLM generation without the Socratic layer.
 

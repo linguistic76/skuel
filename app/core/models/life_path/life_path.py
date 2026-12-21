@@ -107,7 +107,7 @@ class LifePath(UserOwnedEntity, entity_type=EntityType.LIFE_PATH):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the life path."""
-        text = self.description or self.content or self.summary or ""
+        text = self.description or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."

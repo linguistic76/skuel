@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-01
+updated: 2026-12-21
 ---
 
 # PathStep Content Architecture
@@ -8,7 +8,7 @@ updated: 2026-12-01
 >>>
 
 **The embedding split (ADR-074):** the PathStep **entity** vector is built from
-frontmatter fields only (`title`, `intent`, `description`, `summary`) on every trigger
+frontmatter fields only (`title`, `intent`, `description`) on every trigger
 path — ingest, in-app update, backfill. Body-content semantics live in the
 **ContentChunk** vectors. One recipe, all triggers.
 

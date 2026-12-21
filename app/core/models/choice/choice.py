@@ -182,16 +182,14 @@ class Choice(UserOwnedEntity, entity_type=EntityType.CHOICE):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the choice."""
-        text = self.description or self.content or self.summary or ""
+        text = self.description or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."
 
     def explain_existence(self) -> str:
         """Explain why this choice exists."""
-        return (
-            self.decision_rationale or self.description or self.summary or f"choice: {self.title}"
-        )
+        return self.decision_rationale or self.description or f"choice: {self.title}"
 
     # =========================================================================
     # DISPLAY

@@ -32,6 +32,7 @@ from core.models.goal.milestone import Milestone
 from core.models.ku.ku import Ku
 from core.models.task.task import Task
 from core.models.user.user import User
+from core.models.user_entry.user_entry import UserEntry
 
 _UID = "task_0123456789abcdef"
 
@@ -71,7 +72,6 @@ def _refusal(
         pytest.param("goal_progress_contribution", "0.5", id="float-holding-a-numeric-string"),
         pytest.param("knowledge_mastery_check", "true", id="bool-holding-a-string"),
         pytest.param("title", 1984, id="str-holding-a-number"),
-        pytest.param("content", 42, id="str-holding-a-number-the-model-would-split"),
         pytest.param("user_uid", 7, id="newtype-of-str-holding-a-number"),
         pytest.param("duration_minutes", 15.0, id="int-holding-a-whole-float"),
         pytest.param("duration_minutes", True, id="int-holding-a-bool"),
@@ -90,6 +90,16 @@ def test_a_value_its_type_cannot_read_refuses_the_read(field: str, stored: objec
         field,
         stored,
     )
+
+
+def test_an_entry_whose_content_is_a_number_refuses_the_read() -> None:
+    """The entry counts its content's words when it is built; the read refuses first."""
+    refusal = _refusal(
+        {"uid": "ue_0123456789abcdef", "title": "E", "user_uid": "user_x", "content": 42},
+        UserEntry,
+    )
+
+    assert (refusal.entity_class, refusal.field, refusal.value) == ("UserEntry", "content", 42)
 
 
 def test_a_time_it_cannot_parse_refuses_the_read() -> None:

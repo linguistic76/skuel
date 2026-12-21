@@ -68,9 +68,8 @@ class EntryReport(UserOwnedEntity, entity_type=EntityType.ENTRY_REPORT):
     # =========================================================================
     # REPORT-SPECIFIC FIELDS
     # =========================================================================
-    # LLM/teacher-generated analysis lives on ``processed_content`` (not the
-    # inherited ``Entity.content`` field, which is reserved for user-drafted
-    # text). Written by ``create_report_node`` as ``processed_content: $feedback``.
+    # LLM/teacher-generated analysis. Written by ``create_report_node`` as
+    # ``processed_content: $feedback``.
     processed_content: str | None = None
     report_generated_at: datetime | None = None
     # PROJECTION from the REPORT_FOR edge on read by

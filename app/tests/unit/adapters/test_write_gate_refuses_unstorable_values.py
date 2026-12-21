@@ -299,6 +299,9 @@ class TestTheVaultDoorRefusesTheFileNotTheBatch:
             Path("t.md"),
             INGESTION_TEST_OWNER,
         )
+        prepared.pop(
+            "content", None
+        )  # the sync moves a chunked type's body into its content chunks before the upsert
 
         items, refused = prepare_batch_items([prepared], PathStep)
 
@@ -323,6 +326,9 @@ class TestTheVaultDoorRefusesTheFileNotTheBatch:
             Path("t.md"),
             INGESTION_TEST_OWNER,
         )
+        prepared.pop(
+            "content", None
+        )  # the sync moves a chunked type's body into its content chunks before the upsert
 
         items, refused = prepare_batch_items([prepared], PathStep)
 
@@ -363,6 +369,9 @@ class TestTheVaultDoorRefusesTheFileNotTheBatch:
             Path("item.md"),
             INGESTION_TEST_OWNER,
         )
+        prepared.pop(
+            "content", None
+        )  # the sync moves a chunked type's body into its content chunks before the upsert
         assert validate_entity_data(entity_type, prepared, Path("item.md")).is_ok
 
         items, refused = prepare_batch_items([prepared], model_class)

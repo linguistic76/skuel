@@ -490,8 +490,7 @@ assessment_score: float | None                     # 0.0-1.0 when the exercise c
 author_uid: str | None                             # the teacher for HUMAN reports; None for LLM
 ```
 
-The report body is `processed_content`; the inherited `Entity.content` is reserved for
-user-drafted text. The owner (`user_uid`) is the student.
+The report body is `processed_content`, the one body field a report holds. The owner (`user_uid`) is the student.
 
 `assessment_outcome` (`AssessmentOutcome` enum from `learning_enums.py`) makes each report
 self-describing — the report records what decision was made, not just feedback text.

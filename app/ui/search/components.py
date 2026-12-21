@@ -1371,8 +1371,11 @@ def _render_result_card(result: SearchHit | SearchCard, viewer_uid: str | None =
     if isinstance(result, SearchHit):
         entity = result.entity
         title = entity.title
+        # An entry or a resource with no description shows the start of its body.
         description = (
-            entity.description if entity.description is not None else entity.content
+            entity.description
+            if entity.description is not None
+            else getattr(entity, "content", None)
         ) or ""
         graph_context = result.graph_context
     else:

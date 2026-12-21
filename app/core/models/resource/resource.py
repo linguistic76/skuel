@@ -35,6 +35,11 @@ class Resource(Entity, entity_type=EntityType.RESOURCE):
     """
 
     # =========================================================================
+    # BODY
+    # =========================================================================
+    content: str | None = None  # The body of its vault file, kept whole on the node
+
+    # =========================================================================
     # SOURCE
     # =========================================================================
     source_url: str | None = None  # URL to the original resource
@@ -59,7 +64,7 @@ class Resource(Entity, entity_type=EntityType.RESOURCE):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the resource."""
-        text = self.description or self.content or self.summary or ""
+        text = self.description or self.content or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."

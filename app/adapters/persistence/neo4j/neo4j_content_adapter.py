@@ -5,7 +5,7 @@ Neo4j Content Adapter
 Persists the (Entity)-[:HAS_CONTENT]->(Content)-[:HAS_CHUNK]->(ContentChunk)
 subtree. Write path: ingestion / batch re-chunk via ``store_content_with_chunks``
 (MERGE upsert — ADR-074); embedding worker reads freshness and stores chunk
-vectors here. Display reads use the inline ``Entity.content`` field, not this
+vectors here. Display reads use the inline ``UserEntry.content`` field, not this
 adapter; re-chunk body reads go through ``BatchChunkingBackend``.
 
 A :Content node has no uid: it is one-to-one with its entity and is reached only
@@ -115,7 +115,7 @@ class Neo4jContentAdapter:
         ``chunks_body_content`` types whose body was popped at ingest): the
         :Content subtree is THE body source of truth, so any legacy inline
         ``content`` property is removed. ``False`` (UserEntry, canon P3): the
-        inline ``Entity.content`` stays load-bearing (/gradebook, the journal
+        inline ``UserEntry.content`` stays load-bearing (/gradebook, the journal
         digest) and the subtree is an additive retrieval substrate — the
         entity property is never touched.
 

@@ -543,9 +543,7 @@ class ExploreOrchestrator:
                     ku_detail = await self._ku.get_ku(current_ku["uid"])
                     detail = ku_detail.value if ku_detail.is_ok else None
                     excerpt = getattr(detail, "description", None) or ""
-                    minutes = self._estimate_reading_minutes(
-                        getattr(detail, "content", None) or excerpt
-                    )
+                    minutes = self._estimate_reading_minutes(excerpt)
                     current_ku["reading_minutes"] = minutes
                     featured = {
                         "uid": current_ku["uid"],
@@ -580,9 +578,7 @@ class ExploreOrchestrator:
                 "uid": getattr(first_library_ku, "uid", ""),
                 "title": getattr(first_library_ku, "title", "") or "",
                 "excerpt": excerpt,
-                "reading_minutes": self._estimate_reading_minutes(
-                    getattr(first_library_ku, "content", None) or excerpt
-                ),
+                "reading_minutes": self._estimate_reading_minutes(excerpt),
                 "status_label": "From the library",
                 "why_now": (
                     "A starting point from the library — enroll in a path step "

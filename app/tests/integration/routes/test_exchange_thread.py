@@ -157,7 +157,7 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
             CREATE (rp:Entity:EntryReport {
                 uid: $r_private, entity_type: 'entry_report', title: 'Reflection',
                 status: 'completed', visibility: 'public',
-                content: 'My own notes',
+                processed_content: 'My own notes',
                 created_at: datetime() - duration('PT2H'), updated_at: datetime(), user_uid: s.uid
             })
             CREATE (re:Entity:RevisedExercise {

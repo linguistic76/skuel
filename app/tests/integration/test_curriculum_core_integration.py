@@ -388,7 +388,7 @@ class TestCurriculumRelationships:
                     entity_type: 'ku',
                     uid: 'ku.python-basics',
                     title: 'Python Basics',
-                    content: 'Basic Python',
+                    description: 'Basic Python',
                     domain: 'tech',
                     created_at: datetime(),
                     updated_at: datetime()
@@ -397,7 +397,7 @@ class TestCurriculumRelationships:
                     entity_type: 'ku',
                     uid: 'ku.python-advanced',
                     title: 'Advanced Python',
-                    content: 'Advanced Python',
+                    description: 'Advanced Python',
                     domain: 'tech',
                     created_at: datetime(),
                     updated_at: datetime()
@@ -484,7 +484,7 @@ class TestCurriculumUserIntegration:
                     entity_type: 'ku',
                     uid: 'ku.python-basics',
                     title: 'Python Basics',
-                    content: 'Basic Python',
+                    description: 'Basic Python',
                     domain: 'tech',
                     created_at: datetime(),
                     updated_at: datetime()
@@ -549,7 +549,7 @@ class TestCurriculumContextBuilder:
                     entity_type: 'ku',
                     uid: 'ku.python-basics',
                     title: 'Python Basics',
-                    content: 'Basic Python',
+                    description: 'Basic Python',
                     domain: 'tech',
                     created_at: datetime(),
                     updated_at: datetime()
@@ -558,7 +558,7 @@ class TestCurriculumContextBuilder:
                     entity_type: 'ku',
                     uid: 'ku.advanced-python',
                     title: 'Advanced Python',
-                    content: 'Advanced Python',
+                    description: 'Advanced Python',
                     domain: 'tech',
                     created_at: datetime(),
                     updated_at: datetime()
@@ -567,7 +567,7 @@ class TestCurriculumContextBuilder:
                     entity_type: 'ku',
                     uid: 'ku.testing',
                     title: 'Testing',
-                    content: 'Testing knowledge',
+                    description: 'Testing knowledge',
                     domain: 'tech',
                     created_at: datetime(),
                     updated_at: datetime()
@@ -750,7 +750,7 @@ class TestCurriculumContextBuilder:
                     entity_type: 'ku',
                     uid: 'ku.python',
                     title: 'Python',
-                    content: 'Python programming',
+                    description: 'Python programming',
                     created_at: datetime(),
                     updated_at: datetime()
                 })
@@ -758,7 +758,7 @@ class TestCurriculumContextBuilder:
                     entity_type: 'ku',
                     uid: 'ku.testing',
                     title: 'Testing',
-                    content: 'Testing knowledge',
+                    description: 'Testing knowledge',
                     created_at: datetime(),
                     updated_at: datetime()
                 })

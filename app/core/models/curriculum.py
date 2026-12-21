@@ -31,7 +31,7 @@ Adds ~24 fields to Entity:
 - Cache (2): _cached_substance_score, _substance_cache_timestamp
 
 Hierarchy:
-    Entity (16 fields)
+    Entity (13 fields)
     ├── Ku(Entity) +6 fields                           ← EntityType.KU (lightweight, no curriculum metadata)
     └── Curriculum(Entity) +24 fields, ~30 methods     ← BASE CLASS
         ├── PathStep(Curriculum) +9 fields             ← EntityType.PATH_STEP
@@ -176,14 +176,14 @@ class Curriculum(Entity):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the curriculum content."""
-        text = self.description or self.content or self.summary or ""
+        text = self.description or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."
 
     def explain_existence(self) -> str:
         """Explain why this curriculum exists."""
-        return self.description or self.summary or f"curriculum: {self.title}"
+        return self.description or f"curriculum: {self.title}"
 
     # =========================================================================
     # LEARNING METHODS

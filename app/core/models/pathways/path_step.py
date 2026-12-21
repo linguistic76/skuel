@@ -81,6 +81,9 @@ class PathStep(Curriculum, entity_type=EntityType.PATH_STEP):
     # INTENT
     # =========================================================================
     intent: str | None = None  # Learning intent for this step
+    # The number of words in the lesson body, counted by the vault sync when it
+    # moves the body into the step's content chunks.
+    word_count: int = 0
 
     # =========================================================================
     # NOUS TOPIC MEMBERSHIP
@@ -143,7 +146,7 @@ class PathStep(Curriculum, entity_type=EntityType.PATH_STEP):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the path step."""
-        text = self.intent or self.description or self.content or self.summary or ""
+        text = self.intent or self.description or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."

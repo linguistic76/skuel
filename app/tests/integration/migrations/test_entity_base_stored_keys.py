@@ -2,11 +2,14 @@
 
 ``scripts/migrations/entity_base_stored_keys_2026_12.py`` takes a key off the nodes of
 the types that do not declare it, or a value no door accepts. Its first entry:
-``domain: "knowledge"`` on any entity, which names a kind and is no category.
+``domain: "knowledge"`` on any entity, which names a kind and is no category. Then
+``content``, ``summary`` and ``word_count``, each on the types whose model does not
+declare it.
 
 Held here: the census counts those nodes by type and writes nothing; the removal takes
-the value off them and touches nothing else (a subject area, another key); a second run
-finds nothing; and a Task created through the production backend stores no ``domain``.
+the value off them and touches nothing else (a subject area, another key, the same key
+on a type that declares it); a second run finds nothing; and a Task created through the
+production backend stores none of the four.
 """
 
 from __future__ import annotations
@@ -106,7 +109,10 @@ async def test_the_census_counts_the_default_by_type_and_writes_nothing(
     counts = await migration.census(neo4j_driver)
 
     assert counts == {
-        "domain = 'knowledge'": {"goal": 1, "ku": 1, "path_step": 1, "task": 2, "user_entry": 1}
+        "domain = 'knowledge'": {"goal": 1, "ku": 1, "path_step": 1, "task": 2, "user_entry": 1},
+        "content": {},
+        "summary": {},
+        "word_count": {},
     }
     assert await _stored(neo4j_driver) == before
 
@@ -145,11 +151,121 @@ async def test_a_second_run_finds_nothing(seeded, neo4j_driver) -> None:
     migration = _load()
     await migration.remove(neo4j_driver)
 
-    assert await migration.census(neo4j_driver) == {"domain = 'knowledge'": {}}
+    assert await migration.census(neo4j_driver) == {
+        "domain = 'knowledge'": {},
+        "content": {},
+        "summary": {},
+        "word_count": {},
+    }
     assert await migration.remove(neo4j_driver) == 0
 
 
-async def test_a_created_task_stores_no_domain(clean_neo4j, neo4j_driver) -> None:
+# uid, label, entity_type, the three keys as stored (None = no key)
+BODY_SEEDS: list[tuple[str, str, str, str | None, str | None, int | None]] = [
+    # An Activity created before the base lost the three: an empty summary and a count of 0.
+    ("task_00000000000000b1", "Task", "task", None, "", 0),
+    ("goal_00000000000000b1", "Goal", "goal", "a stray body", "a stray summary", 3),
+    # Each type keeps the keys its model declares and loses the others.
+    ("ue_00000000000000b1", "UserEntry", "user_entry", "what I wrote", "", 3),
+    ("res.keys.book", "Resource", "resource", "the descriptor body", "", 0),
+    ("lp.keys.path", "LearningPath", "learning_path", None, "a short account", 0),
+    ("ps.keys.step", "PathStep", "path_step", "a body left inline", "", 120),
+    ("ku.keys.atom", "Ku", "ku", None, "", 45),
+]
+_OWNED = ("task", "goal", "user_entry")
+
+
+async def _bodies(driver: AsyncDriver) -> dict[str, tuple[str | None, str | None, int | None]]:
+    async with driver.session() as session:
+        result = await session.run(
+            "MATCH (n:Entity) WHERE n.uid IN $uids "
+            "RETURN n.uid AS uid, n.content AS content, n.summary AS summary, "
+            "n.word_count AS word_count",
+            uids=[uid for uid, *_ in BODY_SEEDS],
+        )
+        return {
+            record["uid"]: (record["content"], record["summary"], record["word_count"])
+            async for record in result
+        }
+
+
+@pytest.fixture
+async def seeded_bodies(clean_neo4j, neo4j_driver) -> None:
+    async with neo4j_driver.session() as session:
+        await session.run(
+            "MERGE (u:User {uid: $owner}) ON CREATE SET u.title = $owner", owner=OWNER
+        )
+        for uid, label, entity_type, content, summary, word_count in BODY_SEEDS:
+            await session.run(
+                f"""
+                CREATE (n:Entity:{label} {{uid: $uid, title: $uid, entity_type: $entity_type,
+                                          created_at: datetime($stamp), updated_at: datetime($stamp),
+                                          description: 'kept'}})
+                SET n.content = $content, n.summary = $summary, n.word_count = $word_count
+                WITH n
+                FOREACH (_ IN CASE WHEN $owned THEN [1] ELSE [] END |
+                    SET n.user_uid = $owner)
+                WITH n
+                MATCH (u:User {{uid: $owner}})
+                FOREACH (_ IN CASE WHEN $owned THEN [1] ELSE [] END |
+                    MERGE (u)-[:OWNS]->(n))
+                """,
+                uid=uid,
+                entity_type=entity_type,
+                content=content,
+                summary=summary,
+                word_count=word_count,
+                stamp=STAMP,
+                owner=OWNER,
+                owned=entity_type in _OWNED,
+            )
+
+
+@pytest.mark.stores_undeclared_key("the keys the removal exists to take off, left by a census")
+async def test_the_census_counts_each_key_on_the_types_that_do_not_declare_it(
+    seeded_bodies, neo4j_driver
+) -> None:
+    migration = _load()
+    before = await _bodies(neo4j_driver)
+
+    counts = await migration.census(neo4j_driver)
+
+    assert counts == {
+        "domain = 'knowledge'": {},
+        "content": {"goal": 1, "path_step": 1},
+        "summary": {"goal": 1, "ku": 1, "path_step": 1, "resource": 1, "task": 1, "user_entry": 1},
+        "word_count": {"goal": 1, "learning_path": 1, "resource": 1, "task": 1},
+    }
+    assert await _bodies(neo4j_driver) == before
+
+
+@pytest.mark.stores_undeclared_key("the keys the removal exists to take off, seeded for it")
+async def test_the_removal_leaves_each_key_on_the_types_that_declare_it(
+    seeded_bodies, neo4j_driver
+) -> None:
+    migration = _load()
+
+    removed = await migration.remove(neo4j_driver)
+
+    assert removed == 12
+    assert await _bodies(neo4j_driver) == {
+        "task_00000000000000b1": (None, None, None),
+        "goal_00000000000000b1": (None, None, None),
+        "ue_00000000000000b1": ("what I wrote", None, 3),
+        "res.keys.book": ("the descriptor body", None, None),
+        "lp.keys.path": (None, "a short account", None),
+        "ps.keys.step": (None, None, 120),
+        "ku.keys.atom": (None, None, 45),
+    }
+    assert await migration.census(neo4j_driver) == {
+        "domain = 'knowledge'": {},
+        "content": {},
+        "summary": {},
+        "word_count": {},
+    }
+
+
+async def test_a_created_task_stores_none_of_the_removed_keys(clean_neo4j, neo4j_driver) -> None:
     async with neo4j_driver.session() as session:
         await session.run(
             "MERGE (u:User {uid: $owner}) ON CREATE SET u.title = $owner", owner=OWNER
@@ -169,7 +285,7 @@ async def test_a_created_task_stores_no_domain(clean_neo4j, neo4j_driver) -> Non
             )
         ).single()
     assert node["domain"] is None
-    assert "domain" not in node["keys"]
+    assert not {"domain", "content", "summary", "word_count"} & set(node["keys"])
     read = await backend.get(task.uid)
     assert read.is_ok, read.expect_error()
     assert read.value is not None

@@ -66,16 +66,14 @@ Smaller helpers run between these stops. The table names the ones that decide so
 
 ## What the graph holds
 
-One node, labelled `:Entity:Task`, with 19 properties. Angle brackets stand for what a run fills in.
+One node, labelled `:Entity:Task`, with 17 properties. Angle brackets stand for what a run fills in.
 
 ```json
 {
   "uid": "<generated>",
   "title": "Review Python decorators",
   "entity_type": "task",
-  "summary": "",
   "description": "Study decorators before the advanced class",
-  "word_count": 0,
   "status": "draft",
   "visibility": "private",
   "tags": [],
@@ -117,7 +115,7 @@ those edge writes and never reach the node. See
 
 ## The response
 
-The body is every field of `Task`, nulls included: 40 keys.
+The body is every field of `Task`, nulls included: 37 keys.
 Abridged:
 
 ```json
@@ -150,7 +148,7 @@ Once the FULL tier's worker has embedded a task, its node holds the vector in `e
 `embedding_model`, `embedding_updated_at` and two freshness stamps. They are node state, not fields
 of `Task`: the read builds the model without them, and AI ranking compares the vectors where they
 are stored (`rank_owned_by_similarity`). So in a response they are absent, never null, and an
-embedded task answers with the same 40 keys as one that is not.
+embedded task answers with the same 37 keys as one that is not.
 
 | # | Stop | Where | What it does |
 |---|------|-------|--------------|

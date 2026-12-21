@@ -4,7 +4,7 @@ One learner, seeded through the app's own doors (the create routes, the content-
 ingest) with the edges the rich build reads, has two path steps in progress and two
 active tasks. Two stored values are then set around the write gate, the way a node
 written before the gate, or by a raw statement, holds one: a step's
-``estimated_time_minutes`` as the text ``'30'`` and a task's ``content`` as the number
+``estimated_time_minutes`` as the text ``'30'`` and a task's ``description`` as the number
 ``42``. Each test reads one thing:
 
 - each node's backend read answers SYSTEM, naming the field;
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 pytestmark = [
     pytest.mark.asyncio(loop_scope="session"),
     pytest.mark.stores_unreadable_value(
-        "a step's minutes stored as text and a task's content stored as a number, each refused"
+        "a step's minutes stored as text and a task's description stored as a number, each refused"
     ),
     NEEDS_THE_APP,
 ]
@@ -110,7 +110,7 @@ async def env(
                 "task_read": await create(
                     http, "tasks", "Sit for two minutes", status="active", due_date=str(today)
                 ),
-                "task_number_content": await create(
+                "task_number_description": await create(
                     http,
                     "tasks",
                     "Write one feeling down",
@@ -130,7 +130,7 @@ async def env(
                 "MATCH (u:User {uid: $user}), (s:PathStep {uid: $step_text}) MERGE (u)-[:IN_PROGRESS]->(s) RETURN count(*) AS n",
                 # The stray values, set around the write gate.
                 "MATCH (s:PathStep {uid: $step_text}) SET s.estimated_time_minutes = '30' RETURN count(s) AS n",
-                "MATCH (t:Task {uid: $task_number}) SET t.content = 42 RETURN count(t) AS n",
+                "MATCH (t:Task {uid: $task_number}) SET t.description = 42 RETURN count(t) AS n",
             ]
             params = {
                 "user": USER,
@@ -139,7 +139,7 @@ async def env(
                 "path": PATH,
                 "step_read": STEP_READ,
                 "step_text": STEP_TEXT_MINUTES,
-                "task_number": uids["task_number_content"],
+                "task_number": uids["task_number_description"],
             }
             async with driver.session() as session:
                 for statement in statements:
@@ -157,9 +157,9 @@ async def env(
 
 async def test_each_backend_read_answers_system_naming_the_field(env: Env) -> None:
     step = await env.services.ps.core.backend.get(STEP_TEXT_MINUTES)
-    task = await env.services.tasks.core.backend.get(env.uids["task_number_content"])
+    task = await env.services.tasks.core.backend.get(env.uids["task_number_description"])
 
-    for result, field in ((step, "estimated_time_minutes"), (task, "content")):
+    for result, field in ((step, "estimated_time_minutes"), (task, "description")):
         assert result.is_error, result
         error = result.expect_error()
         assert error.category is ErrorCategory.SYSTEM
@@ -170,11 +170,11 @@ async def test_the_rich_context_holds_neither_node_and_names_both(env: Env) -> N
     named = {(node.kind, node.uid) for node in env.context.unread_rich_nodes}
     assert named == {
         (EntityType.PATH_STEP, STEP_TEXT_MINUTES),
-        (EntityType.TASK, env.uids["task_number_content"]),
+        (EntityType.TASK, env.uids["task_number_description"]),
     }
     reasons = {node.uid: node.reason for node in env.context.unread_rich_nodes}
     assert "estimated_time_minutes='30'" in reasons[STEP_TEXT_MINUTES]
-    assert "content=42" in reasons[env.uids["task_number_content"]]
+    assert "description=42" in reasons[env.uids["task_number_description"]]
 
     steps = [item["step"].uid for item in env.context.active_path_steps_rich]
     tasks = [item["entity"].uid for item in env.context.entities_rich.get("tasks", [])]
@@ -196,8 +196,8 @@ async def test_the_stored_value_census_names_both(env: Env) -> None:
     found = await census.read_unreadable()
 
     assert found.is_ok, found
-    ours = {STEP_TEXT_MINUTES, env.uids["task_number_content"]}
+    ours = {STEP_TEXT_MINUTES, env.uids["task_number_description"]}
     assert {(r.entity_class, r.uid, r.field) for r in found.value if r.uid in ours} == {
         ("PathStep", STEP_TEXT_MINUTES, "estimated_time_minutes"),
-        ("Task", env.uids["task_number_content"], "content"),
+        ("Task", env.uids["task_number_description"], "description"),
     }
