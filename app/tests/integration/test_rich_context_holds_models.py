@@ -27,7 +27,7 @@ import pytest_asyncio
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from core.models.choice.choice import Choice
-from core.models.enums import Domain, Priority
+from core.models.enums import Priority
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.event.event import Event
 from core.models.goal.goal import Goal
@@ -230,8 +230,8 @@ async def test_every_kind_holds_its_model_with_its_values_read(env: Env) -> None
     kus = env.context.knowledge_units_rich
     assert set(kus) == {KU_MASTERED, KU_VIEWED}
     assert all(isinstance(item["ku"], Ku) for item in kus.values())
-    # A Ku with no stored domain reads as the model's default, as every Ku read does.
-    assert kus[KU_MASTERED]["ku"].domain is Domain.KNOWLEDGE
+    # A Ku with no stored domain holds none, as every Ku read answers.
+    assert kus[KU_MASTERED]["ku"].domain is None
 
     [path] = _models(env.context.enrolled_paths_rich, "path")
     assert isinstance(path, LearningPath) and path.uid == PATH

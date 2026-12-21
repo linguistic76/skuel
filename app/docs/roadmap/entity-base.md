@@ -447,13 +447,14 @@ category is one of the subject areas; the default `knowledge` comes off the live
 | A Task, Habit, Event, Principle, UserEntry or report in JSON | `"domain": "knowledge"` | `"domain": null` |
 | A Goal created with no category | `knowledge` | none |
 | A Choice created with no category | `personal` | none |
+| A choice written as a DSL line with no `@energy(…)` | `personal` | none |
 | A Ku, PathStep, LearningPath or Resource whose file authors no `domain` | reads `knowledge` | reads none |
 | `POST` of a Goal or Choice with `domain=knowledge` (or any system domain) | accepted | 400 |
 | Learning alignment of an Activity against a learning path | an uncategorised activity and a path with no authored subject matched on `knowledge` (+0.4) | no match: neither has a category |
 | Knowledge metrics' bucket for a step with no subject | `knowledge` | `uncategorized` |
 
 **Decided on Mike's behalf, his to reverse.** The Choice's default `personal` goes with the
-rule (no category chosen is none); the eight live choices that store `personal` are left,
+rule (no category chosen is none), at its request and at its DSL line; the eight live choices that store `personal` are left,
 because `personal` is a subject area and nothing says who chose it. The script's types are
 wider than "Activity nodes" by seven types (LifePath, UserEntry, the two reports,
 Interaction, FormSubmission, RevisedExercise): the same default, chosen by nobody.
@@ -461,10 +462,10 @@ Interaction, FormSubmission, RevisedExercise): the same default, chosen by nobod
 **The live graph.** Nothing was written. The census reads what the script would change; Mike
 runs `--confirm` when he chooses. Until then a live Task reads `knowledge`, as before.
 
-**Tests.** `tests/unit/models/test_entity_category.py` (77 cases: no class names a default; a
+**Tests.** `tests/unit/models/test_entity_category.py` (79 cases: no class names a default; a
 node with none reads none and one with a category reads its member; the four requests take
 none, every subject area, and refuse four system domains; the select offers exactly "No
-category" and the subject areas). `tests/integration/migrations/test_entity_base_stored_keys.py`
+category" and the subject areas; a DSL choice line with no energy state has none). `tests/integration/migrations/test_entity_base_stored_keys.py`
 (the census counts by type and writes nothing; the removal leaves a chosen category, a
 curriculum node's `knowledge` and every other property; a second run finds nothing; a Task
 created through the production backend stores no `domain`).

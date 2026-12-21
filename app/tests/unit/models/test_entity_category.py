@@ -6,6 +6,7 @@
 - **The door.** A Goal's and a Choice's requests take no category by default, any
   subject area when one is chosen, and refuse a system domain (``knowledge``,
   ``tasks``), on create and on update.
+- **The DSL line.** A choice line with no energy state has no category.
 - **The form.** The category control offers "No category" and the subject areas, and
   nothing else.
 """
@@ -26,6 +27,8 @@ from core.models.enums.entity_enums import Domain
 from core.models.goal.goal import Goal
 from core.models.goal.goal_request import GoalCreateRequest, GoalUpdateRequest
 from core.models.task.task import Task
+from core.services.dsl import parse_activity_line
+from core.services.dsl.activity_domain_converters import activity_to_choice_request
 from ui.patterns.activity_form_helper import FormFill, category_select
 
 OWNER = "user_0123456789abcdef"
@@ -133,3 +136,23 @@ class TestTheForm:
     def test_a_refused_submit_that_posted_blank_shows_no_category(self) -> None:
         html = to_xml(category_select(Domain.HEALTH, FormFill(values={"domain": None})))
         assert '<option value="" selected>No category</option>' in html
+
+
+class TestTheDslLine:
+    """A choice written as a DSL line takes its category from an energy state, or has none."""
+
+    def _category(self, line: str) -> Domain | None:
+        parsed = parse_activity_line(line)
+        assert parsed.is_ok, parsed.expect_error()
+        converted = activity_to_choice_request(parsed.value)
+        assert converted.is_ok, converted.expect_error()
+        request = converted.value
+        assert isinstance(request, ChoiceCreateRequest)
+        return request.domain
+
+    def test_a_line_with_no_energy_state_has_no_category(self) -> None:
+        assert self._category("- [ ] Whether to move @context(choice)") is None
+
+    def test_a_line_with_an_energy_state_has_its_category(self) -> None:
+        line = "- [ ] Whether to run daily @context(choice) @energy(physical)"
+        assert self._category(line) is Domain.HEALTH
