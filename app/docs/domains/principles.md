@@ -1,7 +1,7 @@
 ---
 title: Principles Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: domains
 tags: [principles, activity-domain, domain, reflections, planning]
@@ -122,7 +122,7 @@ same lock (`rewrite_under_lock`).
 | `statement` | `str` | Core principle statement |
 | `why_important` | `str?` | Why holding this principle matters |
 | `source` | `str?` | Source/origin of principle |
-| `domain` | `Domain` | TECH, HEALTH, PERSONAL, etc. |
+| `domain` | `Domain?` | A subject area, or none (no door sets one; `category` answers from `principle_category`) |
 | `priority` | `Priority` | Core, Important, Supporting |
 | `is_core` | `bool` | Whether this is a core principle |
 | `created_at` | `datetime` | When created |

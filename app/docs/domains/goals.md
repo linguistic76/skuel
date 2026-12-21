@@ -1,7 +1,7 @@
 ---
 title: Goals Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: domains
 tags:
@@ -126,7 +126,7 @@ Also handles: recommendation generation (via `backend.get_achievement_context()`
 | `last_progress_update` | `datetime?` | Stamp of the last progress EVENT (a figure that moved); overwritten by every later one |
 | `progress_history` | `tuple[ProgressHistoryEntry, ...]` | Every progress event, `{date, progress_percentage}`, appended by each writer that moves the figure (manual door, milestone door, task/habit propagation, an intent carrying a figure, the reopen reset of a goal whose percentage is the measure, the reopen recompute of one whose is not), plus the learner's `note` where they wrote one on the progress form. A note written without moving the figure is an entry of its own, marked `note_only` (the figure as it stood). The activity report's `goals_progressed` counts the progress events (not a `note_only` entry), never the stamp; the goal page lists every entry |
 | `measurement_type` | `MeasurementType` | Binary, Percentage, Numeric, Milestone, etc. |
-| `domain` | `Domain` | TECH, HEALTH, PERSONAL, etc. |
+| `domain` | `Domain?` | The category: a subject area (`Domain.subject_areas()`), or none when none was chosen |
 
 ## Relationships
 
