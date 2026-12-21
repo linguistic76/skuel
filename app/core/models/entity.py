@@ -215,16 +215,12 @@ class Entity:
         return self.parent_entity_uid is not None
 
     # =========================================================================
-    # STATUS / PROCESSING
+    # STATUS
     # =========================================================================
 
     @property
     def is_completed(self) -> bool:
         return self.status == EntityStatus.COMPLETED
-
-    @property
-    def is_processing(self) -> bool:
-        return self.status == EntityStatus.PROCESSING
 
     @property
     def is_failed(self) -> bool:
@@ -237,14 +233,6 @@ class Entity:
     @property
     def is_archived(self) -> bool:
         return self.status == EntityStatus.ARCHIVED
-
-    # =========================================================================
-    # SHARING
-    # =========================================================================
-
-    def is_shareable(self) -> bool:
-        """Only completed entities can be shared (quality control)."""
-        return self.status == EntityStatus.COMPLETED
 
     # =========================================================================
     # GENERIC BUSINESS LOGIC (applies to all entity types)
@@ -265,20 +253,6 @@ class Entity:
         if not self.created_at or not self.updated_at:
             return False
         return as_utc(self.updated_at) > as_utc(self.created_at)
-
-    # =========================================================================
-    # SUBSTANCE / REVIEW STUBS
-    # Non-curriculum types carry no substance and never need review.
-    # Curriculum overrides these with real implementations.
-    # =========================================================================
-
-    def substance_score(self, _force_recalculate: bool = False) -> float:
-        """Non-curriculum types carry no substance. Override on Curriculum."""
-        return 0.0
-
-    def needs_review(self) -> bool:
-        """Non-curriculum types never need spaced repetition review."""
-        return False
 
     # =========================================================================
     # DISPLAY

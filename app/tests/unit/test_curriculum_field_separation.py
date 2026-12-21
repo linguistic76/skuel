@@ -8,7 +8,9 @@ import dataclasses
 from datetime import datetime
 
 from core.models.curriculum import Curriculum
+from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
+from core.models.principle.principle import Principle
 from core.models.task.task import Task
 
 
@@ -69,11 +71,20 @@ class TestCurriculumFieldSeparation:
         missing = expected - curriculum_field_names
         assert missing == set(), f"Curriculum missing fields: {missing}"
 
-    def test_kubase_stubs_return_defaults(self):
-        """Entity stubs return 0.0 and False for non-curriculum types."""
+    def test_substance_and_review_belong_to_the_types_that_have_them(self):
+        """The base answers for no type: a Task has neither method, a Curriculum both."""
         task = Task(uid="task_test", title="Test Task", user_uid="user_test")
-        assert task.substance_score() == 0.0
-        assert task.needs_review() is False
+        for name in ("substance_score", "needs_review"):
+            assert name not in vars(Entity), name
+            assert all(name not in vars(cls) for cls in type(task).__mro__), name
+            assert name in vars(Curriculum), name
+        # A Principle's review is its own rule, declared on Principle.
+        assert "needs_review" in vars(Principle)
+
+    def test_the_base_holds_no_predicate_true_of_one_type_only(self):
+        """Only a UserEntry can be ``processing``; sharing's rule is the sharing service's."""
+        for name in ("is_processing", "is_shareable"):
+            assert name not in vars(Entity), name
 
     def test_curriculum_ku_overrides_stubs(self):
         """Curriculum overrides stubs with real implementations."""

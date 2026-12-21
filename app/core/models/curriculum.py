@@ -303,7 +303,6 @@ class Curriculum(Entity):
     # =========================================================================
     # SUBSTANCE TRACKING
     # "Applied knowledge, not pure theory"
-    # Overrides Entity stubs with real implementations.
     # =========================================================================
 
     def substance_score(self, force_recalculate: bool = False) -> float:

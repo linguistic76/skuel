@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Enum Architecture
@@ -219,11 +219,11 @@ status.can_transition_to(EntityStatus.ARCHIVED)  # True
 task: Task = ...
 task.is_completed    # @property — checks status == EntityStatus.COMPLETED
 task.is_draft        # @property — checks status == EntityStatus.DRAFT
-task.is_processing   # @property — checks status == EntityStatus.PROCESSING
 task.is_failed       # @property — checks status == EntityStatus.FAILED
 task.is_archived     # @property — checks status == EntityStatus.ARCHIVED
-task.is_shareable()  # method — True only when COMPLETED (quality control)
 ```
+
+The base holds only a predicate that can be true of many types. Whether an entity may be shared is `UnifiedSharingService`'s rule, which differs by type (an activity when active or completed, curriculum unless archived, a UserEntry in any status unless it is private, anything else when completed), not a property of the model.
 
 **When to use which:**
 

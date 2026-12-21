@@ -1,7 +1,7 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
 updated: 2026-12-21
-status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; rows 1 (the wording, the definition, two caller-less methods, #1883) and 2 (the base names no type, #1884) done; rows 4 and 6 to 10 wait on an answer from Mike"
+status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; rows 1 (the wording, the definition, two caller-less methods, #1883), 2 (the base names no type, #1884) and 3 (four methods true of one type, #1885) done; rows 4 and 6 to 10 wait on an answer from Mike"
 registered: 2026-12-21
 ---
 
@@ -99,7 +99,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 |---|---|---|---|---|
 | 1 | The wording, the definition, two caller-less methods | `entity.py` and `EntityType` stop calling every type "knowledge"; the sentence above is written where the base is defined and in the architecture doc; `knowledge_relevance()` and `get_knowledge_uids()` are deleted. No behaviour change. Carries this ledger. | nothing | **done** (#1883; [§ Row 1](#row-1-the-wording-the-definition-two-caller-less-methods)) |
 | 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; a base class built with no type is refused, and so is a node with no stored `entity_type` read as `Entity`, where today it reads as a Ku. A census first: which reads go through a backend whose class is `Entity`. | nothing | **done** (#1884; [§ Row 2](#row-2-the-base-names-no-type)) |
-| 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the stubs and the caller-less predicates leave, or move to the type they describe. | nothing | open |
+| 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the methods that are true of one type only leave the base. | nothing | **done** (#1885; [§ Row 3](#row-3-the-bases-methods-that-speak-for-one-type)) |
 | 4 | `NonKuDomain` is renamed | One mechanical rename across code, tests, docs and skills. | question 3 | open |
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | open |
 | 6 | `domain` with no default category | Built as question 1 is answered. | questions 1, 2 | open |
@@ -255,6 +255,45 @@ with no `entity_type` would now fail its test).
 
 **Not in this row:** whether a read as `Entity` should build the leaf its stored type names, as
 `_shared_entity` does by hand. Filed.
+
+## Row 3: the base's methods that speak for one type
+
+**The table, 2026-12-21, on `4d248e7f4`.** Every method and property `Entity` defined beside its
+fields. "Uses" is every mention of the name as an attribute or a quoted string in `core`,
+`adapters`, `ui`, `services_bootstrap`, `scripts` and `tests`, each line read. "Can be true of"
+is read from `EntityType.valid_statuses()`.
+
+| Member | Can be true of | Uses | Outcome |
+|---|---|---|---|
+| `substance_score()` (stub, 0.0) | `Curriculum`, which defines its own | none on a non-curriculum type but one test of the stub | **deleted** |
+| `needs_review()` (stub, False) | `Curriculum` and `Principle`, each defining its own | the same test | **deleted** |
+| `is_processing` | a UserEntry only | none | **deleted** |
+| `is_shareable()` | no type as written | none | **deleted** |
+| `is_failed` | Goal, Task, UserEntry | none | kept |
+| `is_draft` | 19 types | none | kept |
+| `is_archived` | 22 types | none | kept |
+| `has_tag()` | every type | none | kept |
+| `matches_domain()` | every type | none | kept (row 6 decides with `domain`) |
+| `is_updated()` | every type | one test | kept |
+| `is_completed` | 16 types | 24 production lines by name, on several classes | kept |
+| `is_recent()`, `is_derived`, `is_user_owned` | every type | `entity_to_response` and tests | kept |
+
+**What left, and why.** The two stubs answered for every type so that a caller need not ask what
+it held. Nothing calls either on a type that lacks its own: MyPy and Pyright over every
+first-party tree pass with them gone. `is_processing` could be true of one type in 25.
+`is_shareable()` stated a rule that is not the rule: it said only a completed entity may be
+shared, and `UnifiedSharingService` shares an activity when active or completed, curriculum
+unless archived, and a UserEntry in any status unless it is private.
+
+**What stayed.** A predicate that can be true of many types is not the Ku's shape, with or
+without a caller. § 3 of the plan called `is_failed` submission-shaped; three types can fail.
+The five kept predicates with no caller are filed as one question.
+
+**Tests.** One test asserted the stubs' answers on a Task. It now asserts that the base and a
+Task define neither method, that `Curriculum` defines both and `Principle` its own
+`needs_review`, and that the base holds neither `is_processing` nor `is_shareable`; both new
+tests fail on `main`'s `entity.py`. Gates: `./dev quality` passed; the unit tier 18,670 passed
+and 2 xfailed; the integration tier ran in CI.
 
 ## Left out, on purpose
 
