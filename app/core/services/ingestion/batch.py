@@ -1040,9 +1040,11 @@ async def ingest_directory(
     # new path BEFORE the ingestion loop (so the path-keyed uid resolution
     # reuses the uid, #616) and BEFORE deletion reconciliation (so the old
     # path is never classified a deletion). Exact hash catches pure renames;
-    # mutual-best lexical similarity over the residual catches a rename +
-    # edit in one sync (annotated with its score in the stats). Failure
-    # degrades to today's delete+create rather than failing the sync,
+    # mutual-best lexical similarity over the residual catches a note renamed
+    # and edited in one sync (annotated with its score in the stats); in a
+    # personal vault, the same title catches an Activity file renamed and
+    # edited (``(same title)``; the agent's wall keeps a walled file out of it).
+    # Failure degrades to a delete + create rather than failing the sync,
     # surfaced as a warning.
     moves_detected = 0
     applied_moves: list[str] = []
@@ -1055,6 +1057,7 @@ async def ingest_directory(
             allowlist=allowlist,
             owner_uid=deletion_owner_scope,
             owner_only=vault_kind is VaultKind.PERSONAL,
+            wall_folders=wall_folders,
         )
         if move_result.is_ok:
             moves_detected = len(move_result.value.moves)

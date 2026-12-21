@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from core.models.enums.entity_enums import EntityType
     from core.models.enums.neo_labels import NeoLabel
     from core.models.relationship_names import RelationshipName
-    from core.ports.query_types import EntityContentRow
+    from core.ports.query_types import EntityContentRow, RenameIdentityRow
 
 
 @runtime_checkable
@@ -104,6 +104,10 @@ class IngestionBackendOperations(Protocol):
     async def get_live_entity_uids(self, uids: list[str]) -> Result[list[dict[str, Any]]]: ...
 
     async def get_entity_contents(self, uids: list[str]) -> Result[list[EntityContentRow]]: ...
+
+    async def get_rename_identities(self, uids: list[str]) -> Result[list[RenameIdentityRow]]:
+        """Labels, owners and stored title of each node ``uids`` names — the title pass's read."""
+        ...
 
     async def delete_entities_with_metadata(
         self, items: list[dict[str, str]]

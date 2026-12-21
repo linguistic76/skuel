@@ -186,9 +186,13 @@ def _write(root: Path, files: dict[str, str]) -> None:
         (root / name).write_text(text)
 
 
-def _rename(old: str, new: str, *, edit: str = "") -> Change:
+def _rename(old: str, new: str, *, edit: str = "", title: tuple[str, str] | None = None) -> Change:
+    """Rename ``old`` to ``new``, appending ``edit``; ``title`` replaces one title with another."""
+
     def change(root: Path) -> None:
         text = (root / old).read_text()
+        if title is not None:
+            text = text.replace(f"title: {title[0]}\n", f"title: {title[1]}\n")
         (root / old).unlink()
         (root / new).write_text(text + edit)
 
@@ -285,6 +289,12 @@ RENAMES: list[ParameterSet] = [
     ),
     pytest.param(
         VaultKind.PERSONAL,
+        {f"{PERSONAL_DIR}{s}.md": TASK.format(slug=s) for s in "pq"},
+        _rename(f"{PERSONAL_DIR}q.md", f"{PERSONAL_DIR}q2.md", edit="A new line.\n"),
+        id="uidless-task-renamed-and-edited",
+    ),
+    pytest.param(
+        VaultKind.PERSONAL,
         {**_notes(PERSONAL_DIR), f"{PERSONAL_DIR}2026-08-23.md": DAILY},
         _rename(f"{PERSONAL_DIR}2026-08-23.md", f"{PERSONAL_DIR}day.md", edit="Then more.\n"),
         id="periodic-note-personal-edited",
@@ -356,9 +366,9 @@ DELETIONS: list[ParameterSet] = [
     pytest.param(
         VaultKind.PERSONAL,
         {f"{PERSONAL_DIR}{s}.md": TASK.format(slug=s) for s in "pq"},
-        _rename(f"{PERSONAL_DIR}q.md", f"{PERSONAL_DIR}q2.md", edit="A new line.\n"),
+        _rename(f"{PERSONAL_DIR}q.md", f"{PERSONAL_DIR}q2.md", title=("Task q", "Task q2")),
         f"{PERSONAL_DIR}q.md",
-        id="uidless-task-renamed-and-edited",
+        id="uidless-task-renamed-and-retitled",
     ),
 ]
 

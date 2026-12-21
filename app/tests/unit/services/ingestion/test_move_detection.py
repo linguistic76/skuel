@@ -21,6 +21,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from core.models.enums.entity_enums import EntityType
 from core.models.user_entry.user_entry import periodic_note_uid
 from core.services.ingestion.ingestion_tracker import PENDING_MTIME, IngestionTracker
 from core.services.ingestion.move_detection import (
@@ -31,6 +32,8 @@ from core.services.ingestion.move_detection import (
     match_moves_by_similarity,
     similarity_score,
 )
+from core.services.ingestion.types import FileMove
+from core.services.ingestion.vault_policy import TrackedIdentity, personal_file_uid
 from core.utils.result_simplified import Result
 
 
@@ -319,6 +322,7 @@ def _backend_for_moves(
     backend.get_live_entity_uids = AsyncMock(
         return_value=Result.ok([{"uid": uid} for uid in live_uids])
     )
+    backend.get_rename_identities = AsyncMock(return_value=Result.ok([]))
     backend.update_ingestion_metadata = AsyncMock(return_value=Result.ok([]))
     backend.delete_ingestion_metadata = AsyncMock(return_value=Result.ok([{"deleted": 1}]))
     return backend
@@ -1164,3 +1168,318 @@ class TestPendingRows:
             "entity_uid": "ue_1b1b1b1b1b1b1b1b",
             "authored_edges": None,  # the row's fingerprint is kept
         }
+
+
+# ---------------------------------------------------------------------------
+# The title pass: a renamed personal Activity file, its title unchanged
+# ---------------------------------------------------------------------------
+
+_OWNER = "user_0a1b2c3d4e5f6a7b"
+_GOAL_UID = "goal_1a1a1a1a1a1a1a1a"
+_GOAL = "---\ntype: goal\ntitle: Learn to swim\nprogress_percentage: 10\n---\n\nSwim a length.\n"
+_GOAL_EDITED = _GOAL.replace("progress_percentage: 10", "progress_percentage: 20")
+
+
+def _title_backend(
+    tracked_rows: list[dict],
+    identities: dict[str, tuple[str | None, list[str], list[str]]],
+) -> MagicMock:
+    """``_backend_for_moves`` with every row owned by ``_OWNER`` and the title pass's read
+    answering ``identities``: uid → (stored title, labels, owners); a uid absent names no node."""
+    backend = _backend_for_moves(
+        tracked_rows, live_uids=[row["entity_uid"] for row in tracked_rows]
+    )
+    backend.get_entity_owner_uids = AsyncMock(
+        return_value=Result.ok(
+            [{"uid": row["entity_uid"], "user_uid": _OWNER} for row in tracked_rows]
+        )
+    )
+
+    def _identities_for(uids: list[str]) -> Result[list[dict]]:
+        return Result.ok(
+            [
+                {"uid": uid, "title": title, "labels": labels, "owners": owners}
+                for uid in uids
+                if uid in identities
+                for title, labels, owners in [identities[uid]]
+            ]
+        )
+
+    backend.get_rename_identities = AsyncMock(side_effect=_identities_for)
+    return backend
+
+
+def _gone(tmp_path: Path, name: str, uid: str = _GOAL_UID) -> dict:
+    return {"file_path": str(tmp_path / name), "entity_uid": uid, "content_hash": _sha(name)}
+
+
+def _a_goal(title: str | None = "Learn to swim", owners: list[str] | None = None):
+    return (title, ["Entity", "Goal"], [_OWNER] if owners is None else owners)
+
+
+class TestTitleMoves:
+    """``plan_moves``' title pass, over a mocked backend and real files."""
+
+    async def _plan(
+        self,
+        tmp_path: Path,
+        new_files: dict[str, str],
+        *,
+        gone: list[dict] | None = None,
+        identities: dict | None = None,
+        owner_uid: str | None = _OWNER,
+        owner_only: bool = True,
+        wall_folders: frozenset[str] | None = None,
+    ):
+        paths = []
+        for name, text in new_files.items():
+            path = tmp_path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            paths.append(path)
+        backend = _title_backend(
+            [_gone(tmp_path, "notes/learn-to-swim.md")] if gone is None else gone,
+            {_GOAL_UID: _a_goal()} if identities is None else identities,
+        )
+        result = await IngestionTracker(backend).plan_moves(
+            tmp_path,
+            paths,
+            owner_uid=owner_uid,
+            owner_only=owner_only,
+            wall_folders=wall_folders,
+        )
+        assert result.is_ok, result
+        return result.value.moves, backend
+
+    @pytest.mark.asyncio
+    async def test_a_gone_goal_and_a_new_goal_file_of_its_title_are_paired(self, tmp_path) -> None:
+        moves, backend = await self._plan(tmp_path, {"notes/swimming.md": _GOAL_EDITED})
+
+        assert [(move.line, move.entity_uid) for move in moves] == [
+            ("notes/learn-to-swim.md → notes/swimming.md (same title)", _GOAL_UID)
+        ]
+        assert moves[0].same_title and moves[0].similarity is None
+        backend.get_rename_identities.assert_awaited_once_with([_GOAL_UID])
+
+    @pytest.mark.asyncio
+    async def test_a_byte_copy_is_the_hash_pass_and_reads_no_title(self, tmp_path) -> None:
+        gone = {**_gone(tmp_path, "notes/learn-to-swim.md"), "content_hash": _sha(_GOAL)}
+
+        moves, backend = await self._plan(tmp_path, {"notes/swimming.md": _GOAL}, gone=[gone])
+
+        assert [move.line for move in moves] == ["notes/learn-to-swim.md → notes/swimming.md"]
+        backend.get_rename_identities.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("new_files", "kwargs"),
+        [
+            pytest.param(
+                {"notes/swimming.md": _GOAL_EDITED}, {"owner_only": False}, id="content-vault"
+            ),
+            pytest.param({"notes/swimming.md": _GOAL_EDITED}, {"owner_uid": None}, id="no-owner"),
+            pytest.param(
+                {"notes/swimming.md": "---\ntype: goal\n---\n\nSwim.\n"}, {}, id="no-title-line"
+            ),
+            pytest.param(
+                {"notes/swimming.md": "---\ntype: goal\nname: Learn to swim\n---\n\nSwim.\n"},
+                {},
+                id="a-name-line",
+            ),
+            pytest.param(
+                {"notes/swimming.md": "---\ntype: goal\ntitle: '  '\n---\n"}, {}, id="blank"
+            ),
+            pytest.param(
+                {"notes/swimming.md": "---\ntype: goal\ntitle: 2026-08-23\n---\n"}, {}, id="a-date"
+            ),
+            pytest.param(
+                {"notes/swimming.md": "---\ntype: goal\ntitle: [Learn to swim]\n---\n"},
+                {},
+                id="a-list",
+            ),
+            pytest.param(
+                {
+                    "notes/swimming.md": "---\ntype: user_entry\ntitle: Learn to swim\n---\nA note.\n"
+                },
+                {},
+                id="a-note",
+            ),
+            pytest.param(
+                {"notes/swimming.md": "---\ntype: life_path\ntitle: Learn to swim\n---\n"},
+                {},
+                id="a-life-path",
+            ),
+            pytest.param(
+                {"notes/swimming.md": "---\ntype: goal\ntitle: Learn to swim\nx: [1\n---\n"},
+                {},
+                id="frontmatter-that-cannot-be-read",
+            ),
+            pytest.param(
+                {"notes/swimming.md": _GOAL_EDITED.replace("progress", "uid:\nprogress")},
+                {},
+                id="only-a-file-with-a-uid-key",
+            ),
+            pytest.param(
+                {"notes/swimming.md": _GOAL_EDITED, "notes/swim-2.md": _GOAL_EDITED + "More.\n"},
+                {},
+                id="two-new-files-with-the-title",
+            ),
+            pytest.param(
+                {
+                    "notes/swimming.md": _GOAL_EDITED,
+                    "notes/swim-2.md": _GOAL_EDITED.replace("progress", "uid: goal.x\nprogress"),
+                },
+                {},
+                id="a-tie-with-a-file-the-sync-refuses",
+            ),
+            pytest.param(
+                {"notes/learn-to-swim.md": _GOAL, "notes/swimming.md": _GOAL_EDITED},
+                {},
+                id="the-gone-file-is-on-disk",
+            ),
+            pytest.param(
+                {"notes/swimming.md": _GOAL_EDITED},
+                {"wall_folders": frozenset({"other"})},
+                id="the-gone-file-is-outside-the-wall",
+            ),
+        ],
+    )
+    async def test_no_pair_and_no_title_read(self, tmp_path, new_files, kwargs) -> None:
+        if "notes/learn-to-swim.md" in new_files:
+            # Still on disk (walled where it is), and not one of the files to process.
+            (tmp_path / "notes").mkdir(parents=True, exist_ok=True)
+            (tmp_path / "notes/learn-to-swim.md").write_text(_GOAL, encoding="utf-8")
+            new_files = {k: v for k, v in new_files.items() if k != "notes/learn-to-swim.md"}
+
+        moves, backend = await self._plan(tmp_path, new_files, **kwargs)
+
+        assert moves == ()
+        backend.get_rename_identities.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_inside_the_wall_the_gone_file_is_paired(self, tmp_path) -> None:
+        moves, _ = await self._plan(
+            tmp_path, {"notes/swimming.md": _GOAL_EDITED}, wall_folders=frozenset({"notes"})
+        )
+
+        assert [move.entity_uid for move in moves] == [_GOAL_UID]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("identities", "gone"),
+        [
+            pytest.param({_GOAL_UID: _a_goal("Learn to Swim")}, None, id="the-case-differs"),
+            pytest.param({_GOAL_UID: _a_goal("Learn to swim well")}, None, id="another-title"),
+            pytest.param({_GOAL_UID: _a_goal(None)}, None, id="the-node-has-no-title"),
+            pytest.param({}, None, id="the-node-is-gone"),
+            pytest.param(
+                {_GOAL_UID: ("Learn to swim", ["Entity", "Task"], [_OWNER])}, None, id="a-task-node"
+            ),
+            pytest.param(
+                {_GOAL_UID: ("Learn to swim", ["Entity", "UserEntry"], [_OWNER])},
+                None,
+                id="a-note-node",
+            ),
+            pytest.param(
+                {
+                    _GOAL_UID: _a_goal(),
+                    "goal_2b2b2b2b2b2b2b2b": _a_goal(),
+                },
+                "two",
+                id="two-gone-goals-with-the-title",
+            ),
+        ],
+    )
+    async def test_read_and_no_pair(self, tmp_path, identities, gone) -> None:
+        rows = (
+            [
+                _gone(tmp_path, "notes/a.md"),
+                _gone(tmp_path, "notes/b.md", "goal_2b2b2b2b2b2b2b2b"),
+            ]
+            if gone == "two"
+            else None
+        )
+
+        moves, backend = await self._plan(
+            tmp_path, {"notes/swimming.md": _GOAL_EDITED}, gone=rows, identities=identities
+        )
+
+        assert moves == ()
+        backend.get_rename_identities.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_an_ordinary_sync_makes_no_title_read(self, tmp_path) -> None:
+        """A note renamed with an edit, beside a goal: nothing for the title pass to read."""
+        moves, backend = await self._plan(
+            tmp_path,
+            {"notes/breathing.md": f"---\ntype: user_entry\n---\n{_LONG_BODY} Small addition."},
+            gone=[_gone(tmp_path, "notes/old-breathing.md", "ue_aa11bb22aa11bb22")],
+        )
+
+        assert moves == ()
+        backend.get_rename_identities.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("labels", "owners"),
+        [
+            pytest.param(["Entity", "Goal"], [_OWNER], id="the-owners-goal"),
+            pytest.param(["Entity", "Task"], [_OWNER], id="another-kind"),
+            pytest.param(["Entity", "Goal"], [_OWNER, "user_9f9f9f9f9f9f9f9f"], id="two-owners"),
+            pytest.param(["Entity", "Goal"], ["user_9f9f9f9f9f9f9f9f"], id="another-owner"),
+            pytest.param(["Entity", "Goal"], [], id="no-owner"),
+        ],
+    )
+    async def test_a_pair_is_made_exactly_when_the_parse_keeps_the_uid(
+        self, tmp_path, labels, owners
+    ) -> None:
+        """The title pass and the parse read one rule: a pair whose uid the parse would refuse
+        would leave the old node with no tracker row, never deleted."""
+        moves, _ = await self._plan(
+            tmp_path,
+            {"notes/swimming.md": _GOAL_EDITED},
+            identities={_GOAL_UID: ("Learn to swim", labels, owners)},
+        )
+        tracked = TrackedIdentity(uid=_GOAL_UID, labels=frozenset(labels), owners=frozenset(owners))
+        kept = (
+            personal_file_uid(EntityType.GOAL, tmp_path / "notes/swimming.md", _OWNER, tracked)
+            == _GOAL_UID
+        )
+
+        assert bool(moves) == kept
+
+    @pytest.mark.asyncio
+    async def test_the_pre_pass_re_points_the_row_for_a_title_pair(self, tmp_path) -> None:
+        new_path = tmp_path / "notes/swimming.md"
+        new_path.parent.mkdir(parents=True)
+        new_path.write_text(_GOAL_EDITED, encoding="utf-8")
+        backend = _title_backend(
+            [_gone(tmp_path, "notes/learn-to-swim.md")], {_GOAL_UID: _a_goal()}
+        )
+
+        result = await IngestionTracker(backend).detect_and_apply_moves(
+            tmp_path, [new_path], owner_uid=_OWNER, owner_only=True
+        )
+
+        assert result.is_ok
+        written = backend.update_ingestion_metadata.await_args.args[0]
+        assert (written["file_path"], written["entity_uid"], written["file_mtime"]) == (
+            str(new_path),
+            _GOAL_UID,
+            PENDING_MTIME,
+        )
+        backend.delete_ingestion_metadata.assert_awaited_once_with(
+            [str(tmp_path / "notes/learn-to-swim.md")]
+        )
+
+    def test_a_title_pair_is_named_so(self) -> None:
+        move = FileMove(
+            old_path="/v/a.md",
+            new_path="/v/b.md",
+            entity_uid=_GOAL_UID,
+            display_old="a.md",
+            display_new="b.md",
+            same_title=True,
+        )
+
+        assert move.line == "a.md → b.md (same title)"

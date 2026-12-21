@@ -305,9 +305,20 @@ class DeletionPlan:
     refusal_warning: str | None = None
 
 
-def move_line(display_old: str, display_new: str, similarity: float | None = None) -> str:
-    """How a sync report and its preview name one rename: ``old → new`` (vault-relative)."""
+def move_line(
+    display_old: str,
+    display_new: str,
+    similarity: float | None = None,
+    *,
+    same_title: bool = False,
+) -> str:
+    """How a sync report and its preview name one rename: ``old → new`` (vault-relative).
+
+    A similarity match adds its score; a title match adds ``(same title)``.
+    """
     line = f"{display_old} → {display_new}"
+    if same_title:
+        return f"{line} (same title)"
     return line if similarity is None else f"{line} (similarity {similarity:.2f})"
 
 
@@ -316,8 +327,9 @@ class FileMove:
     """One rename the move-detection pre-pass matched, keeping the entity's uid.
 
     A gone tracked path and a new untracked file matched — an exact content
-    hash 1:1 (pure rename) or a mutual-best lexical similarity (rename +
-    edit in one sync) — so the tracker row moves ``old_path → new_path``
+    hash 1:1 (pure rename), a mutual-best lexical similarity (a note renamed
+    and edited in one sync), or the same title (a personal Activity file
+    renamed and edited) — so the tracker row moves ``old_path → new_path``
     under the SAME ``entity_uid``: the node, its edges, and ``created_at``
     all survive the rename. ``IngestionTracker.plan_moves`` finds it without
     writing; ``detect_and_apply_moves`` rewrites the row. Absolute paths key
@@ -325,7 +337,7 @@ class FileMove:
     user-facing surfaces. ``content_hash`` is the new file's SHA-256 and
     ``authored_edges`` the old row's edge fingerprint — both carried onto the
     rewritten row. ``similarity`` is the Jaccard score for a similarity
-    match, ``None`` for an exact-hash match.
+    match, ``None`` otherwise; ``same_title`` marks a title match.
     """
 
     old_path: str
@@ -336,15 +348,18 @@ class FileMove:
     content_hash: str = ""
     authored_edges: tuple[str, ...] = ()
     similarity: float | None = None
+    same_title: bool = False
 
     @property
     def line(self) -> str:
-        return move_line(self.display_old, self.display_new, self.similarity)
+        return move_line(
+            self.display_old, self.display_new, self.similarity, same_title=self.same_title
+        )
 
 
 @dataclass(frozen=True)
 class MovePlan:
-    """The renames the move-detection pre-pass matched (exact hash + similarity)."""
+    """The renames the move-detection pre-pass matched (exact hash, similarity, title)."""
 
     moves: tuple[FileMove, ...] = ()
 

@@ -280,6 +280,19 @@ async def read_tracked_identities(
     )
 
 
+def keeps_tracked_uid(entity_type: EntityType, owner_uid: str, tracked: TrackedIdentity) -> bool:
+    """Whether a uid-less personal file of ``entity_type`` takes the uid its row tracks.
+
+    Only while that uid still names a node of this type owned by this vault's owner
+    alone. ``personal_file_uid`` decides a file's uid by it, and the move pre-pass's
+    title pass pairs only a gone row whose uid it would keep, so a re-pointed row is
+    never one the parse then refuses.
+    """
+    return ENTITY_CONFIGS[
+        entity_type
+    ].entity_label in tracked.labels and tracked.owners == frozenset({owner_uid})
+
+
 def personal_file_uid(
     entity_type: EntityType,
     file_path: Path,
@@ -288,23 +301,17 @@ def personal_file_uid(
 ) -> str:
     """The uid a uid-less personal file takes: its tracked one, or its own derived one.
 
-    The tracked uid is kept only while it still names a node of this type owned by
-    this vault's owner alone — that is what carries an entity across a rename. Anything
-    else — no row, a row from when the file was another type, an Edge file's identity,
-    a node deleted in the app, a node someone else holds — gives the file the uid
-    derived from its owner and canonical path: ``hashed_uid(prefix, owner, path)``.
-    Derived, not random, so a sync whose tracker stamp was lost derives the same uid
-    next time instead of creating a second entity, and two owners never derive the
-    same one.
+    The tracked uid is kept while ``keeps_tracked_uid`` holds — that is what carries an
+    entity across a rename. Anything else — no row, a row from when the file was
+    another type, an Edge file's identity, a node deleted in the app, a node someone
+    else holds — gives the file the uid derived from its owner and canonical path:
+    ``hashed_uid(prefix, owner, path)``. Derived, not random, so a sync whose tracker
+    stamp was lost derives the same uid next time instead of creating a second entity,
+    and two owners never derive the same one.
     """
-    config = ENTITY_CONFIGS[entity_type]
-    if (
-        tracked is not None
-        and config.entity_label in tracked.labels
-        and tracked.owners == frozenset({owner_uid})
-    ):
+    if tracked is not None and keeps_tracked_uid(entity_type, owner_uid, tracked):
         return tracked.uid
-    return hashed_uid(config.uid_prefix, owner_uid, str(file_path.resolve()))
+    return hashed_uid(ENTITY_CONFIGS[entity_type].uid_prefix, owner_uid, str(file_path.resolve()))
 
 
 # ---------------------------------------------------------------------------
@@ -391,6 +398,7 @@ __all__ = [
     "TrackedIdentity",
     "admit_frontmatter_targets",
     "content_vault_refusal",
+    "keeps_tracked_uid",
     "missing_target_warning",
     "personal_file_uid",
     "personal_vault_refusal",
