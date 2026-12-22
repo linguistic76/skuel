@@ -11,7 +11,7 @@ tags:
 related:
   - three_tier_type_system.md
   - EMBEDDING_ARCHITECTURE.md
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # ADR-037: Embedding Infrastructure Separation from Domain Models
@@ -186,7 +186,7 @@ vector and on any 5xx.
 
 ## Amendment (2026-12-21): the vector leaves the model
 
-Ruled by Mike 2026-12-15, built as row 5 of the [Entity-base arc](../roadmap/entity-base.md).
+Ruled by Mike 2026-12-15, built as row 5 of the [Entity-base arc](../roadmap/done/entity-base.md).
 `Entity` no longer declares `embedding`, `embedding_model` or `embedding_updated_at`. The five
 properties the embedding writer stores are node state (`EMBEDDING_OWNED_PROPERTIES` in
 `/core/models/node_state.py`, registered on `Entity`): `from_neo4j_node` skips them, a write

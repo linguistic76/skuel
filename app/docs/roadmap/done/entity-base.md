@@ -1,34 +1,34 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
 updated: 2026-12-22
-status: "active — eleven rows and row 3b; rows 1 (#1883), 2 (#1884), 3 (#1885), 3b (five caller-less predicates, #1888), 4 (the enum rename, #1887) and 5 (the vector leaves the model, #1886) done; Mike answered every question 2026-12-22, so no row waits on one"
+status: "done 2026-12-22 — eleven rows and row 3b, #1883–#1895; the stored-key script is Mike's to run"
 registered: 2026-12-21
 ---
 
 # The Entity Base Without the Ku's Shape — Ledger
 
-**Status:** ACTIVE. Mike asked for the plan and its building on 2026-12-21. One pull request per
-row ([Working Through an Arc](../development/ARC_WORKFLOW.md)). The **Status** column of
-[§ The rows](#the-rows) is the progress ledger.
+**Status:** DONE, 2026-12-22. Mike asked for the plan and its building on 2026-12-21; one pull
+request per row ([Working Through an Arc](../../development/ARC_WORKFLOW.md)), #1883 to #1895. [§ What the arc leaves](#what-the-arc-leaves) says what is his to run and what
+the rows left open.
 **Measured on:** `main` at `02fac7fdd`, 2026-12-21, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
 ## Why this arc exists
 
 On 2026-02-10 SKUEL decided "Everything is a Ku": one `Ku` model, one status list, one node label
-([ADR-041](../decisions/ADR-041-unified-ku-model.md)). Within two weeks that was taken apart. The
+([ADR-041](../../decisions/ADR-041-unified-ku-model.md)). Within two weeks that was taken apart. The
 Ku base became `Entity`, each type got its own model, and on 2026-03-06 ADR-041's Phase 9 said it
 in words: Entity is the universal base and Ku is one type of Entity.
-[ADR-046](../decisions/ADR-046-activity-domains-not-ku-subtypes.md) added that an Activity reaches
+[ADR-046](../../decisions/ADR-046-activity-domains-not-ku-subtypes.md) added that an Activity reaches
 knowledge through graph edges, not by being a kind of it.
 
 `Entity` was made by slimming and renaming the old Ku base, and some of the Ku's shape stayed on
 it. The over-engineering review of 2026-12-15 found it at three depths: wording that calls every
 type "knowledge", defaults and fields that only some types use, and one enum name (NonKuDomain)
 that reads right only if everything else is a Ku. This arc removes that residue. It is the third
-item of the review, after the values page ([VALUES.md](../design-principles/VALUES.md)) and the
-DTO tier ([its ledger](done/dto-tier-retirement.md)), and it follows
-[the groundwork](done/entity-base-groundwork.md) that was built so a field could leave a type
+item of the review, after the values page ([VALUES.md](../../design-principles/VALUES.md)) and the
+DTO tier ([its ledger](dto-tier-retirement.md)), and it follows
+[the groundwork](entity-base-groundwork.md) that was built so a field could leave a type
 without a vault sync deleting anything.
 
 The values direct how each row is done: a change that leaves SKUEL smaller and still working
@@ -45,8 +45,8 @@ Entity.
 
 The sentence handed over from the DTO arc also gave every Entity "an owner" and "a place in
 search". Neither holds for all 25: curriculum has no owner
-([ADR-091](../decisions/ADR-091-one-door-for-curriculum.md) S1), and search covers 12 types
-([SEARCH_ARCHITECTURE.md](../architecture/SEARCH_ARCHITECTURE.md)). They are left out.
+([ADR-091](../../decisions/ADR-091-one-door-for-curriculum.md) S1), and search covers 12 types
+([SEARCH_ARCHITECTURE.md](../../architecture/SEARCH_ARCHITECTURE.md)). They are left out.
 
 ## The rulings
 
@@ -62,7 +62,7 @@ search". Neither holds for all 25: curriculum has no owner
 
 Standing rulings the rows rest on: staged work is kept by default and retired only on evidence;
 a value its model refuses fails the read
-([ADR-092](../decisions/ADR-092-one-model-one-reader.md) D8.1); a moved read keeps `main`'s
+([ADR-092](../../decisions/ADR-092-one-model-one-reader.md) D8.1); a moved read keeps `main`'s
 answer unless Mike ruled otherwise; the live graph is written only on his word.
 
 ## The questions, answered 2026-12-22
@@ -108,8 +108,8 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | **done** (#1890; [§ Row 7](#row-7-content-summary-word_count)) |
 | 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | **done** (#1892; [§ Row 8](#row-8-parent_entity_uid-created_by)) |
 | 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | **done** (#1893; [§ Row 9](#row-9-the-substance-counters)) |
-| 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | in review (#1894; [§ Row 10](#row-10-created_at-and-updated_at)) |
-| 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | open |
+| 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | **done** (#1894; [§ Row 10](#row-10-created_at-and-updated_at)) |
+| 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | **done** (#1895; [§ Row 11](#row-11-the-record)) |
 
 A row whose Status says "open" and whose question is unanswered is skipped for the next row that
 waits on nothing. Rows 6 to 9 are review-first: the session measures, writes its table here, and
@@ -191,7 +191,7 @@ non-empty `summary` by one, a `word_count` above 0 by three, `parent_entity_uid`
   says what the default is for without calling it "Ku-flavored".
 - `knowledge_relevance()` and `get_knowledge_uids()` are deleted. They implemented the
   `KnowledgeCarrier` protocol of
-  [ADR-027](../decisions/ADR-027-knowledge-carrier-protocol.md), which was deleted with no
+  [ADR-027](../../decisions/ADR-027-knowledge-carrier-protocol.md), which was deleted with no
   consumer; they answered `1.0` and the entity's own uid for a Task as for a Ku.
 - `core/models/enums/entity_enums.py`: the `EntityType` docstring describes each Activity type as
   what it is; `ContentOrigin` classifies entity types, not "KuTypes".
@@ -604,7 +604,7 @@ Ruled 2026-12-22 (question 2), as row 7: each field is declared only on the type
 
 **Decided on Mike's behalf, his to reverse.** `created_by` stays on UserEntry and
 FormSubmission, where it repeats the owner, because
-[the staged peer-feedback direction](feedback-loop-staged-directions.md) counts on every
+[the staged peer-feedback direction](../feedback-loop-staged-directions.md) counts on every
 user-authored writer stamping it. It stays on EntryReport and RevisedExercise, where it
 repeats `author_uid` and `user_uid` and nothing reads it, and `parent_entity_uid` stays on
 RevisedExercise, where it repeats `report_uid`: each is written today, so each is kept and
@@ -633,7 +633,7 @@ Ruled 2026-12-22 (question 6): the ten counters and their methods move from `Cur
 
 | Type | Set | Read |
 |---|---|---|
-| PathStep | By `KuBackend.increment_substance` and its batch twin: a credit that names the step, or a Ku the step composes. | By the step's own methods (`substance_score()`, `needs_review()`, `get_substantiation_summary()` and five more), which no production code calls: [the staged counter arm](per-node-substance-counters.md). |
+| PathStep | By `KuBackend.increment_substance` and its batch twin: a credit that names the step, or a Ku the step composes. | By the step's own methods (`substance_score()`, `needs_review()`, `get_substantiation_summary()` and five more), which no production code calls: [the staged counter arm](../per-node-substance-counters.md). |
 | Ku | By the same two statements, on a credit that names the Ku. Node state: no model holds them. | In Cypher only. |
 | LearningPath | Never: the increment matches `:Ku` or `:PathStep` and no other node. | Never. |
 | Exercise | Never, for the same reason. | Never. |
@@ -736,10 +736,62 @@ files' values and a `created_at`; the goal with none is marked as the unreadable
 and `test_node_write_reporting.py` (each node a bulk upsert creates from rows that carry no
 stamp is read back as its model). The unit file also holds the refused patch.
 
+## Row 11: the record
+
+No behaviour. The docs and docstrings that still described the base as it was say what the
+code is, each count read from the models:
+
+- `ENTITY_TYPE_ARCHITECTURE.md`'s hierarchy: `Entity` has 11 fields (it said about 18),
+  `UserOwnedEntity` adds 2 (`visibility` is the base's, with another default), `EntryReport`
+  adds 9, `Resource` 8. CLAUDE.md's hierarchy says 8 for `Resource` too.
+- `yaml-to-graph.md`: `Curriculum` adds 12 fields and holds no body or `domain`; a Ku has seven
+  fields of its own.
+- Model docstrings: `Ku` +7, `RevisedExercise` +13, `FormSubmission` +5, `TaskTemplate` +14;
+  `entity.py`, `ku.py` and `task_template.py` no longer place the substance counters on
+  `Curriculum`.
+- This ledger moved to `done/`, with the five references to it (the index, ADR-027, ADR-037,
+  ADR-074 and the stored-key script).
+
+## What the arc leaves
+
+**The base.** `Entity` declared 19 fields when the arc began and declares 11: `uid`, `title`,
+`entity_type`, `domain`, `description`, `status`, `visibility`, `tags`, `created_at`,
+`updated_at`, `metadata`. It names no type, holds no vector, and its methods are true of every
+type. Each field that left is declared on the types that hold one.
+
+**For Mike to run.** `scripts/migrations/entity_base_stored_keys_2026_12.py` takes five keys
+(`content`, `summary`, `word_count`, `parent_entity_uid`, `created_by`) off the live nodes of
+the types whose model no longer holds them, and the old default (`domain: knowledge`) off
+every node that stores it. With no flag it prints the census and writes nothing; `--confirm`
+removes and prints the census again, which must read 0. No read is broken while it has not
+run. The five keys are skipped by the model's read and named as undeclared keys by the
+stored-value census (`./dev stored-value-census`, and the graph-health poller's warning). The
+old default is another matter: `domain` is still a field and `knowledge` still a member of its
+enum, so the stored-value census reads it as a value like any other, and only the script's own
+census counts it. A clean stored-value census does not say the script has run.
+
+**Questions the rows raised and left.** Each is in the arc's to-do file with what was measured.
+
+- Three stamps repeat another field and nothing reads them: `EntryReport.created_by`,
+  `RevisedExercise.created_by`, `RevisedExercise.parent_entity_uid`. One live FormSubmission
+  holds no `created_by`.
+- `SUBSTANCE_COUNTERS` and `SUBSTANCE_TIMESTAMPS` live in `core/models/curriculum.py`, which no
+  longer declares a counter; `Ku` and `PsService` read them there.
+- The category door (`domain`) is on Goal's and Choice's forms only. It offers the subject
+  areas (`Domain.subject_areas()`), which leave out `finance` and `learning` as system areas:
+  a goal about money takes `business` or none. Whether that list is right is Mike's to say.
+- The vault door's completion row answers no `created_at` for a goal whose node lacks one,
+  where the model's read refuses that node (row 10).
+- The vault door reports nothing when two files name one uid, and its prior-status read has no
+  concurrent test (row 10).
+
+**Not this arc's, and still open:** the shared status list, the `Domain` enum's two kinds of
+member, the facades, and `UserContext`'s unread fields ([§ Left out, on purpose](#left-out-on-purpose)).
+
 ## Left out, on purpose
 
 - **`EntityStatus`.** One status list of 14 serves all 25 types, and the status-guarded writes
-  ([ADR-087](../decisions/ADR-087-status-guarded-conditional-writes.md)) are built on it. Mike
+  ([ADR-087](../../decisions/ADR-087-status-guarded-conditional-writes.md)) are built on it. Mike
   ruled on 2026-12-16 that it stays a separate question.
 - **Splitting the `Domain` enum.** It holds system areas (`tasks`, `habits`, `finance`, `system`,
   `all`) beside subject areas (`tech`, `health`, `spiritual`). Search facets and the relationship

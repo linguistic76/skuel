@@ -8,7 +8,7 @@ Frozen dataclass for user-submitted form data. Extends UserOwnedEntity
 Hierarchy:
     Entity (11 fields)
     └── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
-        └── FormSubmission(UserOwnedEntity) +3 fields
+        └── FormSubmission(UserOwnedEntity) +5 fields
 
 See: /docs/user-guides/form-submissions.md
 """

@@ -120,14 +120,14 @@ External World (HTTP/Files)
 ### Model Hierarchy
 
 ```
-Entity (~18 fields: uid, entity_type, title, description, status, tags, ...)
-+-- UserOwnedEntity(Entity) +3 fields (user_uid, visibility, priority)
+Entity (11 fields: uid, entity_type, title, domain, description, status, visibility, tags, created_at, updated_at, metadata)
++-- UserOwnedEntity(Entity) +2 fields (user_uid, priority; visibility defaults to PRIVATE)
 |   +-- Task, Goal, Habit, Event, Choice, Principle
 |   +-- LifePath
 |   +-- ActivityReport                           (no file fields)
 |   +-- FormSubmission(UserOwnedEntity)          FORM_SUBMISSION (structured JSON)
 |   +-- UserEntry(UserOwnedEntity) +file/processing/pipeline fields   USER_ENTRY (ADR-054)
-|   +-- EntryReport(UserOwnedEntity) +6 report fields              ENTRY_REPORT
+|   +-- EntryReport(UserOwnedEntity) +9 report fields              ENTRY_REPORT
 |   +-- RevisedExercise(UserOwnedEntity)                              REVISED_EXERCISE
 +-- FormTemplate(Entity) — reusable form definition (shared, embeddable)
 +-- {Activity}Template(Entity) — PS-owned spawn blueprints (Entity-direct, not UserOwned)
@@ -135,7 +135,7 @@ Entity (~18 fields: uid, entity_type, title, description, status, tags, ...)
 +-- Curriculum(Entity) +12 fields (base class only)
 |   +-- PathStep(Curriculum), LearningPath, Exercise
 +-- Ku(Entity) — atomic knowledge unit
-+-- Resource(Entity) +7 fields
++-- Resource(Entity) +8 fields
 ```
 
 A read over nodes of mixed types resolves each node's class through `ENTITY_TYPE_CLASS_MAP` and reads it with the Neo4j mapper (ADR-092): each leaf has one frozen model and no DTO.
@@ -286,7 +286,7 @@ counters are PathStep's own fields (and a Ku's node state).
 
 ### Resource — Curated External Content
 
-Pointers to external content (books, talks, films) that Askesis can recommend. Resource extends `Entity` directly (+7 fields). Admin-created, publicly readable via `ContentScope.SHARED`. Resource is NOT curriculum — it does not participate in the `Exercise → UserEntry → EntryReport → RevisedExercise` loop (PathStep anchors Exercises, but Resource sits outside that chain entirely). Its `ContentOrigin` is `CURATED` (tier A), distinct from curriculum's `CURRICULUM` (tier B).
+Pointers to external content (books, talks, films) that Askesis can recommend. Resource extends `Entity` directly (+8 fields). Admin-created, publicly readable via `ContentScope.SHARED`. Resource is NOT curriculum — it does not participate in the `Exercise → UserEntry → EntryReport → RevisedExercise` loop (PathStep anchors Exercises, but Resource sits outside that chain entirely). Its `ContentOrigin` is `CURATED` (tier A), distinct from curriculum's `CURRICULUM` (tier B).
 
 **Two paths to knowledge (Montessori-inspired):**
 - **PS Path**: Structured, linear, teacher-directed (Ku -> PathStep -> LearningPath)

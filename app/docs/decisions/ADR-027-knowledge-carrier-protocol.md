@@ -1,6 +1,6 @@
 ---
 title: "ADR-027: KnowledgeCarrier Protocol"
-updated: 2026-12-21
+updated: 2026-12-22
 status: superseded
 category: decisions
 tags: [adr, decisions, protocol, knowledge, curriculum]
@@ -18,7 +18,7 @@ related: [ADR-017, ADR-023]
 > among 25, and an Activity reaches knowledge through graph edges
 > ([ADR-046](ADR-046-activity-domains-not-ku-subtypes.md)). The protocol's last two methods,
 > `knowledge_relevance()` and `get_knowledge_uids()` on `Entity`, had no caller and were
-> deleted on 2026-12-21 ([the Entity base ledger](../roadmap/entity-base.md), row 1). Which
+> deleted on 2026-12-21 ([the Entity base ledger](../roadmap/done/entity-base.md), row 1). Which
 > types are knowledge is answered by `EntityType`'s own trait methods (`is_knowledge()`,
 > `is_applied_knowledge()`, `is_curriculum_structure()`).
 >

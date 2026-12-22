@@ -10,7 +10,7 @@ Ku = Unit of Truth/Reference. PathStep = Unit for Learning.
 
 Hierarchy:
     Entity (11 fields)
-    └── Ku(Entity) +6 fields  ← EntityType.KU (this file)
+    └── Ku(Entity) +7 fields  ← EntityType.KU (this file)
 
 UID Format (flat, opaque — identity not classification, ADR-013):
     ku.{ns}.{slug}, authored in the content vault.
@@ -41,7 +41,7 @@ class Ku(Entity, entity_type=EntityType.KU):
 
     Unlike PathSteps (which are units for learning with composed content),
     Kus are lightweight ontology/reference nodes. They don't carry the
-    Curriculum learning metadata (learning level, substance scores, quality),
+    Curriculum learning metadata (learning level, quality),
     but they do carry sel_category for SEL competency organization and the
     complexity their file authored.
 

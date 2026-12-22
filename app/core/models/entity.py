@@ -17,8 +17,8 @@ A node's vector is no field: it is node state (``NODE_STATE``), read in the grap
 User ownership fields (user_uid, priority) live on UserOwnedEntity — the
 intermediate class for user-owned types.
 
-Learning metadata, substance tracking, and curriculum-specific methods live
-on Curriculum (the intermediate class for curriculum-carrying types).
+Learning metadata lives on Curriculum (the intermediate class for PathStep,
+LearningPath and Exercise); the substance counters are a PathStep's.
 
 Hierarchy:
     Entity (11 fields)
@@ -65,7 +65,7 @@ class Entity:
     Identity (4), Description (1), Status (1), Sharing (1), Meta (4).
 
     User ownership (user_uid, priority) lives on UserOwnedEntity.
-    Learning metadata and substance tracking live on Curriculum.
+    Learning metadata lives on Curriculum.
 
     Domain-specific subclasses inherit from Entity (shared types) or
     UserOwnedEntity (user-owned types) and add their own fields. A concrete
