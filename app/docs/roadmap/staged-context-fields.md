@@ -75,8 +75,8 @@ statements, not timed.
 | `latest_activity_report_generated_at` | both | a reader that reasons over the latest Activity Report | one key on the latest-report row both statements return for the uid and the period, which are read |
 | `latest_activity_report_content` | both | the same reader | one key on the same row: the report's whole text rides on every context (3,126 characters for the one live user with a report, 2026-12-22) |
 | `latest_activity_report_user_annotation` | both | the same reader | one key on the same row |
-| `principle_guided_choice_counts` | rich | a profile, Insights or Askesis reader of a principle's guided choices | none of its own: the principle-choice-outcomes statement also yields `principle_integration_score`, which is read |
-| `principle_choice_satisfaction_avg` | rich | the same reader | the same rows |
+| `principle_guided_choice_counts` | rich | a profile, Insights or Askesis reader of a principle's guided choices | the per-principle tally in the principle-choice-outcomes statement (two matches and the outcome tally), feeding only these two; the same statement's two counts feed `principle_integration_score`, which is read |
+| `principle_choice_satisfaction_avg` | rich | the same reader | the same tally |
 | `recent_principle_aligned_choices` | rich | the same reader | none: a Python projection of the guided choices each rich principle item carries |
 
 The last three are read through accessors on the class (`get_…` and `…_or_empty`). No production
