@@ -108,7 +108,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | **done** (#1890; [§ Row 7](#row-7-content-summary-word_count)) |
 | 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | **done** (#1892; [§ Row 8](#row-8-parent_entity_uid-created_by)) |
 | 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | **done** (#1893; [§ Row 9](#row-9-the-substance-counters)) |
-| 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | in review ([§ Row 10](#row-10-created_at-and-updated_at)) |
+| 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | in review (#1894; [§ Row 10](#row-10-created_at-and-updated_at)) |
 | 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | open |
 
 A row whose Status says "open" and whose question is unanswered is skipped for the next row that
