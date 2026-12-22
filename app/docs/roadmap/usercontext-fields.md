@@ -45,6 +45,8 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | The worksheet, field by field: each definition in [§ Every field that is not already live](#every-field-that-is-not-already-live) is his "yes" to the meaning written there, or his "unnecessary". |
 | 2026-12-22 | `this_week_task_uids` and `completed_path_uids` are written as ruled, not staged, though their only production reader is the profile-hub stats, which no route reaches. |
 | 2026-12-22 | The three readings below stand: what the ledger had for them "was fine for now and we can adjust in future". |
+| 2026-12-22 | To the two questions row 3 raised: "Let's go with your recommendations for the two questions." The first: row 3 stands as ruled, a daily habit is an item in the workload score, and what the score counts is settled in its own row (4a), which measures two candidates and brings him one recommendation before anything is built. |
+| 2026-12-22 | The second, by the same answer: the daily plan and the schedule offer a habit only when it is due today and not already done today, by the calendar's own rule (row 4b). |
 
 ### Three readings of his answers, confirmed
 
@@ -222,13 +224,15 @@ Each is marked `# STAGED:` too, naming
 | 1 | The fields nothing reads are deleted | The twelve with no production reader: the declaration, the populator line, the extractor's computation and the statement key that feed only it, and the tests that only read it back. | nothing | done #1897 |
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | done #1898 |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
-| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. Before it is built, read the open question on what the score counts ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6). | row 3 | open |
+| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. | row 3 | open |
+| 4a | The workload score with habits in it | What the score counts, and what the schedule deducts from the free time it offers. The row starts by measuring two candidates on the three live users and on the default-day case ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6): a daily habit weighs its own duration against the day, or the schedule's committed share leaves habits out. One recommendation goes to Mike before anything is built. Two things are settled there too: the summary's "overloaded" alert, which is tested above 1.5 and so never fires on a score capped at 1.0, and the wording of the alert line Askesis hands the model at a score of 1.0 ("Workload overwhelming"). | the design | open |
+| 4b | A habit is offered only when it is due and not done today | The daily plan's habit slots and the schedule's streak item skip a habit that is not due today or is already completed today, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state). | nothing | open |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
 | 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
-| 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 6b | open |
+| 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 4a, 4b, 6b | open |
 
 Rules every row keeps:
 
@@ -536,7 +540,7 @@ Where the census differs from this ledger as it was written:
    ruled, so the workload counts a weekdays habit on a Sunday.
 5. "`keystone_habits` has no writer" was a registered residual of the
    [habit completion bundle](habit-completion-persistence-bundle.md). It is closed there.
-6. **Measured, and an open question, not a ruling.** The default day is 60 minutes, which the
+6. **Measured, and ruled since (2026-12-22).** The default day is 60 minutes, which the
    formula reads as four items. With this row a daily habit is an item as a task is, so four
    daily habits alone, with no task and no event, bring the score to 1.0. Measured on a seeded
    learner in that state, against the same learner with the habits left out of the score: the
@@ -548,8 +552,9 @@ Where the census differs from this ledger as it was written:
    this row. No live user is in that state: the one with habits has a 300-minute day. The
    schedule's free minutes take the score's share of the horizon, so a daily habit now takes
    time from the same horizon the schedule offers it in; the method's docstring says so. What
-   the score should count is raised to Mike. It matters first to row 4, which derives
-   `is_overwhelmed` from a score of 1.0 or more.
+   the score should count was raised to Mike, who ruled that this row stands and that the
+   question is row 4a's. Row 4 derives `is_overwhelmed` from a score of 1.0 or more and follows
+   the score.
 
 **Lesson:** a field written for the first time is the first run of every branch its default kept
 closed. Before this row the only tests that set any of the three built a context by hand for the

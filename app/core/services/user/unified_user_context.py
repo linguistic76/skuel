@@ -540,9 +540,12 @@ class UserContext:
     preferred_tone: ResponseTone = ResponseTone.FRIENDLY
     preferred_guidance: GuidanceMode = GuidanceMode.DIRECT
 
-    # Current state. Nothing writes these two.
-    is_overwhelmed: bool = False  # Too many active items
-    is_blocked: bool = False  # Blocked by prerequisites
+    # Current state, derived by the builder's last step beside the workload score.
+    # The workload score is at its cap (1.0), at both depths.
+    is_overwhelmed: bool = False
+    # ``blocked_knowledge_uids`` is not empty. That reads ``ku_prerequisites``, which
+    # the rich build alone writes: False on a standard context, whatever the graph holds.
+    is_blocked: bool = False
 
     # =========================================================================
     # WORKLOAD & CAPACITY
