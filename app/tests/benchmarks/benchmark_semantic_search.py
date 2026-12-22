@@ -118,7 +118,8 @@ async def setup_benchmark_data(driver):
                     title: $title,
                     description: $description,
                     embedding: $embedding,
-                    created_at: datetime()
+                    created_at: datetime(),
+                    updated_at: datetime()
                 })
             """,
                 uid=f"ku.bench-{i}",
