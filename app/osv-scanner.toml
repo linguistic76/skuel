@@ -11,3 +11,8 @@
 #   - Delete the entry the moment an upgrade path exists (One Path Forward).
 #   - One entry per advisory: osv-scanner suppresses alias IDs (the GHSA/PYSEC
 #     twins) automatically (measured 2026-08-07, v2.5.0).
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-22
+reason = "pillow 13.0.0 — ImageMath integer division and modulo can raise a hardware exception (CVSS 5.7, local); no fixed release published (13.0.0 is the latest, checked 2026-12-22); transitive through weasyprint (invoice PDFs) and nothing in the app calls ImageMath; unblocked when a patched pillow is published"
