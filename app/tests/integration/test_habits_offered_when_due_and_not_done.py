@@ -12,8 +12,9 @@ real graph; nothing is stubbed.
 state would hide most of them behind the cut. Each state's learner owns one habit, created
 at the habits' real create door and then dated by typed ``SET``s (the door has no field
 for when a habit began or ends); completions are recorded by the habits' own completion
-writer at their instants. The clock is travelled to three instants in the app default
-zone, so no assertion depends on the day the suite runs:
+writer at their instants. The clock is travelled to three instants in
+``America/Vancouver``, which the module makes the app default zone whatever the run's
+environment names, so no assertion depends on the day the suite runs or on its zone:
 
     W 12:00   a Wednesday at noon
     W 23:45   the same Wednesday, when UTC is already on Thursday
@@ -26,6 +27,9 @@ asked (the state's completion is later than the instant).
 **One learner with seven daily habits**, two of them done today: the slots take the first
 three *pending* habits, not three of which some are done.
 
+**One learner with more alive habits than a page holds**: the one active habit, older
+than a hundred paused ones, is read with them and offered.
+
 **One learner over HTTP**, at the run's own clock: with every habit completed through
 ``POST /api/habits/track``, ``GET /api/context/next-action`` and the Insights "right now"
 card name no habit.
@@ -37,6 +41,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
@@ -47,13 +52,13 @@ from core.models.enums import RecurrencePattern
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.habit_enums import CompletionStatus
 from core.utils.timestamp_helpers import today_in
-from core.utils.zone_context import current_zone
+from core.utils.zone_context import DEFAULT_TIMEZONE, TIMEZONE_ENV_VAR, current_zone
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import create, signed_in_client
 from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Iterator
 
     import httpx
     from neo4j import AsyncDriver
@@ -67,6 +72,8 @@ pytestmark = [
 ]
 
 MARK = "zzzhdn"
+ZONE = ZoneInfo(DEFAULT_TIMEZONE)
+assert ZONE.key == "America/Vancouver", "the instants below are a Vancouver learner's"
 W = date(2027, 1, 6)
 S = date(2027, 1, 9)
 assert (W.weekday(), S.weekday()) == (2, 5), "W is a Wednesday, S the Saturday after"
@@ -80,8 +87,16 @@ INSTANTS: dict[str, tuple[date, int, int]] = {
 
 
 def at(day: date, hour: int, minute: int = 0) -> datetime:
-    """``hour:minute`` on ``day`` in the app default zone, as an instant."""
-    return datetime.combine(day, time(hour, minute), tzinfo=current_zone())
+    """``hour:minute`` on ``day`` in the module's zone, as an instant."""
+    return datetime.combine(day, time(hour, minute), tzinfo=ZONE)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def the_app_default_zone_is_the_modules() -> Iterator[None]:
+    """No learner here has chosen a zone, so each follows the app default: the module's."""
+    with pytest.MonkeyPatch.context() as environment:
+        environment.delenv(TIMEZONE_ENV_VAR, raising=False)
+        yield
 
 
 class State:
@@ -173,7 +188,10 @@ assert EXPECTED.keys() == STATES.keys()
 USERS = {name: seed_user_uid(f"{MARK}_{name}") for name in STATES}
 SEVEN = seed_user_uid(f"{MARK}_seven")
 HTTP = seed_user_uid(f"{MARK}_http")
-ALL_USERS = [*USERS.values(), SEVEN, HTTP]
+MANY = seed_user_uid(f"{MARK}_many")
+ALL_USERS = [*USERS.values(), SEVEN, HTTP, MANY]
+# One more paused habit than this and the learner's alive habits pass a read of a hundred.
+PAUSED_BESIDE_THE_ACTIVE_ONE = 100
 BARE_HABIT = f"habit.{MARK}-no-recurrence-stored"
 
 
@@ -184,11 +202,13 @@ class Env:
         services: Any,  # boundary: the composed Services container
         habits: dict[str, str],
         seven: list[str],
+        oldest_of_many: str,
     ) -> None:
         self.client = client
         self.services = services
         self.habits = habits
         self.seven = seven
+        self.oldest_of_many = oldest_of_many
 
 
 async def _wipe(driver: AsyncDriver) -> None:
@@ -250,6 +270,28 @@ async def _seed_bare_habit(driver: AsyncDriver, user: str, state: State) -> None
         )
 
 
+async def _seed_paused_habits(driver: AsyncDriver, user: str, count: int) -> None:
+    """``count`` paused habits begun on W, each later than a habit begun on OLD."""
+    async with driver.session() as session:
+        await session.run(
+            """
+            MATCH (u:User {uid: $user})
+            UNWIND range(1, $count) AS n
+            CREATE (h:Entity:Habit {uid: $stem + toString(n), title: $stem + toString(n),
+                                    entity_type: $type, status: $paused, user_uid: $user,
+                                    created_at: datetime($began) + duration({seconds: n}),
+                                    updated_at: datetime($began) + duration({seconds: n})})
+            CREATE (u)-[:OWNS]->(h)
+            """,
+            user=user,
+            count=count,
+            stem=f"habit.{MARK}-paused-",
+            type=EntityType.HABIT.value,
+            paused=EntityStatus.PAUSED.value,
+            began=at(W, 8).isoformat(),
+        )
+
+
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
     services = skuel_app.state.services
@@ -304,8 +346,19 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
         for habit in seven:
             await _date_habit(driver, SEVEN, habit, State(RecurrencePattern.DAILY))
 
+        await _sign_in(client, MANY)
+        oldest_of_many = await create(
+            client,
+            "habits",
+            f"{MARK} the oldest of many",
+            recurrence_pattern=RecurrencePattern.DAILY.value,
+            target_days_per_week=7,
+        )
+        await _date_habit(driver, MANY, oldest_of_many, State(RecurrencePattern.DAILY))
+        await _seed_paused_habits(driver, MANY, PAUSED_BESIDE_THE_ACTIVE_ONE)
+
         await _sign_in(client, HTTP)
-        yield Env(client, services, habits, seven)
+        yield Env(client, services, habits, seven, oldest_of_many)
     await _wipe(driver)
 
 
@@ -437,6 +490,33 @@ async def test_the_schedule_offers_a_habit_only_when_it_is_pending(env: Env, lab
 
     assert wrong == {}
     assert offered >= 5, "the instant offers some habits, so an empty answer is not the pass"
+
+
+# =============================================================================
+# One learner, more alive habits than a page holds
+# =============================================================================
+
+
+async def test_a_habit_older_than_a_hundred_others_is_still_offered(env: Env) -> None:
+    """The learner's one active habit is older than a hundred paused ones. The calendar
+    reads it with them, and the plan and the schedule offer it."""
+    with time_machine.travel(at(W, 12), tick=False):
+        context = await _rich(env, MANY)
+        items = await env.services.calendar.habit_items_for_day(MANY, today_in(current_zone()))
+        hub = _hub(env, context)
+        plan = await hub.get_ready_to_work_on_today()
+        answered = await hub.get_schedule_aware_recommendations(max_recommendations=50)
+
+    assert context.active_habit_uids == [env.oldest_of_many]
+    assert items.is_ok, items
+    assert {
+        item.source_uid: (item.occurrence_data or {}).get("status") for item in items.value
+    } == {env.oldest_of_many: CompletionStatus.PENDING.value}
+    assert plan.is_ok and answered.is_ok, (plan, answered)
+    assert list(plan.value.habits) == [env.oldest_of_many]
+    assert [rec.uid for rec in answered.value if rec.entity_type == EntityType.HABIT.value] == [
+        env.oldest_of_many
+    ]
 
 
 # =============================================================================

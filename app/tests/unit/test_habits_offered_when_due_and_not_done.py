@@ -25,6 +25,7 @@ import pytest
 import time_machine
 
 from core.models.context_types import ContextualHabit, ContextualTask
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.habit_enums import CompletionStatus
 from core.models.event.calendar_models import CalendarItem, CalendarItemType, pending_habit_uids
 from core.services.user.intelligence import daily_planning
@@ -290,7 +291,7 @@ async def _habit_recommendations(schedule: _Schedule) -> dict[str, str]:
     """Each recommended habit and the rationale it is offered with."""
     answered = await schedule.get_schedule_aware_recommendations(max_recommendations=50)
     assert answered.is_ok, answered
-    habits = [rec for rec in answered.value if rec.entity_type == "habit"]
+    habits = [rec for rec in answered.value if rec.entity_type == EntityType.HABIT.value]
     assert len({rec.uid for rec in habits}) == len(habits)
     return {rec.uid: rec.rationale for rec in habits}
 

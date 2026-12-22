@@ -692,6 +692,12 @@ record.
   neither. Each of the two methods asks `habit_items_for_day(user_uid, day)` once per call, with
   the day in the user's zone, and reads the stamps through one function, `pending_habit_uids`,
   beside `CalendarItem` in `core/models/event/calendar_models.py`.
+- **The calendar reads every alive habit.** Its read of a user's alive habits was a page of a
+  hundred, newest first, so a habit older than a hundred others had no occurrence on any day:
+  absent from the calendar's pages, and, once absence means "not due today", offered by
+  neither method while the context still listed it. The read asks for the whole set
+  (`QueryLimit.MAXIMUM`, a full read logged), as the calendar's read of every status already
+  did. The review of this row found it.
 - **Where it is applied.** Four places offered a habit for today. Each now keeps the pending
   ones and takes its three after the filter, not before it.
 
@@ -777,15 +783,22 @@ record.
   premise), then the plan and the schedule offering the habit only when it is pending. A learner
   with seven daily habits, two done today: the slots take the first three pending. A learner
   over HTTP at the run's clock: `GET /api/context/next-action` and the "right now" card name
-  the habits, and name none once each is completed at `POST /api/habits/track`. Eight of the
-  thirteen failed on `5274e6882` (the other five are premises). The callers over a stubbed
+  the habits, and name none once each is completed at `POST /api/habits/track`. Eight of those
+  thirteen failed on `5274e6882` (the other five are premises). A learner whose one active
+  habit is older than a hundred paused ones: the calendar reads it and both methods offer it;
+  it failed while the calendar read a page, and passed there with ninety-nine. The module makes
+  `America/Vancouver` the app default zone whatever the run's environment names (run under
+  `SKUEL_TIMEZONE=Asia/Tokyo`, it passes; with that pin removed, eight fail). The callers over a stubbed
   calendar: one read per call, for the zone's day (23:30 and 00:30 in `America/Vancouver`,
   00:30 in `Asia/Tokyo`); the first three pending of each candidate list; no read with no candidate; the plan still answering,
   with its tasks planned and one warning logged, when the read fails, and the schedule failing;
   and the reader of the day stamp. Fourteen of the 21 failed on the old callers (five hold the
   new reader, two a user with no habit). Row 3's two reader tests stand on one Wednesday, on
   which the habits are created, so "weekends" is the daily habit not offered whatever day the
-  suite runs: both failed on `5274e6882`. Each control failed once on purpose: the source (the
+  suite runs: both failed on `5274e6882`. Its plan test no longer needs the first slot to leave
+  a daily habit out: three daily habits are due that day, every habit there ranks the same, and
+  which three the first slot names is the read's order. That the daily slot is reached for
+  certain is the seven-habit learner's to show. Each control failed once on purpose: the source (the
   filter removed from each of the four places; the cut taken before the filter in each; a done
   occurrence read as pending; the day taken from the UTC date in each method; the calendar read
   twice; the read made with no candidate in each method; the ranking asked for five habits; the
@@ -825,6 +838,8 @@ Where the census differs from this ledger as it was written:
    Filed, not changed: the row changes how a slot is ordered or cut only as far as skipping
    requires.
 6. No reader offers a habit from a standard context at a live door.
+7. The calendar's alive read was a page, and the context's is not: see "The calendar reads
+   every alive habit" above. No live user is near a hundred habits (the most is four).
 
 **Lesson:** a slot was named for the method it calls, and the method's name said less than what
 it returns. This ledger, the hub's document, three files of its skill and the facade's own

@@ -288,7 +288,9 @@ async def test_the_dashboard_counts_each_list_and_reports_the_score(env: Env) ->
 
 async def test_the_daily_plan_adds_daily_habits_its_first_slot_left_out(env: Env) -> None:
     """Slot 1 names three habits (45 minutes of the 60); slot 4 adds the daily habits
-    not among them that recur on a Wednesday, and "weekends" is not one."""
+    not among them that recur on a Wednesday, and "weekends" is not one. Every habit
+    here ranks the same, so which three slot 1 names is the read's order: each of the
+    three daily habits due is in the plan by one slot or the other."""
     context = await _rich(env)
     intelligence = env.services.context_intelligence.create(context)
     intelligence.zpd_service = None
@@ -303,9 +305,9 @@ async def test_the_daily_plan_adds_daily_habits_its_first_slot_left_out(env: Env
     left_out = [
         uid for uid in context.daily_habits if uid not in first_slot and uid != env.uids["weekends"]
     ]
-    assert left_out, "three daily habits recur on a Wednesday, and slot 1 left one of them out"
-    assert list(plan.value.habits) == [*first_slot, left_out[0]]
+    assert list(plan.value.habits) == [*first_slot, *left_out[:1]]
     assert list(uncapped.value.habits) == [*first_slot, *left_out]
+    assert env.named(("daily", "weekdays", "identity_daily")) <= set(uncapped.value.habits)
 
 
 async def test_a_prioritised_habit_knows_it_is_keystone(env: Env) -> None:
