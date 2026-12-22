@@ -404,22 +404,6 @@ class TestWorkloadAndCapacity:
         assert context.capacity_by_domain[Domain.TECH] == 0.8
         assert context.capacity_by_domain[Domain.PERSONAL] == 0.5
 
-    def test_overwhelmed_state(self):
-        """Should track overwhelmed state"""
-        context_normal = UserContext(
-            user_uid=seed_user_uid("test"),
-            username="testuser",
-            is_overwhelmed=False,
-        )
-        assert context_normal.is_overwhelmed is False
-
-        context_overwhelmed = UserContext(
-            user_uid=seed_user_uid("test2"),
-            username="testuser2",
-            is_overwhelmed=True,
-        )
-        assert context_overwhelmed.is_overwhelmed is True
-
 
 class TestDomainProgress:
     """Test progress and velocity tracking across domains"""

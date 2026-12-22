@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-22
-status: "open — rows 0, 1, 2 and 3 done (#1896, #1897, #1898, #1899); row 4 next"
+status: "open — rows 0, 1, 2, 3 and 4 done (#1896, #1897, #1898, #1899, #1900); row 4a next"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Row 4 is next. One pull request per row
+**Status:** open. Row 4a is next. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -45,6 +45,8 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | The worksheet, field by field: each definition in [§ Every field that is not already live](#every-field-that-is-not-already-live) is his "yes" to the meaning written there, or his "unnecessary". |
 | 2026-12-22 | `this_week_task_uids` and `completed_path_uids` are written as ruled, not staged, though their only production reader is the profile-hub stats, which no route reaches. |
 | 2026-12-22 | The three readings below stand: what the ledger had for them "was fine for now and we can adjust in future". |
+| 2026-12-22 | To the two questions row 3 raised: "Let's go with your recommendations for the two questions." The first: row 3 stands as ruled, a daily habit is an item in the workload score, and what the score counts is settled in its own row (4a), which measures two candidates and brings him one recommendation before anything is built. |
+| 2026-12-22 | The second, by the same answer: the daily plan and the schedule offer a habit only when it is due today and not already done today, by the calendar's own rule (row 4b). |
 
 ### Three readings of his answers, confirmed
 
@@ -222,13 +224,15 @@ Each is marked `# STAGED:` too, naming
 | 1 | The fields nothing reads are deleted | The twelve with no production reader: the declaration, the populator line, the extractor's computation and the statement key that feed only it, and the tests that only read it back. | nothing | done #1897 |
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | done #1898 |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
-| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. Before it is built, read the open question on what the score counts ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6). | row 3 | open |
+| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. | row 3 | done #1900 |
+| 4a | The workload score with habits in it | What the score counts, and what the schedule deducts from the free time it offers. The row starts by measuring two candidates on the three live users and on the default-day case ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6): a daily habit weighs its own duration against the day, or the schedule's committed share leaves habits out. One recommendation goes to Mike before anything is built. Two things are settled there too: the summary's "overloaded" alert, which is tested above 1.5 and so never fires on a score capped at 1.0, and the wording of the alert line Askesis hands the model at a score of 1.0 ("Workload overwhelming"). | the design | open |
+| 4b | A habit is offered only when it is due and not done today | The daily plan's habit slots and the schedule's streak item skip a habit that is not due today or is already completed today, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state). | nothing | open |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
 | 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
-| 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 6b | open |
+| 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 4a, 4b, 6b | open |
 
 Rules every row keeps:
 
@@ -536,7 +540,7 @@ Where the census differs from this ledger as it was written:
    ruled, so the workload counts a weekdays habit on a Sunday.
 5. "`keystone_habits` has no writer" was a registered residual of the
    [habit completion bundle](habit-completion-persistence-bundle.md). It is closed there.
-6. **Measured, and an open question, not a ruling.** The default day is 60 minutes, which the
+6. **Measured, and ruled since (2026-12-22).** The default day is 60 minutes, which the
    formula reads as four items. With this row a daily habit is an item as a task is, so four
    daily habits alone, with no task and no event, bring the score to 1.0. Measured on a seeded
    learner in that state, against the same learner with the habits left out of the score: the
@@ -548,14 +552,132 @@ Where the census differs from this ledger as it was written:
    this row. No live user is in that state: the one with habits has a 300-minute day. The
    schedule's free minutes take the score's share of the horizon, so a daily habit now takes
    time from the same horizon the schedule offers it in; the method's docstring says so. What
-   the score should count is raised to Mike. It matters first to row 4, which derives
-   `is_overwhelmed` from a score of 1.0 or more.
+   the score should count was raised to Mike, who ruled that this row stands and that the
+   question is row 4a's. Row 4 derives `is_overwhelmed` from a score of 1.0 or more and follows
+   the score.
 
 **Lesson:** a field written for the first time is the first run of every branch its default kept
 closed. Before this row the only tests that set any of the three built a context by hand for the
 workload formula; the plan's daily-habits slot, the schedule's streak item and the keystone mark
 had never run, in a test or for a user. Read each reader's branch behind the default before
 writing the field, and test the branch through the real build, not only the list.
+
+## Row 4, measured (2026-12-22, #1900)
+
+`main` was at `4ed8446be`.
+
+- **The type probe, repeated for the two at once:** 16 typed accesses in eight files: the nine
+  production reads the census counted (`is_blocked` six, `is_overwhelmed` three) and seven in
+  tests: four in an integration test that built a context with `is_overwhelmed` set by hand and
+  read it back, and one keyword argument in each of three Askesis unit-test helpers. No write. A
+  control, `current_workload_score` stripped beside the two, showed 37 accesses of its own. A
+  scan of the tracked Python for the two names as string constants, keyword arguments and
+  computed-name `getattr` found the same sites, the two keys of the state summary's `capacity`
+  map (nothing reads the keys) and one keyword site that arrives through `**overrides`. Every
+  other `is_blocked` in the tree is another class's.
+- **The class holds 146 fields.** The `# STAGED:` marks cover the same 47.
+- **Where each is written:** the builder's `_finalize_context`, which both builds call last,
+  on the two lines after the score. No statement, key or populator line was added.
+
+  | Flag | What it is | Standard depth | Rich depth |
+  |---|---|---|---|
+  | `is_overwhelmed` | the workload score is 1.0 or more: the score is capped at 1.0, so equal to it | from the score the standard build derives | from the score the rich build derives |
+  | `is_blocked` | `blocked_knowledge_uids` is not empty | `False` for every user | true when a Ku the user has mastered or has in progress has a prerequisite that is not in `mastered_knowledge_uids` |
+
+- **`is_blocked` is the rich depth's.** `blocked_knowledge_uids` reads `ku_prerequisites`, which
+  the rich build alone writes (the knowledge statement of the registry). On a standard context
+  the map is empty, the property answers an empty set and the flag is `False`, whatever the graph
+  holds. The comment on the field says so. No reader reads the flag at the standard depth (the
+  table below), so the rule that a writer runs at every depth its readers read at holds with no
+  read added to the standard statement.
+- **Nothing changes an input after the flags are written.** In the standard build the call is the
+  last statement before the return. In the rich build only the ZPD capstone follows, and it
+  assigns `zpd_assessment` alone. Outside the populator and the builder, the one assignment to a
+  context's field anywhere in `core/`, `adapters/` or `ui/` is the cache stamping `last_refresh`.
+  A flag set by hand on a context is overwritten by the build.
+- **Each reader of the two, its depth and its door.** Every reader takes the base `UserContext`,
+  so its depth is its caller's.
+
+  | Reader | Reads | Depth, and the call that shows it | Door | Before, for every user | After |
+  |---|---|---|---|---|---|
+  | the context block Askesis hands the model (`ResponseGenerator.build_llm_context`) | both flags, four reads | rich: its one caller, the answer pipeline in `core/services/askesis/query_processor.py`, passes it the context `get_rich_unified_context` returned | the Askesis ask routes (`/api/askesis/ask`, `POST /askesis/api/submit`), FULL tier only, on the branch that answers with no guided prompt: the learner set a topic scope, or no step in progress could be opened | no Alerts block | `--- Alerts ---`, then "Blocked by prerequisites" and "Workload overwhelming", one line for each flag that is true |
+  | the next best action (`ActionRecommendationEngine.get_next_best_action`) | `is_blocked` | its caller's | none: `AskesisService.get_next_best_action` has no caller | falls through to a goal action or "Build learning foundation" | "Unblock your progress": study the prerequisite that blocks the most Kus, ahead of any goal action |
+  | the state score (`score_current_state`) | `is_blocked` | its caller's | none: its one caller is the next best action, which does not use the result | 0.1 added for every user | 0.1 added only when the learner is not blocked |
+  | the state summary's `capacity` map (`UserStateAnalyzer`) | both flags | its caller's | none: `AskesisService.analyze_user_state` has no caller | `False`, `False` | the two flags |
+  | the "Progress blocked" insight (`UserStateAnalyzer`) | `is_blocked` | its caller's | none (the same method) | never raised | a risk insight of high impact naming up to five unmet prerequisites |
+
+  Four of the nine reads reach a door, all in the first row: what they change is the text of
+  the model's context, at the FULL tier, which no learner reads directly. The other five sit
+  behind two facade methods that nothing calls.
+- **The three live users, read-only, before the change and after it.** The whole graph holds two
+  `REQUIRES_KNOWLEDGE` edges, and no user has a mastered or in-progress Ku.
+
+  | User | Items over the day's capacity | Score, both depths | `blocked_knowledge_uids` | `is_overwhelmed` | `is_blocked` |
+  |---|---|---|---|---|---|
+  | the user with habits | 5 over 300 // 15 | 0.25 | none | False | False |
+  | the second | 0 over 60 // 15 | 0.0 | none | False | False |
+  | the third | 0 over 60 // 15 | 0.0 | none | False | False |
+
+  Both flags hold `False` for all three at both depths, as before. For each user every field
+  but `last_refresh`, 145 at each depth, is equal by exact value, and each reader above answers
+  what it answered: no Alerts block, the same next best action, the same state score and
+  summary. No page shows a new number.
+- **The tests:** five learners on the default 60-minute day, their tasks created at the real
+  door: three open tasks (0.75), four (exactly 1.0), a Ku in progress whose one prerequisite is
+  untouched, the same Ku with the prerequisite mastered, and four tasks with the blocked Ku.
+  Through the builder at each depth: the score and `is_overwhelmed`; `is_blocked` on the rich
+  context, and `False` on the standard one for the blocked learners too; then each reader: the
+  alert lines, the next best action's target, the state score, the summary's map and the
+  insight. Sixteen of the 55 failed on `4ed8446be`, every case in which a flag is true. The rule
+  at its edges through the builder's last step, over a context of each class (three, four and
+  five items; a 10-minute and a 0-minute day; a prerequisite unmet, met and absent; a blocked
+  task, which is another fact; a flag set by hand), and the alert lines followed through the
+  answer pipeline to a model that is never called for real: 23 of 42 failed. Each control failed
+  once on purpose: the source (the cap read as more than 1.0, the cap at 0.75, either flag left
+  unassigned, the flag assigned before the score, blocked read from the blocked tasks, blocked
+  read from any prerequisite met or not, the standard build skipping the last step) and the
+  instrument (the blocked learner's prerequisite seeded as mastered, the learner at the cap
+  seeded with three tasks, the standard reader handed the rich build). The integration test
+  that built a context with `is_overwhelmed` by hand and read it back is deleted: it proved
+  that a dataclass stores a keyword.
+
+Where the census differs from this ledger as it was written:
+
+1. The Given-a-writer table counts nine read sites for the two. Four reach a door and five do
+   not (the table above). The existing unit tests ran every one of these branches already, on
+   contexts built with a flag set by hand; none ran one through the build.
+2. **Measured, and an open question, not a ruling.** `blocked_knowledge_uids` counts a Ku the
+   user has already mastered. The knowledge statement fills `ku_prerequisites` for a mastered Ku
+   as for one in progress, and the property leaves out neither. Measured in memory on a
+   hand-built context: a learner who has mastered a Ku and never mastered its prerequisite is
+   blocked, the model's context says "Blocked by prerequisites", and the next best action is to
+   study that prerequisite. `ready_to_learn_uids`, built beside it, does leave mastered Kus out.
+   The readers of the property before this row had the same reach (the entity extraction's
+   scope, the "focus on key prerequisites" optimisation, the retriever). No live user has a
+   mastered or in-progress Ku, so none is in that state. The flag is built as ruled and follows
+   the property; whether "blocked" should leave out what is already mastered is raised to Mike.
+   The tests pin the in-progress case and leave the mastered one unpinned.
+3. Two of the opened branches say more than the flag knows. Neither has a door, and neither is
+   changed here. The next best action's rationale is "Completing this prerequisite will unlock
+   multiple paths" and its outcome "Unlock blocked tasks and knowledge", for a learner with one
+   blocked Ku and no blocked task; among prerequisites that block the same number of Kus the
+   one it names follows set order. The "Progress blocked" insight reports the learner's blocked
+   tasks (`blocked_task_uids`) as what is blocked: a learner blocked on knowledge alone gets an
+   empty list and a count of 0 under that title.
+4. "Workload overwhelming" is said at a score of exactly 1.0: four items on the default
+   60-minute day, one item on a day shorter than 15 minutes. The same context already says
+   "Current Workload: 100%" and "Capacity Available: 0%", and the search banner calls the same
+   score "at your daily capacity". The wording is row 4a's, with the score.
+5. The two depths do not hold the same knowledge sets. The standard statement matches the
+   `MASTERED` edges alone, so a Ku the user has in progress is in `in_progress_knowledge_uids`
+   only on a rich context. That is why the flag cannot be derived at the standard depth from
+   what that build reads, and it is filed, not changed.
+
+**Lesson:** a derived flag inherits every edge of the property it reads. The ruling named the
+property, and the property's name says less than its reach: it counts mastered Kus, and at the
+standard depth it answers empty instead of refusing. Before a flag is written from a property,
+read what the property holds in the states its name does not suggest, and say each in the
+record.
 
 ## Left out, on purpose
 

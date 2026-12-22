@@ -322,6 +322,13 @@ or every two weeks, and `keystone_habits` those marked as an identity habit (the
 Each list keeps the order of `active_habit_uids`. The workload score counts `daily_habits`
 beside the active tasks and today's events.
 
+The builder's last step (`UserContextBuilder._finalize_context`, called by both builds) derives
+the workload score and, beside it, two flags. `is_overwhelmed` is true when the score is at its
+cap, 1.0, at both depths. `is_blocked` is true when `blocked_knowledge_uids` is not empty; that
+property reads `ku_prerequisites`, which the rich build alone writes, so the flag is `False` on a
+standard context whatever the graph holds. A flag set by hand on a context is overwritten by the
+build.
+
 | Method | What it populates | Path |
 |--------|-------------------|------|
 | `populate_standard_fields()` | `active_task_uids`, `active_goal_uids`, `habit_streaks`, `habit_completion_rates`, `in_progress_knowledge_uids`, etc. | Both |

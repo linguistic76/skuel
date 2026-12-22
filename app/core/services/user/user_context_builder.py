@@ -152,9 +152,16 @@ class UserContextBuilder:
         single authority for workload calculation. This method delegates to it
         rather than duplicating the logic. If workload calculation needs to change,
         modify UserContext.calculate_current_workload(), not here.
+
+        STATE FLAGS: ``is_overwhelmed`` is the score at its cap, so it follows the
+        score at both depths. ``is_blocked`` is ``blocked_knowledge_uids`` not
+        empty; the prerequisite map behind it is the rich build's, so the flag is
+        False on every standard context.
         """
         # Delegate workload calculation to UserContext (single authority)
         context.current_workload_score = context.calculate_current_workload()
+        context.is_overwhelmed = context.current_workload_score >= 1.0
+        context.is_blocked = bool(context.blocked_knowledge_uids)
 
     # ========================================================================
     # SIMPLIFIED API - Builder Owns User Resolution (Preferred)
