@@ -25,7 +25,9 @@ adherence of a weekends habit and a weekdays habit, which count a completion onl
 of their kind.
 
 **Two learners over HTTP**, on the app default zone, which the module makes
-``America/Vancouver`` whatever the run's environment names.
+``America/Vancouver`` whatever the run's environment names. Each signs in on the travelled
+clock: a session cookie is refused at an instant earlier than the one it was signed at, so
+one signed on the run's clock stops working once the run's date passes the travelled one.
 
 The app runs bootstrapped over its own graph (``tests/integration/_activity_link_rig.py``).
 """
@@ -362,8 +364,8 @@ async def test_completed_at_the_calendars_door_the_habit_is_no_longer_offered(en
     the day is completed at ``POST /cal/habit/{uid}/complete``. A second post answers
     completed and writes nothing."""
     habit, title = env.habits["door"], f"{MARK} door"
-    await _sign_in(env.client, DOOR)
     with travelled(at(W, 23, 45)):
+        await _sign_in(env.client, DOOR)
         before = await env.client.get("/api/context/next-action")
         card_before = await env.client.get("/insights/hub/right-now")
         posted = await env.client.post(
@@ -407,8 +409,8 @@ async def test_tracked_by_its_day_a_completion_is_on_that_day_and_a_time_is_kept
         "a time": f"{tuesday.isoformat()}T18:30:00",
         "a time with an offset": f"{sunday.isoformat()}T20:00:00+02:00",
     }
-    await _sign_in(env.client, TRACK)
     with travelled(at(W, 12)):
+        await _sign_in(env.client, TRACK)
         answered = {
             what: await env.client.post(
                 "/api/habits/track", json={"habit_uid": habit, "date": text}

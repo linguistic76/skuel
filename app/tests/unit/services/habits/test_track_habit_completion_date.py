@@ -143,6 +143,17 @@ async def test_a_day_the_clocks_change_on_is_still_that_day(zone_name: str, day:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("zone_name", ZONES)
+async def test_the_last_day_there_is_has_a_first_instant(zone_name: str) -> None:
+    """The day after it cannot be written, and is not asked for."""
+    zone = ZoneInfo(zone_name)
+
+    stamped = await _stamped(date.max.isoformat(), zone_name)
+
+    assert as_utc(stamped) == datetime.combine(date.max, time.min, tzinfo=zone)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("zone_name", ZONES)
 @pytest.mark.parametrize("text", list(WITH_A_TIME))
 async def test_a_string_with_a_time_is_the_instant_it_names_as_written(
     text: str, zone_name: str

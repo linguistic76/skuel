@@ -10,13 +10,13 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit_update_intent import HabitUpdateIntent
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import as_stored_clock, day_of, local_day_bounds, today_in
+from core.utils.timestamp_helpers import day_of, from_wall_clock, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -75,9 +75,8 @@ class _CompletionMixin:
                 # Not a day alone: the string names an instant, or nothing (it raises).
                 completed_at = datetime.fromisoformat(request.completion_date)
             else:
-                # Read on the stored clock, like every naive stamp.
-                day_start, _ = local_day_bounds(day, current_zone())
-                completed_at = as_stored_clock(day_start)
+                # The day's midnight on the user's wall clock, as a naive stamp is stored.
+                completed_at = from_wall_clock(datetime.combine(day, time.min), current_zone())
         else:
             # Explicit default at boundary - caller decides "now"
             completed_at = datetime.now()

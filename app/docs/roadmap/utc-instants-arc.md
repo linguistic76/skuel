@@ -1306,8 +1306,9 @@ as a `+00:00` string (R5: still a string).
 
 **Done ahead of the row (2026-12-22, #1902): the one request parse boundary registered here**
 (by #1488's Codex round 3). `_CompletionMixin.track_habit` reads its request's `completion_date`,
-a string: a day with no time is that day's first instant in the user's zone (`local_day_bounds`,
-stored on the stored clock), and a string with a time is the instant it names, as written. The
+a string: a day with no time is that day's first instant in the user's zone (its midnight on
+the user's wall clock, `from_wall_clock`), and a string with a time is the instant it names, as
+written. The
 rule is in the method's docstring (`core/services/habits/_completion_mixin.py`). The method had
 read every string with `datetime.fromisoformat`, so a bare `"YYYY-MM-DD"` — the shape the
 calendar's door hands it, and one `TrackHabitRequest`'s `date` may carry — became naive
