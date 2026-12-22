@@ -25,8 +25,10 @@ import pytest
 
 from adapters.persistence.neo4j.neo4j_mapper import (
     UnreadableStoredValueError,
+    UnstorableValueError,
     from_neo4j_node,
     to_neo4j_node,
+    to_neo4j_patch,
     unreadable_fields,
     with_create_stamps,
 )
@@ -265,6 +267,16 @@ def test_a_node_without_a_stamp_is_refused(entity_type: EntityType, field: str) 
 def test_a_null_stamp_is_refused_as_an_absent_one(field: str) -> None:
     with pytest.raises(UnreadableStoredValueError) as refused:
         _read(_least(EntityType.TASK, **{field: None}), EntityType.TASK)
+
+    assert refused.value.field == field
+
+
+@pytest.mark.parametrize("field", _STAMP_FIELDS)
+def test_a_patch_that_nulls_a_stamp_is_refused_before_it_is_written(field: str) -> None:
+    """A null in a patch takes the property off the node: the write is refused, as the
+    read of the node it would leave is."""
+    with pytest.raises(UnstorableValueError) as refused:
+        to_neo4j_patch({field: None}, Task, uid="task_0123456789abcdef")
 
     assert refused.value.field == field
 

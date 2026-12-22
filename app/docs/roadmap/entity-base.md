@@ -700,6 +700,10 @@ read answers differently.
   the marker the first set, the created branch merges (a created node holds only its uid and
   the marker, so the result for one row is the same), and `created_at` is written once
   (`bulk_upsert_backend.build_node_upsert_template`).
+- **No writer leaves a node without a stamp.** A patch or a vault file that holds a null for
+  either stamp is refused before any statement runs (`UnstorableValueError`, against that
+  field): a null in a `SET n += $props` takes the property off the node. The vault door's
+  create branch writes `updated_at` as well as `created_at` when a row carries neither.
 - The stored-value census, the graph-health poller (`check_stored_values`) and
   `./dev stored-value-census` name a node without a stamp, through the same read.
 
@@ -723,9 +727,11 @@ mapper (`STAMPS`, `tests/helpers/stored_node.py`). Three seeds whose test reads 
 a node without either stamp; a null is refused as an absent one; the census read names each; a
 model constructed for a create is stamped; properties no node holds yet take the create's
 stamps), `tests/integration/test_graph_census_control.py` (a node seeded without its stamps
-fails an unmarked test and is excused by the marker), and
+fails an unmarked test and is excused by the marker),
 `test_vault_door_status_transitions.py` (two files naming one event leave a node holding both
-files' values and a `created_at`; the goal with none is marked as the unreadable node it is).
+files' values and a `created_at`; the goal with none is marked as the unreadable node it is),
+and `test_node_write_reporting.py` (each node a bulk upsert creates from rows that carry no
+stamp is read back as its model). The unit file also holds the refused patch.
 
 ## Left out, on purpose
 

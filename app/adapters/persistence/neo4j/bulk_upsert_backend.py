@@ -202,10 +202,12 @@ WITH item, props, n, prior_status, created,
         WHERE _o <> coalesce(props.user_uid, props.owner_uid, ''))) AS refused
 // Two rows may name one uid, and both then read the node as created by this
 // statement: the created branch merges, so the second row keeps what the first
-// wrote, and the node takes its created_at once.
+// wrote, and the node takes its created_at once. A created node holds both
+// stamps, whether or not the row carries one.
 FOREACH (_ IN CASE WHEN created THEN [1] ELSE [] END |
   SET n += props,
-      n.created_at = coalesce(props.created_at, n.created_at, toString(datetime())))
+      n.created_at = coalesce(props.created_at, n.created_at, toString(datetime())),
+      n.updated_at = coalesce(props.updated_at, n.updated_at, datetime()))
 FOREACH (_ IN CASE WHEN created OR refused THEN [] ELSE [1] END |
   SET n += props,
       n.updated_at = datetime())

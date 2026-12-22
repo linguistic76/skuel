@@ -25,11 +25,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 import pytest_asyncio
 from neo4j import AsyncDriver
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.enums.entity_enums import EntityType
 from core.models.task.task import Task
 from core.services.ingestion.config import ENTITY_CONFIGS
@@ -118,6 +120,15 @@ async def _title(driver: AsyncDriver, uid: str) -> str | None:
     return record["title"]
 
 
+async def _stored(driver: AsyncDriver, uid: str) -> dict[str, Any]:  # boundary: node properties
+    async with driver.session() as session:
+        record = await (
+            await session.run("MATCH (n:Entity {uid: $uid}) RETURN properties(n) AS p", uid=uid)
+        ).single()
+    assert record is not None
+    return dict(record["p"])
+
+
 def _touch_forward(path: Path) -> None:
     """Guarantee the mtime moved, so the smart-mode fast path defers to the hash."""
     future = path.stat().st_mtime + 10
@@ -195,5 +206,8 @@ async def test_upsert_counts_each_node_it_wrote_once(ensure_test_users, neo4j_dr
         assert written.refused_uids == (FOREIGN_TASK,)
         assert await _title(neo4j_driver, EXISTING_TASK) == "Existing, edited"
         assert await _title(neo4j_driver, FOREIGN_TASK) == "Someone else's"
+        # A row carries neither stamp; each node the upsert created holds both, and reads.
+        for uid in (EXISTING_TASK, NEW_TASK, FOREIGN_TASK):
+            assert from_neo4j_node(await _stored(neo4j_driver, uid), Task).uid == uid
     finally:
         await _delete_fixture_nodes(neo4j_driver)

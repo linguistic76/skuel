@@ -644,7 +644,7 @@ def _read_node_field(
     An absent field reads as its default, and is refused where it has none, or where
     its default is what a create stamps (``STAMPED_AT_CREATE_META``): the node lacks a
     property its class requires. Neo4j stores no null, so a null on a field with a
-    default reads as the key's absence. Any other value is read as its type.
+    default a read answers is the key's absence. Any other value is read as its type.
     ``from_neo4j_node`` and the stored-value census both read through here.
     """
     name = spec.field.name
@@ -698,10 +698,15 @@ def _read_field(
 
 
 def _null_takes_the_default(data: Mapping[str, Any], spec: _FieldSpec) -> bool:
-    """A null on a field that cannot hold one but has a default: read as the key's absence."""
+    """A null on a field that cannot hold one but has a default: read as the key's absence.
+
+    Not on a field stamped at create: its default is no answer for a stored node, so a
+    null there is a null the field cannot hold, for a read and for a write alike.
+    """
     return (
         data[spec.field.name] is None
         and not spec.optional
+        and not is_stamped_at_create(spec.field)
         and (spec.field.default is not MISSING or spec.field.default_factory is not MISSING)
     )
 
@@ -1003,7 +1008,7 @@ def with_create_stamps(
         if (
             is_stamped_at_create(spec.field)
             and factory is not MISSING
-            and stamped.get(spec.field.name) is None
+            and spec.field.name not in stamped
         ):
             stamped[spec.field.name] = factory()
     return stamped
