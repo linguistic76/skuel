@@ -74,7 +74,7 @@ def on_the_wednesday() -> Iterator[None]:
     """The process clock stands on ``WEDNESDAY`` at noon in the app default zone, from
     before the habits are created to after the last read."""
     noon = datetime.combine(WEDNESDAY, time(12), tzinfo=current_zone())
-    with time_machine.travel(noon, tick=False):
+    with time_machine.travel(noon.timestamp(), tick=False):
         yield
 
 

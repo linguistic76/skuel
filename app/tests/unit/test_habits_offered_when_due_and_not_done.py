@@ -57,6 +57,13 @@ ZONE_DAYS = pytest.mark.parametrize(
 )
 
 
+def _travelled(when: datetime) -> time_machine.travel:
+    """The clock stood on the instant, the process still on UTC: an aware datetime handed
+    to ``travel`` would move the process's zone too, and a read of the host's day would
+    then answer the zone's."""
+    return time_machine.travel(when.timestamp(), tick=False)
+
+
 def _habit_item(uid: str, status: CompletionStatus | None) -> CalendarItem:
     """A habit calendar item; ``status`` is its day stamp's state, ``None`` for no stamp."""
     return CalendarItem(
@@ -168,7 +175,7 @@ class TestTheDailyPlan:
         calendar = _Calendar(pending=("habit_a", "habit_d"))
         planner = _planner(calendar, ranked=("habit_a",), daily=("habit_d",))
 
-        with zone_scope(zone), time_machine.travel(wall.replace(tzinfo=zone), tick=False):
+        with zone_scope(zone), _travelled(wall.replace(tzinfo=zone)):
             plan = await planner.get_ready_to_work_on_today()
 
         assert plan.is_ok, plan
@@ -309,7 +316,7 @@ class TestTheSchedule:
         calendar = _Calendar(pending=("habit_r", "habit_d"))
         schedule = _schedule(calendar, at_risk=("habit_r",), daily=("habit_d",))
 
-        with zone_scope(zone), time_machine.travel(wall.replace(tzinfo=zone), tick=False):
+        with zone_scope(zone), _travelled(wall.replace(tzinfo=zone)):
             offered = await _habit_recommendations(schedule)
 
         assert offered == {"habit_r": PROTECT, "habit_d": MAINTAIN}

@@ -91,6 +91,13 @@ def at(day: date, hour: int, minute: int = 0) -> datetime:
     return datetime.combine(day, time(hour, minute), tzinfo=ZONE)
 
 
+def travelled(when: datetime) -> time_machine.travel:
+    """The clock stood on the instant. The instant is handed over as a number, which moves
+    the clock alone: an aware datetime would move the process's zone with it, and the
+    process is on UTC, as the app's is."""
+    return time_machine.travel(when.timestamp(), tick=False)
+
+
 @pytest.fixture(scope="module", autouse=True)
 def the_app_default_zone_is_the_modules() -> Iterator[None]:
     """No learner here has chosen a zone, so each follows the app default: the module's."""
@@ -328,7 +335,7 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
                 assert paused.status_code == 200, paused.text
                 assert "Invalid status" not in paused.text
             for when in state.done:
-                with time_machine.travel(when, tick=False):
+                with travelled(when):
                     kept = await services.habits.completions.record_completion(habits[name], user)
                     assert kept.is_ok, (name, kept)
 
@@ -398,16 +405,17 @@ async def test_the_premise_the_late_instant_is_on_two_days(env: Env) -> None:
     """At W 23:45 the zone's day is W and UTC's is the day after: a reader of the wrong
     day sees Thursday."""
     day, hour, minute = INSTANTS["W 23:45"]
-    with time_machine.travel(at(day, hour, minute), tick=False):
+    with travelled(at(day, hour, minute)):
         assert today_in(current_zone()) == W
         assert datetime.now(UTC).date() == W + timedelta(days=1)
+        assert datetime.now().date() == W + timedelta(days=1), "the process clock is UTC's"
 
 
 @AT_EACH_INSTANT
 async def test_the_premise_the_calendar_says_what_each_state_expects(env: Env, label: str) -> None:
     day, hour, minute = INSTANTS[label]
     wrong: dict[str, object] = {}
-    with time_machine.travel(at(day, hour, minute), tick=False):
+    with travelled(at(day, hour, minute)):
         for name, verdict in _asked(label):
             items = await env.services.calendar.habit_items_for_day(
                 USERS[name], today_in(current_zone())
@@ -431,7 +439,7 @@ async def test_the_premise_the_states_reach_both_kinds_of_candidate(env: Env) ->
     """At W 12:00 a habit done today is among the at-risk habits (it was kept once in six
     weeks) and one kept every day is a daily habit not at risk: the at-risk item and the
     streak item are each asked about a habit that is done."""
-    with time_machine.travel(at(W, 12), tick=False):
+    with travelled(at(W, 12)):
         once = await _rich(env, USERS["daily_done_today"])
         kept = await _rich(env, USERS["daily_kept_to_today"])
 
@@ -450,7 +458,7 @@ async def test_the_daily_plan_offers_a_habit_only_when_it_is_pending(env: Env, l
     day, hour, minute = INSTANTS[label]
     wrong: dict[str, object] = {}
     offered = 0
-    with time_machine.travel(at(day, hour, minute), tick=False):
+    with travelled(at(day, hour, minute)):
         for name, verdict in _asked(label):
             context = await _rich(env, USERS[name])
             plan = await _hub(env, context).get_ready_to_work_on_today()
@@ -470,7 +478,7 @@ async def test_the_schedule_offers_a_habit_only_when_it_is_pending(env: Env, lab
     day, hour, minute = INSTANTS[label]
     wrong: dict[str, object] = {}
     offered = 0
-    with time_machine.travel(at(day, hour, minute), tick=False):
+    with travelled(at(day, hour, minute)):
         for name, verdict in _asked(label):
             context = await _rich(env, USERS[name])
             habit = env.habits[name]
@@ -500,7 +508,7 @@ async def test_the_schedule_offers_a_habit_only_when_it_is_pending(env: Env, lab
 async def test_a_habit_older_than_a_hundred_others_is_still_offered(env: Env) -> None:
     """The learner's one active habit is older than a hundred paused ones. The calendar
     reads it with them, and the plan and the schedule offer it."""
-    with time_machine.travel(at(W, 12), tick=False):
+    with travelled(at(W, 12)):
         context = await _rich(env, MANY)
         items = await env.services.calendar.habit_items_for_day(MANY, today_in(current_zone()))
         hub = _hub(env, context)
@@ -528,19 +536,19 @@ async def test_the_slots_take_the_first_three_pending_habits(env: Env) -> None:
     """Five of the seven are pending. The plan's first slot takes the first three of them
     in the ranking and its daily slot the two left; the schedule takes the first three
     at risk and the first three daily ones, a habit at risk offered as that."""
-    with time_machine.travel(at(W, 12), tick=False):
+    with travelled(at(W, 12)):
         ranked_before = await env.services.habits.get_at_risk_habits_for_user(
             await _rich(env, SEVEN), limit=7
         )
         assert ranked_before.is_ok, ranked_before
         assert len(ranked_before.value) == 7
     done = {ranked_before.value[0].uid, ranked_before.value[3].uid}
-    with time_machine.travel(at(W, 9), tick=False):
+    with travelled(at(W, 9)):
         for habit in done:
             kept = await env.services.habits.completions.record_completion(habit, SEVEN)
             assert kept.is_ok, kept
 
-    with time_machine.travel(at(W, 12), tick=False):
+    with travelled(at(W, 12)):
         context = await _rich(env, SEVEN)
         ranking = await env.services.habits.get_at_risk_habits_for_user(context, limit=7)
         assert ranking.is_ok, ranking

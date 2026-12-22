@@ -788,7 +788,12 @@ record.
   habit is older than a hundred paused ones: the calendar reads it and both methods offer it;
   it failed while the calendar read a page, and passed there with ninety-nine. The module makes
   `America/Vancouver` the app default zone whatever the run's environment names (run under
-  `SKUEL_TIMEZONE=Asia/Tokyo`, it passes; with that pin removed, eight fail). The callers over a stubbed
+  `SKUEL_TIMEZONE=Asia/Tokyo`, it passes; with that pin removed, eight fail). Every travelled
+  test hands the clock a number, so the process stays on UTC, as the app's is: an aware
+  datetime handed to `time_machine.travel` moves the process's zone with the clock, and a
+  completion recorded at 23:30 in Vancouver is then stored at 23:30, not at 07:30 UTC the day
+  after. The tests were first written that way, and the review's second round found it; every
+  state reads the same with the process on UTC, the calendar door's three zones too. The callers over a stubbed
   calendar: one read per call, for the zone's day (23:30 and 00:30 in `America/Vancouver`,
   00:30 in `Asia/Tokyo`); the first three pending of each candidate list; no read with no candidate; the plan still answering,
   with its tasks planned and one warning logged, when the read fails, and the schedule failing;
@@ -800,16 +805,17 @@ record.
   which three the first slot names is the read's order. That the daily slot is reached for
   certain is the seven-habit learner's to show. Each control failed once on purpose: the source (the
   filter removed from each of the four places; the cut taken before the filter in each; a done
-  occurrence read as pending; the day taken from the UTC date in each method; the calendar read
+  occurrence read as pending; the day taken from the UTC date, and from the host's clock, in each method; the calendar read
   twice; the read made with no candidate in each method; the ranking asked for five habits; the
   schedule swallowing the failure; the plan offering the unfiltered habits on a failure, not
   logging it, or failing) and the instrument (the stub answering every habit pending, the
   failing stub answering; the habit done today seeded without its completion, the Saturday
   moved to a Friday, the table expecting "weekends" on a Wednesday, one habit left uncompleted
-  over HTTP, the seven-habit learner completing none). The controls on the read's count, on its
+  over HTTP, the seven-habit learner completing none; the clock travelled by an aware datetime,
+  under which the two host's-clock controls passed). The controls on the read's count, on its
   failure and on the ranking's reach are the stubbed tests' alone: a real calendar does not
-  fail on request. The other eleven source controls were run against the real graph too, and
-  ten failed there. The one that passed is the streak item's cut taken before the filter: every
+  fail on request. The other thirteen source controls were run against the real graph too, and
+  twelve failed there. The one that passed is the streak item's cut taken before the filter: every
   habit of the seven-habit learner is at risk, so the streak item is empty either way. The
   order of a cut is held by the stubbed tests, where the order of the list is the test's; on
   the real graph it is the match's.
