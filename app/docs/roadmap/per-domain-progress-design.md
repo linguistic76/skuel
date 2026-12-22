@@ -51,10 +51,15 @@ showing such a default keeps showing it, as a marker of work to be done.
 | `domain_progress` | `calculate_domain_balance` (`core/services/askesis/state_scoring.py`), read by the Askesis user-state analysis as the health figure "balance" | 0.5, the function's answer for no data |
 | `velocity_by_domain` | the Insights header's velocity line (`ui/patterns/personal_header.py`) | the label "Steady": the sum is 0 |
 | `time_invested_hours_by_domain` | the same line | "0.0h invested" |
-| `time_invested_hours_by_domain` | the profile's learning stats (`core/services/user_stats_types.py`, `total_learning_time_hours`) | 0 hours |
+| `time_invested_hours_by_domain` | the profile-hub stats (`ProfileHubData`, `core/services/user_stats_types.py`, `total_learning_time_hours`) | nothing: no route reaches these stats (below) |
 | `learning_velocity_by_domain` | `UserContext.calculate_learning_velocity()`, which five call sites read (below) | 0.0 |
 | `principle_alignment_by_domain` | the life-path principle score (`core/services/user/intelligence/life_path_intelligence.py`), 30% of it | the neutral 0.15 of a possible 0.30 |
-| `principle_alignment_by_domain` | the profile's principle stats (`core/services/user_stats_types.py`, `avg_alignment`) | 0.0 |
+| `principle_alignment_by_domain` | the profile-hub stats (`avg_alignment`) | nothing: no route reaches these stats |
+
+The profile-hub stats are built by `UserStatsAggregator.get_profile_hub_data`, which no route
+calls; whether that stack gets a door or is deleted is an open ruling
+([Tasks+ / One-Chrome Follow-ons](tasks-plus-follow-ons.md), the doorless-surfaces census). Its two
+reads above would compute 0 hours and 0.0.
 
 `calculate_learning_velocity()` is read at five places, all in Askesis:
 
@@ -63,7 +68,7 @@ showing such a default keeps showing it, as a marker of work to be done.
 | `calculate_momentum` (`core/services/askesis/state_scoring.py`) | one of up to three factors averaged into the momentum score, always 0.0, so it lowers the average |
 | the user-state health figure "momentum" (`core/services/askesis/user_state_analyzer.py`) | 0.0 |
 | the user-state knowledge summary, `learning_velocity` (same file) | 0.0 |
-| the risk assessment (same file) | the test is "below 0.2", so `stagnation_risk` is 0.8 for every user |
+| the risk assessment (same file) | the test is "below 0.2", so `stagnation_risk` is 0.8 on every user's analysis; no production code reads that key by name |
 | the pattern insight "Accelerating learning pace" (same file) | the test is "above 0.7", so the insight is never produced |
 
 Five fields have neither a writer nor a production reader: `acceleration_by_domain`,

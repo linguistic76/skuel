@@ -219,10 +219,10 @@ Each is marked `# STAGED:` too, naming
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | open |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | open |
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. | row 3 | open |
-| 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. | nothing | open |
+| 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-PRNUM), 5): written or staged is asked before this row. | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
-| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. | nothing | open |
+| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-PRNUM), 5): written or staged is asked before this row. | nothing | open |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
 | 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 6b | open |
 
@@ -274,6 +274,16 @@ Where the census differs from this ledger as it was written:
    "Nothing writes it". No other comment on a field a later row writes or deletes was touched.
 4. The six submission counters name the assigned-exercises case file, not the staged-fields one:
    that file holds the design of an entry waiting for a report.
+5. A production read site is not always a door. Every read in `core/services/user_stats_types.py`
+   belongs to the profile-hub stats (`ProfileHubData`), built by
+   `UserStatsAggregator.get_profile_hub_data`, which no route calls; whether that stack gets a
+   door or is deleted is an open ruling
+   ([Tasks+ / One-Chrome Follow-ons](tasks-plus-follow-ons.md), the doorless-surfaces census).
+   Three fields have their only production reader there: `this_week_task_uids` (row 5),
+   `completed_path_uids` (row 7) and `event_attendance` (row 2, deleted). So no user sees "0 paths
+   completed" or "0 of this week's tasks" today. Rows 5 and 7 are marked below: the two fields'
+   meanings are ruled, and whether each is written now or staged until that stack has a door is
+   Mike's to say before its row.
 
 **Lesson:** a table of read sites counts a field's direct readers. A field read only through one
 of the class's own methods looks unread in it, and the method's callers are where its default
