@@ -218,6 +218,45 @@ async def test_a_node_someone_else_owns_takes_no_write_whatever_it_stores(
         await _delete_fixture_nodes(neo4j_driver)
 
 
+async def test_a_stored_property_of_the_markers_name_is_not_this_statements_create(
+    ensure_test_users, neo4j_driver: AsyncDriver
+):
+    """A node the statement matches is updated, whatever a property of the marker's
+    name holds on it: the update is stamped, and the property is taken off."""
+    config = ENTITY_CONFIGS[EntityType.TASK]
+    backend = build_production_backends(neo4j_driver)["bulk_upsert_backend"]
+
+    async def upsert(title: str) -> None:
+        result = await backend.upsert_nodes(
+            entity_label=config.entity_label,
+            base_label=config.base_label,
+            entities=[_task(EXISTING_TASK, INGESTION_TEST_OWNER, title)],
+            relationship_config=config.relationship_config or {},
+            entity_class=Task,
+        )
+        assert result.is_ok, result
+
+    try:
+        await upsert("Existing")
+        created = await _stored(neo4j_driver, EXISTING_TASK)
+        for stray in ("true", "['not', 'a', 'flag']"):
+            async with neo4j_driver.session() as session:
+                await session.run(
+                    f"MATCH (n:Entity {{uid: $uid}}) SET n._ingest_new = {stray}",
+                    uid=EXISTING_TASK,
+                )
+
+            await upsert("Existing, edited")
+
+            updated = await _stored(neo4j_driver, EXISTING_TASK)
+            assert "_ingest_new" not in updated
+            assert updated["created_at"] == created["created_at"]
+            assert updated["updated_at"] > created["updated_at"]
+            created = updated
+    finally:
+        await _delete_fixture_nodes(neo4j_driver)
+
+
 async def test_upsert_counts_each_node_it_wrote_once(ensure_test_users, neo4j_driver: AsyncDriver):
     config = ENTITY_CONFIGS[EntityType.TASK]
     backend = build_production_backends(neo4j_driver)["bulk_upsert_backend"]

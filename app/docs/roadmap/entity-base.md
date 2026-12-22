@@ -696,12 +696,13 @@ read answers differently.
   a prepared file carries no `created_at` (the upsert statement stamps it on create).
 - **The vault door's node upsert stamps `created_at` when two files name one uid.** Both rows
   matched the node the first one created, the marker read as "matched" for both, and neither
-  took the created branch: the node was stored with no `created_at`. The second row now keeps
-  the marker the first set, the created branch merges (a created node holds only its uid and
-  the marker, so the result for one row is the same), and `created_at` is written once
-  (`bulk_upsert_backend.build_node_upsert_template`). The owner gate reads the node's owners
-  alone, never the marker, so a node that stores the marker's key is still refused to anyone
-  but its owner.
+  took the created branch: the node was stored with no `created_at`. The marker is now a token
+  the call draws, and a node is created by the statement when it holds that token, so every
+  row naming that uid reads it as created; the created branch merges (a created node holds only
+  its uid and the marker, so the result for one row is the same), and `created_at` is written
+  once (`bulk_upsert_backend.build_node_upsert_template`). A property of the marker's name that
+  a node already stores is some other value: it reads as a match and is taken off. The owner
+  gate reads the node's owners alone, never the marker.
 - **No writer leaves a node without a stamp.** A patch or a vault file that holds a null for
   either stamp is refused before any statement runs (`UnstorableValueError`, against that
   field): a null in a `SET n += $props` takes the property off the node. The vault door's

@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from adapters.persistence.neo4j.batch_preparer import UnsendableValueError, prepare_batch_items
 from adapters.persistence.neo4j.cypher_executor import CypherExecutor, CypherTemplate
@@ -53,17 +54,19 @@ logger = get_logger("skuel.adapters.bulk_upsert")
 # need headroom but should still be bounded.
 _BULK_INGESTION_TIMEOUT_SECONDS: float = 600.0
 
-# Carries MERGE's create/match signal from the ON CREATE / ON MATCH branches to
-# the property write, which sits below them rather than inside them: the node's
-# PRIOR status has to be read between the MERGE and the write that overwrites it
-# (ADR-087 — the prior is read under the node's write-lock, never before the
-# statement). The marker is removed in the same transaction and is never
-# committed: the REMOVE takes it off every row's node. A second row naming a uid
-# an earlier row of the statement created keeps the marker the first one set, so
-# every row reads that node as created. Named once because Cypher reads an
-# unknown property as null rather than erroring, which would silently turn the
-# flag into a constant. (Same device as ``IngestionWriteBackend``'s edge-writer
-# marker.)
+# Carries MERGE's create signal from the ON CREATE branch to the property write,
+# which sits below it rather than inside it: the node's PRIOR status has to be
+# read between the MERGE and the write that overwrites it (ADR-087 — the prior
+# is read under the node's write-lock, never before the statement). The node
+# upsert sets the marker to a token its call draws (``$create_marker``), and a
+# node is created by this statement only when it holds that token: a property of
+# this name a node already stores is some other value, and reads as a match. A
+# second row naming a uid an earlier row of the statement created reads the same
+# token, so every row reads that node as created. The marker is removed in the
+# same transaction and is never committed: the REMOVE takes it off every row's
+# node. Named once because Cypher reads an unknown property as null rather than
+# erroring, which would silently turn the flag into a constant. (Same device as
+# ``IngestionWriteBackend``'s edge-writer marker.)
 _CREATE_MARKER = "_ingest_new"
 
 
@@ -186,14 +189,14 @@ CALL (n, props, refused) {
 UNWIND $items AS item
 WITH item, item._node_props AS props
 MERGE (n:{label_clause} {{uid: item.uid}})
-  ON CREATE SET n.{_CREATE_MARKER} = true
-  ON MATCH SET n.{_CREATE_MARKER} = coalesce(n.{_CREATE_MARKER}, false)
+  ON CREATE SET n.{_CREATE_MARKER} = $create_marker
 // The prior status is read here — after the MERGE takes the node's write-lock,
 // before the property write overwrites it (ADR-087). The create/match branches
 // therefore live in the FOREACHes below rather than on the MERGE. A created node
 // holds only its uid and the marker, so both branches merge `props` onto it; they
 // differ in the stamp: created_at for a created node, updated_at for a matched one.
-WITH item, props, n, n.status AS prior_status, n.{_CREATE_MARKER} AS created,
+WITH item, props, n, n.status AS prior_status,
+     coalesce(n.{_CREATE_MARKER} = $create_marker, false) AS created,
      [_o IN COLLECT {{ MATCH (_prior:User)-[:OWNS]->(n) RETURN _prior.uid }}
             + [n.user_uid, n.owner_uid] WHERE _o IS NOT NULL] AS prior_owners
 // The owner gate (docstring): a node someone else owns takes no write. It reads
@@ -427,6 +430,9 @@ class BulkUpsertBackend:
                         # the CRUD path's edge property format (writer decides
                         # storage type; existing OWNS edges store iso strings).
                         "owns_timestamp": datetime.now().isoformat(),
+                        # The value a node this call creates holds until the
+                        # statement removes it (``_CREATE_MARKER``).
+                        "create_marker": uuid4().hex,
                     },
                 )
 
