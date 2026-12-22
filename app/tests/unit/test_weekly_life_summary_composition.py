@@ -200,7 +200,7 @@ def _seed_path_steps() -> list[PathStep]:
     Both carry the full set — habits 0.30 (at cap) + entries 0.20 (capped from
     0.21) + events 0.25 (at cap) + tasks 0.15, and ``_decay_weight`` is
     ``e^(-days/30)`` so a same-day timestamp weighs exactly 1.0 — which is
-    ``Curriculum.substance_score() == 0.90`` for BOTH.
+    ``PathStep.substance_score() == 0.90`` for BOTH.
 
     That is the corpus-global figure: `increment_substance` writes those counters
     with no ``user_uid``, so they pool every learner's activity. Since 2026-08-12
@@ -374,7 +374,7 @@ class TestWeeklyLifeSummaryComposition:
         the LEARNER's scores for the two seeded path steps (0.30 applied, 0.90
         embodied). Both steps' node counters read 0.90 — the corpus-global
         figure — so avg 0.90 with embodied=2 here means the metric went back to
-        ``Curriculum.substance_score()``.
+        ``PathStep.substance_score()``.
         """
         summary = await aggregation.aggregate_weekly_life_summary(USER, START_DATE, END_DATE)
 

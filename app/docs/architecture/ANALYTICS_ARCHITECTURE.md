@@ -1,6 +1,6 @@
 ---
 title: Analytics Architecture - Statistical Aggregation Meta-Service
-updated: 2026-12-21
+updated: 2026-12-22
 status: current
 category: architecture
 tags: [architecture, analytics]
@@ -103,7 +103,7 @@ def __init__(
 - **Events:** total_count, completion_rate, time_distribution, total_hours_scheduled
 - **Choices:** total_count, domain_distribution, decision_quality_avg
 - **Principles:** total_principles, active_principles, avg_strength, alignment_score
-- **Knowledge:** substance_scores, mastery_levels, review_recommendations — **all per-learner.** Selection travels over the learner's engagement edges (curriculum is ownerless), and magnitudes come from their own six activity channels via `core/services/knowledge/user_substance.py`, never from `Curriculum.substance_score()`, which is corpus-global. `review_recommendations` replaced the old `decay_warnings` key: it is a personal review list, not a decay prediction, and carries no days-until field because there is no personal clock to predict from — see `knowledge_substance_philosophy.md` § Ruling.
+- **Knowledge:** substance_scores, mastery_levels, review_recommendations — **all per-learner.** Selection travels over the learner's engagement edges (curriculum is ownerless), and magnitudes come from their own six activity channels via `core/services/knowledge/user_substance.py`, never from `PathStep.substance_score()`, which is corpus-global. `review_recommendations` replaced the old `decay_warnings` key: it is a personal review list, not a decay prediction, and carries no days-until field because there is no personal clock to predict from — see `knowledge_substance_philosophy.md` § Ruling.
 - **Curriculum:** active / completed learning paths, mastered / remaining steps, current_focus (`CurriculumProgressMetrics`). Two reads: the learner's paths with their steps (`LpService.list_user_paths` — enrolled or authored) and the learner's mastered set (`UserProgressService.get_mastered_uids`). A path is completed when it has steps and every one is mastered; step counts are distinct across the learner's paths. A failed read fails the metric — it never reads as zero.
 - **Submissions:** reflection_frequency, theme_analysis, metacognition_score
 

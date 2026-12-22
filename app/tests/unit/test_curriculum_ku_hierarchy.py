@@ -8,7 +8,7 @@ Tests for the Curriculum base class and leaf class hierarchy. Verifies:
    the one it is given)
 2. PathStep leaf class defaults to EntityType.PATH_STEP and rejects a mismatch (G6)
 3. PathStep and LearningPath inherit from Curriculum (not Entity)
-4. Substance methods work with real data (not stubs)
+4. A PathStep's substance methods work with real data
 5. Learning methods (complexity, SEL, level) work correctly
 6. An unauthored complexity or level is stored and read back as none
 """
@@ -29,6 +29,11 @@ from core.models.pathways.path_step import PathStep
 def _curriculum(**fields: object) -> Curriculum:
     """The intermediate itself, given a type: it names none and has no default."""
     return Curriculum(entity_type=EntityType.PATH_STEP, **fields)  # type: ignore[arg-type]
+
+
+def _step(**fields: object) -> PathStep:
+    """A path step: the curriculum type that holds the substance counters."""
+    return PathStep(**fields)  # type: ignore[arg-type]
 
 
 # =========================================================================
@@ -81,7 +86,7 @@ class TestCurriculumKuCreation:
 
     def test_substance_counter_defaults(self):
         """Substance counters default to 0, dates to None."""
-        cu = _curriculum(uid="ku_test", title="Test")
+        cu = _step(uid="ps.test.step", title="Test")
         assert cu.times_applied_in_tasks == 0
         assert cu.times_practiced_in_events == 0
         assert cu.times_built_into_habits == 0
@@ -155,8 +160,8 @@ class TestCurriculumKuHierarchy:
         assert lp.estimated_time_minutes == 60
         assert lp.semantic_links == ("ku_a", "ku_b")
 
-    def test_path_step_substance_score_overrides_stub(self):
-        """PathStep substance_score comes from Curriculum, not Entity stub."""
+    def test_path_step_scores_its_own_substance(self):
+        """A PathStep computes its substance score from its own counters."""
         ls = PathStep(
             uid="ls_test",
             title="Step",
@@ -166,7 +171,7 @@ class TestCurriculumKuHierarchy:
             last_practiced_date=datetime.now(),
         )
         score = ls.substance_score()
-        assert score > 0.0, "PathStep should use Curriculum substance, not stub"
+        assert score > 0.0, "A credited step scores above zero"
 
 
 # =========================================================================
@@ -275,21 +280,21 @@ class TestCurriculumKuLearningMethods:
 
 
 # =========================================================================
-# Curriculum substance tracking
+# PathStep substance tracking
 # =========================================================================
 
 
 class TestCurriculumKuSubstance:
-    """Test substance score calculation on Curriculum."""
+    """Test substance score calculation on a PathStep."""
 
     def test_zero_substance_when_no_activity(self):
         """No activity means substance score = 0."""
-        cu = _curriculum(uid="ku_test", title="Test")
+        cu = _step(uid="ku_test", title="Test")
         assert cu.substance_score() == 0.0
 
     def test_substance_increases_with_activity(self):
         """Activity counters increase substance score."""
-        cu = _curriculum(
+        cu = _step(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=3,
@@ -304,7 +309,7 @@ class TestCurriculumKuSubstance:
 
     def test_substance_capped_at_1(self):
         """Substance score cannot exceed 1.0."""
-        cu = _curriculum(
+        cu = _step(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=100,
@@ -323,7 +328,7 @@ class TestCurriculumKuSubstance:
     def test_needs_review_for_decayed_substance(self):
         """Once-substantiated knowledge with old dates needs review."""
         old_date = datetime.now() - timedelta(days=90)
-        cu = _curriculum(
+        cu = _step(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=5,
@@ -337,7 +342,7 @@ class TestCurriculumKuSubstance:
 
     def test_no_review_needed_for_fresh_substance(self):
         """Recently practiced knowledge doesn't need review."""
-        cu = _curriculum(
+        cu = _step(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=5,
@@ -351,7 +356,7 @@ class TestCurriculumKuSubstance:
 
     def test_get_substantiation_gaps(self):
         """Gaps identify missing substantiation types."""
-        cu = _curriculum(
+        cu = _step(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=3,
@@ -366,12 +371,12 @@ class TestCurriculumKuSubstance:
 
     def test_is_theoretical_only(self):
         """Substance < 0.2 = theoretical only."""
-        cu = _curriculum(uid="ku_test", title="Test")
+        cu = _step(uid="ku_test", title="Test")
         assert cu.is_theoretical_only() is True
 
     def test_substance_cache_used(self):
         """Substance score uses cache on second call."""
-        cu = _curriculum(
+        cu = _step(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=3,

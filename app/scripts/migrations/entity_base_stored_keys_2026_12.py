@@ -11,7 +11,7 @@ off, on a person's word.
 Each entry of ``REMOVALS`` names one key, the entity types it leaves, and (when
 only one stored value is unwanted) that value. A field declared on fewer types
 is one more entry here, its types read from the models: every type whose model
-declares no field of that name.
+neither declares a field of that name nor registers it as node state.
 
 The census (no flag) prints, per entry and per type, how many nodes hold the
 key and how many of those hold more than an empty value (text, or a number
@@ -48,6 +48,7 @@ pin_process_clock_to_utc()  # before any clock read (ADR-089)
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import Domain, EntityType
 from core.models.enums.neo_labels import NeoLabel
+from core.models.node_state import node_state
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver
@@ -122,12 +123,13 @@ class Removal:
         return f"{self.key}{suffix}"
 
 
-def types_not_declaring(key: str) -> tuple[EntityType, ...]:
-    """Every entity type whose model declares no field named ``key``."""
+def types_not_holding(key: str) -> tuple[EntityType, ...]:
+    """Every entity type whose model neither declares ``key`` nor registers it as node state."""
     return tuple(
         entity_type
         for entity_type, model in ENTITY_TYPE_CLASS_MAP.items()
         if key not in {field.name for field in dataclasses.fields(model)}
+        and key not in node_state(model)
     )
 
 
@@ -140,27 +142,27 @@ REMOVALS: tuple[Removal, ...] = (
     ),
     Removal(
         key="content",
-        types=types_not_declaring("content"),
+        types=types_not_holding("content"),
         why="a body kept on the node is a field of an entry and a resource only",
     ),
     Removal(
         key="summary",
-        types=types_not_declaring("summary"),
+        types=types_not_holding("summary"),
         why="a summary is a field of a learning path only",
     ),
     Removal(
         key="word_count",
-        types=types_not_declaring("word_count"),
+        types=types_not_holding("word_count"),
         why="a word count is a field of an entry, a path step and a Ku only",
     ),
     Removal(
         key="parent_entity_uid",
-        types=types_not_declaring("parent_entity_uid"),
+        types=types_not_holding("parent_entity_uid"),
         why="what an entity was made from is a field of a revised exercise only",
     ),
     Removal(
         key="created_by",
-        types=types_not_declaring("created_by"),
+        types=types_not_holding("created_by"),
         why="who wrote a thing is a field of the types a person or a reply writes",
     ),
 )

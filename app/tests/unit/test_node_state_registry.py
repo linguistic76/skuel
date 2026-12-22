@@ -78,9 +78,9 @@ def test_each_learning_state_group_is_its_class_node_state() -> None:
     assert node_state(User) >= TEACHER_FEEDBACK_PROPERTIES
 
 
-def test_a_substance_credit_is_a_curriculum_field_and_ku_node_state() -> None:
+def test_a_substance_credit_is_a_path_step_field_and_ku_node_state() -> None:
     substance = SUBSTANCE_COUNTERS | SUBSTANCE_TIMESTAMPS
-    assert substance <= _field_names(Curriculum)
+    assert not substance & _field_names(Curriculum)
     assert substance <= _field_names(PathStep)
     assert substance <= node_state(Ku)
     assert ps_service._VALID_SUBSTANCE_METRICS is SUBSTANCE_COUNTERS
@@ -114,9 +114,7 @@ def test_a_model_its_backend_does_not_read_refuses_the_write() -> None:
         to_neo4j_node(curriculum, Ku)
 
     assert refused.value.entity_class == "Ku"
-    assert {"learning_level", "quality_score", "times_applied_in_tasks"} <= set(
-        refused.value.unknown
-    )
+    assert {"learning_level", "quality_score", "difficulty_rating"} <= set(refused.value.unknown)
 
 
 def test_a_model_its_backend_reads_is_stored() -> None:

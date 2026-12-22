@@ -13,9 +13,9 @@ same structural relationship as a sub-goal under a parent goal (Goal.fulfills_go
 The membership lives in the edge: the PathStep's vault file lists its exercises
 (``exercise_uids``), and the content-vault sync writes ``HAS_EXERCISE`` from them.
 
-Exercise inherits from Curriculum because it shares substance tracking, learning
-metadata, and confidence fields with PathStep and LearningPath — not because it
-occupies the same structural tier.
+Exercise inherits from Curriculum because it shares learning metadata and the
+confidence field with PathStep and LearningPath — not because it occupies the same
+structural tier.
 
 The Educational Loop
 ---------------------
@@ -40,7 +40,7 @@ Terminology
 
 Hierarchy:
     Entity (11 fields)
-    └── Curriculum(Entity) +24 fields
+    └── Curriculum(Entity) +12 fields
         └── Exercise(Curriculum) + exercise-specific fields
 
 See: /docs/decisions/ADR-091-one-door-for-curriculum.md

@@ -166,7 +166,7 @@ types (2+10+11+2) so they check themselves; `EntityType.<T>.content_origin()` is
 Entity (11 fields: uid, entity_type, title, description, status, tags, ...; a node's vector is node state, no model holds it; a body, a summary, a word count, who wrote a thing and what it was made from are fields of the types that hold one)
 +-- UserOwnedEntity(Entity) — Task, Goal, Habit, Event, Choice, Principle, LifePath, ActivityReport, UserEntry, EntryReport
 +-- Ku(Entity) — atomic knowledge unit (nous, aliases, sel_category, complexity; former namespace/ku_category/source fully removed 2026-07-06)
-+-- Curriculum(Entity) +24 fields → PathStep, LearningPath, Exercise
++-- Curriculum(Entity) +12 fields → PathStep (+ the substance counters), LearningPath, Exercise
 +-- Resource(Entity) +7 fields (Curated content)
 ```
 **Model invariants (`tests/unit/models/test_model_clarity_invariants.py`):** All 28 `Entity` classes declare `@dataclass(frozen=True, kw_only=True)`. Each of the 25 concrete leaves declares `entity_type=EntityType.<TYPE>` once in its class header (`Entity.__init_subclass__` derives the default field, populates `ENTITY_TYPE_CLASS_MAP`, and drives `EntityType` ownership — `core/models/entity_type_declaration.py`). A leaf refuses any other type at construction (`ValueError` from `Entity.__post_init__`), and nothing assigns `entity_type` afterwards (`tests/unit/models/test_entity_type_integrity.py`). `Entity.visibility` defaults to `Visibility.PUBLIC` and `UserOwnedEntity.visibility` overrides it to `Visibility.PRIVATE`. Non-stored model fields declare `FieldStorage` metadata (`core/models/field_storage.py`), enforced per class by `Neo4jGenericMapper`.

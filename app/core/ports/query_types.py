@@ -1839,7 +1839,7 @@ class RelationshipSummaryResult(TypedDict, total=False):
 # NOTE: SubstantiationSummaryResult (+ its two nested TypedDicts) deleted
 # 2026-08-21 — return shape for a protocol method no backend ever implemented
 # (get_substantiation_summary, removed the same day). The lived-substance
-# breakdown itself is Curriculum.get_substantiation_summary(), staged model-side.
+# breakdown itself is PathStep.get_substantiation_summary(), staged model-side.
 
 
 class PsKnowledgeSummaryResult(TypedDict):

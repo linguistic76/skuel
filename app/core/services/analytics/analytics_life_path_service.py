@@ -53,7 +53,7 @@ _LIFE_PATH_EXCEPTIONS = (*NEO4J_EXCEPTIONS, *DATA_CONVERSION_EXCEPTIONS)
 logger = get_logger(__name__)
 
 # A step below this is under-substantiated for this learner — the threshold
-# Curriculum.needs_review() uses, and the one calculate_knowledge_metrics ranks
+# PathStep.needs_review() uses, and the one calculate_knowledge_metrics ranks
 # review_recommendations against.
 GAP_THRESHOLD = 0.5
 
@@ -149,7 +149,7 @@ class AnalyticsLifePathService:
         MAGNITUDES ARE PER-LEARNER. Every score comes from
         ``PsService.get_user_substance_breakdowns``, which counts THIS learner's
         six activity channels. It deliberately does NOT use
-        ``Curriculum.substance_score()``: that reads counters
+        ``PathStep.substance_score()``: that reads counters
         ``increment_substance`` writes onto the shared node with no ``user_uid``,
         so on a multi-tenant instance it reports every learner's activity on the
         material this one happens to have on their path.

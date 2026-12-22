@@ -1,6 +1,6 @@
 ---
 title: SKUEL Architecture — 25 Entity Types + 5 Cross-Cutting Systems
-updated: 2026-12-21
+updated: 2026-12-22
 status: current
 category: architecture
 version: 8.1.0
@@ -132,7 +132,7 @@ Entity (~18 fields: uid, entity_type, title, description, status, tags, ...)
 +-- FormTemplate(Entity) — reusable form definition (shared, embeddable)
 +-- {Activity}Template(Entity) — PS-owned spawn blueprints (Entity-direct, not UserOwned)
 |   +-- TaskTemplate, GoalTemplate, HabitTemplate, EventTemplate, ChoiceTemplate, PrincipleTemplate
-+-- Curriculum(Entity) +24 fields (base class only)
++-- Curriculum(Entity) +12 fields (base class only)
 |   +-- PathStep(Curriculum), LearningPath, Exercise
 +-- Ku(Entity) — atomic knowledge unit
 +-- Resource(Entity) +7 fields
@@ -281,7 +281,8 @@ classification (`entity_enums.py`). LearningPath alone is `is_curriculum_structu
 
 All four are admin-created and publicly readable via `ContentScope.SHARED`. Ku extends
 `Entity` directly (lightweight atomic unit); PathStep, LearningPath, and Exercise extend
-`Curriculum(Entity)` to inherit substance tracking, learning metadata, and confidence fields.
+`Curriculum(Entity)` to inherit learning metadata and the confidence field; the substance
+counters are PathStep's own fields (and a Ku's node state).
 
 ### Resource — Curated External Content
 

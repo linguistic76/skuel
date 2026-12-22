@@ -36,7 +36,7 @@ node's ``updated_at``, so ``ENGAGED_OUT_OF_WINDOW`` carries a *fresh*
 it and fail at 4.
 
 **The MAGNITUDES are per-learner too, since 2026-08-12.** They were not: the
-score came from ``Curriculum.substance_score()``, which reads counters
+score came from ``PathStep.substance_score()``, which reads counters
 ``increment_substance`` writes onto the SHARED node with no ``user_uid``. The
 selection was one learner's, every number on it was six learners'.
 
@@ -380,7 +380,7 @@ class TestKnowledgeMetricsLearnerScope:
     async def test_magnitudes_are_the_learners_own_not_the_corpus(self, backend):
         """The headline number must come from THIS learner's activity channels.
 
-        Pre-fix the score was ``Curriculum.substance_score()`` — counters
+        Pre-fix the score was ``PathStep.substance_score()`` — counters
         written onto the shared node by every learner's activity, since
         ``increment_substance`` carries no ``user_uid``. The seeded nodes make
         the two readings disagree on every step, so each assertion here names
@@ -644,7 +644,7 @@ class TestKnowledgeMetricsLearnerScope:
     async def test_the_metric_refuses_without_a_channel_source(self, backend):
         """No learner activity, no per-learner figure — refuse rather than fall back.
 
-        The fallback would be ``Curriculum.substance_score()``, i.e. silently
+        The fallback would be ``PathStep.substance_score()``, i.e. silently
         reporting the corpus-global number under a per-learner heading. That is
         the defect this whole module guards; it must not be reachable through an
         unwired dependency.

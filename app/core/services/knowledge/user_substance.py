@@ -5,7 +5,7 @@ Per-User Knowledge Substance
 THE weight table for per-user substance, and the pure arithmetic over it.
 
 "How much have *I* applied this knowledge?" is a different question from the one
-``Curriculum.substance_score()`` answers. That method reads counters written onto
+``PathStep.substance_score()`` answers. That method reads counters written onto
 the SHARED curriculum node by ``KuBackend.increment_substance``, which carries no
 ``user_uid`` — so on a multi-tenant instance it is a corpus-global figure. The
 per-user figure is computed instead from the six activity→knowledge channel maps

@@ -28,9 +28,9 @@ class LearningPath(Curriculum, entity_type=EntityType.LEARNING_PATH):
     """
     Immutable domain model for learning paths (EntityType.LEARNING_PATH).
 
-    Inherits ~50 fields from Curriculum (Entity fields + learning metadata
-    + substance tracking). Adds 4 learning-path-specific fields for path
-    configuration. Steps are graph relationships (HAS_STEP), not model attributes.
+    Inherits Entity's fields and Curriculum's learning metadata. Adds its own fields
+    for path configuration, its summary and who made it. Steps are graph relationships
+    (HAS_STEP), not model attributes.
     """
 
     # =========================================================================
