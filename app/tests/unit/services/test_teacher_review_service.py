@@ -400,7 +400,7 @@ class TestRequestRevision:
         params, re_entity = report_backend.create_report_and_revised_exercise.call_args[0]
         assert params["original_exercise_uid"] == EXERCISE_UID
         assert params["author_uid"] == TEACHER_UID
-        # The Shared-With-Me inbox resolves sharer attribution from created_by.
+        # The revision names the teacher who wrote it, and the teacher owns it.
         assert re_entity.created_by == TEACHER_UID
         assert re_entity.user_uid == TEACHER_UID
 

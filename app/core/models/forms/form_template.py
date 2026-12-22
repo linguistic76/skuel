@@ -9,7 +9,7 @@ FormTemplates define a form_schema (list of field specs) that gets rendered
 as inline forms in PathSteps via EMBEDS_FORM relationships.
 
 Hierarchy:
-    Entity (13 fields)
+    Entity (11 fields)
     └── FormTemplate(Entity) +2 fields (form_schema, instructions)
 
 See: /docs/user-guides/form-submissions.md

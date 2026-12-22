@@ -6,7 +6,7 @@ Frozen dataclass for user-submitted form data. Extends UserOwnedEntity
 (not Submission) — stores structured JSON, not uploaded files.
 
 Hierarchy:
-    Entity (13 fields)
+    Entity (11 fields)
     └── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
         └── FormSubmission(UserOwnedEntity) +3 fields
 
@@ -35,6 +35,8 @@ class FormSubmission(UserOwnedEntity, entity_type=EntityType.FORM_SUBMISSION):
     # FORM SUBMISSION FIELDS
     # =========================================================================
     form_template_uid: str | None = None
+    # Who wrote it: the submitter, stamped by the submit door.
+    created_by: str | None = None
     form_data: dict[str, Any] | None = None
     processed_content: str | None = None  # Flattened text for search/embedding
     template_schema_hash: str | None = None  # SHA-256 of template schema at submit time

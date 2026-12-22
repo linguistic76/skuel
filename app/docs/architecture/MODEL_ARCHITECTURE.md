@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related_skills:
 - python
 - pydantic
@@ -57,10 +57,10 @@ An Entity is a thing a user or the curriculum authors, or a record made for a us
 ### Domain Models (Frozen Dataclasses)
 
 ```
-Entity (13 fields: uid, title, entity_type, parent_entity_uid, domain, created_by,
-│       description, status, visibility, tags, created_at, updated_at, metadata.
-│       A node's vector is node state, not a field: no model holds it. A body, a summary
-│       and a word count are fields of the types that hold one: see below)
+Entity (11 fields: uid, title, entity_type, domain, description, status, visibility,
+│       tags, created_at, updated_at, metadata. A node's vector is node state, not a
+│       field: no model holds it. A body, a summary, a word count, who wrote a thing and
+│       what it was made from are fields of the types that hold one: see below)
 │
 ├── UserOwnedEntity (+user_uid, +priority; visibility defaults to PRIVATE)
 │   ├── Task ──────────── + due_date, scheduled_date, completion_date, duration_minutes, …
@@ -120,6 +120,15 @@ Three fields belong to the types that hold one, and to no other:
 | `word_count` | `UserEntry`, `PathStep`, `Ku` | The words of an entry's `content`, counted when the entry is built; the words of a step's or a Ku's body, counted by the sync as it moves the body out. |
 
 A report's text is its `processed_content`. A vault file that authors one of the three on a type that does not declare it is refused against that field, as any key naming no field is. Every type's `get_summary()` and `explain_existence()` read only fields the type holds.
+
+### Who wrote it, and what it was made from
+
+| Field | Declared on | What it holds |
+|-------|-------------|---------------|
+| `created_by` | `UserEntry`, `FormSubmission`, `ActivityReport`, `EntryReport`, `RevisedExercise`, `LearningPath` | Who wrote the thing, stamped by its writer: an entry's or a submission's owner; the teacher who wrote a report or a revision (`None` on an AI report); the admin who wrote a report its subject owns (the report page's "From <name>"); on a path, what its vault file authors. Who shared a thing is its owner (`user_uid`), not this field. |
+| `parent_entity_uid` | `RevisedExercise` | The report the revision answers, as its `report_uid` and its `RESPONDS_TO_REPORT` edge also say. |
+
+`EntityType.is_derived()` is a trait of a type, not a field of a model.
 
 ### Stored Models Outside `Entity`
 

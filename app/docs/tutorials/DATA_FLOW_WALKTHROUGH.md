@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Data Flow Walkthrough: One Task, Created and Read Back
@@ -115,7 +115,7 @@ those edge writes and never reach the node. See
 
 ## The response
 
-The body is every field of `Task`, nulls included: 37 keys.
+The body is every field of `Task`, nulls included: 35 keys.
 Abridged:
 
 ```json
@@ -148,7 +148,7 @@ Once the FULL tier's worker has embedded a task, its node holds the vector in `e
 `embedding_model`, `embedding_updated_at` and two freshness stamps. They are node state, not fields
 of `Task`: the read builds the model without them, and AI ranking compares the vectors where they
 are stored (`rank_owned_by_similarity`). So in a response they are absent, never null, and an
-embedded task answers with the same 37 keys as one that is not.
+embedded task answers with the same 35 keys as one that is not.
 
 | # | Stop | Where | What it does |
 |---|------|-------|--------------|

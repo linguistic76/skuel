@@ -1,6 +1,6 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
-updated: 2026-12-21
+updated: 2026-12-22
 status: "active — eleven rows and row 3b; rows 1 (#1883), 2 (#1884), 3 (#1885), 3b (five caller-less predicates, #1888), 4 (the enum rename, #1887) and 5 (the vector leaves the model, #1886) done; Mike answered every question 2026-12-22, so no row waits on one"
 registered: 2026-12-21
 ---
@@ -105,8 +105,8 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 4 | The enum of domains outside `Entity` is renamed | NonKuDomain becomes `NonEntityDomain`: one mechanical rename across code, tests, docs and skills. | nothing (ruled 2026-12-22) | **done** (#1887; [§ Row 4](#row-4-the-enum-of-domains-outside-entity-is-renamed)) |
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | **done** (#1886; [§ Row 5](#row-5-the-vector-leaves-the-model)) |
 | 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live nodes of a person's own content. | nothing (ruled 2026-12-22) | **done** (#1889; [§ Row 6](#row-6-domain-with-no-default-category)) |
-| 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | in review (#1890; [§ Row 7](#row-7-content-summary-word_count)) |
-| 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | open |
+| 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | **done** (#1890; [§ Row 7](#row-7-content-summary-word_count)) |
+| 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | in review (#1892; [§ Row 8](#row-8-parent_entity_uid-created_by)) |
 | 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | open |
 | 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | open |
 | 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | open |
@@ -562,6 +562,65 @@ stores a path's summary and a resource's body; the entry's and the form submissi
 answers; the curriculum text). `tests/integration/migrations/test_entity_base_stored_keys.py`
 (the census counts each key on the types that do not declare it and writes nothing; the
 removal leaves each key on the types that do; a created Task stores none of the four).
+
+## Row 8: `parent_entity_uid`, `created_by`
+
+Ruled 2026-12-22 (question 2), as row 7: each field is declared only on the types that use it.
+
+**The table, read on `bea1794ab`** (the same trace and hand reads as row 7's).
+
+| Type | `parent_entity_uid` | `created_by` |
+|---|---|---|
+| RevisedExercise | Set by `TeacherReviewService.request_revision` to the report it answers: the same uid as its `report_uid`. No reader. Live: 1 of 1. | Set to the teacher by the same call: the same uid as its `user_uid`. No reader. Live: 1. |
+| ActivityReport | None. | Set to the admin who wrote it. **Read:** the report page's "From <name>"; the privacy audit's admin uid. Live: 1 of 2. |
+| EntryReport | None. | Stamped by the review writers' statements: the same uid as `author_uid`. No reader. Live: 2 of 2. |
+| UserEntry | None. | Set to the owner by `create_entry`. Read by the entry's API answer. Live: 54 of 77. |
+| FormSubmission | None. | Set to the submitter by `submit_form`. Read by its API answer. |
+| LearningPath | None. | Authored by its vault file (two files, `created_by: system`). No reader. Live: 2 of 2. |
+| Every other type | Never set, never read. | Never set, never read. |
+
+**What changed.**
+
+- `Entity` declares neither (11 fields). `created_by` is a field of `UserEntry`,
+  `FormSubmission`, `ActivityReport`, `EntryReport`, `RevisedExercise` and `LearningPath`;
+  `parent_entity_uid` of `RevisedExercise`.
+- `Entity.is_derived` is deleted: it read `parent_entity_uid`, and only the entry's API answer
+  read it (always `false`). `EntityType.is_derived()`, the trait of a type, is untouched.
+- An entry's and a form submission's API answer keep `created_by` and lose
+  `parent_entity_uid` and `is_derived`.
+- The stored-key script gains two entries: each key leaves the nodes of every type whose model
+  does not declare it.
+- Two comments and two tests said the Shared-with-me inbox resolves who shared a thing from
+  `created_by`. It reads the entity's owner (`SharingBackend`, `entity.user_uid AS
+  sharer_uid`); the comments now say what the field is.
+
+**What a page or a read answers differently.**
+
+| Where | Before | After |
+|---|---|---|
+| An entity in JSON, of a type that declares neither (a Task, a Ku, …) | `"parent_entity_uid": null`, `"created_by": null` | the keys are absent (a Task answers 35 keys, was 37) |
+| A UserEntry's or a FormSubmission's API answer | `created_by`, `parent_entity_uid: null`, `is_derived: false` | `created_by` |
+| A vault file that authors `created_by:` or `parent_entity_uid:` on a type that does not declare it | stored | the file is refused against that field. The two files that author `created_by` are LearningPath files, and store it as before. |
+
+**Decided on Mike's behalf, his to reverse.** `created_by` stays on UserEntry and
+FormSubmission, where it repeats the owner, because
+[the staged peer-feedback direction](feedback-loop-staged-directions.md) counts on every
+user-authored writer stamping it. It stays on EntryReport and RevisedExercise, where it
+repeats `author_uid` and `user_uid` and nothing reads it, and `parent_entity_uid` stays on
+RevisedExercise, where it repeats `report_uid`: each is written today, so each is kept and
+filed as a question, not retired here.
+
+**The live graph.** Nothing was written. No live node of a type that declares neither holds
+either key (census of 2026-12-21), so the two new entries are expected to find nothing.
+
+**Tests.** `tests/unit/models/test_entity_provenance_fields.py` (12 cases: the declaration
+table; no `is_derived` on the base; a Task node storing both reads as a Task; a revised
+exercise reads both; a Task file authoring either is refused and a path file's `created_by`
+is stored; the two API answers). `tests/integration/migrations/test_entity_base_stored_keys.py`
+(the removal takes both off a Task and a Ku, the derivation off an entry, and leaves who wrote
+an entry, a path and a revised exercise). Row 7's three review findings are fixed here: the
+fixture's ownership comes from `EntityType.is_user_owned()`, the parametrized frontmatter is
+`dict[str, str]`, and a seed comment says what the node holds.
 
 ## Left out, on purpose
 

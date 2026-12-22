@@ -9,8 +9,9 @@ types. A User owns Entities, a Group is a set of users, and an Askesis record is
 a user's settings: each has a frozen model of its own and is no Entity.
 
 ``Entity`` is the base frozen dataclass of the 25 EntityType leaf models. It
-declares 13 fields: Identity (6), Description (1), Status (1), Sharing (1), Meta (4).
-A body, a summary and a word count are fields of the types that hold one.
+declares 11 fields: Identity (4), Description (1), Status (1), Sharing (1), Meta (4).
+A body, a summary, a word count, who wrote a thing and what it was made from are
+fields of the types that hold one.
 A node's vector is no field: it is node state (``NODE_STATE``), read in the graph.
 
 User ownership fields (user_uid, priority) live on UserOwnedEntity — the
@@ -20,7 +21,7 @@ Learning metadata, substance tracking, and curriculum-specific methods live
 on Curriculum (the intermediate class for curriculum-carrying types).
 
 Hierarchy:
-    Entity (13 fields)
+    Entity (11 fields)
     ├── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
     │   ├── Task, Goal, Habit, Event, Choice, Principle
     │   ├── UserEntry (ADR-054), EntryReport, ActivityReport
@@ -59,8 +60,8 @@ class Entity:
     for a user: it has a type, a status and a visibility. A Ku is one type
     among 25.
 
-    Declares the 13 fields every leaf inherits:
-    Identity (6), Description (1), Status (1), Sharing (1), Meta (4).
+    Declares the 11 fields every leaf inherits:
+    Identity (4), Description (1), Status (1), Sharing (1), Meta (4).
 
     User ownership (user_uid, priority) lives on UserOwnedEntity.
     Learning metadata and substance tracking live on Curriculum.
@@ -122,9 +123,7 @@ class Entity:
         entity_type: EntityType = cast("EntityType", None)
     else:
         entity_type: EntityType
-    parent_entity_uid: EntityUID | None = None  # Derivation chain — what Entity this was based on
     domain: Domain | None = None  # A category (a subject area), when one was chosen
-    created_by: str | None = None
 
     # =========================================================================
     # DESCRIPTION
@@ -198,11 +197,6 @@ class Entity:
     def is_user_owned(self) -> bool:
         """Check if this entity has an owner. Overridden by UserOwnedEntity."""
         return False
-
-    @property
-    def is_derived(self) -> bool:
-        """Check if this entity was derived from another entity."""
-        return self.parent_entity_uid is not None
 
     # =========================================================================
     # STATUS
