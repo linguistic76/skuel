@@ -364,7 +364,6 @@ test needs the fields listed against the mixin it exercises.
 | `completed_goal_uids` | `set[str]` | synergy |
 | `completed_task_uids` | `set[str]` | synergy |
 | `core_principle_uids` | `list[str]` | learning, life path |
-| `current_energy_level` | `EnergyLevel` or `None` | schedule |
 | `current_path_steps` | `list[CurrentPathStepItem]` | learning |
 | `current_workload_score` | `float` | life path, schedule |
 | `daily_habits` | `list[str]` | daily plan, schedule |

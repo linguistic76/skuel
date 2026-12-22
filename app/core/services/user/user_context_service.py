@@ -192,9 +192,6 @@ class UserContextService:
             "capacity": {
                 "available_minutes_daily": context.available_minutes_daily,
                 "current_workload": context.current_workload_score,
-                "energy_level": context.current_energy_level.value
-                if context.current_energy_level
-                else "",
                 "preferred_time": context.preferred_time.value if context.preferred_time else "",
             },
         }
@@ -261,9 +258,6 @@ class UserContextService:
                 "active_items": len(context.active_task_uids) + len(context.active_goal_uids),
                 "completion_rate": self._calculate_completion_rate(context),
                 "learning_progress": context.life_path_alignment_score,
-                "energy_level": context.current_energy_level.value
-                if context.current_energy_level
-                else "unknown",
             },
             # Alerts/warnings
             "alerts": self._generate_alerts(context),
@@ -289,7 +283,7 @@ class UserContextService:
         ``UserContextIntelligence.get_ready_to_work_on_today`` — the flagship
         method that synthesizes a prioritized plan across all 9 domains
         (tasks, goals, habits, events, choices, principles, ps, lp, exercises)
-        under capacity and energy constraints. The ``DailyWorkPlan`` is then
+        under the user's capacity. The ``DailyWorkPlan`` is then
         projected into the route-facing ``NextActionResult`` shape.
 
         Fails when the rich context cannot be built (user resolution or a context read

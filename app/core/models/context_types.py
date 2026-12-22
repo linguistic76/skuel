@@ -293,7 +293,6 @@ class ContextualTask(ContextualEntity):
 
     # Task-specific context
     is_overdue: bool = False
-    is_milestone: bool = False
     dependency_count: int = 0
     dependent_count: int = 0  # Tasks waiting on this one
 
@@ -404,7 +403,6 @@ class ContextualTask(ContextualEntity):
             contributes_to_goals=tuple(goals),
             applies_knowledge=tuple(applies_ku),
             is_overdue=is_overdue,
-            is_milestone=uid in context.milestone_tasks,
             estimated_time_minutes=estimated_time_minutes,
             dependency_count=len(req_knowledge) + len(req_tasks),
         )
@@ -423,7 +421,6 @@ class ContextualTask(ContextualEntity):
                 "contributes_to_goals": list(self.contributes_to_goals),
                 "applies_knowledge": list(self.applies_knowledge),
                 "is_overdue": self.is_overdue,
-                "is_milestone": self.is_milestone,
                 "dependency_count": self.dependency_count,
                 "dependent_count": self.dependent_count,
                 "learning_requirements": self.learning_requirements,

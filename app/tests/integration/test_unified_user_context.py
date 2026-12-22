@@ -25,7 +25,6 @@ import pytest
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.enums import (
     Domain,
-    EnergyLevel,
     EntityStatus,
     GuidanceMode,
     LearningLevel,
@@ -88,7 +87,6 @@ class TestUnifiedUserContextBasics:
             life_path_alignment_score=0.75,
             # Preferences
             learning_level=LearningLevel.ADVANCED,
-            current_energy_level=EnergyLevel.HIGH,
             preferred_personality=Personality.TUTOR,
             preferred_tone=ResponseTone.ENCOURAGING,
             preferred_guidance=GuidanceMode.EXPLORATORY,

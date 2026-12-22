@@ -985,18 +985,16 @@ class DashboardLearningOverview(TypedDict, total=False):
 
 class DashboardCapacityInfo(TypedDict, total=False):
     """
-    Workload/energy data for context dashboard.
+    Workload data for context dashboard.
 
     Fields:
         available_minutes_daily: Available time in minutes per day
         current_workload: Workload score
-        energy_level: Current energy level string
         preferred_time: Preferred time string
     """
 
     available_minutes_daily: int
     current_workload: float
-    energy_level: str
     preferred_time: str
 
 
@@ -1074,13 +1072,11 @@ class KeyMetrics(TypedDict, total=False):
         active_items: Total active items count
         completion_rate: Completion rate (0.0-1.0)
         learning_progress: Learning progress score
-        energy_level: Energy level string
     """
 
     active_items: int
     completion_rate: float
     learning_progress: float
-    energy_level: str
 
 
 class ContextInsights(TypedDict, total=False):
@@ -1120,7 +1116,7 @@ class ContextDashboard(TypedDict, total=False):
         learning: Learning path info
 
     Capacity:
-        capacity: Workload and energy data
+        capacity: Workload data
 
     Optional:
         predictions: Predictive insights (when include_predictions=True)

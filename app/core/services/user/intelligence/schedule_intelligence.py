@@ -183,10 +183,7 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
         return Result.ok(max(0, min(available, self.context.available_minutes_daily)))
 
     def _assess_current_energy(self) -> str:
-        """Assess current energy level as a category."""
-        if self.context.current_energy_level:
-            return self.context.current_energy_level.value
-        # Default based on time of day and workload
+        """The user's energy as a category: a guess from the workload score alone."""
         if self.context.current_workload_score > 0.7:
             return "low"
         return "medium"
