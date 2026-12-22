@@ -73,7 +73,7 @@ async def _seed(driver: AsyncDriver) -> None:
                 f"""
                 CREATE (:Entity:{label} {{uid: $uid, entity_type: $entity_type,
                                          title: $uid, status: 'active',
-                                         publication_state: 'published'}})
+                                         publication_state: 'published', created_at: datetime(), updated_at: datetime()}})
                 """,
                 uid=uid,
                 entity_type=entity_type,

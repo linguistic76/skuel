@@ -297,7 +297,7 @@ async def _drain_after_deletions(rig: Rig) -> None:
     await rig.sync()
     async with rig.driver.session() as session:
         await session.run(
-            "MERGE (t:Entity:Task {uid: $uid}) SET t.title = 'Gone task', "
+            "MERGE (t:Entity:Task {uid: $uid}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime() SET t.title = 'Gone task', "
             "t.entity_type = 'task', t.user_uid = $owner",
             uid=GONE_TASK,
             owner=OWNER,
@@ -379,7 +379,7 @@ async def test_a_chunk_request_naming_no_parent_label_is_read_by_its_node(rig: R
     that names no node is dropped."""
     async with rig.driver.session() as session:
         await session.run(
-            "MERGE (k:Entity:Ku {uid: $uid}) SET k.title = 'Unlabelled parent', "
+            "MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime() SET k.title = 'Unlabelled parent', "
             "k.entity_type = 'ku', k.publication_state = 'published'",
             uid=LABELLESS_KU,
         )

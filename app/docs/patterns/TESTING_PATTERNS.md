@@ -1,6 +1,6 @@
 ---
 title: Testing Patterns
-updated: 2026-12-20
+updated: 2026-12-22
 category: patterns
 related_skills:
 - pytest
@@ -349,7 +349,9 @@ After each integration test the census reads its graph against the uid grammar
 one two nodes hold. A test that writes one on purpose carries
 `@pytest.mark.outside_uid_grammar("why")`. The same read fails a test on a node no read can
 read — a retired enum value, a `metadata` that is not JSON, a property its class requires
-left out, seeded by raw Cypher — unless it carries `@pytest.mark.stores_unreadable_value("why")`; and
+left out (a `title`, or either stamp a create writes: a raw-Cypher seed names
+`created_at: datetime(), updated_at: datetime()`, and a node dict a test hands the mapper takes
+`**STAMPS` from `tests/helpers/stored_node.py`), seeded by raw Cypher — unless it carries `@pytest.mark.stores_unreadable_value("why")`; and
 on a stored key that is neither a field nor registered node state of its node's class
 (`core/models/node_state.py`) — a `username` on a User, whose name is its `title` — unless it
 carries `@pytest.mark.stores_undeclared_key("why")`. Any of the three markers may sit on a

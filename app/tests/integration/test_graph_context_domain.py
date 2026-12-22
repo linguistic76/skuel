@@ -51,7 +51,7 @@ async def _seed(neo4j_driver) -> None:
         for uid, labels, etype, subject in owned:
             await s.run(
                 f"CREATE (n:{labels} {{uid:$u, entity_type:$t, domain:$d, title:$u, "
-                "user_uid:$o, status:'active', created_at:datetime()}) "
+                "user_uid:$o, status:'active', created_at: datetime(), updated_at: datetime()}) "
                 "WITH n MATCH (u:User {uid:$o}) CREATE (u)-[:OWNS]->(n)",
                 u=uid,
                 t=etype,
@@ -59,12 +59,12 @@ async def _seed(neo4j_driver) -> None:
                 o=ME,
             )
         await s.run(
-            "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})",
+            "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
             u=KU,
         )
         await s.run(
             "CREATE (:Entity:PathStep {uid:$u, entity_type:'path_step', domain:'spiritual', "
-            "title:$u, created_at:datetime()})",
+            "title:$u, created_at:datetime(), updated_at: datetime()})",
             u=STEP,
         )
         for edge, target in [

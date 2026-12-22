@@ -12,6 +12,7 @@ from core.models.enums.goal_enums import GoalTimeframe, GoalType, MeasurementTyp
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.goal_template import GoalTemplate
+from tests.helpers.stored_node import STAMPS
 
 
 class TestGoalTemplateConstruction:
@@ -108,6 +109,7 @@ class TestGoalTemplateStorage:
                 "title": "t",
                 "start_offset": json.dumps({"days": 0, "hours": 0, "minutes": 0}),
                 "target_offset": json.dumps({"days": 60, "hours": 0, "minutes": 0}),
+                **STAMPS,
             },
             GoalTemplate,
         )

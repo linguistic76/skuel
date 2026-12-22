@@ -16,6 +16,7 @@ from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nod
 from core.models.enums.principle_enums import AlignmentLevel
 from core.services.principles.principles_planning_service import PrinciplesPlanningService
 from core.services.user.unified_user_context import UserContext
+from tests.helpers.stored_node import STAMPS
 
 _USER = "user_0123456789abcdef"
 _PRINCIPLE = "principle_0123456789abcdef"
@@ -42,6 +43,7 @@ def _context(*history: dict[str, str], **stored: Any) -> UserContext:  # boundar
                         "entity_type": "principle",
                         "user_uid": _USER,
                         "alignment_history": json.dumps(list(history)),
+                        **STAMPS,
                         **stored,
                     },
                     "graph_context": {},

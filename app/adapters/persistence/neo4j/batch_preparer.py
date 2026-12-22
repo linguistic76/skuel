@@ -30,6 +30,7 @@ from adapters.persistence.neo4j.neo4j_mapper import (
     read_stored_fields,
     to_neo4j_patch,
     unwrap_mapping_proxy,
+    with_create_stamps,
     without_embedding_props,
 )
 
@@ -77,7 +78,8 @@ def _unsendable(
 ) -> UnsendableValueError | None:
     """The first field stored as JSON text whose value no answer could send, if any.
 
-    The model is read from the stored properties, as the read will read them. A field
+    The model is read from the stored properties, as the read will read them once the
+    upsert has stamped the node (``with_create_stamps``). A field
     is JSON text when its stored value is a string the read holds as a mapping or a
     collection: the mapper's serialization of a dict, or of a collection holding one,
     and a value authored as JSON text, which the read parses the same way. Each is
@@ -86,7 +88,9 @@ def _unsendable(
     what its construction copies, is refused (``_too_deep_to_read``).
     """
     try:
-        model: object = Neo4jGenericMapper.from_node(stored, entity_class)
+        model: object = Neo4jGenericMapper.from_node(
+            with_create_stamps(stored, entity_class), entity_class
+        )
     except UnreadableStoredValueError:
         return None
     except RecursionError:

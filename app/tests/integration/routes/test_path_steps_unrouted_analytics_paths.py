@@ -45,7 +45,7 @@ async def seeded_step(skuel_app: FastHTMLApp):
         await session.run("MATCH (n {uid: $uid}) DETACH DELETE n", uid=PS)
         await session.run(
             """
-            CREATE (ps:Entity:PathStep {uid: $uid})
+            CREATE (ps:Entity:PathStep {uid: $uid, created_at: datetime(), updated_at: datetime()})
             SET ps.title = 'R3 step', ps.entity_type = 'path_step', ps.status = 'active'
             """,
             uid=PS,

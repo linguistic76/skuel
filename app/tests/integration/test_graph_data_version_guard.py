@@ -108,7 +108,9 @@ async def test_an_empty_graph_is_stamped_and_opens_again_after_a_restart(
 
     # The app writes, stops, and starts again: the graph holds data now, and
     # the records the empty graph was stamped with let it open.
-    await raw.execute_query("CREATE (:Entity:Task {uid: 'task.guard-probe', created_at: 'x'})")
+    await raw.execute_query(
+        "CREATE (:Entity:Task {uid: 'task.guard-probe', created_at: 'x', updated_at: datetime()})"
+    )
     second = await _open(guard_container)
     await second.close()
     assert len(await _records(raw)) == 2
@@ -149,7 +151,9 @@ async def test_two_openers_of_one_empty_graph_write_one_record(
 async def test_a_graph_holding_data_with_no_record_is_refused(
     raw: AsyncDriver, guard_container: Neo4jContainer
 ) -> None:
-    await raw.execute_query("CREATE (:Entity:Task {uid: 'task.unmigrated'})")
+    await raw.execute_query(
+        "CREATE (:Entity:Task {uid: 'task.unmigrated', created_at: datetime(), updated_at: datetime()})"
+    )
     with pytest.raises(GraphNotMigratedError) as refused:
         await _open(guard_container)
     for name in (UTC_INSTANTS_MIGRATION, UID_GRAMMAR_MIGRATION):
@@ -164,7 +168,9 @@ async def test_a_graph_holding_data_without_the_uid_record_is_refused_with_its_r
     raw: AsyncDriver, guard_container: Neo4jContainer
 ) -> None:
     """A graph from before the uid grammar's close — the UTC record applied, no uid record."""
-    await raw.execute_query("CREATE (:Entity:Group {uid: 'group_default_user_admin'})")
+    await raw.execute_query(
+        "CREATE (:Entity:Group {uid: 'group_default_user_admin', created_at: datetime(), updated_at: datetime()})"
+    )
     await _applied(raw, UTC_INSTANTS_MIGRATION)
     with pytest.raises(GraphNotMigratedError) as refused:
         await _open(guard_container)
@@ -181,7 +187,9 @@ async def test_a_uid_script_opens_a_graph_without_the_uid_record(
     raw: AsyncDriver, guard_container: Neo4jContainer
 ) -> None:
     """The census, the stamp and the uid migrations open before the record exists."""
-    await raw.execute_query("CREATE (:Entity:Group {uid: 'group_default_user_admin'})")
+    await raw.execute_query(
+        "CREATE (:Entity:Group {uid: 'group_default_user_admin', created_at: datetime(), updated_at: datetime()})"
+    )
     await _applied(raw, UTC_INSTANTS_MIGRATION)
     connection = await _open(guard_container, requires=(UTC_INSTANTS,))
     await connection.close()
@@ -192,7 +200,7 @@ async def test_a_reverted_graph_is_refused(
     raw: AsyncDriver, guard_container: Neo4jContainer
 ) -> None:
     await raw.execute_query(
-        "CREATE (:Entity:Task {uid: 'task.reverted'}) "
+        "CREATE (:Entity:Task {uid: 'task.reverted', created_at: datetime(), updated_at: datetime()}) "
         "CREATE (:MigrationRecord {name: $name, state: $state})",
         name=UTC_INSTANTS_MIGRATION,
         state=MigrationState.REVERTED,
@@ -222,7 +230,7 @@ async def test_a_stateless_record_beside_an_applied_one_is_refused(
     """A record with no state still counts: two records, not one applied."""
     await raw.execute_query("DROP CONSTRAINT MigrationRecord_name_unique IF EXISTS")
     await raw.execute_query(
-        "CREATE (:Entity:Task {uid: 'task.stateless'}) "
+        "CREATE (:Entity:Task {uid: 'task.stateless', created_at: datetime(), updated_at: datetime()}) "
         "CREATE (:MigrationRecord {name: $name, state: $state}) "
         "CREATE (:MigrationRecord {name: $name})",
         name=UTC_INSTANTS_MIGRATION,
@@ -235,7 +243,9 @@ async def test_a_stateless_record_beside_an_applied_one_is_refused(
 async def test_applied_records_open_a_graph_that_holds_data(
     raw: AsyncDriver, guard_container: Neo4jContainer
 ) -> None:
-    await raw.execute_query("CREATE (:Entity:Task {uid: 'task.migrated'})")
+    await raw.execute_query(
+        "CREATE (:Entity:Task {uid: 'task.migrated', created_at: datetime(), updated_at: datetime()})"
+    )
     await _applied(raw, UTC_INSTANTS_MIGRATION, UID_GRAMMAR_MIGRATION)
     connection = await _open(guard_container)
     await connection.close()
@@ -246,7 +256,9 @@ async def test_the_utc_migration_script_opens_an_unmigrated_graph(
 ) -> None:
     """The opener that requires no record: the UTC migration, the first of them, must reach
     the graph before any record exists."""
-    await raw.execute_query("CREATE (:Entity:Task {uid: 'task.before-cutover'})")
+    await raw.execute_query(
+        "CREATE (:Entity:Task {uid: 'task.before-cutover', created_at: datetime(), updated_at: datetime()})"
+    )
     connection = await _open(guard_container, requires=())
     await connection.close()
     assert await _records(raw) == [], "an opener requiring nothing neither checks nor stamps"

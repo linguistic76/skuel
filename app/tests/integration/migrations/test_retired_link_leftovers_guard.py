@@ -78,13 +78,13 @@ async def _seed_nodes(driver: AsyncDriver) -> None:
     for label, uid in (("Event", EVENT), ("Habit", HABIT), ("Principle", PRINCIPLE)):
         await _run(
             driver,
-            f"CREATE (:Entity:{label} {{uid: $uid, title: $uid, user_uid: $owner, status: 'active'}})",
+            f"CREATE (:Entity:{label} {{uid: $uid, title: $uid, user_uid: $owner, status: 'active', created_at: datetime(), updated_at: datetime()}})",
             uid=uid,
             owner=OWNER,
         )
     await _run(
         driver,
-        "CREATE (:Entity:Task {uid: $uid, title: $uid, user_uid: $owner, status: 'active'})",
+        "CREATE (:Entity:Task {uid: $uid, title: $uid, user_uid: $owner, status: 'active', created_at: datetime(), updated_at: datetime()})",
         uid=TASK,
         owner=OWNER,
     )

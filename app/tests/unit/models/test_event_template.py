@@ -12,6 +12,7 @@ from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.event_template import EventTemplate
+from tests.helpers.stored_node import STAMPS
 
 
 class TestEventTemplateConstruction:
@@ -98,6 +99,7 @@ class TestEventTemplateStorage:
                 "event_offset": json.dumps({"days": 7, "hours": 0, "minutes": 0}),
                 "recurrence_end_offset": None,
                 "start_time": "09:30:00",
+                **STAMPS,
             },
             EventTemplate,
         )

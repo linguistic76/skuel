@@ -41,6 +41,7 @@ from core.models.goal.goal_update_intent import GoalUpdateIntent
 from core.models.sentinels import UNSET
 from core.services.goals.goals_core_service import GoalsCoreService
 from core.utils.result_simplified import Result
+from tests.helpers.stored_node import STAMPS
 
 STAMP = datetime(2026, 8, 22, 10, 30, tzinfo=UTC)
 
@@ -135,6 +136,7 @@ class TestEventCompletedAt:
                 "entity_type": "event",
                 "user_uid": "user_t",
                 "completed_at": STAMP.isoformat(),
+                **STAMPS,
             },
             Event,
         )
@@ -179,6 +181,7 @@ class TestChoiceCompletedAt:
                 "entity_type": "choice",
                 "user_uid": "user_t",
                 "completed_at": STAMP.isoformat(),
+                **STAMPS,
             },
             Choice,
         )

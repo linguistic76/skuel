@@ -97,7 +97,7 @@ async def _seed_ku(env: Env, name: str) -> str:
     await _run(
         env.driver,
         """
-        MERGE (k:Entity:Ku {uid: $uid})
+        MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
         SET k.title = $uid, k.entity_type = 'ku', k.status = 'active',
             k.publication_state = 'published'
         """,

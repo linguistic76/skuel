@@ -139,7 +139,7 @@ async def seed_published_path_step(driver: AsyncDriver, uid: str, title: str) ->
     async with driver.session() as session:
         await session.run(
             """
-            MERGE (s:Entity:PathStep {uid: $uid})
+            MERGE (s:Entity:PathStep {uid: $uid}) ON CREATE SET s.created_at = datetime(), s.updated_at = datetime()
             SET s.title = $title, s.entity_type = 'path_step', s.status = 'active',
                 s.publication_state = 'published'
             """,
@@ -153,7 +153,7 @@ async def seed_published_learning_path(driver: AsyncDriver, uid: str, title: str
     async with driver.session() as session:
         await session.run(
             """
-            MERGE (p:Entity:LearningPath {uid: $uid})
+            MERGE (p:Entity:LearningPath {uid: $uid}) ON CREATE SET p.created_at = datetime(), p.updated_at = datetime()
             SET p.title = $title, p.entity_type = 'learning_path', p.status = 'active',
                 p.publication_state = 'published'
             """,

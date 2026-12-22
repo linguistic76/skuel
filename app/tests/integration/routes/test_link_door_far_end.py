@@ -264,7 +264,7 @@ async def _seed_owned(driver: AsyncDriver, *, kind: str, uid: str, owner: str, t
         await session.run(
             f"""
             MATCH (u:User {{uid: $owner}})
-            MERGE (e:Entity:{kind} {{uid: $uid}})
+            MERGE (e:Entity:{kind} {{uid: $uid}}) ON CREATE SET e.created_at = datetime(), e.updated_at = datetime()
             SET e.title = $title, e.description = $title + ' description',
                 e.entity_type = $entity_type, e.status = 'active', e.user_uid = $owner,
                 e.priority = 'medium'
@@ -292,7 +292,7 @@ async def _seed_shared(
     async with driver.session() as session:
         await session.run(
             f"""
-            MERGE (e:Entity:{label} {{uid: $uid}})
+            MERGE (e:Entity:{label} {{uid: $uid}}) ON CREATE SET e.created_at = datetime(), e.updated_at = datetime()
             SET e.title = $uid, e.entity_type = $entity_type, e.status = 'active',
                 e.publication_state = $publication_state
             """,

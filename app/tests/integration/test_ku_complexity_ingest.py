@@ -101,7 +101,7 @@ async def test_a_stray_value_in_the_graph_refuses_the_read(clean_neo4j, neo4j_dr
     async with neo4j_driver.session() as session:
         await session.run(
             "CREATE (:Entity:Ku {uid: 'ku.test.cx-stray', title: 'Stray', entity_type: 'ku', "
-            "complexity: 'bogus', publication_state: 'published'})"
+            "complexity: 'bogus', publication_state: 'published', created_at: datetime(), updated_at: datetime()})"
         )
 
     result = await build_production_backends(neo4j_driver)["ku_backend"].get("ku.test.cx-stray")

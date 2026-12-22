@@ -69,7 +69,7 @@ async def zpd_graph(neo4j_driver, clean_neo4j):
         ):
             await session.run(
                 """
-                MERGE (k:Entity:Ku {uid: $uid})
+                MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
                 SET k.entity_type = 'ku', k.title = $uid, k.status = 'active'
                 """,
                 uid=ku_uid,
@@ -79,7 +79,7 @@ async def zpd_graph(neo4j_driver, clean_neo4j):
             """
             MATCH (u:User {uid: $user_uid})
             MATCH (k:Ku {uid: $ku_uid})
-            MERGE (t:Entity:Task {uid: $task_uid}) ON CREATE SET t.user_uid = u.uid
+            MERGE (t:Entity:Task {uid: $task_uid}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime() ON CREATE SET t.user_uid = u.uid
             SET t.entity_type = 'task', t.title = 'ZPD probe task', t.status = 'active'
             MERGE (u)-[:OWNS]->(t)
             MERGE (t)-[:APPLIES_KNOWLEDGE]->(k)
@@ -113,7 +113,7 @@ async def zpd_graph(neo4j_driver, clean_neo4j):
         for ps_uid in (PS_ENGAGED, PS_ENABLED):
             await session.run(
                 """
-                MERGE (p:Entity:PathStep {uid: $uid})
+                MERGE (p:Entity:PathStep {uid: $uid}) ON CREATE SET p.created_at = datetime(), p.updated_at = datetime()
                 SET p.entity_type = 'path_step', p.title = $uid, p.status = 'active'
                 """,
                 uid=ps_uid,
@@ -122,7 +122,7 @@ async def zpd_graph(neo4j_driver, clean_neo4j):
             """
             MATCH (u:User {uid: $user_uid})
             MATCH (p:PathStep {uid: $ps_uid})
-            MERGE (t:Entity:Task {uid: $task_uid}) ON CREATE SET t.user_uid = u.uid
+            MERGE (t:Entity:Task {uid: $task_uid}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime() ON CREATE SET t.user_uid = u.uid
             SET t.entity_type = 'task', t.title = 'ZPD PS probe task', t.status = 'active'
             MERGE (u)-[:OWNS]->(t)
             MERGE (t)-[:APPLIES_KNOWLEDGE]->(p)

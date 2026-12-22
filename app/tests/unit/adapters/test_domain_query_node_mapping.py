@@ -22,6 +22,7 @@ from core.models.enums.user_entry_enums import ExerciseScope
 from core.models.exercises.exercise import Exercise
 from core.models.exercises.revised_exercise import RevisedExercise
 from core.models.group.group import Group
+from tests.helpers.stored_node import STAMPS
 
 _EMBEDDING_BOOKKEEPING = {
     "embedding_version": 3,
@@ -37,6 +38,7 @@ def _revised_exercise_node() -> dict[str, object]:
         "user_uid": "user_teacher_01",
         "instructions": "Try the second paragraph again.",
         **_EMBEDDING_BOOKKEEPING,
+        **STAMPS,
     }
 
 
@@ -48,6 +50,7 @@ def _exercise_node() -> dict[str, object]:
         "scope": "curriculum",
         "instructions": "Write one paragraph.",
         **_EMBEDDING_BOOKKEEPING,
+        **STAMPS,
     }
 
 

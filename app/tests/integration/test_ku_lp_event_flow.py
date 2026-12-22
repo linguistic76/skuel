@@ -143,7 +143,7 @@ class TestKuLpEventFlow:
                     """
                     MATCH (lp:Entity {uid: $lp_uid})
                     MATCH (ku:Entity {uid: $ku_uid})
-                    MERGE (ps:Entity:PathStep {uid: $ps_uid})
+                    MERGE (ps:Entity:PathStep {uid: $ps_uid}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
                       ON CREATE SET ps.entity_type = 'path_step', ps.title = $ps_uid
                     MERGE (lp)-[:HAS_STEP]->(ps)
                     MERGE (ps)-[:USES_KU]->(ku)
@@ -492,7 +492,7 @@ class TestKuLpEventFlow:
                 MATCH (lp:Entity {uid: $lp_uid})
                 MATCH (ku:Entity {uid: $ku_uid})
                 MATCH (u:User {uid: $user_uid})
-                MERGE (ps:Entity:PathStep {uid: $ps_uid})
+                MERGE (ps:Entity:PathStep {uid: $ps_uid}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
                   ON CREATE SET ps.entity_type = 'path_step', ps.title = $ps_uid
                 MERGE (lp)-[:HAS_STEP]->(ps)
                 MERGE (ps)-[:USES_KU]->(ku)

@@ -19,11 +19,14 @@ from core.models.entity import Entity
 from core.models.ku.ku import Ku
 from core.models.pathways.path_step import PathStep
 from core.ports.query_types import SearchCard, SearchHit
+from tests.helpers.stored_node import STAMPS
 from ui.explore.cards import render_explore_card
 
 
 def _card(entity_class: type[Entity], **stored: Any) -> str:  # boundary: stored properties
-    entity = from_neo4j_node({"uid": "ps.card.step", "title": "Breathing", **stored}, entity_class)
+    entity = from_neo4j_node(
+        {"uid": "ps.card.step", "title": "Breathing", **STAMPS, **stored}, entity_class
+    )
     return to_xml(render_explore_card(SearchHit(entity=entity)))
 
 

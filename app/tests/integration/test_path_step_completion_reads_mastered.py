@@ -39,11 +39,11 @@ _SEED = """
 UNWIND $users AS user_uid
 MERGE (u:User {uid: user_uid}) SET u.title = user_uid
 WITH collect(u) AS users
-CREATE (lp:Entity:LearningPath {uid: $path, entity_type: 'learning_path', title: 'Shared path'})
-CREATE (empty:Entity:LearningPath {uid: $empty_path, entity_type: 'learning_path', title: 'Empty path'})
-CREATE (s1:Entity:PathStep {uid: $first, entity_type: 'path_step', title: 'First'})
-CREATE (s2:Entity:PathStep {uid: $second, entity_type: 'path_step', title: 'Second'})
-CREATE (s3:Entity:PathStep {uid: $third, entity_type: 'path_step', title: 'Third'})
+CREATE (lp:Entity:LearningPath {uid: $path, entity_type: 'learning_path', title: 'Shared path', created_at: datetime(), updated_at: datetime()})
+CREATE (empty:Entity:LearningPath {uid: $empty_path, entity_type: 'learning_path', title: 'Empty path', created_at: datetime(), updated_at: datetime()})
+CREATE (s1:Entity:PathStep {uid: $first, entity_type: 'path_step', title: 'First', created_at: datetime(), updated_at: datetime()})
+CREATE (s2:Entity:PathStep {uid: $second, entity_type: 'path_step', title: 'Second', created_at: datetime(), updated_at: datetime()})
+CREATE (s3:Entity:PathStep {uid: $third, entity_type: 'path_step', title: 'Third', created_at: datetime(), updated_at: datetime()})
 CREATE (lp)-[:HAS_STEP {sequence: 1}]->(s1)
 CREATE (lp)-[:HAS_STEP {sequence: 2}]->(s2)
 CREATE (lp)-[:HAS_STEP {sequence: 3}]->(s3)

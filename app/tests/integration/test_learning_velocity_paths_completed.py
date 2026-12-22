@@ -36,9 +36,9 @@ class TestPathsCompleted:
             result = await session.run(
                 """
                 UNWIND [[$finished, $ku_mastered], [$underway, $ku_open]] AS pair
-                MERGE (lp:Entity:LearningPath {uid: pair[0]})
+                MERGE (lp:Entity:LearningPath {uid: pair[0]}) ON CREATE SET lp.created_at = datetime(), lp.updated_at = datetime()
                 SET lp.entity_type = 'learning_path', lp.title = pair[0]
-                MERGE (ku:Entity:Ku {uid: pair[1]})
+                MERGE (ku:Entity:Ku {uid: pair[1]}) ON CREATE SET ku.created_at = datetime(), ku.updated_at = datetime()
                 SET ku.entity_type = 'ku', ku.title = pair[1]
                 MERGE (lp)-[:REQUIRES_KNOWLEDGE]->(ku)
                 WITH 1 AS one LIMIT 1

@@ -54,24 +54,24 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
             CREATE (e1:Entity:UserEntry {uid: 'ue.rsr-e1', entity_type: 'user_entry',
                 title: 'first', status: 'completed', user_uid: $owner,
                 turn_in_exercise_uid: $ex, turn_in_exercise_title: 'Main',
-                created_at: '2026-08-01T00:00:00.000000'})
+                created_at: '2026-08-01T00:00:00.000000', updated_at: datetime()})
             CREATE (r1:Entity:EntryReport {uid: 'er.rsr-r1', entity_type: 'entry_report',
                 title: 'r1', status: 'completed', processor_type: 'human',
-                assessment_outcome: 'needs_revision', created_at: datetime('2026-08-01T01:00:00Z'), user_uid: o.uid})
+                assessment_outcome: 'needs_revision', created_at: datetime('2026-08-01T01:00:00Z'), user_uid: o.uid, updated_at: datetime()})
             CREATE (e2:Entity:UserEntry {uid: 'ue.rsr-e2', entity_type: 'user_entry',
                 title: 'second', status: 'submitted', user_uid: $owner,
                 turn_in_exercise_uid: $ex, turn_in_exercise_title: 'Main',
-                created_at: '2026-08-01T02:00:00.000000'})
+                created_at: '2026-08-01T02:00:00.000000', updated_at: datetime()})
             CREATE (e3:Entity:UserEntry {uid: 'ue.rsr-e3', entity_type: 'user_entry',
                 title: 'third', status: 'completed', user_uid: $owner,
                 turn_in_exercise_uid: $ex, turn_in_exercise_title: 'Main',
-                created_at: datetime('2026-08-01T03:00:00Z')})
+                created_at: datetime('2026-08-01T03:00:00Z'), updated_at: datetime()})
             CREATE (r3h:Entity:EntryReport {uid: 'er.rsr-r3h', entity_type: 'entry_report',
                 title: 'r3 human', status: 'completed', processor_type: 'human',
-                assessment_outcome: 'approved', created_at: datetime('2026-08-01T03:30:00Z'), user_uid: o.uid})
+                assessment_outcome: 'approved', created_at: datetime('2026-08-01T03:30:00Z'), user_uid: o.uid, updated_at: datetime()})
             CREATE (r3a:Entity:EntryReport {uid: 'er.rsr-r3a', entity_type: 'entry_report',
                 title: 'r3 ai', status: 'completed', processor_type: 'llm',
-                assessment_outcome: 'ai_evaluated', created_at: datetime('2026-08-01T04:00:00Z'), user_uid: o.uid})
+                assessment_outcome: 'ai_evaluated', created_at: datetime('2026-08-01T04:00:00Z'), user_uid: o.uid, updated_at: datetime()})
             MERGE (o)-[:OWNS]->(e1) MERGE (o)-[:OWNS]->(e2) MERGE (o)-[:OWNS]->(e3)
             MERGE (o)-[:OWNS]->(r1) MERGE (o)-[:OWNS]->(r3h) MERGE (o)-[:OWNS]->(r3a)
             MERGE (r1)-[:REPORT_FOR]->(e1)
@@ -82,24 +82,24 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
             CREATE (t1:Entity:UserEntry {uid: 'ue.rsr-t1', entity_type: 'user_entry',
                 title: 'trap first', status: 'completed', user_uid: $owner,
                 turn_in_exercise_uid: $ex_trap, turn_in_exercise_title: 'Trap',
-                created_at: '2026-08-02T00:00:00.000000'})
+                created_at: '2026-08-02T00:00:00.000000', updated_at: datetime()})
             CREATE (t2:Entity:UserEntry {uid: 'ue.rsr-t2', entity_type: 'user_entry',
                 title: 'trap second', status: 'submitted', user_uid: $owner,
                 turn_in_exercise_uid: $ex_trap, turn_in_exercise_title: 'Trap',
-                created_at: '2026-08-02T01:00:00.000000'})
+                created_at: '2026-08-02T01:00:00.000000', updated_at: datetime()})
             CREATE (rt:Entity:EntryReport {uid: 'er.rsr-rt', entity_type: 'entry_report',
                 title: 'late report on t1', status: 'completed', processor_type: 'human',
-                assessment_outcome: 'approved', created_at: datetime('2026-08-02T02:00:00Z'), user_uid: o.uid})
+                assessment_outcome: 'approved', created_at: datetime('2026-08-02T02:00:00Z'), user_uid: o.uid, updated_at: datetime()})
             MERGE (o)-[:OWNS]->(t1) MERGE (o)-[:OWNS]->(t2) MERGE (o)-[:OWNS]->(rt)
             MERGE (rt)-[:REPORT_FOR]->(t1)
 
             // an outcome-less report (a journal reflection) reviews nothing
             CREATE (j1:Entity:UserEntry {uid: 'ue.rsr-j1', entity_type: 'user_entry',
                 title: 'journal', status: 'completed', user_uid: $owner,
-                created_at: '2026-08-03T00:00:00.000000'})
+                created_at: '2026-08-03T00:00:00.000000', updated_at: datetime()})
             CREATE (rj:Entity:EntryReport {uid: 'er.rsr-rj', entity_type: 'entry_report',
                 title: 'reflection', status: 'completed', processor_type: 'llm',
-                created_at: datetime('2026-08-03T01:00:00Z'), user_uid: o.uid})
+                created_at: datetime('2026-08-03T01:00:00Z'), user_uid: o.uid, updated_at: datetime()})
             MERGE (o)-[:OWNS]->(j1) MERGE (o)-[:OWNS]->(rj)
             MERGE (rj)-[:REPORT_FOR]->(j1)
 
@@ -107,24 +107,24 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
             CREATE (xo:Entity:UserEntry {uid: 'ue.rsr-xo', entity_type: 'user_entry',
                 title: 'other first', status: 'completed', user_uid: $other,
                 turn_in_exercise_uid: $ex_cross, turn_in_exercise_title: 'Cross',
-                created_at: '2026-08-04T00:00:00.000000'})
+                created_at: '2026-08-04T00:00:00.000000', updated_at: datetime()})
             CREATE (rx:Entity:EntryReport {uid: 'er.rsr-rx', entity_type: 'entry_report',
                 title: 'other report', status: 'completed', processor_type: 'human',
-                assessment_outcome: 'approved', created_at: datetime('2026-08-04T01:00:00Z'), user_uid: x.uid})
+                assessment_outcome: 'approved', created_at: datetime('2026-08-04T01:00:00Z'), user_uid: x.uid, updated_at: datetime()})
             CREATE (x1:Entity:UserEntry {uid: 'ue.rsr-x1', entity_type: 'user_entry',
                 title: 'mine later', status: 'submitted', user_uid: $owner,
                 turn_in_exercise_uid: $ex_cross, turn_in_exercise_title: 'Cross',
-                created_at: '2026-08-04T02:00:00.000000'})
+                created_at: '2026-08-04T02:00:00.000000', updated_at: datetime()})
             MERGE (x)-[:OWNS]->(xo) MERGE (x)-[:OWNS]->(rx) MERGE (o)-[:OWNS]->(x1)
             MERGE (rx)-[:REPORT_FOR]->(xo)
 
             // reviewed work that is not a turn-in can never be "revised after feedback"
             CREATE (p1:Entity:UserEntry {uid: 'ue.rsr-p1', entity_type: 'user_entry',
                 title: 'plain', status: 'completed', user_uid: $owner,
-                created_at: '2026-08-05T00:00:00.000000'})
+                created_at: '2026-08-05T00:00:00.000000', updated_at: datetime()})
             CREATE (rp:Entity:EntryReport {uid: 'er.rsr-rp', entity_type: 'entry_report',
                 title: 'plain report', status: 'completed', processor_type: 'human',
-                assessment_outcome: 'approved', created_at: datetime('2026-08-05T01:00:00Z'), user_uid: o.uid})
+                assessment_outcome: 'approved', created_at: datetime('2026-08-05T01:00:00Z'), user_uid: o.uid, updated_at: datetime()})
             MERGE (o)-[:OWNS]->(p1) MERGE (o)-[:OWNS]->(rp)
             MERGE (rp)-[:REPORT_FOR]->(p1)
             """,

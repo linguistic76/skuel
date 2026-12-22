@@ -411,7 +411,8 @@ async def test_the_adherence_query_reads_no_other_users_principle(env: Env) -> N
         """
         MERGE (other:User {uid: $other}) ON CREATE SET other.title = $other
         CREATE (other)-[:OWNS]->(:Entity:Principle {
-            uid: $foreign, user_uid: $other, entity_type: 'principle', title: $title
+            uid: $foreign, user_uid: $other, entity_type: 'principle', title: $title,
+            created_at: datetime(), updated_at: datetime()
         })
         """,
         {"other": seed_user_uid(f"{MARK}_other"), "foreign": foreign, "title": f"{MARK} foreign"},

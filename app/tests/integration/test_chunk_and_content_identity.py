@@ -134,7 +134,7 @@ async def steps(neo4j_driver: AsyncDriver):
         neo4j_driver,
         """
         UNWIND $uids AS uid
-        CREATE (:Entity:PathStep {uid: uid, title: uid, entity_type: 'path_step'})
+        CREATE (:Entity:PathStep {uid: uid, title: uid, entity_type: 'path_step', created_at: datetime(), updated_at: datetime()})
         """,
         uids=_UIDS,
     )
@@ -309,7 +309,9 @@ class TestChunkUidConstraints:
 
         adapter = Neo4jContentAdapter(_DriverConnection(driver))
         await _rows(
-            driver, "CREATE (:Entity:PathStep {uid: $uid, entity_type: 'path_step'})", uid=STEP
+            driver,
+            "CREATE (:Entity:PathStep {uid: $uid, entity_type: 'path_step', created_at: datetime(), updated_at: datetime()})",
+            uid=STEP,
         )
         try:
             content = await _store(adapter, STEP, _BODY)

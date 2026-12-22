@@ -37,6 +37,7 @@ from core.services.ingestion.detector import detect_entity_type
 from core.services.ingestion.preparer import prepare_entity_data
 from core.services.ingestion.validator import validate_entity_data, validate_uid_format
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
+from tests.helpers.stored_node import STAMPS
 
 _TEMPLATE_TYPES: tuple[EntityType, ...] = (
     EntityType.TASK_TEMPLATE,
@@ -233,7 +234,9 @@ def test_ingested_offset_matches_the_model_write_byte_for_byte() -> None:
     from_model = to_neo4j_node(model, TaskTemplate)["due_offset"]
 
     assert from_vault == from_model
-    read = from_neo4j_node({"uid": "tt.x", "title": "T", "due_offset": from_vault}, TaskTemplate)
+    read = from_neo4j_node(
+        {"uid": "tt.x", "title": "T", "due_offset": from_vault, **STAMPS}, TaskTemplate
+    )
     assert read.due_offset == RelativeOffset(days=7)
 
 

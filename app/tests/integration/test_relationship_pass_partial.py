@@ -43,9 +43,9 @@ async def test_a_pass_that_fails_part_way_reports_its_committed_creations(
         await session.run(
             """
             UNWIND $paths AS uid
-            CREATE (:Entity:LearningPath {uid: uid, entity_type: 'learning_path', title: uid})
+            CREATE (:Entity:LearningPath {uid: uid, entity_type: 'learning_path', title: uid, created_at: datetime(), updated_at: datetime()})
             WITH count(*) AS made
-            CREATE (:Entity:PathStep {uid: $step, entity_type: 'path_step', title: $step})
+            CREATE (:Entity:PathStep {uid: $step, entity_type: 'path_step', title: $step, created_at: datetime(), updated_at: datetime()})
             """,
             paths=[FIRST, SECOND],
             step=STEP,
@@ -82,8 +82,8 @@ async def test_a_pass_that_succeeds_reports_no_errors(
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            CREATE (:Entity:LearningPath {uid: $path, entity_type: 'learning_path', title: $path})
-            CREATE (:Entity:PathStep {uid: $step, entity_type: 'path_step', title: $step})
+            CREATE (:Entity:LearningPath {uid: $path, entity_type: 'learning_path', title: $path, created_at: datetime(), updated_at: datetime()})
+            CREATE (:Entity:PathStep {uid: $step, entity_type: 'path_step', title: $step, created_at: datetime(), updated_at: datetime()})
             """,
             path=FIRST,
             step=STEP,

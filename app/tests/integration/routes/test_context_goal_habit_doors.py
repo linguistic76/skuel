@@ -77,7 +77,7 @@ async def _seed_shared_ku(driver: AsyncDriver, uid: str) -> None:
     async with driver.session() as session:
         await session.run(
             """
-            MERGE (k:Entity:Ku {uid: $uid})
+            MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
             SET k.title = $uid, k.entity_type = 'ku', k.status = 'active'
             """,
             uid=uid,

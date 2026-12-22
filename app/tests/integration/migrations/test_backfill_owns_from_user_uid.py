@@ -80,7 +80,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'task',
                 user_uid: $user_owns_bf,
                 status: 'pending',
-                created_at: datetime(), title: 'ownsbf.property-only'
+                created_at: datetime(), title: 'ownsbf.property-only',
+                updated_at: datetime()
             })
             // Consistent: property and edge already agree
             CREATE (g:Entity:Goal {
@@ -88,7 +89,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'goal',
                 user_uid: $user_owns_bf,
                 status: 'active',
-                created_at: datetime(), title: 'ownsbf.consistent'
+                created_at: datetime(), title: 'ownsbf.consistent',
+                updated_at: datetime()
             })
             // Dangling owner: user_uid names a User that does not exist
             CREATE (e:Entity:Event {
@@ -96,7 +98,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'event',
                 user_uid: $user_never_registered,
                 status: 'scheduled',
-                created_at: datetime(), title: 'ownsbf.dangling'
+                created_at: datetime(), title: 'ownsbf.dangling',
+                updated_at: datetime()
             })
             // System catalog: excluded even though a user_system User exists
             CREATE (h:Entity:Habit {
@@ -104,7 +107,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'habit',
                 user_uid: 'user_system',
                 status: 'active',
-                created_at: datetime(), title: 'ownsbf.catalog'
+                created_at: datetime(), title: 'ownsbf.catalog',
+                updated_at: datetime()
             })
             // Dual-owned: property says owner, but a bare out-of-band edge
             // from another user exists (the PR-3-walk-era shape)
@@ -113,7 +117,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'principle',
                 user_uid: $user_owns_bf,
                 status: 'active',
-                created_at: datetime(), title: 'ownsbf.dual-owned'
+                created_at: datetime(), title: 'ownsbf.dual-owned',
+                updated_at: datetime()
             })
             CREATE (owner)-[:OWNS {access_count: 7, is_active: true}]->(g)
             CREATE (walker)-[:OWNS]->(p)

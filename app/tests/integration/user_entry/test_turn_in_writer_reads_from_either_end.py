@@ -72,10 +72,10 @@ async def root_and_revision(neo4j_driver: AsyncDriver, clean_neo4j: None) -> Non
             UNWIND $users AS uid
             MERGE (u:User {uid: uid}) ON CREATE SET u.title = uid
             WITH count(u) AS users
-            CREATE (root:Entity:Exercise {uid: $root, entity_type: 'exercise', title: 'Root'})
+            CREATE (root:Entity:Exercise {uid: $root, entity_type: 'exercise', title: 'Root', created_at: datetime(), updated_at: datetime()})
             CREATE (re:Entity:RevisedExercise {uid: $revision, entity_type: 'revised_exercise',
                                                title: 'Revision 1', student_uid: $learner,
-                                               original_exercise_uid: $root, user_uid: $teacher})
+                                               original_exercise_uid: $root, user_uid: $teacher, created_at: datetime(), updated_at: datetime()})
             CREATE (re)-[:REVISES_EXERCISE]->(root)
             RETURN users
             """,

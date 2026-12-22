@@ -46,6 +46,7 @@ from core.models.entity_type_declaration import declare_leaf_entity_type
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
+from core.models.field_storage import STAMPED_AT_CREATE_META
 from core.models.node_state import EMBEDDING_OWNED_PROPERTIES
 from core.models.type_hints import EntityUID
 from core.utils.timestamp_helpers import as_utc, now_utc
@@ -144,8 +145,10 @@ class Entity:
     # META
     # =========================================================================
     tags: tuple[str, ...] = ()
-    created_at: datetime = field(default_factory=datetime.now)
-    updated_at: datetime = field(default_factory=datetime.now)
+    # Stamped when the model is constructed for a create. A stored node holds both:
+    # a read answers no "now" for a node that lacks one, it refuses the node.
+    created_at: datetime = field(default_factory=datetime.now, metadata=STAMPED_AT_CREATE_META)
+    updated_at: datetime = field(default_factory=datetime.now, metadata=STAMPED_AT_CREATE_META)
     metadata: dict[str, Any] = field(default_factory=dict)
 
     # =========================================================================

@@ -38,11 +38,11 @@ async def graph(neo4j_driver, clean_neo4j) -> None:
         await session.run("MERGE (u:User {uid: $u}) ON CREATE SET u.title = $u", u=USER)
         await session.run(
             """
-            CREATE (:Entity:Ku {uid: $a, entity_type: 'ku', title: 'A'})
-            CREATE (:Entity:Ku {uid: $b, entity_type: 'ku', title: 'B'})
-            CREATE (:Entity:Ku {uid: $c, entity_type: 'ku', title: 'C'})
+            CREATE (:Entity:Ku {uid: $a, entity_type: 'ku', title: 'A', created_at: datetime(), updated_at: datetime()})
+            CREATE (:Entity:Ku {uid: $b, entity_type: 'ku', title: 'B', created_at: datetime(), updated_at: datetime()})
+            CREATE (:Entity:Ku {uid: $c, entity_type: 'ku', title: 'C', created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Ku {uid: $d, entity_type: 'ku', title: 'D',
-                                publication_state: 'draft'})
+                                publication_state: 'draft', created_at: datetime(), updated_at: datetime()})
             """,
             a=KU_A,
             b=KU_B,

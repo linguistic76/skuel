@@ -50,25 +50,25 @@ async def graph(neo4j_driver) -> PsBackend:
         await session.run(
             """
             CREATE (root:Entity:PathStep {uid: $ps_root, entity_type: 'path_step',
-                                          title: 'Python Reference', status: 'active'})
+                                          title: 'Python Reference', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (child:Entity:PathStep {uid: $ps_child, entity_type: 'path_step',
-                                           title: 'Python Basics', status: 'active'})
+                                           title: 'Python Basics', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (sib:Entity:PathStep {uid: $ps_sibling, entity_type: 'path_step',
-                                         title: 'Python Syntax', status: 'active'})
+                                         title: 'Python Syntax', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (ku:Entity:Ku {uid: $ku_child, entity_type: 'ku',
-                                  title: 'Empathy', status: 'active'})
+                                  title: 'Empathy', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (map:Entity:UserEntry {uid: $ue_map, entity_type: 'user_entry',
                                           title: 'AAA my private study map',
-                                          user_uid: $user_private, status: 'active'})
+                                          user_uid: $user_private, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (leaf:Entity:UserEntry {uid: $ue_leaf, entity_type: 'user_entry',
                                            title: 'private journal entry',
-                                           user_uid: $user_private, status: 'active'})
+                                           user_uid: $user_private, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (lonely:Entity:PathStep {uid: $ps_lonely, entity_type: 'path_step',
-                                            title: 'Zzz lonely step', status: 'active'})
+                                            title: 'Zzz lonely step', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (under:Entity:PathStep {uid: $ps_under_map, entity_type: 'path_step',
-                                           title: 'Under the map only', status: 'active'})
+                                           title: 'Under the map only', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (grand:Entity:PathStep {uid: $ps_grandchild, entity_type: 'path_step',
-                                           title: 'Grandchild', status: 'active'})
+                                           title: 'Grandchild', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (root)-[:ORGANIZES {order: 0}]->(child)
             CREATE (root)-[:ORGANIZES {order: 1}]->(sib)
             CREATE (root)-[:ORGANIZES {order: 2}]->(ku)

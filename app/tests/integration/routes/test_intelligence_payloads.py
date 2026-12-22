@@ -105,7 +105,7 @@ async def client(skuel_app: FastHTMLApp) -> AsyncIterator[httpx.AsyncClient]:
         async with driver.session() as session:
             await session.run(
                 """
-                MERGE (k:Entity:Ku {uid: $uid})
+                MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
                 SET k.title = 'Payload atom', k.entity_type = 'ku', k.status = 'active',
                     k.publication_state = 'published', k.aliases = ['atom']
                 """,

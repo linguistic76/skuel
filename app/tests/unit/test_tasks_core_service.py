@@ -33,6 +33,7 @@ from core.utils.timestamp_helpers import day_of, today_in
 from core.utils.zone_context import current_zone
 from tests.helpers.run_clock import RUN_TODAY
 from tests.helpers.status_guarded_backend import echoing_guarded_write
+from tests.helpers.stored_node import STAMPS
 
 pytestmark = pytest.mark.usefixtures("held_run_clock")
 
@@ -426,6 +427,7 @@ def _stored_task(
             "status": status,
             "due_date": due_date,
             "scheduled_date": scheduled_date,
+            **STAMPS,
         }
     )
 

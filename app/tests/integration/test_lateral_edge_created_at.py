@@ -91,9 +91,9 @@ async def two_children(neo4j_driver):
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            CREATE (p:Entity:Ku {uid: $parent, title: 'Seamanship', entity_type: 'ku'})
-            CREATE (s:Entity:Ku {uid: $source, title: 'Hull repair', entity_type: 'ku'})
-            CREATE (t:Entity:Ku {uid: $target, title: 'Provisioning', entity_type: 'ku'})
+            CREATE (p:Entity:Ku {uid: $parent, title: 'Seamanship', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
+            CREATE (s:Entity:Ku {uid: $source, title: 'Hull repair', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
+            CREATE (t:Entity:Ku {uid: $target, title: 'Provisioning', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (p)-[:ORGANIZES]->(s)
             CREATE (p)-[:ORGANIZES]->(t)
             """,

@@ -117,7 +117,7 @@ async def test_ku_registry_sourced_through_get_with_context(neo4j_driver, ku_int
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"status:'active', created_at:datetime()}})",
+                f"status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 t=etype,
             )

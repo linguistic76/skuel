@@ -31,13 +31,13 @@ async def prerequisite_chain(neo4j_driver: AsyncDriver, clean_neo4j) -> None:
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            CREATE (a:Entity:Ku {uid: 'ku.chain.a', entity_type: 'ku', title: 'A'})
-            CREATE (b:Entity:Ku {uid: 'ku.chain.b', entity_type: 'ku', title: 'B'})
-            CREATE (c:Entity:Ku {uid: 'ku.chain.c', entity_type: 'ku', title: 'C'})
-            CREATE (d:Entity:Ku {uid: 'ku.chain.d', entity_type: 'ku', title: 'D'})
-            CREATE (e:Entity:Ku {uid: 'ku.chain.e', entity_type: 'ku', title: 'E'})
-            CREATE (f:Entity:Ku {uid: 'ku.chain.f', entity_type: 'ku', title: 'F'})
-            CREATE (x:Entity:Ku {uid: 'ku.chain.x', entity_type: 'ku', title: 'X'})
+            CREATE (a:Entity:Ku {uid: 'ku.chain.a', entity_type: 'ku', title: 'A', created_at: datetime(), updated_at: datetime()})
+            CREATE (b:Entity:Ku {uid: 'ku.chain.b', entity_type: 'ku', title: 'B', created_at: datetime(), updated_at: datetime()})
+            CREATE (c:Entity:Ku {uid: 'ku.chain.c', entity_type: 'ku', title: 'C', created_at: datetime(), updated_at: datetime()})
+            CREATE (d:Entity:Ku {uid: 'ku.chain.d', entity_type: 'ku', title: 'D', created_at: datetime(), updated_at: datetime()})
+            CREATE (e:Entity:Ku {uid: 'ku.chain.e', entity_type: 'ku', title: 'E', created_at: datetime(), updated_at: datetime()})
+            CREATE (f:Entity:Ku {uid: 'ku.chain.f', entity_type: 'ku', title: 'F', created_at: datetime(), updated_at: datetime()})
+            CREATE (x:Entity:Ku {uid: 'ku.chain.x', entity_type: 'ku', title: 'X', created_at: datetime(), updated_at: datetime()})
             CREATE (a)-[:REQUIRES_KNOWLEDGE {source: 'curriculum', evidence: ['a needs b'], confidence: 0.9}]->(b)
             CREATE (b)-[:REQUIRES_KNOWLEDGE {source: 'inferred'}]->(c)
             CREATE (c)-[:REQUIRES_KNOWLEDGE {source: 'expert_verified', evidence: ['c needs d'], confidence: 0.8}]->(d)

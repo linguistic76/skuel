@@ -12,12 +12,14 @@ from adapters.persistence.neo4j.neo4j_mapper import (
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.forms.form_submission import FormSubmission
+from tests.helpers.stored_node import STAMPS
 
 _STORED = {
     "uid": "fs_stored",
     "title": "Test",
     "user_uid": "user_1",
     "entity_type": "form_submission",
+    **STAMPS,
 }
 
 

@@ -14,6 +14,7 @@ from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.report.activity_report import ActivityReport
 from core.models.report.entry_report import EntryReport
 from core.models.user_entry.user_entry import UserEntry
+from tests.helpers.stored_node import STAMPS
 
 # ============================================================================
 # ENUM TESTS
@@ -145,6 +146,7 @@ class TestKuConversions:
             "user_uid": "user_teacher",
             "status": "completed",
             "subject_uid": "es_submission_uid",
+            **STAMPS,
         }
         assert from_neo4j_node(stored, EntryReport).subject_uid == "es_submission_uid"
 

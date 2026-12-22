@@ -64,7 +64,7 @@ async def _seed_legacy(neo4j_driver) -> None:
         await session.run(
             """
             CREATE (ex:Entity:Exercise {uid: 'exercise.mig', title: 'Mig Exercise',
-                                        entity_type: 'exercise', status: 'active'})
+                                        entity_type: 'exercise', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (s1:Entity:ExerciseSubmission {
                 uid: 'legacy.es.1',
                 title: 'Legacy es.1',
@@ -72,7 +72,8 @@ async def _seed_legacy(neo4j_driver) -> None:
                 user_uid: $user_mig_student,
                 status: 'submitted',
                 revision_number: 3,
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
             CREATE (s2:Entity:ExerciseSubmission {
                 uid: 'legacy.es.2',
@@ -80,7 +81,8 @@ async def _seed_legacy(neo4j_driver) -> None:
                 entity_type: 'exercise_submission',
                 user_uid: $user_mig_student,
                 status: 'submitted',
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
             CREATE (j1:Entity:JeInput {
                 uid: 'legacy.ji.audio',
@@ -89,7 +91,8 @@ async def _seed_legacy(neo4j_driver) -> None:
                 user_uid: $user_mig_student,
                 status: 'active',
                 file_type: 'audio/mpeg',
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
             CREATE (j2:Entity:JeInput {
                 uid: 'legacy.ji.text',
@@ -98,7 +101,8 @@ async def _seed_legacy(neo4j_driver) -> None:
                 user_uid: $user_mig_student,
                 status: 'active',
                 file_type: 'text/plain',
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
             CREATE (o1:Entity:JeOutput {
                 uid: 'legacy.jo.1',
@@ -106,7 +110,8 @@ async def _seed_legacy(neo4j_driver) -> None:
                 entity_type: 'je_output',
                 user_uid: $user_mig_student,
                 status: 'active',
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
             CREATE (s1)-[:FULFILLS_EXERCISE]->(ex)
             CREATE (s2)-[:FULFILLS_EXERCISE]->(ex)

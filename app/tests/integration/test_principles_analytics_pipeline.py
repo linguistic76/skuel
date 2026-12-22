@@ -92,13 +92,14 @@ async def _seed_principle_graph(neo4j_driver) -> None:
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"user_uid:$user, status:'active', created_at:datetime()}})",
+                f"user_uid:$user, status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 t=etype,
                 user=PR_USER,
             )
         await s.run(
-            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})", u=PR_KU
+            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
+            u=PR_KU,
         )
         for a, rel, b in [
             (PR_PRIN, "SUPPORTS_GOAL", PR_GOAL),  # outgoing -> supported_goals
@@ -183,7 +184,7 @@ async def test_principle_alignment_empty_when_no_edges(neo4j_driver, rel_backend
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Principle {uid:$u, entity_type:'principle', title:$u, "
-            "user_uid:$user, status:'active', created_at:datetime()})",
+            "user_uid:$user, status:'active', created_at:datetime(), updated_at: datetime()})",
             u=PR_PRIN_BARE,
             user=PR_USER,
         )
@@ -256,13 +257,13 @@ async def test_principle_alignment_dedupes_multipath_habit_at_depth2(
         for uid in (dup_prin, dup_mid):
             await s.run(
                 "CREATE (:Entity:Principle {uid:$u, entity_type:'principle', title:$u, "
-                "user_uid:$user, status:'active', created_at:datetime()})",
+                "user_uid:$user, status:'active', created_at:datetime(), updated_at: datetime()})",
                 u=uid,
                 user=PR_USER,
             )
         await s.run(
             "CREATE (:Entity:Habit {uid:$u, entity_type:'habit', title:$u, "
-            "user_uid:$user, status:'active', created_at:datetime()})",
+            "user_uid:$user, status:'active', created_at:datetime(), updated_at: datetime()})",
             u=dup_habit,
             user=PR_USER,
         )

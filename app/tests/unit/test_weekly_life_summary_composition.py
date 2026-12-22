@@ -203,8 +203,8 @@ def _seed_path_steps() -> list[PathStep]:
     ``PathStep.substance_score() == 0.90`` for BOTH.
 
     That is the corpus-global figure: `increment_substance` writes those counters
-    with no ``user_uid``, so they pool every learner's activity. Since 2026-08-12
-    the metric does not read them, and seeding both steps identically high is
+    with no ``user_uid``, so they pool every learner's activity. The metric
+    does not read them, and seeding both steps identically high is
     what makes the assertions below discriminate — a global reading yields
     avg 0.90 with embodied=2/applied=0, a personal one avg 0.60 with
     embodied=1/applied=1.
@@ -368,12 +368,12 @@ class TestWeeklyLifeSummaryComposition:
     async def test_substance_metrics_is_a_plain_dict_with_real_values(
         self, aggregation: AnalyticsAggregationService
     ) -> None:
-        """Layer 0's ``substance_metrics`` was handed through unwrapped.
+        """Layer 0's ``substance_metrics`` reaches the summary unwrapped.
 
         The bands and the average are computed by the real metrics service from
         the LEARNER's scores for the two seeded path steps (0.30 applied, 0.90
         embodied). Both steps' node counters read 0.90 — the corpus-global
-        figure — so avg 0.90 with embodied=2 here means the metric went back to
+        figure — so avg 0.90 with embodied=2 here means the metric read
         ``PathStep.substance_score()``.
         """
         summary = await aggregation.aggregate_weekly_life_summary(USER, START_DATE, END_DATE)

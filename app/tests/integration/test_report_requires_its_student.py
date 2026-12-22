@@ -48,13 +48,13 @@ async def graph(neo4j_driver: AsyncDriver) -> AsyncIterator[AsyncDriver]:
             MERGE (teacher:User {uid: $teacher}) SET teacher.title = 'Report teacher'
             MERGE (student:User {uid: $student}) SET student.title = 'Report student'
             CREATE (ex:Entity:Exercise {uid: $exercise, entity_type: 'exercise',
-                                        title: 'Owner exercise', status: 'active'})
+                                        title: 'Owner exercise', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (ex)-[:REVIEWED_BY]->(teacher)
             WITH student, ex
             UNWIND [$owned, $unowned] AS uid
             CREATE (entry:Entity:UserEntry {uid: uid, entity_type: 'user_entry',
                                             title: 'Turn-in', user_uid: $student,
-                                            status: 'submitted', pipeline: 'teacher_review'})
+                                            status: 'submitted', pipeline: 'teacher_review', created_at: datetime(), updated_at: datetime()})
             CREATE (entry)-[:FULFILLS_EXERCISE]->(ex)
             WITH student, entry WHERE entry.uid = $owned
             CREATE (student)-[:OWNS]->(entry)

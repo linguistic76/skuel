@@ -105,7 +105,7 @@ class TestDateRangeStringCoercion:
             await session.run(
                 """
                 CREATE (n:Entity:Task {uid: 't.overdue', user_uid: $u,
-                                       entity_type: 'task', status: 'active', due_date: $d, title: 't.overdue'})
+                                       entity_type: 'task', status: 'active', due_date: $d, title: 't.overdue', created_at: datetime(), updated_at: datetime()})
                 """,
                 u=user,
                 d=yesterday,
@@ -163,7 +163,7 @@ class TestDateRangeStringCoercion:
                 """
                 CREATE (n:Entity:Task {uid: 't.dt-due', user_uid: $u,
                                        entity_type: 'task', status: 'active',
-                                       due_date: $d, created_at: datetime(), title: 't.dt-due'})
+                                       due_date: $d, created_at: datetime(), title: 't.dt-due', updated_at: datetime()})
                 """,
                 u=user,
                 d=f"{in_range}T09:00:00.000000",
@@ -190,7 +190,7 @@ class TestDateRangeStringCoercion:
                 CREATE (e:Entity:Event {uid: 'e.dt-date', user_uid: $u,
                                         entity_type: 'event', status: 'scheduled',
                                         event_date: $d, start_time: '09:00:00',
-                                        end_time: '10:00:00', created_at: datetime(), title: 'e.dt-date'})
+                                        end_time: '10:00:00', created_at: datetime(), title: 'e.dt-date', updated_at: datetime()})
                 """,
                 u=user,
                 d=f"{in_range}T09:00:00.000000",

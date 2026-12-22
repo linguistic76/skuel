@@ -28,12 +28,12 @@ async def backend(neo4j_driver, clean_neo4j) -> EntryGroundingBackend:
         await session.run(
             """
             CREATE (:Entity:UserEntry {uid: $entry, entity_type: 'user_entry',
-                                       pipeline: 'knowledge', title: 'entry', user_uid: $seed_owner})
+                                       pipeline: 'knowledge', title: 'entry', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Ku {uid: $published, entity_type: 'ku', title: 'published',
-                                publication_state: 'published'})
-            CREATE (:Entity:Ku {uid: $legacy, entity_type: 'ku', title: 'legacy'})
+                                publication_state: 'published', created_at: datetime(), updated_at: datetime()})
+            CREATE (:Entity:Ku {uid: $legacy, entity_type: 'ku', title: 'legacy', created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Ku {uid: $draft, entity_type: 'ku', title: 'draft',
-                                publication_state: 'draft'})
+                                publication_state: 'draft', created_at: datetime(), updated_at: datetime()})
             """,
             entry=ENTRY,
             published=KU_PUBLISHED,

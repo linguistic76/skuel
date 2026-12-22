@@ -55,21 +55,21 @@ async def backend(neo4j_driver, clean_neo4j) -> PsBackend:
             """
             MATCH (u:User {uid: $u})
             CREATE (ps:Entity:PathStep {uid: $step, entity_type: 'path_step',
-                                        title: 'Two Kus', status: 'active'})
+                                        title: 'Two Kus', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (empty:Entity:PathStep {uid: $empty, entity_type: 'path_step',
-                                           title: 'No Kus', status: 'active'})
+                                           title: 'No Kus', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (draft:Entity:PathStep {uid: $draft, entity_type: 'path_step',
                                            title: 'Unfinished', status: 'active',
-                                           publication_state: 'draft'})
-            CREATE (a:Entity:Ku {uid: $a, entity_type: 'ku', title: 'A'})
-            CREATE (b:Entity:Ku {uid: $b, entity_type: 'ku', title: 'B'})
+                                           publication_state: 'draft', created_at: datetime(), updated_at: datetime()})
+            CREATE (a:Entity:Ku {uid: $a, entity_type: 'ku', title: 'A', created_at: datetime(), updated_at: datetime()})
+            CREATE (b:Entity:Ku {uid: $b, entity_type: 'ku', title: 'B', created_at: datetime(), updated_at: datetime()})
             CREATE (ps)-[:USES_KU]->(a)
             CREATE (ps)-[:USES_KU]->(b)
             CREATE (ps)-[:USES_KU]->(empty)
             CREATE (draft)-[:USES_KU]->(a)
             CREATE (draft)-[:USES_KU]->(b)
             CREATE (of_steps:Entity:PathStep {uid: $of_steps, entity_type: 'path_step',
-                                              title: 'Only a step', status: 'active'})
+                                              title: 'Only a step', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (of_steps)-[:USES_KU]->(empty)
             CREATE (u)-[:IN_PROGRESS {started_at: datetime()}]->(ps)
             """,

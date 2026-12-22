@@ -37,6 +37,7 @@ from core.services.user.unified_user_context import RichUserContext, UserContext
 from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
 from core.utils.zone_context import current_zone
 from tests.helpers.seed_uids import seed_user_uid
+from tests.helpers.stored_node import STAMPS
 
 
 class TestUnifiedUserContextBasics:
@@ -228,7 +229,9 @@ class TestIntelligenceMethods:
         A step that stores no time reads as the model's default, as every read of it does.
         """
         timed = PathStep(uid="ps.test.timed", title="Timed", estimated_time_minutes=25)
-        untimed = from_neo4j_node({"uid": "ps.test.untimed", "title": "Untimed"}, PathStep)
+        untimed = from_neo4j_node(
+            {"uid": "ps.test.untimed", "title": "Untimed", **STAMPS}, PathStep
+        )
         context = UserContext(
             user_uid=seed_user_uid("test"),
             username="testuser",

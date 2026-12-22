@@ -46,7 +46,7 @@ async def tasks(neo4j_driver, clean_neo4j, production_backends) -> TasksBackend:
             "MERGE (u:User {uid: $owner}) ON CREATE SET u.title = $owner "
             "WITH u UNWIND $tasks AS task "
             "CREATE (t:Entity:Task {uid: task.uid, title: task.title, user_uid: $owner, "
-            "entity_type: task.entity_type, status: 'active'}) "
+            "entity_type: task.entity_type, status: 'active', created_at: datetime(), updated_at: datetime()}) "
             "CREATE (u)-[:OWNS]->(t)",
             owner=_OWNER,
             tasks=[

@@ -49,17 +49,17 @@ async def _seed(neo4j_driver) -> None:
         for uid, owner in [(MY_TASK, seed_user_uid("mine")), (THEIR_TASK, seed_user_uid("theirs"))]:
             await s.run(
                 "CREATE (:Entity:Task {uid:$u, entity_type:'task', title:$u, "
-                "user_uid:$o, status:'active', created_at:datetime()})",
+                "user_uid:$o, status:'active', created_at:datetime(), updated_at: datetime()})",
                 u=uid,
                 o=owner,
             )
         await s.run(
-            "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})",
+            "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
             u=KU,
         )
         await s.run(
             "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, "
-            "publication_state:$draft, created_at:datetime()})",
+            "publication_state:$draft, created_at:datetime(), updated_at: datetime()})",
             u=DRAFT_KU,
             draft=PublicationState.DRAFT.value,
         )

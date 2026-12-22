@@ -134,7 +134,7 @@ async def _seed_path(session, lp_uid: str, title: str, steps: list[tuple[str, st
     extra = "".join(f", lp.{k} = ${k}" for k in props)
     await session.run(
         f"""
-        MERGE (lp:Entity:LearningPath {{uid: $uid}})
+        MERGE (lp:Entity:LearningPath {{uid: $uid}}) ON CREATE SET lp.created_at = datetime(), lp.updated_at = datetime()
         SET lp.title = $title, lp.entity_type = 'learning_path', lp.status = 'active'{extra}
         """,
         uid=lp_uid,
@@ -145,7 +145,7 @@ async def _seed_path(session, lp_uid: str, title: str, steps: list[tuple[str, st
         await session.run(
             """
             MATCH (lp:Entity {uid: $lp_uid})
-            MERGE (ps:Entity:PathStep {uid: $ps_uid})
+            MERGE (ps:Entity:PathStep {uid: $ps_uid}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
             SET ps.title = $ps_uid, ps.entity_type = 'path_step', ps.status = 'active'
             MERGE (lp)-[:HAS_STEP {sequence: $sequence}]->(ps)
             WITH ps
@@ -169,7 +169,7 @@ async def _seed_practice(session, ps_uid: str, domains):
         edge, label, entity_type = _PRACTICE_EDGES[domain]
         await session.run(
             f"""
-            MERGE (t:Entity:{label} {{uid: $target}})
+            MERGE (t:Entity:{label} {{uid: $target}}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime()
             ON CREATE SET t.entity_type = $entity_type, t.title = $target
             WITH t
             MATCH (ps:Entity {{uid: $ps_uid}})
@@ -209,7 +209,7 @@ async def lpintel_graph(neo4j_driver):
         ):
             await session.run(
                 """
-                MERGE (k:Entity:Ku {uid: $uid})
+                MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
                 SET k.title = $uid, k.entity_type = 'ku', k.status = 'active'
                 """,
                 uid=ku_uid,
@@ -740,14 +740,14 @@ async def composed_path_graph(neo4j_driver):
         for ku_uid in _COMPOSED_KUS:
             await session.run(
                 """
-                MERGE (k:Entity:Ku {uid: $uid})
+                MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
                 SET k.title = $uid, k.entity_type = 'ku', k.status = 'active'
                 """,
                 uid=ku_uid,
             )
         await session.run(
             """
-            MERGE (lp:Entity:LearningPath {uid: $uid})
+            MERGE (lp:Entity:LearningPath {uid: $uid}) ON CREATE SET lp.created_at = datetime(), lp.updated_at = datetime()
             SET lp.title = 'Composed Path', lp.entity_type = 'learning_path',
                 lp.status = 'active'
             """,
@@ -757,7 +757,7 @@ async def composed_path_graph(neo4j_driver):
             await session.run(
                 """
                 MATCH (lp:Entity {uid: $lp_uid})
-                MERGE (ps:Entity:PathStep {uid: $ps_uid})
+                MERGE (ps:Entity:PathStep {uid: $ps_uid}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
                 SET ps.title = $ps_uid, ps.entity_type = 'path_step', ps.status = 'active'
                 MERGE (lp)-[:HAS_STEP {sequence: $sequence}]->(ps)
                 WITH ps

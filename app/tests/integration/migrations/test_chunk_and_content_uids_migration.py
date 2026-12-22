@@ -92,10 +92,10 @@ async def old_graph(neo4j_driver: AsyncDriver, clean_neo4j: None) -> AsyncIterat
     await _run(
         neo4j_driver,
         """
-        CREATE (:Entity:PathStep {uid: $step, entity_type: 'path_step', title: $step})
-        CREATE (:Entity:UserEntry {uid: $entry, entity_type: 'user_entry', title: $entry, user_uid: $owner})
-        CREATE (:Entity:Resource {uid: $book, entity_type: 'resource', title: $book})
-        CREATE (:Entity:PathStep {uid: $fresh, entity_type: 'path_step', title: $fresh})
+        CREATE (:Entity:PathStep {uid: $step, entity_type: 'path_step', title: $step, created_at: datetime(), updated_at: datetime()})
+        CREATE (:Entity:UserEntry {uid: $entry, entity_type: 'user_entry', title: $entry, user_uid: $owner, created_at: datetime(), updated_at: datetime()})
+        CREATE (:Entity:Resource {uid: $book, entity_type: 'resource', title: $book, created_at: datetime(), updated_at: datetime()})
+        CREATE (:Entity:PathStep {uid: $fresh, entity_type: 'path_step', title: $fresh, created_at: datetime(), updated_at: datetime()})
         """,
         step=STEP,
         entry=ENTRY,

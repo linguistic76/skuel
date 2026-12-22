@@ -50,7 +50,7 @@ class TestCreatedAtWindowCoercion:
                 """
                 MATCH (u:User {uid: $user})
                 CREATE (u)-[:OWNS]->(:Entity {uid: 'ar.str',
-                    entity_type: 'activity_report', time_period: '7d', created_at: $c})
+                    entity_type: 'activity_report', time_period: '7d', created_at: $c, updated_at: datetime()})
                 """,
                 c=recent_iso,
                 user=_COOLDOWN,
@@ -61,7 +61,7 @@ class TestCreatedAtWindowCoercion:
                 MATCH (u:User {uid: $user})
                 CREATE (u)-[:OWNS]->(:Entity {uid: 'ar.dt',
                     entity_type: 'activity_report', time_period: '7d',
-                    created_at: datetime() - duration({minutes: 5})})
+                    created_at: datetime() - duration({minutes: 5}), updated_at: datetime()})
                 """,
                 user=_COOLDOWN,
             )
@@ -70,7 +70,7 @@ class TestCreatedAtWindowCoercion:
                 """
                 MATCH (u:User {uid: $user})
                 CREATE (u)-[:OWNS]->(:Entity {uid: 'ar.old',
-                    entity_type: 'activity_report', time_period: '7d', created_at: $c})
+                    entity_type: 'activity_report', time_period: '7d', created_at: $c, updated_at: datetime()})
                 """,
                 c=old_iso,
                 user=_COOLDOWN,
@@ -81,7 +81,7 @@ class TestCreatedAtWindowCoercion:
                 """
                 MATCH (u:User {uid: $user})
                 CREATE (u)-[:OWNS]->(:Entity {uid: 'ar.other-period',
-                    entity_type: 'activity_report', time_period: '2026-09', created_at: $c})
+                    entity_type: 'activity_report', time_period: '2026-09', created_at: $c, updated_at: datetime()})
                 """,
                 c=recent_iso,
                 user=_COOLDOWN,
@@ -94,7 +94,7 @@ class TestCreatedAtWindowCoercion:
                 MATCH (u:User {uid: $user})
                 CREATE (u)-[:OWNS]->(:Entity {uid: 'ar.admin',
                     entity_type: 'activity_report', time_period: '7d',
-                    processor_type: 'human', created_at: $c})
+                    processor_type: 'human', created_at: $c, updated_at: datetime()})
                 """,
                 c=recent_iso,
                 user=_COOLDOWN,
@@ -140,10 +140,10 @@ class TestNewestFirstCoercion:
             # history lists it, the comparison history (generated_only) does not.
             await session.run(
                 f"""
-                CREATE (:Entity {{uid: 'ar.older', {common}, created_at: {older_created}}})
-                CREATE (:Entity {{uid: 'ar.newer', {common}, created_at: {newer_created}}})
+                CREATE (:Entity {{uid: 'ar.older', {common}, created_at: {older_created}, updated_at: datetime()}})
+                CREATE (:Entity {{uid: 'ar.newer', {common}, created_at: {newer_created}, updated_at: datetime()}})
                 CREATE (:Entity {{uid: 'ar.admin', {common}, processor_type: 'human',
-                                  created_at: datetime()}})
+                                  created_at: datetime(), updated_at: datetime()}})
                 """,
                 older=older_iso,
                 newer=newer_iso,

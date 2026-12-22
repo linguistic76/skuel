@@ -54,7 +54,7 @@ class TestEmptyNeighbourProjections:
             MATCH (user:User {uid: $user_uid})
             CREATE (p:Entity:Principle {uid: $uid, title: 'Guides Nothing',
                                         entity_type: 'principle', status: 'active',
-                                        user_uid: $user_uid})
+                                        user_uid: $user_uid, created_at: datetime(), updated_at: datetime()})
             CREATE (user)-[:OWNS]->(p)
             """,
             {"uid": lonely, "user_uid": test_user.uid},
@@ -86,10 +86,10 @@ class TestEmptyNeighbourProjections:
             MATCH (user:User {uid: $user_uid})
             CREATE (p:Entity:Principle {uid: $p_uid, title: 'Guides One',
                                         entity_type: 'principle', status: 'active',
-                                        user_uid: $user_uid})
+                                        user_uid: $user_uid, created_at: datetime(), updated_at: datetime()})
             CREATE (c:Entity:Choice {uid: $c_uid, title: 'A Real Choice',
                                      entity_type: 'choice', status: 'active',
-                                     user_uid: $user_uid})
+                                     user_uid: $user_uid, created_at: datetime(), updated_at: datetime()})
             CREATE (user)-[:OWNS]->(p)
             CREATE (user)-[:OWNS]->(c)
             CREATE (p)-[:INFORMS_CHOICE]->(c)
@@ -121,7 +121,7 @@ class TestEmptyNeighbourProjections:
             MATCH (user:User {uid: $user_uid})
             CREATE (t:Entity:Task {uid: $uid, title: 'No Neighbours At All',
                                    entity_type: 'task', status: 'active',
-                                   user_uid: $user_uid})
+                                   user_uid: $user_uid, created_at: datetime(), updated_at: datetime()})
             CREATE (user)-[:OWNS]->(t)
             """,
             {"uid": task, "user_uid": test_user.uid},

@@ -234,7 +234,7 @@ async def services(skuel_app: FastHTMLApp) -> AsyncIterator[_Composed]:
     async with driver.session() as session:
         await session.run(
             """
-            CREATE (k:Entity {uid: $ku, entity_type: 'ku', title: $ku})
+            CREATE (k:Entity {uid: $ku, entity_type: 'ku', title: $ku, created_at: datetime(), updated_at: datetime()})
             WITH k
             MATCH (h:Habit) WHERE h.uid IN $habits
             CREATE (h)-[:REINFORCES_KNOWLEDGE]->(k)

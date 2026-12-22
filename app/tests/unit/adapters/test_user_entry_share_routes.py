@@ -20,6 +20,7 @@ from adapters.inbound.user_entry_api import create_user_entry_api_routes
 from adapters.persistence.neo4j.backends.sharing_backend import _shared_entity
 from core.services.user_entry.audience_resolver import ShareOutcome
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.stored_node import STAMPS
 
 _USER_UID = "user_owner"
 _ENTRY_UID = "ue_1"
@@ -193,6 +194,7 @@ class TestUnshare:
                             "entity_type": "user_entry",
                             "title": "Mine",
                             "user_uid": "user_owner",
+                            **STAMPS,
                         }
                     ),
                     "users": [],

@@ -25,6 +25,7 @@ from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.node_state import EMBEDDING_OWNED_PROPERTIES, node_state
 from core.models.task.task import Task
+from tests.helpers.stored_node import STAMPS
 
 _STORED = {
     "embedding": [0.25] * 1024,
@@ -59,6 +60,7 @@ def test_a_read_of_an_embedded_node_builds_a_model_without_them() -> None:
         "entity_type": "task",
         "user_uid": "user_0000000000000001",
         **_STORED,
+        **STAMPS,
     }
     task = from_neo4j_node(node, Task)
     assert task.title == "Embedded"

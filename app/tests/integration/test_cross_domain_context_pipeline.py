@@ -97,7 +97,7 @@ async def _seed_reciprocal_pair(session: AsyncSession) -> None:
     ]:
         await session.run(
             f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-            f"status:'active', user_uid:$o, created_at:datetime()}})",
+            f"status:'active', user_uid:$o, created_at:datetime(), updated_at: datetime()}})",
             u=uid,
             t=etype,
             o=seed_owner(label, OWNER),
@@ -240,7 +240,7 @@ async def test_incoming_buckets_route_by_specific_label(neo4j_driver, rel_backen
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"status:'active', user_uid:$o, created_at:datetime()}})",
+                f"status:'active', user_uid:$o, created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 t=etype,
                 o=seed_owner(label, OWNER),
@@ -303,7 +303,7 @@ async def test_depth_surfaces_transitive_node_correctly_attributed(
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"status:'active', user_uid:$o, created_at:datetime()}})",
+                f"status:'active', user_uid:$o, created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 t=etype,
                 o=seed_owner(label, OWNER),
@@ -393,13 +393,14 @@ async def _seed_choice_graph(neo4j_driver) -> None:
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"status:'active', user_uid:$o, created_at:datetime()}})",
+                f"status:'active', user_uid:$o, created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 t=etype,
                 o=seed_owner(label, OWNER),
             )
         await s.run(
-            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})", u=FB_KU
+            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
+            u=FB_KU,
         )
         for a, rel, b in [
             (FB_PRIN_A, "INFORMS_CHOICE", FB_CHOICE),
@@ -467,7 +468,7 @@ async def test_choice_intelligence_empty_when_no_edges(neo4j_driver, rel_backend
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Choice {uid:$u, entity_type:'choice', title:$u, "
-            "status:'active', user_uid:$o, created_at:datetime()})",
+            "status:'active', user_uid:$o, created_at:datetime(), updated_at: datetime()})",
             u=FB_CHOICE_BARE,
             o=OWNER,
         )
@@ -512,7 +513,7 @@ async def test_choice_impact_dedupes_multipath_goals_at_depth2(
             etype = "goal" if uid == FB_DUP_GOAL else "choice"
             await s.run(
                 f"CREATE (:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"status:'active', user_uid:$o, created_at:datetime()}})",
+                f"status:'active', user_uid:$o, created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 t=etype,
                 o=seed_owner(label, OWNER),

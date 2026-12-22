@@ -201,7 +201,7 @@ class TestLifePathAlignmentLearnerScope:
                 await session.run(
                     """
                     CREATE (p:Entity:LearningPath {uid: $uid, entity_type: 'learning_path',
-                                                   title: $title, status: 'active'})
+                                                   title: $title, status: 'active', created_at: datetime(), updated_at: datetime()})
                     """,
                     uid=uid,
                     title=title,
@@ -226,7 +226,7 @@ class TestLifePathAlignmentLearnerScope:
                                                updated_at: $now,
                                                times_built_into_habits: $habits,
                                                last_built_into_habit_date: datetime($now)
-                                               {extra}}})
+                                               {extra}, created_at: datetime()}})
                     """,
                     uid=uid,
                     title=title,
@@ -261,7 +261,7 @@ class TestLifePathAlignmentLearnerScope:
                 await session.run(
                     """
                     CREATE (k:Entity:Ku {uid: $uid, entity_type: 'ku',
-                                         title: $uid, status: 'active'})
+                                         title: $uid, status: 'active', created_at: datetime(), updated_at: datetime()})
                     """,
                     uid=ku_uid,
                 )
@@ -314,7 +314,7 @@ class TestLifePathAlignmentLearnerScope:
                 """
                 MATCH (u:User {uid: $u}), (k:Entity {uid: $ku})
                 CREATE (a:Entity {uid: 'other.learner-habit', entity_type: 'habit',
-                                  title: 'Their habit', status: 'active'})
+                                  title: 'Their habit', status: 'active', created_at: datetime(), updated_at: datetime()})
                 MERGE (u)-[:OWNS]->(a)
                 MERGE (a)-[:REINFORCES_KNOWLEDGE]->(k)
                 """,
@@ -592,7 +592,7 @@ class TestLifePathAlignmentLearnerScope:
             await session.run(
                 """
                 CREATE (p:Entity:LearningPath {uid: 'lp.bare', entity_type: 'learning_path',
-                                               title: 'Bare path', status: 'active'})
+                                               title: 'Bare path', status: 'active', created_at: datetime(), updated_at: datetime()})
                 """
             )
             await session.run(
@@ -684,7 +684,7 @@ class TestLifePathAlignmentLearnerScope:
                 """
                 CREATE (p:Entity:LearningPath {uid: 'lp.stepless',
                                                entity_type: 'learning_path',
-                                               title: 'Stepless', status: 'active'})
+                                               title: 'Stepless', status: 'active', created_at: datetime(), updated_at: datetime()})
                 """
             )
         assert (
@@ -730,9 +730,8 @@ class TestLifePathAlignmentLearnerScope:
         """No learner activity source, no per-learner figure — refuse.
 
         The fallback would be ``PathStep.substance_score()``, i.e. reporting
-        the corpus-global number under a per-learner heading. That is the defect
-        this module guards; it must not be reachable through an unwired
-        dependency.
+        the corpus-global number under a per-learner heading. This module
+        guards against that reading; an unwired dependency must not reach it.
         """
         executor = Neo4jQueryExecutor(backend.driver)
         service = AnalyticsLifePathService(

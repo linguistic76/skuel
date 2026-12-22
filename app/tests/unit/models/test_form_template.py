@@ -8,6 +8,7 @@ from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_no
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.forms.form_template import FormTemplate
+from tests.helpers.stored_node import STAMPS
 
 
 class TestFormTemplateConstruction:
@@ -130,6 +131,7 @@ class TestFormTemplateStorage:
             "title": "Test",
             "entity_type": "form_template",
             "form_schema": json.dumps([{"name": "q1", "type": "text", "label": "Q1"}]),
+            **STAMPS,
         }
         ft = from_neo4j_node(stored, FormTemplate)
         assert isinstance(ft.form_schema, tuple)

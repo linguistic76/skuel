@@ -77,7 +77,7 @@ async def graph(skuel_app: FastHTMLApp) -> AsyncIterator[str]:
         await seed_published_path_step(driver, uid, uid.rsplit(".", 1)[-1])
     await _run(
         driver,
-        "UNWIND $kus AS uid MERGE (k:Entity:Ku {uid: uid}) "
+        "UNWIND $kus AS uid MERGE (k:Entity:Ku {uid: uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime() "
         "SET k.title = uid, k.entity_type = 'ku', k.status = 'active', "
         "k.publication_state = 'published'",
         kus=[KU, KU_DRAFT],

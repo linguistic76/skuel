@@ -491,7 +491,7 @@ async def test_another_users_goal_is_not_found_at_any_door_and_stays_as_it_was(e
         await session.run(
             """
             MERGE (u:User {uid: $stranger}) SET u.title = $stranger
-            MERGE (g:Entity:Goal {uid: $goal})
+            MERGE (g:Entity:Goal {uid: $goal}) ON CREATE SET g.created_at = datetime(), g.updated_at = datetime()
             SET g.entity_type = 'goal', g.user_uid = $stranger, g.title = 'Not yours',
                 g.status = 'active', g.measurement_type = 'percentage',
                 g.progress_percentage = 10.0, g.milestones = $milestones

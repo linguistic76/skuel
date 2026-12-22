@@ -92,33 +92,33 @@ async def graph(neo4j_driver):
             CREATE (member:User {uid: $member, title: $member_name})
             CREATE (stranger:User {uid: $stranger, title: $stranger_name})
             CREATE (step:Entity:PathStep {uid: $step, title: 'Shared step',
-                                          entity_type: 'path_step'})
-            CREATE (ku:Entity:Ku {uid: $ku, title: 'Shared ku', entity_type: 'ku'})
-            CREATE (nb:Entity:Ku {uid: $ku_neighbour, title: 'Neighbour ku', entity_type: 'ku'})
-            CREATE (beyond:Entity:Ku {uid: $ku_beyond, title: 'Beyond ku', entity_type: 'ku'})
+                                          entity_type: 'path_step', created_at: datetime(), updated_at: datetime()})
+            CREATE (ku:Entity:Ku {uid: $ku, title: 'Shared ku', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
+            CREATE (nb:Entity:Ku {uid: $ku_neighbour, title: 'Neighbour ku', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
+            CREATE (beyond:Entity:Ku {uid: $ku_beyond, title: 'Beyond ku', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (draft:Entity:Ku {uid: $ku_draft, title: 'Draft ku', entity_type: 'ku',
-                                     publication_state: 'draft'})
-            CREATE (alt:Entity:Ku {uid: $ku_alt, title: 'Alternative ku', entity_type: 'ku'})
+                                     publication_state: 'draft', created_at: datetime(), updated_at: datetime()})
+            CREATE (alt:Entity:Ku {uid: $ku_alt, title: 'Alternative ku', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (root:Entity:Ku {uid: $ku_chain_root, title: 'Chain root ku',
-                                    entity_type: 'ku'})
+                                    entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
 
             CREATE (mt:Entity:Task {uid: $member_task, title: 'My task', entity_type: 'task',
-                                    user_uid: $member, status: 'active'})
+                                    user_uid: $member, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (mt2:Entity:Task {uid: $member_task_2, title: 'My other task',
-                                     entity_type: 'task', user_uid: $member, status: 'active'})
+                                     entity_type: 'task', user_uid: $member, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (mg:Entity:Goal {uid: $member_goal, title: 'My goal', entity_type: 'goal',
-                                    user_uid: $member, status: 'active'})
+                                    user_uid: $member, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (member)-[:OWNS]->(mt), (member)-[:OWNS]->(mt2), (member)-[:OWNS]->(mg)
 
             CREATE (st:Entity:Task {uid: $stranger_task, title: 'Stranger task secret',
                                     entity_type: 'task', user_uid: $stranger,
-                                    status: 'active'})
+                                    status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (sg:Entity:Goal {uid: $stranger_goal, title: 'Stranger goal secret',
                                     entity_type: 'goal', user_uid: $stranger,
-                                    status: 'active'})
+                                    status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (se:Entity:UserEntry {uid: $stranger_entry, title: 'Stranger journal secret',
                                          entity_type: 'user_entry', user_uid: $stranger,
-                                         status: 'completed'})
+                                         status: 'completed', created_at: datetime(), updated_at: datetime()})
             CREATE (stranger)-[:OWNS]->(st), (stranger)-[:OWNS]->(sg), (stranger)-[:OWNS]->(se)
 
             // Learner state and knowledge links, both users

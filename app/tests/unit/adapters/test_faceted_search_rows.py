@@ -21,6 +21,7 @@ from core.models.ku.ku import Ku
 from core.ports.query_types import GraphNeighbour
 from core.utils.result_simplified import ErrorCategory
 from tests.helpers.faceted_capture import CapturedQuery, run_faceted
+from tests.helpers.stored_node import STAMPS
 
 
 def test_the_none_found_item_is_left_out_and_each_neighbour_holds_its_title() -> None:
@@ -74,7 +75,7 @@ async def test_each_row_is_read_as_its_model_with_the_patterns_neighbours() -> N
     store: CapturedQuery = {}
     rows = (
         {
-            "entity": {"uid": "ku.a.one", "title": "One", "entity_type": "ku"},
+            "entity": {"uid": "ku.a.one", "title": "One", "entity_type": "ku", **STAMPS},
             "prerequisites_list": [{"prerequisites_uid": "ku.a.two", "prerequisites_title": "Two"}],
         },
     )

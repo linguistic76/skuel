@@ -85,9 +85,9 @@ CREATE (t:User {uid: $teacher, title: 'teach'})
 CREATE (s:User {uid: $student, title: 'student'})
 CREATE (:User {uid: $fitting, title: 'Fits'})
 CREATE (s)-[:OWNS]->(note:Entity:UserEntry {uid: $note, user_uid: $student,
-                                            metadata: $note_md, embedding: $vector})
+                                            metadata: $note_md, embedding: $vector, created_at: datetime(), updated_at: datetime()})
 CREATE (:IngestionMetadata {file_path: '/vault/daily/2026-10-01.md', entity_uid: $note})
-CREATE (s)-[:OWNS]->(task:Entity:Task {uid: $task, user_uid: $student})
+CREATE (s)-[:OWNS]->(task:Entity:Task {uid: $task, user_uid: $student, created_at: datetime(), updated_at: datetime()})
 CREATE (s)-[:SHARES_WITH {granted_by: $teacher}]->(task)
 CREATE (s)-[:HAS_SESSION]->(:Session {uid: $session, user_uid: $student})
 CREATE (:AuthEvent {uid: 'auth_0123456789abcdef', user_uid: $teacher, metadata: $auth_md})
@@ -96,9 +96,9 @@ CREATE (s)-[:MEMBER_OF]->(g)
 CREATE (:IngestionMetadata {file_path: $exercise_file,
                             authored_edges: ['REVIEWED_BY|outgoing|' + $teacher]})
 CREATE (t)-[:OWNS]->(:Entity:EntryReport {uid: 'er_0123456789abcdef', user_uid: $teacher,
-                                          author_uid: $teacher, report_file_path: $report_path})
+                                          author_uid: $teacher, report_file_path: $report_path, created_at: datetime(), updated_at: datetime()})
 CREATE (s)-[:OWNS]->(:Entity:UserEntry {uid: 'ue_0123456789abcdef', user_uid: $student,
-                                        content: $submitted})
+                                        content: $submitted, created_at: datetime(), updated_at: datetime()})
 """
 
 _SEED_PARAMS: dict[str, Any] = {  # boundary: cypher parameters
@@ -524,7 +524,9 @@ class TestTheLastStop:
         self, graph: AsyncDriver, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """A generated uid of the retired 8-hex width — a shape only an earlier migration moves."""
-        await graph.execute_query("CREATE (:Entity:Task {uid: 'task_a1b2c3d4'})")
+        await graph.execute_query(
+            "CREATE (:Entity:Task {uid: 'task_a1b2c3d4', created_at: datetime(), updated_at: datetime()})"
+        )
 
         code, out = await self._confirm(graph, capsys)
 

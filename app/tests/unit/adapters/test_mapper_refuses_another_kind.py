@@ -34,6 +34,7 @@ from core.models.principle.principle import Principle
 from core.models.task.task import Task
 from core.models.templates.principle_template import PrincipleTemplate
 from core.models.user_owned_entity import UserOwnedEntity
+from tests.helpers.stored_node import STAMPS
 
 _UID = "task_0123456789abcdef"
 _NON_LEAVES = (Entity, UserOwnedEntity, Curriculum)
@@ -43,7 +44,7 @@ type _Props = dict[str, Any]  # boundary: a node's stored properties, or a model
 
 
 def _node(entity_class: type, **properties: object) -> _Props:
-    node: _Props = {"uid": _UID, "title": "Probe", **properties}
+    node: _Props = {"uid": _UID, "title": "Probe", **STAMPS, **properties}
     if issubclass(entity_class, UserOwnedEntity):
         node["user_uid"] = "user_x"
     return node

@@ -198,7 +198,7 @@ async def _seed(driver: Any) -> Corpus:
     # clock read as UTC digits in milliseconds — over an edge its writer left bare.
     await driver.execute_query(
         """
-        CREATE (:Entity:Exercise {uid: 'exercise.utcmig', user_uid: $student, title: 'Bare'})
+        CREATE (:Entity:Exercise {uid: 'exercise.utcmig', user_uid: $student, title: 'Bare', created_at: datetime(), updated_at: datetime()})
         WITH 1 AS one
         MATCH (e:Entity {uid: 'exercise.utcmig'}), (owner:User {uid: e.user_uid})
         MERGE (owner)-[o:OWNS]->(e)
@@ -664,7 +664,7 @@ async def test_the_census_stops_on_what_no_rule_settles(
         assert (await tasks.create(Task(uid="task.utc-process", title="x", user_uid=STUDENT))).is_ok
     elif case == "unknown_property":
         await graph.execute_query(
-            "CREATE (:Entity:Task {uid: 'task.odd', odd_at: '2026-09-01T10:00:00.000001'})"
+            "CREATE (:Entity:Task {uid: 'task.odd', odd_at: '2026-09-01T10:00:00.000001', created_at: datetime(), updated_at: datetime()})"
         )
     elif case == "unpaired_default_group":
         groups = backends["group_backend"]
@@ -676,7 +676,7 @@ async def test_the_census_stops_on_what_no_rule_settles(
     elif case == "duplicate_relationship_key":
         await graph.execute_query(
             "MATCH (s:User {uid: $student}), (t:User {uid: $teacher}) "
-            "CREATE (e:Entity:UserEntry {uid: 'ue.dup'}) "
+            "CREATE (e:Entity:UserEntry {uid: 'ue.dup', created_at: datetime(), updated_at: datetime()}) "
             "CREATE (t)-[:SHARES_WITH {shared_at: datetime('2026-09-20T09:00:00.123456Z')}]->(e) "
             "CREATE (t)-[:SHARES_WITH {shared_at: datetime('2026-09-20T09:00:01.123456Z')}]->(e)",
             student=STUDENT,
@@ -686,12 +686,12 @@ async def test_the_census_stops_on_what_no_rule_settles(
         # A form datetime.fromisoformat reads (a comma for the decimal point) and the
         # classifier does not: a stamp all the same, so it stops.
         await graph.execute_query(
-            "CREATE (:Entity:Task {uid: 'task.comma', created_at: '2026-09-20T09:00:00,123456'})"
+            "CREATE (:Entity:Task {uid: 'task.comma', created_at: '2026-09-20T09:00:00,123456', updated_at: datetime()})"
         )
     elif case == "list_of_stamps":
         await graph.execute_query(
             "CREATE (:Entity:Task {uid: 'task.listed', "
-            "created_at: [datetime('2026-09-20T09:00:00.123456Z')]})"
+            "created_at: [datetime('2026-09-20T09:00:00.123456Z')], updated_at: datetime()})"
         )
     census = await _census(graph, scratch_neo4j_container.get_connection_url())
     reasons = [s.reason for s in census.stops] + census.key_stops

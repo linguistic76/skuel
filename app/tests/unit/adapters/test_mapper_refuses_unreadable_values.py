@@ -33,6 +33,7 @@ from core.models.ku.ku import Ku
 from core.models.task.task import Task
 from core.models.user.user import User
 from core.models.user_entry.user_entry import UserEntry
+from tests.helpers.stored_node import STAMPS
 
 _UID = "task_0123456789abcdef"
 
@@ -43,6 +44,7 @@ def _task(**properties: Any) -> dict[str, Any]:  # boundary: neo4j node properti
         "title": "Probe",
         "entity_type": "task",
         "user_uid": "user_x",
+        **STAMPS,
         **properties,
     }
 
@@ -95,7 +97,7 @@ def test_a_value_its_type_cannot_read_refuses_the_read(field: str, stored: objec
 def test_an_entry_whose_content_is_a_number_refuses_the_read() -> None:
     """The entry counts its content's words when it is built; the read refuses first."""
     refusal = _refusal(
-        {"uid": "ue_0123456789abcdef", "title": "E", "user_uid": "user_x", "content": 42},
+        {"uid": "ue_0123456789abcdef", "title": "E", "user_uid": "user_x", "content": 42, **STAMPS},
         UserEntry,
     )
 
@@ -109,6 +111,7 @@ def test_a_time_it_cannot_parse_refuses_the_read() -> None:
             "title": "E",
             "user_uid": "user_x",
             "start_time": "25:99",
+            **STAMPS,
         },
         Event,
     )
@@ -120,13 +123,14 @@ def test_a_time_it_cannot_parse_refuses_the_read() -> None:
             "title": "E",
             "user_uid": "user_x",
             "start_time": "09:30:00",
+            **STAMPS,
         },
         Event,
     ).start_time == time(9, 30)
 
 
 def test_an_unauthored_optional_enum_written_none_reads_as_absent() -> None:
-    ku = from_neo4j_node({"uid": "ku.test.x", "title": "X", "complexity": "none"}, Ku)
+    ku = from_neo4j_node({"uid": "ku.test.x", "title": "X", "complexity": "none", **STAMPS}, Ku)
 
     assert ku.complexity is None
 
@@ -139,6 +143,7 @@ def test_a_nested_item_it_cannot_read_refuses_the_outer_read() -> None:
         "title": "G",
         "user_uid": "user_x",
         "milestones": '[{"title": "M1"}]',
+        **STAMPS,
     }
 
     refusal = _refusal(node, Goal)
@@ -156,6 +161,7 @@ def test_a_nested_item_that_is_not_an_object_refuses_the_read() -> None:
         "title": "G",
         "user_uid": "user_x",
         "milestones": '["M1"]',
+        **STAMPS,
     }
 
     assert _refusal(node, Goal).field == "milestones"
@@ -178,6 +184,7 @@ def test_readable_values_still_read() -> None:
             "title": "G",
             "user_uid": "user_x",
             "milestones": '[{"uid": "ms.1", "title": "M1"}]',
+            **STAMPS,
         },
         Goal,
     ).milestones
@@ -194,7 +201,13 @@ def test_readable_values_still_read() -> None:
     ("node", "entity_class", "field"),
     [
         pytest.param(
-            {"uid": "goal_x", "title": "G", "user_uid": "user_x", "progress_history": '["x"]'},
+            {
+                "uid": "goal_x",
+                "title": "G",
+                "user_uid": "user_x",
+                "progress_history": '["x"]',
+                **STAMPS,
+            },
             Goal,
             "progress_history",
             id="a-dict-item-that-is-not-a-mapping",
@@ -273,6 +286,7 @@ def test_a_collection_of_its_kinds_reads_its_items_as_stored() -> None:
             "user_uid": "user_x",
             "progress_percentage": 40,
             "progress_history": '[{"value": 40}]',
+            **STAMPS,
         },
         Goal,
     )
@@ -313,7 +327,7 @@ class TestAnEnumStringReadsByOneRule:
 
     @pytest.mark.parametrize("stored", ["basic", "BASIC", "Basic"])
     def test_casing_and_member_names(self, stored: str) -> None:
-        ku = from_neo4j_node({"uid": "ku.test.x", "title": "X", "complexity": stored}, Ku)
+        ku = from_neo4j_node({"uid": "ku.test.x", "title": "X", "complexity": stored, **STAMPS}, Ku)
 
         assert ku.complexity is KuComplexity.BASIC
 
@@ -395,7 +409,7 @@ class TestTheCensusRefusesWhatTheReadRefuses:
     does not hold among them."""
 
     def test_a_required_field_the_node_does_not_hold_is_named(self) -> None:
-        untitled = {"uid": _UID, "entity_type": "task", "user_uid": "user_x"}
+        untitled = {"uid": _UID, "entity_type": "task", "user_uid": "user_x", **STAMPS}
 
         assert [(r.field, r.value, r.reason) for r in unreadable_fields(untitled, Task)] == [
             ("title", None, "is absent, and the field requires a value")
@@ -417,7 +431,9 @@ class TestTheCensusRefusesWhatTheReadRefuses:
             pytest.param({"uid": "x"}, _Required, id="required-enum-absent"),
             pytest.param({"uid": "x", "status": None}, _Required, id="required-enum-null"),
             pytest.param(
-                {"uid": "x", "status": "active", "tags": None}, _Required, id="null-default"
+                {"uid": "x", "status": "active", "tags": None},
+                _Required,
+                id="null-default",
             ),
         ],
     )

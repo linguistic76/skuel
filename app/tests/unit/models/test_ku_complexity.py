@@ -18,12 +18,19 @@ from adapters.persistence.neo4j.neo4j_mapper import (
 )
 from core.models.enums import KuComplexity
 from core.models.ku.ku import Ku
+from tests.helpers.stored_node import STAMPS
 
 _ABSENT = object()
 
 
 def _node(**properties: Any) -> dict[str, Any]:  # boundary: neo4j node properties
-    return {"uid": "ku.test.complexity", "title": "Complexity", "entity_type": "ku", **properties}
+    return {
+        "uid": "ku.test.complexity",
+        "title": "Complexity",
+        "entity_type": "ku",
+        **STAMPS,
+        **properties,
+    }
 
 
 class TestMapperPath:

@@ -375,10 +375,10 @@ async def _seed_stranger(env: Env) -> None:
         await session.run(
             """
             MERGE (u:User {uid: $stranger}) SET u.title = $stranger
-            MERGE (h:Entity:Habit {uid: $habit})
+            MERGE (h:Entity:Habit {uid: $habit}) ON CREATE SET h.created_at = datetime(), h.updated_at = datetime()
             SET h.entity_type = 'habit', h.user_uid = $stranger, h.title = 'Not yours',
                 h.status = 'active', h.current_streak = 50
-            MERGE (g:Entity:Goal {uid: $goal})
+            MERGE (g:Entity:Goal {uid: $goal}) ON CREATE SET g.created_at = datetime(), g.updated_at = datetime()
             SET g.entity_type = 'goal', g.user_uid = $stranger, g.title = 'Not yours',
                 g.status = 'active', g.measurement_type = 'percentage'
             MERGE (u)-[:OWNS]->(h)

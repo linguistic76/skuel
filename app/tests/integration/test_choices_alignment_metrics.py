@@ -91,7 +91,7 @@ class TestChoicesAlignmentMetrics:
                 UNWIND $choices AS c
                 CREATE (n:Entity:Choice {uid: c.uid, user_uid: $u, entity_type: 'choice',
                                          title: c.uid, status: 'active', domain: 'personal',
-                                         created_at: c.created_at})
+                                         created_at: c.created_at, updated_at: datetime()})
                 """,
                 u=USER,
                 choices=[
@@ -107,23 +107,25 @@ class TestChoicesAlignmentMetrics:
             await session.run(
                 """
                 UNWIND $principles AS p
-                CREATE (n:Entity:Principle {uid: p, user_uid: $u, entity_type: 'principle', title: p})
+                CREATE (n:Entity:Principle {uid: p, user_uid: $u, entity_type: 'principle', title: p, created_at: datetime(), updated_at: datetime()})
                 """,
                 u=USER,
                 principles=[P1, P2, P3],
             )
             await session.run(
-                "CREATE (n:Entity:Goal {uid: $g, user_uid: $u, title: $g})", g=G1, u=USER
+                "CREATE (n:Entity:Goal {uid: $g, user_uid: $u, title: $g, created_at: datetime(), updated_at: datetime()})",
+                g=G1,
+                u=USER,
             )
             await session.run(
-                "CREATE (n:Entity:Habit {uid: $h, user_uid: $u, entity_type: 'habit', title: $h})",
+                "CREATE (n:Entity:Habit {uid: $h, user_uid: $u, entity_type: 'habit', title: $h, created_at: datetime(), updated_at: datetime()})",
                 h=HABIT,
                 u=USER,
             )
             await session.run(
                 """
                 CREATE (n:Entity:PathStep {uid: $s, entity_type: 'path_step',
-                                           publication_state: 'published', title: $s})
+                                           publication_state: 'published', title: $s, created_at: datetime(), updated_at: datetime()})
                 """,
                 s=PATH_STEP,
             )
@@ -263,7 +265,7 @@ class TestChoicesAlignmentMetrics:
                 CREATE (n:Entity:Choice {uid: 'align.c-lonely', user_uid: $u,
                                          entity_type: 'choice', title: 'lonely',
                                          status: 'active', domain: 'personal',
-                                         created_at: $c})
+                                         created_at: $c, updated_at: datetime()})
                 """,
                 u=other,
                 c=(datetime.now(UTC) - timedelta(days=3)).isoformat(),

@@ -58,6 +58,7 @@ from core.utils.sort_functions import (
 from core.utils.timestamp_helpers import as_stored_clock, now_utc, to_wall_clock
 from core.utils.zone_context import current_zone_var
 from tests.helpers.forced_zone import forced_zone
+from tests.helpers.stored_node import STAMP
 
 VANCOUVER = ZoneInfo("America/Vancouver")
 BANGKOK = ZoneInfo("Asia/Bangkok")
@@ -130,9 +131,13 @@ class TestSortKeys:
         # Each stored shape is read as the search reads it, through the mapper.
         # "…+07:00" sorts first as a string, but is the earliest instant (01:00Z).
         stored = [
-            {"uid": "a", "updated_at": "2026-09-28T02:00:00"},
-            {"uid": "b", "updated_at": "2026-09-28T08:00:00+07:00"},
-            {"uid": "c", "updated_at": Neo4jDateTime(2026, 9, 28, 3, 0, 0, tzinfo=UTC)},
+            {"uid": "a", "created_at": STAMP, "updated_at": "2026-09-28T02:00:00"},
+            {"uid": "b", "created_at": STAMP, "updated_at": "2026-09-28T08:00:00+07:00"},
+            {
+                "uid": "c",
+                "created_at": STAMP,
+                "updated_at": Neo4jDateTime(2026, 9, 28, 3, 0, 0, tzinfo=UTC),
+            },
         ]
         hits = [SearchHit(entity=from_neo4j_node({"title": "t", **node}, Ku)) for node in stored]
         ordered = sorted(hits, key=_sweep_sort_key("updated_at"), reverse=True)
@@ -304,8 +309,16 @@ class TestContextPopulatorReadsInstants:
         }
         uids = {
             "ku_view_data": [
-                {"uid": "ku.viewed", "last_viewed_at": "2026-09-28T12:30:00", "view_count": 2},
-                {"uid": "ku.before", "last_viewed_at": "2026-09-28T11:59:00Z", "view_count": 1},
+                {
+                    "uid": "ku.viewed",
+                    "last_viewed_at": "2026-09-28T12:30:00",
+                    "view_count": 2,
+                },
+                {
+                    "uid": "ku.before",
+                    "last_viewed_at": "2026-09-28T11:59:00Z",
+                    "view_count": 1,
+                },
                 {"uid": "ku.unreadable", "last_viewed_at": "yesterday", "view_count": 1},
             ]
         }
@@ -334,7 +347,11 @@ class TestContextPopulatorReadsInstants:
         uids = {
             "habit_adherence": [],
             "ku_view_data": [
-                {"uid": "ku.naive", "last_viewed_at": "2026-09-28T02:00:00", "view_count": 1},
+                {
+                    "uid": "ku.naive",
+                    "last_viewed_at": "2026-09-28T02:00:00",
+                    "view_count": 1,
+                },
                 {
                     "uid": "ku.native",
                     "last_viewed_at": Neo4jDateTime(2026, 9, 28, 3, 0, 0, tzinfo=UTC),

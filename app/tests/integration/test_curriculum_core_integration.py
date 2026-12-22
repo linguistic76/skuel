@@ -894,7 +894,7 @@ class TestPrerequisiteChainWithDistance:
                 f"""
                 MATCH (a:Entity {{uid:$a}}), (b:Entity {{uid:$b}}), (c:Entity {{uid:$c}})
                 CREATE (d:Entity:Ku {{uid:$d, title:'Knowledge D', domain:'knowledge',
-                                      entity_type:'ku'}})
+                                      entity_type:'ku', created_at: datetime(), updated_at: datetime()}})
                 CREATE (a)-[:{step_rel.value}]->(b)
                 CREATE (a)-[:{know_rel.value}]->(c)
                 CREATE (b)-[:{know_rel.value}]->(d)
@@ -998,12 +998,12 @@ class TestPrerequisiteChainWithDistance:
         async with neo4j_driver.session() as session:
             await session.run(
                 f"""
-                CREATE (a:Entity:PathStep {{uid: 'ps.reach-a', entity_type: 'path_step', title: 'ps.reach-a'}})
+                CREATE (a:Entity:PathStep {{uid: 'ps.reach-a', entity_type: 'path_step', title: 'ps.reach-a', created_at: datetime(), updated_at: datetime()}})
                 CREATE (d:Entity:PathStep {{uid: 'ps.reach-draft', entity_type: 'path_step',
-                                            publication_state: 'draft', title: 'ps.reach-draft'}})
-                CREATE (p:Entity:PathStep {{uid: 'ps.reach-p', entity_type: 'path_step', title: 'ps.reach-p'}})
-                CREATE (q:Entity:PathStep {{uid: 'ps.reach-q', entity_type: 'path_step', title: 'ps.reach-q'}})
-                CREATE (x:Entity:PathStep {{uid: 'ps.reach-x', entity_type: 'path_step', title: 'ps.reach-x'}})
+                                            publication_state: 'draft', title: 'ps.reach-draft', created_at: datetime(), updated_at: datetime()}})
+                CREATE (p:Entity:PathStep {{uid: 'ps.reach-p', entity_type: 'path_step', title: 'ps.reach-p', created_at: datetime(), updated_at: datetime()}})
+                CREATE (q:Entity:PathStep {{uid: 'ps.reach-q', entity_type: 'path_step', title: 'ps.reach-q', created_at: datetime(), updated_at: datetime()}})
+                CREATE (x:Entity:PathStep {{uid: 'ps.reach-x', entity_type: 'path_step', title: 'ps.reach-x', created_at: datetime(), updated_at: datetime()}})
                 CREATE (a)-[:{know_rel.value}]->(d)-[:{know_rel.value}]->(x)
                 CREATE (a)-[:{know_rel.value}]->(p)-[:{know_rel.value}]->(q)
                 CREATE (q)-[:{know_rel.value}]->(x)

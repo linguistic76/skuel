@@ -24,6 +24,7 @@ from core.models.choice.choice_request import ChoiceUpdateRequest
 from core.models.principle.principle import Principle
 from core.models.principle.principle_request import PrincipleUpdateRequest
 from core.models.sentinels import UNSET
+from tests.helpers.stored_node import STAMPS
 
 
 class TestPrincipleWhyImportantIsARealColumn:
@@ -72,6 +73,7 @@ class TestPrincipleWhyImportantIsARealColumn:
                 "title": "Observe first",
                 "entity_type": "principle",
                 "why_important": "Plans built on shallow understanding do not stick.",
+                **STAMPS,
             },
             Principle,
         )
@@ -122,6 +124,7 @@ class TestChoiceDecisionContextIsARealColumn:
                 "title": "Pick a graph host",
                 "entity_type": "choice",
                 "decision_context": "The sandbox instance keeps pausing.",
+                **STAMPS,
             },
             Choice,
         )

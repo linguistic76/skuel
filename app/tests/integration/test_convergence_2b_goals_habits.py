@@ -137,7 +137,7 @@ async def test_goals_registry_sourced_through_get_with_context(
             # user-owned and requires a user_uid (the neighbours are returned as raw nodes).
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"status:'active', user_uid:$owner, created_at:datetime()}})",
+                f"status:'active', user_uid:$owner, created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 owner=OWNER,
                 t=etype,
@@ -201,7 +201,7 @@ async def test_habits_registry_sourced_through_get_with_context(
             # user-owned and requires a user_uid (the neighbours are returned as raw nodes).
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"status:'active', user_uid:$owner, created_at:datetime()}})",
+                f"status:'active', user_uid:$owner, created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 owner=OWNER,
                 t=etype,

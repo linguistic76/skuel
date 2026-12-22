@@ -19,6 +19,7 @@ from core.services.principles.principles_planning_service import PrinciplesPlann
 from core.services.user.unified_user_context import UserContext
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
+from tests.helpers.stored_node import STAMPS
 
 _USER = "user_0123456789abcdef"
 _REFUSED = "principle_000000000000refused"
@@ -35,6 +36,7 @@ def _principle(uid: str, title: str, **stored: Any) -> dict[str, Any]:  # bounda
             "entity_type": "principle",
             "user_uid": _USER,
             "last_review_date": (today_in(current_zone()) - timedelta(days=60)).isoformat(),
+            **STAMPS,
             **stored,
         },
         "graph_context": {},

@@ -884,9 +884,11 @@ async def create_relationship(neo4j_driver):
             # when it is a user's activity (curriculum has none).
             query = f"""
                 MERGE (a:{from_label} {{uid: $from_uid}})
-                  ON CREATE SET a.title = $from_uid, a.user_uid = $from_owner
+                  ON CREATE SET a.title = $from_uid, a.user_uid = $from_owner,
+                    a.created_at = datetime(), a.updated_at = datetime()
                 MERGE (b:{to_label} {{uid: $to_uid}})
-                  ON CREATE SET b.title = $to_uid, b.user_uid = $to_owner
+                  ON CREATE SET b.title = $to_uid, b.user_uid = $to_owner,
+                    b.created_at = datetime(), b.updated_at = datetime()
                 CREATE (a)-[r:{rel_type}{props_clause}]->(b)
                 RETURN r
             """
@@ -997,7 +999,8 @@ async def populated_test_data(skuel_app: FastHTMLApp):
                     k.title = $title,
                     k.description = $description,
                     k.domain = $domain,
-                    k.created_at = datetime($created_at)
+                    k.created_at = datetime($created_at),
+                    k.updated_at = datetime($created_at)
                 """,
                 uid=ku["uid"],
                 title=ku["title"],
@@ -1097,7 +1100,8 @@ async def enrolled_user_with_lp(skuel_app: FastHTMLApp):
                 k.entity_type = 'ku',
                 k.description = 'A concept used to verify guided pipeline activation',
                 k.status = 'active',
-                k.created_at = datetime($ts)
+                k.created_at = datetime($ts),
+                k.updated_at = datetime($ts)
             """,
             uid=ku_uid,
             ts=created_at,
@@ -1110,7 +1114,8 @@ async def enrolled_user_with_lp(skuel_app: FastHTMLApp):
             SET lp.title = 'Test Guided LP',
                 lp.entity_type = 'learning_path',
                 lp.status = 'active',
-                lp.created_at = datetime($ts)
+                lp.created_at = datetime($ts),
+                lp.updated_at = datetime($ts)
             """,
             uid=lp_uid,
             ts=created_at,
@@ -1127,7 +1132,8 @@ async def enrolled_user_with_lp(skuel_app: FastHTMLApp):
                 ps.mastery_threshold = 0.7,
                 ps.intent = 'Verify guided pipeline activation',
                 ps.knowledge_uids = [$ku_uid],
-                ps.created_at = datetime($ts)
+                ps.created_at = datetime($ts),
+                ps.updated_at = datetime($ts)
             """,
             uid=ps_uid,
             ku_uid=ku_uid,
@@ -1167,7 +1173,8 @@ async def enrolled_user_with_lp(skuel_app: FastHTMLApp):
                 k.entity_type = 'ku',
                 k.description = 'What the guided step builds on',
                 k.status = 'active',
-                k.created_at = datetime($ts)
+                k.created_at = datetime($ts),
+                k.updated_at = datetime($ts)
             WITH k
             MATCH (ps:PathStep {uid: $ps_uid})
             MERGE (ps)-[r:REQUIRES_KNOWLEDGE]->(k)

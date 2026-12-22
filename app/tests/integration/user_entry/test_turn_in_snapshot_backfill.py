@@ -73,34 +73,34 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
         await session.run(
             """
             MERGE (s:User {uid: $student}) ON CREATE SET s.title = $student
-            CREATE (exl:Entity:Exercise {uid: $ex_live, entity_type: 'exercise', title: 'Live'})
-            CREATE (exr:Entity:Exercise {uid: $ex_root, entity_type: 'exercise', title: 'Root'})
+            CREATE (exl:Entity:Exercise {uid: $ex_live, entity_type: 'exercise', title: 'Live', created_at: datetime(), updated_at: datetime()})
+            CREATE (exr:Entity:Exercise {uid: $ex_root, entity_type: 'exercise', title: 'Root', created_at: datetime(), updated_at: datetime()})
             CREATE (reo:Entity:RevisedExercise {uid: $re_orphan, entity_type: 'revised_exercise',
-                title: 'Orphan revision', original_exercise_uid: $ex_gone_orig, user_uid: $teacher})
+                title: 'Orphan revision', original_exercise_uid: $ex_gone_orig, user_uid: $teacher, created_at: datetime(), updated_at: datetime()})
             CREATE (rel:Entity:RevisedExercise {uid: $re_live, entity_type: 'revised_exercise',
-                title: 'Live revision', original_exercise_uid: $ex_root, user_uid: $teacher})
+                title: 'Live revision', original_exercise_uid: $ex_root, user_uid: $teacher, created_at: datetime(), updated_at: datetime()})
             CREATE (rep:Entity:RevisedExercise {uid: $re_by_prop, entity_type: 'revised_exercise',
-                title: 'Named revision', original_exercise_uid: $ex_gone_orig, user_uid: $teacher})
+                title: 'Named revision', original_exercise_uid: $ex_gone_orig, user_uid: $teacher, created_at: datetime(), updated_at: datetime()})
             MERGE (rel)-[:REVISES_EXERCISE]->(exr)
 
             CREATE (d:Entity:UserEntry {uid: $e_direct, entity_type: 'user_entry',
-                title: 'direct', pipeline: 'teacher_review', user_uid: $student})
+                title: 'direct', pipeline: 'teacher_review', user_uid: $student, created_at: datetime(), updated_at: datetime()})
             CREATE (dr:Entity:UserEntry {uid: $e_direct_re, entity_type: 'user_entry',
-                title: 'direct to orphan revision', pipeline: 'teacher_review', user_uid: $student})
+                title: 'direct to orphan revision', pipeline: 'teacher_review', user_uid: $student, created_at: datetime(), updated_at: datetime()})
             CREATE (ro:Entity:UserEntry {uid: $e_revised_only, entity_type: 'user_entry',
-                title: 'revised edge only', pipeline: 'teacher_review', user_uid: $student})
+                title: 'revised edge only', pipeline: 'teacher_review', user_uid: $student, created_at: datetime(), updated_at: datetime()})
             CREATE (pr:Entity:UserEntry {uid: $e_prop_re, entity_type: 'user_entry',
                 title: 'property names a live revision', pipeline: 'llm_summary',
-                user_uid: $student, fulfills_exercise_uid: $re_by_prop})
+                user_uid: $student, fulfills_exercise_uid: $re_by_prop, created_at: datetime(), updated_at: datetime()})
             CREATE (pg:Entity:UserEntry {uid: $e_prop_gone, entity_type: 'user_entry',
                 title: 'property names nothing live', pipeline: 'llm_summary',
-                user_uid: $student, fulfills_exercise_uid: 'ex.bf-vanished'})
+                user_uid: $student, fulfills_exercise_uid: 'ex.bf-vanished', created_at: datetime(), updated_at: datetime()})
             CREATE (io:Entity:UserEntry {uid: $e_intent_only, entity_type: 'user_entry',
                 title: 'living vault note', pipeline: 'none',
-                user_uid: $student, fulfills_exercise_uid: $ex_live})
+                user_uid: $student, fulfills_exercise_uid: $ex_live, created_at: datetime(), updated_at: datetime()})
             CREATE (st:Entity:UserEntry {uid: $e_stamped, entity_type: 'user_entry',
                 title: 'already stamped', pipeline: 'teacher_review', user_uid: $student,
-                turn_in_exercise_uid: $ex_live, turn_in_exercise_title: 'Live (as submitted)'})
+                turn_in_exercise_uid: $ex_live, turn_in_exercise_title: 'Live (as submitted)', created_at: datetime(), updated_at: datetime()})
             MERGE (s)-[:OWNS]->(d) MERGE (s)-[:OWNS]->(dr) MERGE (s)-[:OWNS]->(ro)
             MERGE (s)-[:OWNS]->(pr) MERGE (s)-[:OWNS]->(pg) MERGE (s)-[:OWNS]->(io)
             MERGE (s)-[:OWNS]->(st)
@@ -109,8 +109,8 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
             MERGE (dr)-[:FULFILLS_EXERCISE {revision: 1}]->(reo)
             MERGE (ro)-[:FULFILLS_REVISED_EXERCISE {revision: 1}]->(rel)
             // The turn-in trace: an Interaction records a frozen copy, never a living note
-            CREATE (i1:Entity:Interaction {uid: 'int.bf-1', entity_type: 'interaction', title: 'int.bf-1', user_uid: $student})
-            CREATE (i2:Entity:Interaction {uid: 'int.bf-2', entity_type: 'interaction', title: 'int.bf-2', user_uid: $student})
+            CREATE (i1:Entity:Interaction {uid: 'int.bf-1', entity_type: 'interaction', title: 'int.bf-1', user_uid: $student, created_at: datetime(), updated_at: datetime()})
+            CREATE (i2:Entity:Interaction {uid: 'int.bf-2', entity_type: 'interaction', title: 'int.bf-2', user_uid: $student, created_at: datetime(), updated_at: datetime()})
             MERGE (i1)-[:RECORDS]->(pr)
             MERGE (i2)-[:RECORDS]->(pg)
             """,

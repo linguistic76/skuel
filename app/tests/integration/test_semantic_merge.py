@@ -73,8 +73,8 @@ async def two_kus(neo4j_driver):
         await session.run("MATCH (n) WHERE n.uid IN $uids DETACH DELETE n", uids=_UIDS)
         await session.run(
             """
-            CREATE (:Entity:Ku {uid: $subject, title: 'Subject', entity_type: $ku})
-            CREATE (:Entity:Ku {uid: $object, title: 'Object', entity_type: $ku})
+            CREATE (:Entity:Ku {uid: $subject, title: 'Subject', entity_type: $ku, created_at: datetime(), updated_at: datetime()})
+            CREATE (:Entity:Ku {uid: $object, title: 'Object', entity_type: $ku, created_at: datetime(), updated_at: datetime()})
             """,
             subject=SUBJECT,
             object=OBJECT,

@@ -40,11 +40,11 @@ async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> AsyncIterator[
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            CREATE (:Entity:Exercise {uid: $ex, entity_type: 'exercise', title: 'Anchor probe'})
+            CREATE (:Entity:Exercise {uid: $ex, entity_type: 'exercise', title: 'Anchor probe', created_at: datetime(), updated_at: datetime()})
             MERGE (:User {uid: $teacher, title: 'anchorprobe'})
             CREATE (:Group {uid: $group, name: 'Anchor probe group'})
-            CREATE (:Entity:Ku {uid: $ku_a, entity_type: 'ku', title: 'First'})
-            CREATE (:Entity:Ku {uid: $ku_b, entity_type: 'ku', title: 'Second'})
+            CREATE (:Entity:Ku {uid: $ku_a, entity_type: 'ku', title: 'First', created_at: datetime(), updated_at: datetime()})
+            CREATE (:Entity:Ku {uid: $ku_b, entity_type: 'ku', title: 'Second', created_at: datetime(), updated_at: datetime()})
             """,
             ex=EXERCISE_UID,
             teacher=TEACHER_UID,

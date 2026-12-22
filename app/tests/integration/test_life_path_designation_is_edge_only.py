@@ -69,7 +69,7 @@ async def graph(neo4j_driver, clean_neo4j):
             await session.run(
                 """
                 CREATE (lp:Entity:LearningPath {uid: $lp, entity_type: 'learning_path',
-                                                title: $title, status: 'active'})
+                                                title: $title, status: 'active', created_at: datetime(), updated_at: datetime()})
                 """,
                 lp=lp_uid,
                 title=title,
@@ -296,7 +296,7 @@ class TestAVaultResyncDoesNotUndesignate:
         async with graph.session() as session:
             await session.run(
                 """
-                MERGE (n:Entity:LearningPath {uid: $uid}) ON CREATE SET n.title = $uid
+                MERGE (n:Entity:LearningPath {uid: $uid}) ON CREATE SET n.created_at = datetime(), n.updated_at = datetime() ON CREATE SET n.title = $uid
                   ON MATCH SET n += {entity_type: 'learning_path', title: $title,
                                      status: 'active'}
                 """,

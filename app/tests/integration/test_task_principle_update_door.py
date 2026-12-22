@@ -149,7 +149,7 @@ async def test_another_users_principle_and_a_non_principle_are_refused(env: Env)
             """
             MERGE (u:User {uid: $other}) SET u.title = $other
             CREATE (p:Entity:Principle {uid: $uid, entity_type: 'principle', title: $uid,
-                                        status: 'active', user_uid: $other})
+                                        status: 'active', user_uid: $other, created_at: datetime(), updated_at: datetime()})
             CREATE (u)-[:OWNS]->(p)
             """,
             other=OTHER,

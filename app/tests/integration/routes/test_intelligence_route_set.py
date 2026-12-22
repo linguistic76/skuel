@@ -68,11 +68,11 @@ async def seeded_graph(skuel_app: FastHTMLApp):
         await session.run("MERGE (u:User {uid: $uid}) SET u.title = $uid", uid=USER)
         await session.run(
             """
-            MERGE (ku:Entity:Ku {uid: $ku})
+            MERGE (ku:Entity:Ku {uid: $ku}) ON CREATE SET ku.created_at = datetime(), ku.updated_at = datetime()
             SET ku.title = 'F7b-1 atom', ku.entity_type = 'ku', ku.status = 'active'
-            MERGE (ps:Entity:PathStep {uid: $ps})
+            MERGE (ps:Entity:PathStep {uid: $ps}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
             SET ps.title = 'F7b-1 step', ps.entity_type = 'path_step', ps.status = 'active'
-            MERGE (lp:Entity:LearningPath {uid: $lp})
+            MERGE (lp:Entity:LearningPath {uid: $lp}) ON CREATE SET lp.created_at = datetime(), lp.updated_at = datetime()
             SET lp.title = 'F7b-1 path', lp.entity_type = 'learning_path', lp.status = 'active'
             MERGE (lp)-[:HAS_STEP {sequence: 1}]->(ps)
             MERGE (ps)-[:USES_KU]->(ku)
@@ -85,7 +85,7 @@ async def seeded_graph(skuel_app: FastHTMLApp):
             await session.run(
                 f"""
                 MATCH (u:User {{uid: $user}})
-                MERGE (e:Entity:{label} {{uid: $uid}})
+                MERGE (e:Entity:{label} {{uid: $uid}}) ON CREATE SET e.created_at = datetime(), e.updated_at = datetime()
                 SET e.title = $uid, e.entity_type = $entity_type, e.status = 'active',
                     e.user_uid = $user
                 MERGE (u)-[:OWNS]->(e)

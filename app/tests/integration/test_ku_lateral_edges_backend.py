@@ -41,15 +41,15 @@ async def lateral_edge_graph(neo4j_driver):
         await session.run(
             """
             CREATE (anchor:Entity:Ku {uid: 'ku.test.anchor', title: 'Anchor',
-                                      entity_type: 'ku'})
+                                      entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (breath:Entity:Ku {uid: 'ku.test.breath', title: 'Breath',
-                                      entity_type: 'ku'})
+                                      entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (other_a:Entity:Ku {uid: 'ku.test.other-a', title: 'Other A',
-                                       entity_type: 'ku'})
+                                       entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (other_b:Entity:Ku {uid: 'ku.test.other-b', title: 'Other B',
-                                       entity_type: 'ku'})
+                                       entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (task:Entity:Task {uid: 'task.test-lateral', title: 'A Task',
-                                      entity_type: 'task', user_uid: $seed_owner})
+                                      entity_type: 'task', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             CREATE (anchor)-[:RELATED_TO {evidence: 'The breath is the most common anchor.',
                                           confidence: 0.9, source: 'teacher'}]->(breath)
             CREATE (breath)-[:PREREQUISITE_FOR]->(other_a)

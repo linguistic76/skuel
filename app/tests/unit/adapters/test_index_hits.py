@@ -22,8 +22,9 @@ from core.models.task.task import Task
 from core.ports.query_types import IndexHit
 from core.utils.result_simplified import ErrorCategory, Result
 from tests.helpers.production_backends import build_production_backends
+from tests.helpers.stored_node import STAMPS
 
-READABLE = {"uid": "ku.hits.one", "title": "One", "entity_type": "ku"}
+READABLE = {"uid": "ku.hits.one", "title": "One", "entity_type": "ku", **STAMPS}
 
 
 class _RowsExecutor:
@@ -90,8 +91,14 @@ async def test_a_domain_label_reads_each_node_as_its_class(read: _IndexRead) -> 
 async def test_the_entity_index_reads_each_node_as_the_class_its_type_names(
     read: _IndexRead,
 ) -> None:
-    step = {"uid": "ps.hits.step", "title": "Step", "entity_type": "path_step"}
-    task = {"uid": "task_0123456789abcdef", "title": "Task", "entity_type": "task", "user_uid": "u"}
+    step = {"uid": "ps.hits.step", "title": "Step", "entity_type": "path_step", **STAMPS}
+    task = {
+        "uid": "task_0123456789abcdef",
+        "title": "Task",
+        "entity_type": "task",
+        "user_uid": "u",
+        **STAMPS,
+    }
 
     result = await read(NeoLabel.ENTITY, READABLE, step, task, audience=IndexReadAudience.PER_ROW)
 
@@ -123,7 +130,7 @@ async def test_a_node_its_class_refuses_fails_the_read(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("read", [_vector, _fulltext], ids=["vector", "fulltext"])
 async def test_the_entity_index_reads_a_type_by_the_mappers_rule(read: _IndexRead) -> None:
-    step = {"uid": "ps.hits.step", "title": "Step", "entity_type": "PATH_STEP"}
+    step = {"uid": "ps.hits.step", "title": "Step", "entity_type": "PATH_STEP", **STAMPS}
 
     result = await read(NeoLabel.ENTITY, step, audience=IndexReadAudience.PER_ROW)
 
@@ -137,7 +144,10 @@ async def test_the_entity_index_reads_a_type_by_the_mappers_rule(read: _IndexRea
 async def test_an_entity_index_node_naming_no_type_fails_the_read_named(
     read: _IndexRead, stored: object
 ) -> None:
-    node: dict[str, Any] = {"uid": "ps.hits.nameless", "title": "Nameless"}  # boundary: stored
+    node: dict[str, Any] = {
+        "uid": "ps.hits.nameless",
+        "title": "Nameless",
+    }  # boundary: stored
     if stored is not None:
         node["entity_type"] = stored
 

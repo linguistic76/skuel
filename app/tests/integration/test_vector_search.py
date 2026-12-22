@@ -362,7 +362,8 @@ async def test_vector_search_find_similar_to_node_mock(
             uid: $uid,
             title: $title,
             embedding: $embedding,
-            created_at: datetime()
+            created_at: datetime(),
+            updated_at: datetime()
         })
         """
         async with neo4j_driver.session() as session:

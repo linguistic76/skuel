@@ -19,6 +19,7 @@ from core.models.user_entry.user_entry import UserEntry
 from core.services.sharing.unified_sharing_service import UnifiedSharingService
 from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
+from tests.helpers.stored_node import STAMPS
 
 
 @pytest.fixture
@@ -494,6 +495,7 @@ async def test_get_shared_with_me_success():
         "status": "active",
         "title": "My reflection",
         "description": "Two paragraphs.",
+        **STAMPS,
     }
     sharing_service, query = _over_rows(
         [
@@ -592,6 +594,7 @@ async def test_get_shared_by_me_returns_each_entry_with_its_audience():
                     "entity_type": "user_entry",
                     "title": "Mine",
                     "user_uid": "user_owner",
+                    **STAMPS,
                 },
                 "users": [
                     {

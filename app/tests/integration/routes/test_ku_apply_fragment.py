@@ -114,7 +114,7 @@ async def graph(skuel_app: FastHTMLApp) -> AsyncIterator[AsyncDriver]:
             await session.run(
                 f"""
                 MATCH (u:User {{uid: $u}})
-                CREATE (n:Entity:{label} {{uid: $uid}})
+                CREATE (n:Entity:{label} {{uid: $uid, created_at: datetime(), updated_at: datetime()}})
                 SET n.title = $title, n.entity_type = $kind, n.user_uid = $u,
                     n.status = $status, n.created_at = $stamp, n.updated_at = $stamp
                 MERGE (u)-[:OWNS]->(n)
@@ -278,7 +278,7 @@ async def test_the_calendar_reads_a_low_priority_event_with_its_real_duration(
         await session.run(
             """
             MATCH (u:User {uid: $u})
-            CREATE (e:Entity:Event {uid: $uid})
+            CREATE (e:Entity:Event {uid: $uid, created_at: datetime(), updated_at: datetime()})
             SET e.title = 'kuapply low event', e.entity_type = 'event', e.user_uid = $u,
                 e.status = 'scheduled', e.priority = 'low', e.event_date = $day,
                 e.start_time = localtime('13:00'), e.end_time = localtime('14:30'),

@@ -24,6 +24,7 @@ from core.utils.zone_context import current_zone
 from tests.helpers.laptop_clock import laptop_wall
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
+from tests.helpers.stored_node import STAMPS
 
 # A report's period bounds are its midnights in the user's zone (Vancouver, the
 # laptop's), held on the stored (UTC) clock — built here with laptop_wall.
@@ -237,6 +238,7 @@ class TestSnapshotUnreadNodes:
                             "entity_type": "task",
                             "user_uid": "user_ghost",
                             "priority": "urgent-ish",
+                            **STAMPS,
                         },
                         "graph_context": {},
                     }
@@ -299,7 +301,7 @@ class TestSnapshotUnreadNodes:
                 "knowledge": [
                     {
                         "uid": uid,
-                        "ku": {"uid": uid, "title": title, "entity_type": "ku", **extra},
+                        "ku": {"uid": uid, "title": title, "entity_type": "ku", **STAMPS, **extra},
                         "graph_context": {},
                     }
                     for uid, title, extra in (
@@ -468,7 +470,11 @@ class TestSnapshotRecordMapping:
             activity_rich={
                 "choices": [
                     {
-                        "entity": {"uid": "c1", "title": "Chose to rest", "status": "active"},
+                        "entity": {
+                            "uid": "c1",
+                            "title": "Chose to rest",
+                            "status": "active",
+                        },
                         "graph_context": {
                             "guiding_principles": [
                                 {"uid": "p1", "title": "Recovery"},

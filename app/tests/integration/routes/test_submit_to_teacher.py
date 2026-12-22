@@ -112,7 +112,7 @@ async def _seed_curriculum_route(driver: AsyncDriver) -> None:
     async with driver.session() as session:
         await session.run(
             """
-            MERGE (ex:Entity:Exercise {uid: $ex})
+            MERGE (ex:Entity:Exercise {uid: $ex}) ON CREATE SET ex.created_at = datetime(), ex.updated_at = datetime()
             SET ex.title = $ex, ex.entity_type = 'exercise', ex.scope = 'curriculum',
                 ex.instructions = $ex + ' instructions', ex.status = 'active'
             WITH ex

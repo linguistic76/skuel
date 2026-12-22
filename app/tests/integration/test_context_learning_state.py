@@ -61,7 +61,7 @@ async def _seed_knowledge(driver: Any) -> None:  # boundary: neo4j AsyncDriver
         await session.run(
             """
             UNWIND $kus AS ku_uid
-            MERGE (k:Entity:Ku {uid: ku_uid})
+            MERGE (k:Entity:Ku {uid: ku_uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
             SET k.title = ku_uid, k.entity_type = 'ku'
             """,
             kus=[KU_BASE, KU_READY, KU_BLOCKED, KU_UNSEEN],

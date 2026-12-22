@@ -61,6 +61,22 @@ EDGE_CARRIER_META: Final[Mapping[str, FieldStorage]] = MappingProxyType(
     {STORAGE_METADATA_KEY: FieldStorage.EDGE_CARRIER}
 )
 
+STAMPED_AT_CREATE_KEY: Final = "stamped_at_create"
+
+#: A stored field whose default is what a create stamps, never what a read answers
+#: (``Entity.created_at``, ``Entity.updated_at``). A dataclass default serves both
+#: constructing a new model and reading a node that lacks the property; this says the
+#: second is no reading: every stored node holds the property, and a node without it
+#: is refused by its read and named by the stored-value census.
+STAMPED_AT_CREATE_META: Final[Mapping[str, bool]] = MappingProxyType({STAMPED_AT_CREATE_KEY: True})
+
+
+def is_stamped_at_create(
+    dc_field: dataclasses.Field[Any],  # boundary: any dataclass field
+) -> bool:
+    """Whether a read refuses a node that lacks this field, whatever its default."""
+    return dc_field.metadata.get(STAMPED_AT_CREATE_KEY) is True
+
 
 def field_storage(
     dc_field: dataclasses.Field[Any],  # boundary: any dataclass field

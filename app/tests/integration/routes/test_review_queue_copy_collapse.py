@@ -705,7 +705,8 @@ async def seeded_second_class(seeded, neo4j_driver) -> None:
             CREATE (n:Entity:UserEntry {
                 uid: $none_uid, entity_type: 'user_entry', title: 'Not a review',
                 pipeline: 'none', status: 'submitted', user_uid: $student_1,
-                created_at: '2026-09-01T10:00:00'
+                created_at: '2026-09-01T10:00:00',
+                updated_at: datetime()
             })
             MERGE (s1)-[:OWNS]->(n)
             MERGE (n)-[:SUBMITTED_TO_GROUP]->(g)

@@ -61,49 +61,49 @@ async def learning_loop_graph(neo4j_driver: AsyncDriver, clean_neo4j) -> dict[st
             MATCH (u:User {uid: $user_uid})
             CREATE (u)-[:OWNS]->(recent:Entity:UserEntry {uid: $entry_recent, entity_type: 'user_entry',
                                                           pipeline: 'teacher_review', created_at: $recent, title: $entry_recent,
-                                                          user_uid: $user_uid})
+                                                          user_uid: $user_uid, updated_at: datetime()})
             CREATE (u)-[:OWNS]->(stale:Entity:UserEntry {uid: $entry_stale, entity_type: 'user_entry',
                                                          pipeline: 'teacher_review', created_at: $stale, title: $entry_stale,
-                                                         user_uid: $user_uid})
+                                                         user_uid: $user_uid, updated_at: datetime()})
             CREATE (fb:Entity:EntryReport {uid: $feedback, entity_type: 'entry_report', created_at: $recent, title: $feedback,
-                                           user_uid: $user_uid})
+                                           user_uid: $user_uid, updated_at: datetime()})
             CREATE (fb)-[:REPORT_FOR]->(recent)
             CREATE (g:Group {uid: $group, name: 'Lifted'})
             CREATE (u)-[:MEMBER_OF]->(g)
             CREATE (done:Entity:Exercise {uid: $exercise_done, entity_type: 'exercise', scope: 'assigned',
-                                          title: 'Done'})
+                                          title: 'Done', created_at: datetime(), updated_at: datetime()})
             CREATE (open:Entity:Exercise {uid: $exercise_open, entity_type: 'exercise', scope: 'assigned',
-                                          title: 'Open', due_date: '2026-10-01'})
+                                          title: 'Open', due_date: '2026-10-01', created_at: datetime(), updated_at: datetime()})
             CREATE (done)-[:SHARED_WITH_GROUP]->(g)
             CREATE (open)-[:SHARED_WITH_GROUP]->(g)
             CREATE (:Entity:UserEntry {uid: $fulfilment, entity_type: 'user_entry', user_uid: $user_uid,
-                                       pipeline: 'teacher_review', created_at: $recent, title: $fulfilment})-[:FULFILLS_EXERCISE]->(done)
+                                       pipeline: 'teacher_review', created_at: $recent, title: $fulfilment, updated_at: datetime()})-[:FULFILLS_EXERCISE]->(done)
             CREATE (:RevisedExercise {uid: $revision, student_uid: $user_uid, title: 'Try again',
-                                      revision_number: 2, created_at: $recent, user_uid: $teacher})
+                                      revision_number: 2, created_at: $recent, user_uid: $teacher, updated_at: datetime()})
             // Answered, the writer's shape: FULFILLS_EXERCISE anchors on the root
             // exercise and FULFILLS_REVISED_EXERCISE names the revision.
             CREATE (answered:RevisedExercise {uid: $revision_answered, student_uid: $user_uid,
                                               title: 'Answered', revision_number: 2, created_at: $recent,
-                                              user_uid: $teacher})
+                                              user_uid: $teacher, updated_at: datetime()})
             CREATE (answered)-[:REVISES_EXERCISE]->(done)
             CREATE (answer:Entity:UserEntry {uid: $answer, entity_type: 'user_entry', user_uid: $user_uid,
-                                             pipeline: 'teacher_review', created_at: $recent, title: $answer})
+                                             pipeline: 'teacher_review', created_at: $recent, title: $answer, updated_at: datetime()})
             CREATE (answer)-[:FULFILLS_EXERCISE {revision: 2}]->(done)
             CREATE (answer)-[:FULFILLS_REVISED_EXERCISE {revision: 2}]->(answered)
             // Answered with no original left: the writer puts only
             // FULFILLS_EXERCISE on a revision with no REVISES_EXERCISE edge.
             CREATE (orphan:RevisedExercise {uid: $revision_orphan_answered, student_uid: $user_uid,
                                             title: 'Orphan answered', revision_number: 2, created_at: $recent,
-                                            user_uid: $teacher})
+                                            user_uid: $teacher, updated_at: datetime()})
             CREATE (:Entity:UserEntry {uid: $orphan_answer, entity_type: 'user_entry', user_uid: $user_uid,
-                                       pipeline: 'teacher_review', created_at: $recent, title: $orphan_answer})
+                                       pipeline: 'teacher_review', created_at: $recent, title: $orphan_answer, updated_at: datetime()})
                   -[:FULFILLS_EXERCISE {revision: 2}]->(orphan)
-            CREATE (kc:Entity:Ku {uid: $ku_confident, entity_type: 'ku', title: 'Confident'})
-            CREATE (kd:Entity:Ku {uid: $ku_doubtful, entity_type: 'ku', title: 'Doubtful'})
+            CREATE (kc:Entity:Ku {uid: $ku_confident, entity_type: 'ku', title: 'Confident', created_at: datetime(), updated_at: datetime()})
+            CREATE (kd:Entity:Ku {uid: $ku_doubtful, entity_type: 'ku', title: 'Doubtful', created_at: datetime(), updated_at: datetime()})
             CREATE (recent)-[:APPLIES_KNOWLEDGE {confidence: 0.9}]->(kc)
             CREATE (recent)-[:APPLIES_KNOWLEDGE {confidence: 0.2}]->(kd)
-            CREATE (ps:Entity:PathStep {uid: $ps, entity_type: 'path_step', title: 'Step'})
-            CREATE (kk:Entity:Ku {uid: $ku_composed, entity_type: 'ku', title: 'Composed'})
+            CREATE (ps:Entity:PathStep {uid: $ps, entity_type: 'path_step', title: 'Step', created_at: datetime(), updated_at: datetime()})
+            CREATE (kk:Entity:Ku {uid: $ku_composed, entity_type: 'ku', title: 'Composed', created_at: datetime(), updated_at: datetime()})
             CREATE (ps)-[:CONTAINS_KNOWLEDGE]->(kk)
             CREATE (stale)-[:APPLIES_KNOWLEDGE]->(ps)
             """,

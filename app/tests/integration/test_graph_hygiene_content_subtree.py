@@ -48,25 +48,25 @@ async def seeded(neo4j_driver):
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            CREATE (:Entity:Ku {uid: $well_formed, entity_type: 'ku', title: $well_formed})
+            CREATE (:Entity:Ku {uid: $well_formed, entity_type: 'ku', title: $well_formed, created_at: datetime(), updated_at: datetime()})
                    -[:HAS_CONTENT]->(:Content {mark: $mark})
                    -[:HAS_CHUNK]->(:ContentChunk {uid: $chunk, mark: $mark})
-            CREATE (:Entity:Ku {uid: $with_uid, entity_type: 'ku', title: $with_uid})
+            CREATE (:Entity:Ku {uid: $with_uid, entity_type: 'ku', title: $with_uid, created_at: datetime(), updated_at: datetime()})
                    -[:HAS_CONTENT]->(:Content {uid: $content_uid, mark: $mark})
-            CREATE (:Entity:Ku {uid: $stray_edge, entity_type: 'ku', title: $stray_edge})
+            CREATE (:Entity:Ku {uid: $stray_edge, entity_type: 'ku', title: $stray_edge, created_at: datetime(), updated_at: datetime()})
                    -[:HAS_CONTENT]->(stray:Content {mark: $mark})
             CREATE (stray)-[:EXTRACTED_FROM]->
                    (:Entity:UserEntry {uid: $entry, entity_type: 'user_entry',
-                                      title: 'Entry', user_uid: $user})
+                                      title: 'Entry', user_uid: $user, created_at: datetime(), updated_at: datetime()})
             CREATE (:Content {mark: $mark, orphan: true})
-            CREATE (:Entity:Ku {uid: $second_holder, entity_type: 'ku', title: $second_holder})
+            CREATE (:Entity:Ku {uid: $second_holder, entity_type: 'ku', title: $second_holder, created_at: datetime(), updated_at: datetime()})
                    -[:HAS_CONTENT]->(held_twice:Content {mark: $mark})
             CREATE (:User {uid: $user, title: $user})-[:HAS_CONTENT]->(held_twice)
-            CREATE (:Entity:Ku {uid: $wrong_chunk, entity_type: 'ku', title: $wrong_chunk})
+            CREATE (:Entity:Ku {uid: $wrong_chunk, entity_type: 'ku', title: $wrong_chunk, created_at: datetime(), updated_at: datetime()})
                    -[:HAS_CONTENT]->(:Content {mark: $mark})
                    -[:HAS_CHUNK]->(:ReferenceChunk {uid: $reference_chunk, mark: $mark})
-            CREATE (:Entity:Ku {uid: $extra_label, entity_type: 'ku', title: $extra_label})
-                   -[:HAS_CONTENT]->(:Content:Entity {mark: $mark})
+            CREATE (:Entity:Ku {uid: $extra_label, entity_type: 'ku', title: $extra_label, created_at: datetime(), updated_at: datetime()})
+                   -[:HAS_CONTENT]->(:Content:Entity {mark: $mark, created_at: datetime(), updated_at: datetime()})
             """,
             well_formed=WELL_FORMED,
             with_uid=WITH_UID,

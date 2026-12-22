@@ -69,14 +69,14 @@ async def _seed(driver: AsyncDriver) -> None:
             """
             MERGE (a:User {uid: $a}) SET a.title = $a
             MERGE (b:User {uid: $b}) SET b.title = $b
-            MERGE (t:Entity:Task {uid: $task})
+            MERGE (t:Entity:Task {uid: $task}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime()
             SET t.title = $task_title, t.entity_type = 'task', t.user_uid = $b,
                 t.status = 'active', t.embedding = $embedding
             MERGE (b)-[:OWNS]->(t)
-            MERGE (k:Entity:Ku {uid: $published})
+            MERGE (k:Entity:Ku {uid: $published}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
             SET k.title = $published_title, k.entity_type = 'ku', k.status = 'active',
                 k.publication_state = 'published', k.embedding = $embedding
-            MERGE (d:Entity:Ku {uid: $draft})
+            MERGE (d:Entity:Ku {uid: $draft}) ON CREATE SET d.created_at = datetime(), d.updated_at = datetime()
             SET d.title = $draft_title, d.entity_type = 'ku', d.status = 'active',
                 d.publication_state = 'draft', d.embedding = $embedding
             """,

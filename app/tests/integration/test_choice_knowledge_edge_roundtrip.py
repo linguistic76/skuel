@@ -66,7 +66,7 @@ class TestChoiceKnowledgeEdgeRoundTrip:
         async with neo4j_driver.session() as session:
             await session.run(
                 """
-                MERGE (k:Entity:Ku {uid: $uid})
+                MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
                 ON CREATE SET k.entity_type = 'ku', k.title = $title
                 RETURN k
                 """,
@@ -123,7 +123,7 @@ class TestChoiceKnowledgeEdgeRoundTrip:
         async with neo4j_driver.session() as session:
             await session.run(
                 """
-                MERGE (t:Entity:Task {uid: $uid})
+                MERGE (t:Entity:Task {uid: $uid}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime()
                 ON CREATE SET t.entity_type = 'task', t.title = 'Compare vendors',
                               t.user_uid = $user_uid
                 """,

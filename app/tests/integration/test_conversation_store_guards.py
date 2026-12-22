@@ -233,7 +233,7 @@ class TestConversationStoreGuards:
             await session.run(
                 """
                 CREATE (:Entity:Ku {uid: 'ku.conv-guard-probe', entity_type: 'ku',
-                                    title: 'Guard probe concept', created_at: datetime()})
+                                    title: 'Guard probe concept', created_at: datetime(), updated_at: datetime()})
                 """
             )
 

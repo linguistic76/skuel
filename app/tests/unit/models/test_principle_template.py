@@ -14,6 +14,7 @@ from core.models.enums.principle_enums import (
 )
 from core.models.principle.principle_types import PrincipleExpression
 from core.models.templates.principle_template import PrincipleTemplate
+from tests.helpers.stored_node import STAMPS
 
 
 class TestPrincipleTemplateConstruction:
@@ -99,6 +100,7 @@ class TestPrincipleTemplateStorage:
                 "title": "t",
                 "principle_category": "ethical",
                 "key_behaviors": ["a", "b"],
+                **STAMPS,
             },
             PrincipleTemplate,
         )

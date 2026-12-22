@@ -37,10 +37,10 @@ async def root_and_revision(neo4j_driver: AsyncDriver, clean_neo4j) -> None:
             """
             MERGE (student:User {uid: $student}) ON CREATE SET student.title = $student
             MERGE (other:User {uid: $other}) ON CREATE SET other.title = $other
-            CREATE (root:Entity:Exercise {uid: $root, entity_type: 'exercise', title: 'Root'})
+            CREATE (root:Entity:Exercise {uid: $root, entity_type: 'exercise', title: 'Root', created_at: datetime(), updated_at: datetime()})
             CREATE (re:Entity:RevisedExercise {uid: $revision, entity_type: 'revised_exercise',
                                                title: 'Revision 1', student_uid: $student,
-                                               original_exercise_uid: $root, user_uid: $teacher})
+                                               original_exercise_uid: $root, user_uid: $teacher, created_at: datetime(), updated_at: datetime()})
             CREATE (re)-[:REVISES_EXERCISE]->(root)
             RETURN count(root) AS seeded
             """,

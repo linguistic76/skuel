@@ -68,7 +68,7 @@ class _GraphTasksStub:
                 """
                 CREATE (t:Entity:Task {uid: $uid, title: $title,
                         entity_type: 'task', user_uid: $user_uid,
-                        created_at: datetime()})
+                        created_at: datetime(), updated_at: datetime()})
                 """,
                 uid=uid,
                 title=request.title,
@@ -92,7 +92,7 @@ class _GraphHabitsStub:
                 """
                 CREATE (h:Entity:Habit {uid: $uid, title: $title,
                         entity_type: 'habit', user_uid: $user_uid,
-                        created_at: datetime()})
+                        created_at: datetime(), updated_at: datetime()})
                 """,
                 uid=uid,
                 title=request.title,
@@ -148,7 +148,7 @@ async def _seed_ku(driver: Any, uid: str) -> str:
     async with driver.session() as session:
         await session.run(
             """
-            MERGE (k:Entity:Ku {uid: $uid})
+            MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.updated_at = datetime()
             ON CREATE SET k.title = $uid, k.entity_type = 'ku',
                           k.created_at = datetime()
             """,

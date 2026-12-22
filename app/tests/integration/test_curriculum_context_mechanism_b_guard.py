@@ -125,17 +125,17 @@ async def test_path_step_context_route_serves_mechanism_b(neo4j_driver, ps_intel
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:PathStep {uid:$u, entity_type:'path_step', title:$u, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=PS,
         )
         await s.run(
             "CREATE (:Entity:TaskTemplate {uid:$u, entity_type:'task_template', title:$u, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=TEMPLATE,
         )
         await s.run(
             "CREATE (:Entity:TaskTemplate {uid:$u, entity_type:'task_template', title:$u, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=NOISE,
         )
         await s.run(

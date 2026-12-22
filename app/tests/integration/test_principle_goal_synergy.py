@@ -62,7 +62,7 @@ async def _seed_foreign_goal(driver: Any) -> None:  # boundary: neo4j AsyncDrive
         await session.run(
             """
             MERGE (o:User {uid: $other}) ON CREATE SET o.title = $other
-            MERGE (g:Entity:Goal {uid: $goal})
+            MERGE (g:Entity:Goal {uid: $goal}) ON CREATE SET g.created_at = datetime(), g.updated_at = datetime()
             SET g.title = $goal, g.entity_type = 'goal', g.status = 'active',
                 g.user_uid = $other, g.goal_type = 'learning'
             MERGE (o)-[:OWNS]->(g)

@@ -21,6 +21,7 @@ SHARED = f"task.{MARK}"  # fits — but two nodes hold it
 STRAY = f"task.{MARK}-stray"  # fits, and holds a status no EntityStatus names
 UNTITLED = f"task.{MARK}-untitled"  # fits, and holds no title, which a Task requires
 KEYED = f"task.{MARK}-keyed"  # fits, reads, and holds a key no Task field names
+UNSTAMPED = f"task.{MARK}-unstamped"  # fits, and holds neither stamp a create writes
 OWNER = seed_user_uid("graph_census_control")  # owns every control task
 
 
@@ -33,6 +34,7 @@ async def write(driver: AsyncDriver, query: str) -> None:
             stray=STRAY,
             untitled=UNTITLED,
             keyed=KEYED,
+            unstamped=UNSTAMPED,
             owner=OWNER,
         )
 
@@ -41,14 +43,22 @@ async def write_a_stray(driver: AsyncDriver) -> None:
     await write(
         driver,
         "CREATE (:Entity:Task {uid: $stray, title: 'Stray', entity_type: 'task', "
-        "user_uid: $owner, status: 'no-such-status'})",
+        "user_uid: $owner, status: 'no-such-status', created_at: datetime(), updated_at: datetime()})",
     )
 
 
 async def write_an_untitled_task(driver: AsyncDriver) -> None:
     await write(
         driver,
-        "CREATE (:Entity:Task {uid: $untitled, entity_type: 'task', user_uid: $owner})",
+        "CREATE (:Entity:Task {uid: $untitled, entity_type: 'task', user_uid: $owner, created_at: datetime(), updated_at: datetime()})",
+    )
+
+
+async def write_an_unstamped_task(driver: AsyncDriver) -> None:
+    await write(
+        driver,
+        "CREATE (:Entity:Task {uid: $unstamped, title: 'Unstamped', entity_type: 'task', "
+        "user_uid: $owner, status: 'active'})",
     )
 
 
@@ -57,7 +67,7 @@ async def write_an_undeclared_key(driver: AsyncDriver) -> None:
     await write(
         driver,
         "CREATE (:Entity:Task {uid: $keyed, title: 'Keyed', entity_type: 'task', "
-        "user_uid: $owner, status: 'active', titel: 'typo'})",
+        "user_uid: $owner, status: 'active', titel: 'typo', created_at: datetime(), updated_at: datetime()})",
     )
 
 
@@ -68,14 +78,14 @@ async def write_fields_and_node_state(driver: AsyncDriver) -> None:
         driver,
         "CREATE (:Entity:Task {uid: $keyed, title: 'Keyed', entity_type: 'task', "
         "user_uid: $owner, status: 'active', grounded_at: datetime(), "
-        "embedding_text_hash: 'h', predicted_duration_minutes: 30})",
+        "embedding_text_hash: 'h', predicted_duration_minutes: 30, created_at: datetime(), updated_at: datetime()})",
     )
 
 
 async def write_a_clean_task(driver: AsyncDriver) -> None:
     await write(
         driver,
-        "CREATE (:Entity:Task {uid: $shared, status: 'active', title: $shared, user_uid: $owner})",
+        "CREATE (:Entity:Task {uid: $shared, status: 'active', title: $shared, user_uid: $owner, created_at: datetime(), updated_at: datetime()})",
     )
 
 

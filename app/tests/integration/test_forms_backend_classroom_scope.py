@@ -72,16 +72,16 @@ CREATE (s1)-[:MEMBER_OF]->(g1)
 CREATE (s1)-[:MEMBER_OF]->(g2)
 CREATE (s3)-[:MEMBER_OF]->(g3)
 CREATE (s2)-[:MEMBER_OF]->(g4)
-CREATE (ft:Entity {uid: $template, entity_type: 'form_template', title: 'Survey'})
+CREATE (ft:Entity {uid: $template, entity_type: 'form_template', title: 'Survey', created_at: datetime(), updated_at: datetime()})
 CREATE (f1:Entity {uid: $sub_1, entity_type: 'form_submission', title: 'S1',
-                   user_uid: $student_1, created_at: '2026-07-01T10:00:00'})
+                   user_uid: $student_1, created_at: '2026-07-01T10:00:00', updated_at: datetime()})
 CREATE (f2:Entity {uid: $sub_2, entity_type: 'form_submission', title: 'S2',
-                   user_uid: $student_2, created_at: '2026-07-02T10:00:00'})
+                   user_uid: $student_2, created_at: '2026-07-02T10:00:00', updated_at: datetime()})
 CREATE (f3:Entity {uid: $sub_3, entity_type: 'form_submission', title: 'S3',
-                   user_uid: $student_3, created_at: '2026-07-03T10:00:00'})
+                   user_uid: $student_3, created_at: '2026-07-03T10:00:00', updated_at: datetime()})
 // The orphan names a user in its stored uid and has no OWNS edge.
 CREATE (f4:Entity {uid: $sub_orphan, entity_type: 'form_submission', title: 'Orphan',
-                   user_uid: $student_3, created_at: '2026-07-04T10:00:00'})
+                   user_uid: $student_3, created_at: '2026-07-04T10:00:00', updated_at: datetime()})
 CREATE (s1)-[:OWNS]->(f1)
 CREATE (s2)-[:OWNS]->(f2)
 CREATE (s3)-[:OWNS]->(f3)

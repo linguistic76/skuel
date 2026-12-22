@@ -209,7 +209,8 @@ async def test_ai_report_title_composed_from_fulfilled_exercise(
                 CREATE (ex:Entity:Exercise {
                     uid: $ex_uid,
                     title: 'Week 3 Reflection',
-                    entity_type: 'exercise'
+                    entity_type: 'exercise',
+                    created_at: datetime(), updated_at: datetime()
                 })
                 CREATE (submission)-[:FULFILLS_EXERCISE]->(ex)
                 """,
