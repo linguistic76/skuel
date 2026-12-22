@@ -1,7 +1,7 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-22
-status: "open — rows 0, 1, 2, 3, 4 and 4b done (#1896, #1897, #1898, #1899, #1900, #NNNN); row 4a next"
+status: "open — rows 0, 1, 2, 3, 4 and 4b done (#1896, #1897, #1898, #1899, #1900, #1901); row 4a next"
 registered: 2026-12-22
 ---
 
@@ -226,7 +226,7 @@ Each is marked `# STAGED:` too, naming
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. | row 3 | done #1900 |
 | 4a | The workload score with habits in it | What the score counts, and what the schedule deducts from the free time it offers. The row starts by measuring two candidates on the three live users and on the default-day case ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6): a daily habit weighs its own duration against the day, or the schedule's committed share leaves habits out. One recommendation goes to Mike before anything is built. Two things are settled there too: the summary's "overloaded" alert, which is tested above 1.5 and so never fires on a score capped at 1.0, and the wording of the alert line Askesis hands the model at a score of 1.0 ("Workload overwhelming"). | the design | open |
-| 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #NNNN |
+| 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #1901 |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
@@ -504,7 +504,7 @@ that already reads those nodes.
 
   For this user every other field but `last_refresh`, 143 at each depth, is equal by exact
   value. The plan's first-slot habits (the top three of every active habit, ranked: the slot is
-  not an at-risk read, [§ Row 4b, measured](#row-4b-measured-2026-12-22-NNNN)), its priorities,
+  not an at-risk read, [§ Row 4b, measured](#row-4b-measured-2026-12-22-1901)), its priorities,
   tasks, learning and warnings, and the health view, are the same. No threshold a reader applies to the score (0.5, 0.7, 0.8, 0.9,
   1.0) is crossed. For each of the other two users every field but `last_refresh`, 145 at each
   depth, is equal by exact value, and each door answers what it answered.
@@ -680,7 +680,7 @@ standard depth it answers empty instead of refusing. Before a flag is written fr
 read what the property holds in the states its name does not suggest, and say each in the
 record.
 
-## Row 4b, measured (2026-12-22, #NNNN)
+## Row 4b, measured (2026-12-22, #1901)
 
 `main` was at `5274e6882`.
 
