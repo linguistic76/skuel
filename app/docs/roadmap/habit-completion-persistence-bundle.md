@@ -1,6 +1,6 @@
 ---
 title: "Habit-Completion Persistence Bundle — Orphans, UID Collisions, Non-Atomic Day Uniqueness"
-updated: 2026-12-20
+updated: 2026-12-22
 status: "ruled — build waits on the trigger"
 registered: 2026-08-28
 trigger: "lived habit-completion use, or the next touch of the completion write path"
@@ -319,12 +319,14 @@ caller.
   6 (non-zero 0), no other label carrying either; one WRITE session
   `MATCH (h:Habit) REMOVE h.success_rate, h.total_attempts` touched 6 nodes; READ recount
   6 `:Habit`, both properties on 0.
-- **`UserContext.keystone_habits` has no writer** (found by HA-3's census): declared with an
-  empty default, never assigned, so `ContextualHabit.is_keystone` is always False, the
-  planner's keystone bonus never fires, the context's `keystone_count` is always 0 and
-  `get_keystone_habits` always returns `[]`. Neither user-context statement returns
-  `is_identity_habit`, so populating it is a statement change — registered, not built
-  (Mike, 2026-10-03: taken on recommendation).
+- **`UserContext.keystone_habits` is written (closed 2026-12-22).** Both user-context statements
+  project `is_identity_habit` on the adherence row (one key in the one fragment they compose),
+  and the populator lists the active habits that carry the mark, at the standard depth and the
+  rich one (`UserContextPopulator.populate_habit_kinds`). So `ContextualHabit.is_keystone` is
+  True for an identity habit, the context's `keystone_count` counts them and
+  `get_keystone_habits` returns them. The planner's keystone bonus sits in a method no caller
+  reaches. The record:
+  [the UserContext fields ledger, § Row 3, measured](usercontext-fields.md#row-3-measured-2026-12-22-1899).
 - **The ADR-048 learned state is read raw (closed 2026-10-11).** The five learning properties
   stay off the `Habit` model: `HabitsBackend.get_habit_learning_states` reads them per habit in
   one statement for `/api/habits/analytics`' `learned_insights`, and
