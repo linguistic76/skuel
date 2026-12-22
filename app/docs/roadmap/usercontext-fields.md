@@ -752,10 +752,11 @@ record.
      be at risk and never offered.
   3. A one-time habit is offered on the day it began and on no other.
   4. A habit completed through the calendar's own per-day door (`POST /cal/habit/{uid}/complete`,
-     the one page control that records a completion) by a user west of UTC still reads pending
-     on that day, so it stays offered until that door is corrected. The defect is the door's
-     parse of a bare day, registered in [utc-instants-arc.md](utc-instants-arc.md) § PR 7, whose
-     sentence that the parse has no UI caller is corrected with this row.
+     the one page control that records a completion) by a user west of UTC read pending on
+     that day when this row merged, so it stayed offered. The defect was the parse of a bare
+     day, corrected between this row and the next (#1902; the record is in
+     [utc-instants-arc.md](utc-instants-arc.md) § PR 7): the day reads done in the user's zone
+     and the habit is no longer offered.
 - **For row 4a, a measurement.** "Done today" is already derivable at both depths: the row both
   builds read for each habit (`HabitAdherenceRow`) carries the window's completion stamps. "Due
   today" is the calendar's generator, a method on `CalendarService` over a `Habit` model; the
@@ -777,8 +778,8 @@ record.
   For each of the other two users both methods answer what they answered, with the same
   statements. No page shows a new number today. The first difference a live user would see is
   on a day one of the four is completed: the plan stops listing it and the card stops saying
-  "Protect your streak" for it at the next read. Completed from a page, in this zone, it stays
-  listed (4 above).
+  "Protect your streak" for it at the next read. Completed from a page, in this zone, it stayed
+  listed until the parse was corrected (4 above).
 - **The tests:** one learner per state at the three instants: the calendar's verdict (the
   premise), then the plan and the schedule offering the habit only when it is pending. A learner
   with seven daily habits, two done today: the slots take the first three pending. A learner
