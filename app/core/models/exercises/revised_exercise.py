@@ -18,7 +18,7 @@ against them.
 Hierarchy:
     Entity (11 fields)
     └── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
-        └── RevisedExercise(UserOwnedEntity) +12 fields
+        └── RevisedExercise(UserOwnedEntity) +13 fields
 
 See: /docs/architecture/LEARNING_LOOP_ARCHITECTURE.md
 """

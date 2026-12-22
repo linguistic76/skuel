@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-24
+updated: 2026-12-22
 ---
 
 # YAML to Graph — A Creator's Guide to SKUEL Content
@@ -70,7 +70,7 @@ tags:
   - foundational
 ```
 
-**Python** — `Ku` dataclass (`core/models/ku/ku.py`) extends `Entity` directly (not Curriculum). Three Ku-specific fields: `aliases` (tuple), `nous` (tuple — topic sections), `sel_category` (optional SEL competency, SEL content only).
+**Python** — `Ku` dataclass (`core/models/ku/ku.py`) extends `Entity` directly (not Curriculum). Seven Ku-specific fields: `aliases` (tuple), `nous` (tuple — topic sections), `nous_subtopic`, `sel_category` (optional SEL competency, SEL content only), `complexity`, `publication_state` and `word_count`.
 
 **Neo4j** — The ingestion engine generates:
 
@@ -152,7 +152,7 @@ tags:
   - foundational
 ```
 
-**Python** — `PathStep` extends `Curriculum`, which extends `Entity`. The `Curriculum` base adds ~21 fields including `content`, `complexity`, `domain`, and `quality_score`. The activity-wiring keys below (`habit_uids`, `task_uids`, `choice_uids`, `event_uids`, `principle_uids`) are **not** model fields — they are edge sources the relationship registry reads, filtered off the node before it is stored.
+**Python** — `PathStep` extends `Curriculum`, which extends `Entity`. The `Curriculum` base adds 12 fields, `complexity`, `learning_level` and `quality_score` among them; `domain` is one of `Entity`'s. The step's body is no field of the model: it is stored as chunks under the step's `:Content` node, and the step holds its `word_count`. The activity-wiring keys below (`habit_uids`, `task_uids`, `choice_uids`, `event_uids`, `principle_uids`) are **not** model fields — they are edge sources the relationship registry reads, filtered off the node before it is stored.
 
 **How flattening works:** The preparer extracts the nested `connections` dict and flattens it to dotted keys:
 

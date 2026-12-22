@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-12-21
+updated: 2026-12-22
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -447,7 +447,6 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 | [Form-Submission Recipient Read](roadmap/form-submission-recipient-read.md) | A FormSubmission shared with a person is listed on their Shared page and opens as not-found — `get_submission` is owner-only; deferred by the Submit & Share arc until its PR 5 audience read exists to reuse |
 | **[UTC Instants Arc — Rulings & Contract](roadmap/utc-instants-arc.md)** | **ACTIVE (ruled 2026-09-27): the multi-PR arc — run from a Claude Code cloud session, with the AuraDB steps on the laptop — that makes every instant UTC and every calendar concept ask the user's zone — founder rulings R1–R8, the verified census (four stored cohorts, the zone history, the live defects), the migration contract, and the PR ledger** |
 | [The PathStep's `GUIDED_BY_PRINCIPLE` (O2)](roadmap/done/pathstep-guided-by-principle.md) | Closed 2026-11-24: retired with the PathStep's six instance channels — a step names Activities at the template grain only (ADR-091 § S2) |
-| **[The Entity Base Without the Ku's Shape — Ledger](roadmap/entity-base.md)** | **ACTIVE (planned 2026-12-21): the arc that takes the Ku's residue off the `Entity` base — the wording, the `EntityType.KU` default, methods and fields only some types use, the vector as a model field, the `NonEntityDomain` name; eleven rows, the live graph's stored base fields measured per type, four questions for Mike each with a recommendation** |
 | **[Dependency Catch-up — Ledger](roadmap/dependency-catch-up.md)** | **ACTIVE (ruled 2026-12-18): the arc that brings SKUEL's dependencies up to date under the amended ADR-067 — the lock is the pin, a range names the major, a major arrives as its own PR; one row per PR, what row 1 carries forward, and what Renovate's next run must show** |
 | [Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs](roadmap/activity-links-follow-ons.md) | What the Activity Links arc left outside itself by ruling R8: the link/unlink page controls (the arc after), creating the five links nothing writes, the same-type pairs pass |
 | [Activity Links Arc — Registered Residuals](roadmap/activity-links-registered-residuals.md) | The 27 defects the arc's censuses registered outside its scope, each at its file and line, grouped by subject; all re-verified live at the close |
@@ -467,6 +466,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 
 | Document | Completed | Description |
 |----------|-----------|-------------|
+| [The Entity Base Without the Ku's Shape — Ledger](roadmap/done/entity-base.md) | 2026-12-22 | The eleven rows and row 3b that took the Ku's residue off the `Entity` base (#1883–#1894 and the record): the base names no type and holds no vector, 19 fields became 11, each field that left is declared on the types that hold one, `NonEntityDomain` is the enum's name, the substance counters are a PathStep's, and a stored node holds the stamps a create writes. The stored-key script is Mike's to run. |
 | [Groundwork Before the Entity Base — Ledger](roadmap/done/entity-base-groundwork.md) | 2026-12-21 | The six rows that came before the `Entity` base work (#1876–#1880, #1882): a vault file renamed and edited between syncs (measured, 48 cells), the Claude-routed doors on a refused call (Askesis answers it as a failure), the stale-names allowlist keyed by text, the mapper refusing a stored `entity_type` of another kind, a stampless designation read as `None`, and row 6's two rules: a sync holds its deletions while a new file could not be stored, and a renamed personal Activity file keeps its entity by its title |
 | [DTO Tier Retirement — Plan & Ledger](roadmap/done/dto-tier-retirement.md) | 2026-12-20 | The ten-stage arc that retired the DTO tier under ADR-092: fifteen stage PRs (#1835, #1837–#1840, #1842, #1843, #1845, #1847–#1850, #1873, #1874 and #1875), with #1841 and #1851 beside them — Mike's rulings, what was measured (97 converter call sites, 69 of them no-ops), what changed when a read moved to the mapper, each stage's census, and the per-stage worklists |
 | [Activity Links Arc — Rulings & Contract](roadmap/done/activity-links-arc.md) | 2026-10-08 | Eight PRs (#1498–#1508) making every link between two Activities one stored fact shown on both pages — founder rulings R1–R11, the pair-by-pair target, the per-PR decisions settled in prose, the verified census, the PR ledger; five edge types retired and verified at 0 live (ADR-090). What it left open: O2, the R8 follow-ons and the registered residuals, each a live case file |

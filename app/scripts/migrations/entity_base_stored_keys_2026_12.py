@@ -3,7 +3,7 @@
 Stored keys no model declares
 =============================
 
-The Entity-base arc (``docs/roadmap/entity-base.md``) takes the Ku's shape off
+The Entity-base arc (``docs/roadmap/done/entity-base.md``) takes the Ku's shape off
 the ``Entity`` base. A node may hold a key its type's model does not declare,
 or a value no door accepts. No read refuses either; this script takes each
 off, on a person's word.

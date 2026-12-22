@@ -11,10 +11,10 @@ template.
 
 Hierarchy:
     Entity (11 fields)
-    └── TaskTemplate(Entity) +13 template-specific fields
+    └── TaskTemplate(Entity) +14 template-specific fields
 
 Why Entity (not Curriculum)? Templates are authoring blueprints, not knowledge
-content. Curriculum's substance tracking, learning_level, complexity, and
+content. The substance counters, learning_level, complexity, and
 semantic_links live on the owning PathStep — TaskTemplate inherits that
 context via the PS edge rather than duplicating it. Same precedent as
 ``FormTemplate`` (also Entity-direct, also PS-linked, also CURRICULUM origin).
