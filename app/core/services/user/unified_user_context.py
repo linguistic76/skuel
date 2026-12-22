@@ -8,7 +8,8 @@ of tasks, events, goals, habits, knowledge, principles, and progress.
 
 This context is:
 - Cached and maintained for performance (via UserContextCache)
-- Full depth by default (no complexity of multiple depths)
+- Built at one of two depths: standard (``build()``) or rich (``build_rich()``,
+  which returns a ``RichUserContext``)
 - READ-ONLY aggregate view (mutations handled by domain services)
 - The primary integration point for all intelligence services
 
@@ -48,6 +49,13 @@ Field blocks (data):
 12. Rich entity data          → RICH GRAPH CONTEXT
                                 (entities_rich; rich-only via build_rich())
 13. Organizers                → ORGANIZER (EMERGENT MOC) AWARENESS
+
+A declared field is not always a written one. A field marked ``# STAGED:`` is kept
+for a capability nothing has built yet, and its comment names the roadmap file that
+says what it waits on: PROGRESS AWARENESS and GROUP AWARENESS whole, the counters
+of SUBMISSION & FEEDBACK AWARENESS, and single fields in the other blocks. The
+fields that have no writer and no mark are listed in
+/docs/roadmap/usercontext-fields.md.
 
 Method blocks (read API):
 
@@ -121,10 +129,22 @@ class UserContext:
     **FORBIDDEN mutations** (domain-authoritative state):
     - Task/Goal/Habit/Event UIDs or progress
     - Knowledge mastery, prerequisites
-    - Any field populated by UserContextBuilder
+    - Any field the build writes (UserContextBuilder)
 
     Rule: If a change should persist beyond the current context lifetime,
     it MUST go through the domain service, not be mutated here.
+
+    FIELD STATES
+    ------------
+    A declared field is not always a written one.
+
+    - Most fields are written by the build and read by production code.
+    - A field marked ``# STAGED:`` is kept for a capability nothing has built yet.
+      One with no writer holds its default on every context; one the build writes
+      has no production reader. Its comment names the roadmap file that says what
+      it waits on; the register is /docs/roadmap/staged-context-fields.md.
+    - A field with no writer and no mark also holds its default on every context.
+      /docs/roadmap/usercontext-fields.md lists each one.
 
     SERIALIZATION POLICY
     --------------------
@@ -206,8 +226,8 @@ class UserContext:
     event_attendance: dict[str, int] = field(default_factory=dict)  # uid -> quality (1-5)
     missed_event_uids: set[str] = field(default_factory=set)
 
-    # Event scheduling
-    scheduled_event_uids: list[str] = field(default_factory=list)  # All scheduled (future) events
+    # Event scheduling: all scheduled (future) events. Nothing writes it.
+    scheduled_event_uids: list[str] = field(default_factory=list)
 
     # Event-Habit relationships
     events_by_habit: dict[str, list[str]] = field(default_factory=dict)  # habit_uid -> event_uids
@@ -229,8 +249,8 @@ class UserContext:
     outcome_goals: list[str] = field(default_factory=list)
     process_goals: list[str] = field(default_factory=list)
 
-    # Goal risk tracking
-    at_risk_goals: list[str] = field(default_factory=list)  # Goals needing attention
+    # Goal risk tracking: goals needing attention. Nothing writes it.
+    at_risk_goals: list[str] = field(default_factory=list)
 
     # =========================================================================
     # HABIT AWARENESS - Behavioral patterns and streaks
@@ -259,9 +279,11 @@ class UserContext:
 
     # Life Path - THE ONE ultimate learning path (converges all learning)
     life_path_uid: str | None = None  # The user's life path (ultimate convergence)
-    # Major milestones on the life path. STAGED: nothing writes it yet, so method 7 reports
-    # 0 of 0 — see /docs/roadmap/life-path-milestones.md
+    # Major milestones on the life path.
+    # STAGED: nothing writes it, so method 7 reports 0 of 0; it waits on what a life-path
+    # milestone is — /docs/roadmap/life-path-milestones.md
     life_path_milestones: list[str] = field(default_factory=list)
+
     life_path_alignment_score: float = 0.0  # 0.0-1.0: How aligned are activities?
     # The Kus the life path's steps compose, each one's prerequisites (started or not),
     # and the user's goals (every status) that SERVES_LIFE_PATH it; written by the rich
@@ -297,55 +319,71 @@ class UserContext:
     # Empty dict when active_ps_engagements is None/empty.
     spawned_uid_to_ps_uid: dict[str, str] = field(default_factory=dict)
 
-    # KU interaction tracking (Phase B)
+    # Ku interaction, read off the VIEWED, MARKED_AS_READ and BOOKMARKED edges.
+    # STAGED: written at both depths, no production reader; the five wait on a
+    # recently-viewed or my-context surface — /docs/roadmap/staged-context-fields.md
     ku_view_counts: dict[str, int] = field(default_factory=dict)  # uid -> total view count
     ku_time_spent_seconds: dict[str, int] = field(default_factory=dict)  # uid -> cumulative seconds
     recently_viewed_ku_uids: list[str] = field(default_factory=list)  # Last 10 viewed KUs (ordered)
     ku_marked_as_read_uids: set[str] = field(default_factory=set)  # KUs marked as read
     ku_bookmarked_uids: set[str] = field(default_factory=set)  # Bookmarked KUs
 
-    # Learning path tracking
-    learning_path_step_uids: list[str] = field(default_factory=list)  # Active path step UIDs
-    recently_mastered_uids: set[str] = field(
-        default_factory=set
-    )  # Recently mastered KU UIDs (for momentum)
+    # Learning path tracking: active path step UIDs, and recently mastered KU UIDs (for
+    # momentum). Nothing writes either.
+    learning_path_step_uids: list[str] = field(default_factory=list)
+    recently_mastered_uids: set[str] = field(default_factory=set)
 
-    # Learning velocity
+    # Learning velocity.
+    # STAGED: nothing writes it, so calculate_learning_velocity() answers 0.0; it waits on the
+    # per-domain progress design — /docs/roadmap/per-domain-progress-design.md
     learning_velocity_by_domain: dict[Domain, float] = field(default_factory=dict)
 
     # =========================================================================
     # GRAPH-SOURCED RELATIONSHIP METADATA - Data FROM graph edges
     # =========================================================================
-    # ** NEW (November 15, 2025): Graph-sourced context enhancement **
-    # These fields are extracted FROM relationship properties and graph patterns,
-    # not just node properties. This provides richer context with relationship
-    # semantics (confidence, timestamps, etc.) directly from Neo4j edges.
+    # These fields are read off relationship properties and graph patterns, not node
+    # properties alone: relationship semantics (confidence, timestamps) straight from
+    # the edges.
 
     # Knowledge mastery metadata (from [:MASTERED] relationships)
     mastery_timestamps: dict[str, datetime] = field(default_factory=dict)  # uid -> when mastered
+
+    # STAGED: written by the rich build, no production reader; it waits on a reader that
+    # weighs mastery by its confidence — /docs/roadmap/staged-context-fields.md
     mastery_confidence_scores: dict[str, float] = field(default_factory=dict)  # uid -> confidence
+
     ready_to_learn_uids: set[str] = field(default_factory=set)  # Computed from graph pattern
     prerequisite_counts: dict[str, int] = field(default_factory=dict)  # uid -> prereq count
     # Ku -> the knowledge it REQUIRES_KNOWLEDGE, for each Ku the user has mastered or
     # has in progress (the knowledge statement's reach); rich build only.
     ku_prerequisites: dict[str, set[str]] = field(default_factory=dict)
 
-    # Task relationship metadata (from [:DEPENDS_ON], [:BLOCKS] relationships)
+    # STAGED: written by the rich build, no production reader; it waits on a surface that
+    # explains why a task is blocked — /docs/roadmap/staged-context-fields.md
     task_dependencies: dict[str, list[str]] = field(default_factory=dict)  # task -> dependencies
+
+    # Task relationship metadata (from [:DEPENDS_ON], [:BLOCKS] relationships)
     task_blockers: dict[str, list[str]] = field(default_factory=dict)  # task -> blockers
     task_knowledge_applied: dict[str, list[str]] = field(default_factory=dict)  # task -> ku_uids
     task_goal_associations: dict[str, list[str]] = field(default_factory=dict)  # task -> goal_uids
 
     # Goal progress metadata (from [:REQUIRES_KNOWLEDGE], [:MASTERED] relationships)
     goal_knowledge_required: dict[str, list[str]] = field(default_factory=dict)  # goal -> ku_uids
+
+    # STAGED: written by the rich build, no production reader; the two wait on the goal
+    # dashboard's learning contribution — /docs/roadmap/staged-context-fields.md
     goal_knowledge_mastered: dict[str, list[str]] = field(default_factory=dict)  # goal -> ku_uids
     goal_completion_from_graph: dict[str, float] = field(
         default_factory=dict
     )  # Computed from graph
+
     goal_supporting_tasks: dict[str, list[str]] = field(default_factory=dict)  # goal -> task_uids
 
     # Habit reinforcement metadata (from [:APPLIES_KNOWLEDGE], [:REQUIRES_HABIT] relationships)
     habit_knowledge_applied: dict[str, list[str]] = field(default_factory=dict)  # habit -> ku_uids
+
+    # STAGED: written by the rich build, no production reader; no door is named yet —
+    # /docs/roadmap/staged-context-fields.md
     habit_prerequisites: dict[str, list[str]] = field(default_factory=dict)  # habit -> habit_uids
 
     # Event knowledge metadata (from [:APPLIES_KNOWLEDGE] relationships)
@@ -369,7 +407,11 @@ class UserContext:
     # PRINCIPLE AWARENESS - Values and alignment
     # =========================================================================
     core_principle_uids: list[str] = field(default_factory=list)
+
+    # STAGED: nothing writes or reads it; it waits on a principle focus the user sets —
+    # /docs/roadmap/staged-context-fields.md
     current_principle_focus: str | None = None
+
     # uid -> importance (PrincipleStrength.importance()); written by the rich build
     principle_priorities: dict[str, float] = field(default_factory=dict)
     # active principle uid -> the goals it SUPPORTS_GOAL, any status; written by the rich build
@@ -380,28 +422,42 @@ class UserContext:
     principles_by_goal: dict[str, list[str]] = field(default_factory=dict)
     principles_by_task: dict[str, list[str]] = field(default_factory=dict)
     principles_by_habit: dict[str, list[str]] = field(default_factory=dict)
+
+    # STAGED: nothing writes or reads it; it waits on a reader of a principle's stored
+    # conflicting_principles and of CONFLICTS_WITH_PRINCIPLE —
+    # /docs/roadmap/staged-context-fields.md
     principle_conflicts: list[tuple[str, str]] = field(default_factory=list)
 
-    # Principle alignment scores
+    # Principle alignment scores.
+    # STAGED: nothing writes it, so its readers take their no-data branch; it waits on the
+    # per-domain progress design — /docs/roadmap/per-domain-progress-design.md
     principle_alignment_by_domain: dict[Domain, float] = field(default_factory=dict)
+
     decisions_aligned_with_principles: int = 0
     decisions_against_principles: int = 0
 
-    # Principle-choice integration tracking (January 2026)
-    # RICH-ONLY — see RichUserContext.RICH_ONLY_FIELDS
+    # Principle-choice integration. The four below are RICH-ONLY — see
+    # RichUserContext.RICH_ONLY_FIELDS.
+
+    # STAGED: written by the rich build and read only through their accessors, which no
+    # production code calls (the ``_or_empty`` ones are registered in scripts/detect_bloat.py,
+    # PLANNED_METHODS); the two wait on a profile, Insights or Askesis reader —
+    # /docs/roadmap/staged-context-fields.md
     principle_guided_choice_counts: dict[str, int] | None = field(
         default=None
     )  # principle_uid -> count of the user's choices it informs, all time
-    # RICH-ONLY — see RichUserContext.RICH_ONLY_FIELDS
     principle_choice_satisfaction_avg: dict[str, float] | None = field(
         default=None
     )  # principle_uid -> mean outcome rating of its rated guided choices, as a share of
     # SatisfactionScale.HIGHEST (PrincipleChoiceOutcomes.satisfaction); no entry with none rated
-    # RICH-ONLY — see RichUserContext.RICH_ONLY_FIELDS. None at standard depth distinguishes
-    # "not computed" from a legitimate rich-depth 0.0 ("no alignment").
-    # share of the user's choices an owned principle informs, all time
+
+    # None at standard depth distinguishes "not computed" from a legitimate rich-depth 0.0
+    # ("no alignment"). The share of the user's choices an owned principle informs, all time.
     principle_integration_score: float | None = field(default=None)  # 0.0-1.0 at rich depth
-    # RICH-ONLY — see RichUserContext.RICH_ONLY_FIELDS
+
+    # STAGED: written by the rich build and read only through its accessors, which no
+    # production code calls (registered with the two above); it waits on the same reader —
+    # /docs/roadmap/staged-context-fields.md
     recent_principle_aligned_choices: list[str] | None = field(
         default=None
     )  # Last 10 principle-aligned choice UIDs
@@ -410,18 +466,21 @@ class UserContext:
     # CHOICE AWARENESS - Decisions pending and resolved
     # =========================================================================
     pending_choice_uids: list[str] = field(default_factory=list)  # Choices awaiting decision
-    resolved_choice_uids: set[str] = field(default_factory=set)  # Recently resolved choices
+    # Recently resolved choices. Nothing writes it.
+    resolved_choice_uids: set[str] = field(default_factory=set)
     choice_outcomes: dict[str, str] = field(default_factory=dict)  # choice_uid -> outcome
 
     # =========================================================================
     # FEEDBACK DOMAIN - Latest activity report reference
     # =========================================================================
-    # Pointer to the most recent ActivityReport for this user.
-    # Populated at BOTH depths — the consolidated (standard) and MEGA (rich)
-    # queries each carry the latest report. Intelligence services use these
-    # fields to reason about recent patterns without an extra round-trip.
+    # The most recent ActivityReport the user generated. Written at BOTH depths: the
+    # consolidated (standard) statement and the rich build's learner-state statement
+    # each carry it. The daily plan reads the uid and the period.
     latest_activity_report_uid: str | None = None
     latest_activity_report_period: str | None = None  # "7d" | "14d" | "30d" | "90d"
+
+    # STAGED: written at both depths, no production reader; the three wait on a reader that
+    # reasons over the latest Activity Report — /docs/roadmap/staged-context-fields.md
     latest_activity_report_generated_at: datetime | None = None  # period_end datetime
     latest_activity_report_content: str | None = None  # processed_content for inline reasoning
     latest_activity_report_user_annotation: str | None = (
@@ -439,14 +498,22 @@ class UserContext:
     # =========================================================================
     # SUBMISSION & FEEDBACK AWARENESS - Learning loop engagement tracking
     # =========================================================================
+    # STAGED: written by the rich build, no production reader; the six are held for the
+    # design of an entry waiting for a report —
+    # /docs/roadmap/assigned-exercises-after-adr-091.md
     total_submission_count: int = 0
     submissions_in_window: int = 0
     last_submission_date: datetime | None = None
     feedback_received_count: int = 0
     feedback_in_window: int = 0
     pending_feedback_count: int = 0
+
+    # STAGED: written by the rich build, no production reader, and 0 for every user (they
+    # count a scope no exercise holds); the two are held for the design of an exercise
+    # waiting for a learner — /docs/roadmap/assigned-exercises-after-adr-091.md
     assigned_exercise_count: int = 0
     completed_exercise_count: int = 0
+
     unsubmitted_exercises: list[UnsubmittedExerciseItem] = field(
         default_factory=list
     )  # Up to 5: {uid, title, due_date}, due_date ASC
@@ -457,19 +524,20 @@ class UserContext:
     # =========================================================================
     # PROGRESS AWARENESS - Unified progress tracking
     # =========================================================================
+    # STAGED: the nine fields of this block wait on the per-domain progress design —
+    # /docs/roadmap/per-domain-progress-design.md. The rich build writes
+    # overall_progress (completed tasks over all tasks) and nothing reads it; nothing
+    # writes the other eight, so their readers show the default.
     overall_progress: float = 0.0
     domain_progress: dict[Domain, float] = field(default_factory=dict)
-
     # Progress velocity (rate of improvement)
     velocity_by_domain: dict[Domain, float] = field(default_factory=dict)
     acceleration_by_domain: dict[Domain, float] = field(
         default_factory=dict
     )  # Is velocity increasing?
-
     # Consistency metrics
     overall_consistency_score: float = 0.0
     consistency_by_domain: dict[Domain, float] = field(default_factory=dict)
-
     # Time investment
     time_invested_hours_by_domain: dict[Domain, float] = field(default_factory=dict)
     time_invested_this_week: float = 0.0
@@ -483,12 +551,14 @@ class UserContext:
     preferred_time: TimeOfDay = TimeOfDay.ANYTIME
     available_minutes_daily: int = 60
 
-    # Interaction preferences
+    # Interaction preferences.
+    # STAGED: nothing writes or reads them; the three wait on a setting for how Askesis
+    # speaks to a user — /docs/roadmap/staged-context-fields.md
     preferred_personality: Personality = Personality.KNOWLEDGEABLE_FRIEND
     preferred_tone: ResponseTone = ResponseTone.FRIENDLY
     preferred_guidance: GuidanceMode = GuidanceMode.DIRECT
 
-    # Current state
+    # Current state. Nothing writes these three.
     is_overwhelmed: bool = False  # Too many active items
     is_blocked: bool = False  # Blocked by prerequisites
     needs_review: bool = False  # Has items needing review
@@ -497,6 +567,9 @@ class UserContext:
     # WORKLOAD & CAPACITY
     # =========================================================================
     current_workload_score: float = 0.0  # 0-1, where 1 is at capacity
+
+    # STAGED: nothing writes or reads them; the three wait on the capacity design —
+    # /docs/roadmap/staged-context-fields.md
     recommended_daily_tasks: int = 3
     recommended_daily_events: int = 2
     capacity_by_domain: dict[Domain, float] = field(default_factory=dict)
@@ -504,12 +577,14 @@ class UserContext:
     # =========================================================================
     # GROUP AWARENESS — Teacher-student group membership
     # =========================================================================
-    # Groups the user belongs to as a member (student role).
-    # Populated from (user)-[:MEMBER_OF]->(g:Group).
+    # STAGED: written at both depths by a statement of their own, no production reader; the
+    # two wait on the daily plan, Insights or Askesis knowing a learner's groups —
+    # /docs/roadmap/staged-context-fields.md
+    # Groups the user belongs to as a member (student role), from
+    # (user)-[:MEMBER_OF]->(g:Group).
     user_groups: list[GroupSummary] = field(default_factory=list)
-
-    # Groups the user owns as a teacher. Populated from (user)-[:OWNS]->(g:Group).
-    # Empty for non-teachers.
+    # Groups the user owns as a teacher, from (user)-[:OWNS]->(g:Group). Empty for
+    # non-teachers.
     teacher_groups: list[GroupSummary] = field(default_factory=list)
 
     # =========================================================================
@@ -577,7 +652,9 @@ class UserContext:
     # Most recently UPDATED organizers (by updated_at, last 10)
     recently_viewed_moc_uids: list[str] = field(default_factory=list)
 
-    # Cross-domain relationship insights (extracted from MEGA-QUERY)
+    # Cross-domain relationship insights (extracted from MEGA-QUERY).
+    # STAGED: written by the rich build, no production reader; it waits on Askesis, the hub
+    # methods' second door — /docs/roadmap/staged-context-fields.md
     cross_domain_insights: CrossDomainInsightsData = field(default_factory=dict)  # type: ignore[assignment]  # empty dict is valid runtime default for TypedDict
     # Contains: active_count (the active insights the read returned, at most 10) and
     # top_insights (the five most confident), set by populate_cross_domain_insights.
