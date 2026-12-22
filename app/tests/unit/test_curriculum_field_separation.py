@@ -1,15 +1,17 @@
-"""Curriculum-only fields live on ``Curriculum``, not on ``Entity`` or an Activity.
+"""Curriculum-only fields live on the curriculum types, not on ``Entity`` or an Activity.
 
-The learning metadata and substance tracking are declared on ``Curriculum``; a Task
-has none of them, and ``Entity``'s substance stubs answer their defaults.
+The learning metadata is declared on ``Curriculum`` and the substance counters on
+``PathStep``; a Task has none of them, and ``Entity`` answers for no type.
 """
 
 import dataclasses
 from datetime import datetime
 
-from core.models.curriculum import Curriculum
+from core.models.curriculum import SUBSTANCE_COUNTERS, SUBSTANCE_TIMESTAMPS, Curriculum
 from core.models.entity import Entity
-from core.models.enums.entity_enums import EntityType
+from core.models.exercises.exercise import Exercise
+from core.models.pathways.learning_path import LearningPath
+from core.models.pathways.path_step import PathStep
 from core.models.principle.principle import Principle
 from core.models.task.task import Task
 
@@ -18,7 +20,7 @@ class TestCurriculumFieldSeparation:
     """Verify curriculum-only fields live on Curriculum, not Entity/Task."""
 
     def test_task_ku_lacks_curriculum_fields(self):
-        """Task must NOT have curriculum-only fields (complexity, substance, etc.)."""
+        """Task must NOT have the curriculum types' fields (complexity, substance, etc.)."""
         task_field_names = {f.name for f in dataclasses.fields(Task)}
         curriculum_only = {
             "complexity",
@@ -44,8 +46,8 @@ class TestCurriculumFieldSeparation:
         overlap = task_field_names & curriculum_only
         assert overlap == set(), f"Task should NOT have curriculum fields: {overlap}"
 
-    def test_curriculum_ku_has_all_curriculum_fields(self):
-        """Curriculum must have all 19 curriculum-specific fields."""
+    def test_curriculum_has_the_learning_metadata(self):
+        """Curriculum declares the nine learning-metadata fields its leaves share."""
         curriculum_field_names = {f.name for f in dataclasses.fields(Curriculum)}
         expected = {
             "complexity",
@@ -57,27 +59,27 @@ class TestCurriculumFieldSeparation:
             "semantic_links",
             "target_age_range",
             "learning_objectives",
-            "times_applied_in_tasks",
-            "times_practiced_in_events",
-            "times_built_into_habits",
-            "times_reflected_in_entries",
-            "choices_informed_count",
-            "last_applied_date",
-            "last_practiced_date",
-            "last_built_into_habit_date",
-            "last_reflected_date",
-            "last_choice_informed_date",
         }
         missing = expected - curriculum_field_names
         assert missing == set(), f"Curriculum missing fields: {missing}"
 
+    def test_the_substance_counters_are_a_path_steps_fields_only(self):
+        """A step is credited; a path, an exercise and the intermediate hold no counter."""
+        substance = SUBSTANCE_COUNTERS | SUBSTANCE_TIMESTAMPS
+        assert substance <= {f.name for f in dataclasses.fields(PathStep)}
+        for model in (Curriculum, LearningPath, Exercise):
+            assert not substance & {f.name for f in dataclasses.fields(model)}, model.__name__
+
     def test_substance_and_review_belong_to_the_types_that_have_them(self):
-        """The base answers for no type: a Task has neither method, a Curriculum both."""
+        """The base answers for no type: a Task has neither method, a PathStep both."""
         task = Task(uid="task_test", title="Test Task", user_uid="user_test")
         for name in ("substance_score", "needs_review"):
             assert name not in vars(Entity), name
             assert all(name not in vars(cls) for cls in type(task).__mro__), name
-            assert name in vars(Curriculum), name
+            assert name not in vars(Curriculum), name
+            assert name in vars(PathStep), name
+            assert all(name not in vars(cls) for cls in LearningPath.__mro__), name
+            assert all(name not in vars(cls) for cls in Exercise.__mro__), name
         # A Principle's review is its own rule, declared on Principle.
         assert "needs_review" in vars(Principle)
 
@@ -86,12 +88,11 @@ class TestCurriculumFieldSeparation:
         for name in ("is_processing", "is_shareable"):
             assert name not in vars(Entity), name
 
-    def test_curriculum_ku_overrides_stubs(self):
-        """Curriculum overrides stubs with real implementations."""
-        cu = Curriculum(
-            uid="ku_test",
+    def test_a_credited_step_scores_its_substance(self):
+        """A PathStep computes its score from its own counters."""
+        cu = PathStep(
+            uid="ps.test.step",
             title="Test",
-            entity_type=EntityType.PATH_STEP,
             times_applied_in_tasks=5,
             times_practiced_in_events=3,
             times_built_into_habits=2,
@@ -100,6 +101,6 @@ class TestCurriculumFieldSeparation:
             last_built_into_habit_date=datetime.now(),
         )
         score = cu.substance_score()
-        assert score > 0.0, "Curriculum with activity should have substance > 0"
+        assert score > 0.0, "A step with activity should have substance > 0"
         # needs_review depends on decay — just verify it returns bool
         assert isinstance(cu.needs_review(), bool)

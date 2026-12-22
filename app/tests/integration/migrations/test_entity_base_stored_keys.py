@@ -419,3 +419,13 @@ async def test_the_removal_leaves_who_wrote_a_thing_on_the_types_that_record_it(
         "lp.keys.made": (None, "system"),
         "re_00000000000000c1": ("er_00000000000000c1", OWNER),
     }
+
+
+def test_a_key_a_type_holds_as_node_state_is_not_taken_off_it() -> None:
+    """A Ku carries the substance counters as node state: its Cypher reads them."""
+    migration = _load()
+
+    spared = set(EntityType) - set(migration.types_not_holding("times_applied_in_tasks"))
+
+    assert spared == {EntityType.KU, EntityType.PATH_STEP}
+    assert EntityType.KU in migration.types_not_holding("content")

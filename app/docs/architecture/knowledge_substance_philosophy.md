@@ -1,7 +1,7 @@
 ---
 title: Knowledge Substance Philosophy
 created: 2025-10-17
-updated: 2026-12-20
+updated: 2026-12-22
 status: active
 audience: all
 tags: [architecture, knowledge, substance, philosophy, learning, ku-activity-integration]
@@ -135,7 +135,7 @@ See `docs/roadmap/done/substance-write-grain.md` § The closure record.
 
 ### Model Methods
 
-These methods live on `Curriculum` (base class for PathStep, Exercise, LearningPath) and read from substance fields populated via Neo4j:
+These methods live on `PathStep` and read from its substance fields, populated via Neo4j (a LearningPath or an Exercise is never credited and holds neither the fields nor the methods):
 
 | Method | Returns | What It Tells You |
 |--------|---------|-------------------|
@@ -457,7 +457,7 @@ Each channel has a **single-item** event (exactly 1 KU connection) and a **bulk*
 
 Three differences are deliberate and must not be reconciled by making the two agree:
 
-| | Global (`Curriculum.substance_score()`) | Personal (`user_substance.py`) |
+| | Global (`PathStep.substance_score()`) | Personal (`user_substance.py`) |
 |---|---|---|
 | **Source** | counters on the shared node, written by `KuBackend.increment_substance` with **no `user_uid`** | the six `UserContext` activity→knowledge maps, which are by construction one learner's |
 | **Channels** | 5 — there is no principles counter | 6 — principles (`GROUNDED_IN_KNOWLEDGE`) counts |
@@ -540,7 +540,7 @@ Why, positively — 0.0 is not a missing value here. `theoretical_knowledge` is 
 
 **Consequence, stated up front:** the band distribution shifts hard toward `theoretical_knowledge` and `avg_substance_score` drops, on every instance with more than one learner and on single-learner instances too (global counters pool activity across *all* Kus of a step's composition, personal scoring averages over them). This is a corrected reading, not a regression — but a stored historical report generated before 2026-08-12 is on the old basis and is not comparable to one generated after.
 
-**`review_recommendations` under this ruling — the key `decay_warnings` was RENAMED, not reused.** With no personal clock there is nothing to predict, so the old name promised something the data cannot carry, and its `days_until_review` field is gone rather than pinned at `0`: a constant field carries no information and reads as a real due-date to any consumer. Keeping the name over incompatible semantics would have been a legacy path preserved, which One Path Forward does not allow. The new key lists the engaged steps whose *personal* substance is under the 0.5 review threshold — the threshold `Curriculum.needs_review()` uses — sorted least-substantiated first, capped at 10, so the cap keeps the ten that most need work.
+**`review_recommendations` under this ruling — the key `decay_warnings` was RENAMED, not reused.** With no personal clock there is nothing to predict, so the old name promised something the data cannot carry, and its `days_until_review` field is gone rather than pinned at `0`: a constant field carries no information and reads as a real due-date to any consumer. Keeping the name over incompatible semantics would have been a legacy path preserved, which One Path Forward does not allow. The new key lists the engaged steps whose *personal* substance is under the 0.5 review threshold — the threshold `PathStep.needs_review()` uses — sorted least-substantiated first, capped at 10, so the cap keeps the ten that most need work.
 
 ### UserContext Knowledge Fields
 
@@ -566,7 +566,7 @@ All 6 channels tracked:
 ### Ruling: what alignment measures, and over what (2026-08-12)
 
 `AnalyticsLifePathService.calculate_life_path_alignment` had the same
-corpus-global contamination the Layer-0 metric did — `Curriculum.substance_score()`
+corpus-global contamination the Layer-0 metric did — `PathStep.substance_score()`
 under a per-user heading — plus a selection with no learner scoping at all. Both
 halves were ruled on together.
 
@@ -670,8 +670,8 @@ channel shares, never as a second percentage.
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| **Substance Fields** | `/core/models/curriculum.py` | Substance fields + methods on `Curriculum` base class (the GLOBAL figure) |
-| **Decay Algorithm** | `/core/models/curriculum.py` | Exponential decay, spaced repetition (global only — see Per-User Substance) |
+| **Substance Fields** | `/core/models/pathways/path_step.py` | Substance fields + methods on `PathStep` (the GLOBAL figure); their names in `/core/models/curriculum.py` (`SUBSTANCE_COUNTERS`, `SUBSTANCE_TIMESTAMPS`), which a Ku registers as node state |
+| **Decay Algorithm** | `/core/models/pathways/path_step.py` | Exponential decay, spaced repetition (global only — see Per-User Substance) |
 | **Per-User Weight Table** | `/core/services/knowledge/user_substance.py` | THE six-channel table + pure scoring; read by both intelligence services, the Layer-0 metric, and BOTH graph-backed life-path alignment metrics |
 | **Five-Dimension Alignment** | `/core/services/lifepath/lifepath_alignment_service.py` | Owns all five dimensions' scoring policy — ratios, weights, momentum bands, the no-data rule. The backend returns counts and mastery only |
 | **Life Path Composition** | `/adapters/persistence/neo4j/lifepath_backend.py` | `get_life_path_composition()` — HAS_STEP traversal, keyed on `entity_type` (a designated path keeps its `:LearningPath` label) |

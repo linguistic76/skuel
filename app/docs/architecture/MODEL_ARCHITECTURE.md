@@ -77,9 +77,10 @@ Entity (11 fields: uid, title, entity_type, domain, description, status, visibil
 │   ├── FormSubmission ── + form_template_uid, form_data, processed_content, template_schema_hash
 │   └── RevisedExercise ─ + revision_number, original_exercise_uid, student_uid, instructions, …
 │
-├── Curriculum (+24 fields: complexity, learning_level, sel_category, publication_state,
-│   │           quality_score, learning_objectives, the substance counters, …)
-│   ├── PathStep ──────── + intent, knowledge_uids, learning_path_uid, sequence, step_difficulty, …
+├── Curriculum (+12 fields: confidence, complexity, learning_level, sel_category,
+│   │           publication_state, quality_score, learning_objectives, …)
+│   ├── PathStep ──────── + intent, knowledge_uids, learning_path_uid, sequence, step_difficulty,
+│   │                       the substance counters, …
 │   ├── LearningPath ──── + path_type, outcomes, checkpoint_week_intervals, estimated_hours
 │   └── Exercise ──────── + scope, instructions, form_schema, expected_modality, scoring_rubric, …
 │
@@ -120,6 +121,18 @@ Three fields belong to the types that hold one, and to no other:
 | `word_count` | `UserEntry`, `PathStep`, `Ku` | The words of an entry's `content`, counted when the entry is built; the words of a step's or a Ku's body, counted by the sync as it moves the body out. |
 
 A report's text is its `processed_content`. A vault file that authors one of the three on a type that does not declare it is refused against that field, as any key naming no field is. Every type's `get_summary()` and `explain_existence()` read only fields the type holds.
+
+### The substance counters
+
+The five credit counters (`times_applied_in_tasks`, `times_practiced_in_events`,
+`times_built_into_habits`, `times_reflected_in_entries`, `choices_informed_count`) and the
+stamp of each one's latest credit are fields of `PathStep`, with the methods that read them
+(`substance_score()`, `needs_review()`, `get_substantiation_summary()`, …). A Ku carries the
+same ten as node state: its backend's Cypher writes and reads them, and no model holds them.
+A credit lands on a Ku or a PathStep and on no other node, so `LearningPath` and `Exercise`
+declare none. The names are `SUBSTANCE_COUNTERS` and `SUBSTANCE_TIMESTAMPS`
+(`core/models/curriculum.py`). No production code reads the per-node figure today: see
+[the staged counter arm](../roadmap/per-node-substance-counters.md).
 
 ### Who wrote it, and what it was made from
 

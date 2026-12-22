@@ -659,7 +659,7 @@ class AnalyticsMetricsService:
         MAGNITUDES ARE PER-LEARNER, like the selection. Every score here comes
         from ``PsService.get_user_substance_scores``, which counts THIS learner's
         six activity channels out of their own ``UserContext``. It deliberately
-        does NOT use ``Curriculum.substance_score()``: that reads counters
+        does NOT use ``PathStep.substance_score()``: that reads counters
         ``increment_substance`` writes onto the shared node with no ``user_uid``,
         so on a multi-tenant instance it reports every learner's activity on the
         material this learner happened to open.
@@ -708,7 +708,7 @@ class AnalyticsMetricsService:
 
             ``review_recommendations`` lists the engaged steps whose PERSONAL
             substance sits under the 0.5 review threshold — the threshold
-            ``Curriculum.needs_review()`` uses — least-substantiated first,
+            ``PathStep.needs_review()`` uses — least-substantiated first,
             capped at 10.
 
             It REPLACES the old ``decay_warnings`` key rather than reusing it.
@@ -827,7 +827,7 @@ class AnalyticsMetricsService:
                 by_domain[domain]["total_substance"] += substance
 
                 # This learner's substance is under the 0.5 threshold
-                # Curriculum.needs_review() uses. Not a decay prediction — there
+                # PathStep.needs_review() uses. Not a decay prediction — there
                 # is no personal clock to predict from — so this carries no
                 # days-until field at all rather than one pinned at 0.
                 if substance < 0.5:

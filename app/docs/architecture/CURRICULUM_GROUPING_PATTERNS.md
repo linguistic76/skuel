@@ -1,6 +1,6 @@
 ---
 title: "Curriculum Grouping Patterns: KU, PS, LP + MOC Organization"
-updated: 2026-12-20
+updated: 2026-12-22
 status: current
 category: architecture
 tags: [architecture, curriculum, grouping, patterns, moc, montessori]
@@ -297,7 +297,7 @@ structural relationship as a sub-goal under a parent goal. This is why:
 
 **Why Exercise inherits from Curriculum:**
 
-Exercise shares substance tracking, learning metadata, and confidence fields with PathStep
+Exercise shares learning metadata and the confidence field with PathStep
 and LearningPath — that is the only reason they share the `Curriculum` base class. Shared
 base class does not mean structural peers.
 

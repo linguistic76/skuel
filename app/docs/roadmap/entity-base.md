@@ -106,7 +106,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | **done** (#1886; [§ Row 5](#row-5-the-vector-leaves-the-model)) |
 | 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live nodes of a person's own content. | nothing (ruled 2026-12-22) | **done** (#1889; [§ Row 6](#row-6-domain-with-no-default-category)) |
 | 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | **done** (#1890; [§ Row 7](#row-7-content-summary-word_count)) |
-| 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | in review (#1892; [§ Row 8](#row-8-parent_entity_uid-created_by)) |
+| 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | **done** (#1892; [§ Row 8](#row-8-parent_entity_uid-created_by)) |
 | 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | open |
 | 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | open |
 | 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | open |
@@ -621,6 +621,55 @@ is stored; the two API answers). `tests/integration/migrations/test_entity_base_
 an entry, a path and a revised exercise). Row 7's three review findings are fixed here: the
 fixture's ownership comes from `EntityType.is_user_owned()`, the parametrized frontmatter is
 `dict[str, str]`, and a seed comment says what the node holds.
+
+## Row 9: the substance counters
+
+Ruled 2026-12-22 (question 6): the ten counters and their methods move from `Curriculum` to
+`PathStep`.
+
+**The table, read on `4b4098e33`.** Ten names: five counts (`times_applied_in_tasks`,
+`times_practiced_in_events`, `times_built_into_habits`, `times_reflected_in_entries`,
+`choices_informed_count`) and the stamp of each one's latest credit.
+
+| Type | Set | Read |
+|---|---|---|
+| PathStep | By `KuBackend.increment_substance` and its batch twin: a credit that names the step, or a Ku the step composes. | By the step's own methods (`substance_score()`, `needs_review()`, `get_substantiation_summary()` and five more), which no production code calls: [the staged counter arm](per-node-substance-counters.md). |
+| Ku | By the same two statements, on a credit that names the Ku. Node state: no model holds them. | In Cypher only. |
+| LearningPath | Never: the increment matches `:Ku` or `:PathStep` and no other node. | Never. |
+| Exercise | Never, for the same reason. | Never. |
+
+**The live graph, read-only, 2026-12-22.** 38 of 121 Kus and 15 of 25 PathSteps hold a counter
+(`times_applied_in_tasks` and `times_reflected_in_entries`, with their stamps). No node of any
+other type holds one of the ten, nor either key of the score's cache.
+
+**What changed.**
+
+- The ten fields, the score's cache pair and the eleven methods that read them are declared
+  on `PathStep`. `Curriculum` adds 12 fields to `Entity` (confidence and the learning
+  metadata), and `LearningPath` and `Exercise` hold no counter and no substance method.
+- `SUBSTANCE_COUNTERS` and `SUBSTANCE_TIMESTAMPS` stay where `Ku` and `PsService` read them
+  (`core/models/curriculum.py`); a Ku registers them as node state, as before.
+- The stored-key script gains no entry: the live graph holds none of the ten on a type that
+  does not hold it. Its type selector now spares a key a type registers as node state
+  (`types_not_holding`): listed with the old selector, a counter would have been taken off
+  every Ku.
+
+**What a page or a read answers differently.**
+
+| Where | Before | After |
+|---|---|---|
+| A LearningPath or an Exercise in JSON | ten counters at 0 or `null`, and the two cache keys at `null` | the twelve keys are absent (a path answers 29 keys, was 41; an exercise 36, was 48) |
+| A PathStep, in JSON or on a page | | unchanged |
+| A vault file that authors a counter on a path or an exercise | stored | the file is refused against that field. No vault file authors one. |
+
+**Left as it is.** The methods have no production caller and stay staged, by the 2026-08-21
+ruling the case file records. The cache pair moves with the score it caches.
+
+**Tests.** `tests/unit/test_curriculum_field_separation.py` (the ten are a step's fields and
+no path's, exercise's or intermediate's; the methods are a step's), `test_node_state_registry.py`
+(a credit is a PathStep field and Ku node state), `test_curriculum_ku_hierarchy.py` (the
+substance cases build a step), and the migration test's
+`test_a_key_a_type_holds_as_node_state_is_not_taken_off_it`.
 
 ## Left out, on purpose
 

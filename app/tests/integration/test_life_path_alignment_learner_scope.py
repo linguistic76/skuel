@@ -729,7 +729,7 @@ class TestLifePathAlignmentLearnerScope:
     async def test_alignment_refuses_without_a_channel_source(self, backend):
         """No learner activity source, no per-learner figure — refuse.
 
-        The fallback would be ``Curriculum.substance_score()``, i.e. reporting
+        The fallback would be ``PathStep.substance_score()``, i.e. reporting
         the corpus-global number under a per-learner heading. That is the defect
         this module guards; it must not be reachable through an unwired
         dependency.

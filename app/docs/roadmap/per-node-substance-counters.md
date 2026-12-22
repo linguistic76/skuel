@@ -1,6 +1,6 @@
 ---
 title: "Per-Node Substance Counters — the Unread Arm"
-updated: 2026-09-05
+updated: 2026-12-22
 status: "staged (ruled keep staged)"
 registered: 2026-08-21
 ruled: 2026-08-21
@@ -14,11 +14,11 @@ check: "git grep -n \"get_substantiation_gaps\\|is_well_practiced\" -- ui/ adapt
 
 **Registered finding, kept staged by Mike's ruling.** The substance-write-grain
 census established: the per-node counter arm (`times_*` ×5 + last-date ×5 on
-`Curriculum`) has **zero production readers**. All 8 counter-derived model
+`PathStep`, where the Entity-base arc's row 9 moved them from `Curriculum`) has **zero production readers**. All 8 counter-derived model
 methods (`substance_score`, `is_theoretical_only`, `is_well_practiced`,
 `needs_more_practice`, `get_substantiation_gaps`, `needs_review`,
 `days_until_review_needed`, `get_substantiation_summary` —
-`core/models/curriculum.py`) have no production caller; no code reads the
+`core/models/pathways/path_step.py`) have no production caller; no code reads the
 counter fields directly. Every live substance read is the OTHER arm — per-user
 channel maps (`calculate_user_substance`, `zpd_backend`, analytics — #1033
 switched the last reader deliberately: "the corpus-global figure this metric
