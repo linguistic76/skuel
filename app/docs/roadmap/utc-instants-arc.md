@@ -1302,21 +1302,43 @@ Scope: the entity and model default factories (`default_factory=datetime.now`: 3
 2026-12-20; 47 when the arc was ruled, 7 of them on DTOs, which are gone — ADR-092) use
 `now_utc`; the parse boundary (`from_neo4j_node`, `convert_neo4j_datetime`,
 `to_native_datetime`) returns aware UTC for every `datetime` field; the mapper writes an aware stamp
-as a `+00:00` string (R5: still a string). Also one request parse boundary (registered by #1488's
-Codex round 3): `_CompletionMixin.track_habit` (`POST /api/habits/track`) parses a string
-`completion_date` with `datetime.fromisoformat`, so a bare `"YYYY-MM-DD"` — the shape
-`TrackHabitRequest` carries — becomes naive midnight, read as UTC: west of UTC that is the
-previous local day, so the completion's day (streaks, the derived adherence's weekday / weekend,
-window and creation-day cuts, and — since HA-2 — `last_completed` as `habit_overdue` reads it, so
-a daily habit tracked that way reads at risk a day early) is a day early. `POST /api/habits/track`
-has no UI caller, but the parse has one: the calendar's per-day complete door
-(`POST /cal/habit/{uid}/complete`, "Mark Complete" in the item-details modal the calendar and
-the Today page open) reaches it through `CalendarService.record_habit_occurrence`, which hands
-`track_habit` the day as a bare `"YYYY-MM-DD"`. Measured 2026-12-22 through that service method
-on the integration graph: in `America/Vancouver` the completion is stored at the day's UTC
-midnight, the calendar reads the day as pending, and a second call fails; in `UTC` and in
-`Asia/Tokyo` the day reads done and a second call answers the first completion. A bare day takes the method's own `date` branch
-(`local_day_bounds` in the user's zone); a string with a time stays an instant.
+as a `+00:00` string (R5: still a string).
+
+**Done ahead of the row (2026-12-22, #1902): the one request parse boundary registered here**
+(by #1488's Codex round 3). `_CompletionMixin.track_habit` reads its request's `completion_date`,
+a string: a day with no time is that day's first instant in the user's zone (its midnight on
+the user's wall clock, `from_wall_clock`), and a string with a time is the instant it names, as
+written. The
+rule is in the method's docstring (`core/services/habits/_completion_mixin.py`). The method had
+read every string with `datetime.fromisoformat`, so a bare `"YYYY-MM-DD"` — the shape the
+calendar's door hands it, and one `TrackHabitRequest`'s `date` may carry — became naive
+midnight, read as UTC: west of UTC the previous local day, for the
+completion's day and for what that day feeds (the streak, `last_completed` as `habit_overdue`
+reads it, the derived adherence's weekday / weekend, window and creation-day cuts). The doors:
+`POST /api/habits/track`, which has no UI caller, and the calendar's per-day complete door
+(`POST /cal/habit/{uid}/complete`, "Mark Complete" in the item-details modal the calendar and the
+Today page open), through `CalendarService.record_habit_occurrence`. The method's `date` branch
+had no caller (the request model types the field `str`, and refuses a `date`), and is gone.
+
+Measured through `record_habit_occurrence` on the integration graph, the process on UTC, the day
+completed at a local time whose UTC day is another day where the zone has one:
+
+| Zone | Before | After |
+|---|---|---|
+| `America/Vancouver` | stored at the day's UTC midnight; the calendar reads the day pending; a second call fails | stored at the day's first instant there; the day reads done, the days beside it pending; a second call answers the first completion and writes nothing |
+| `UTC` | the day reads done; a second call answers the first | the same, the same stamp |
+| `Asia/Tokyo` | stored at the day's UTC midnight, 09:00 there; the day reads done; a second call answers the first | stored at the day's first instant there; the same reads |
+
+Over HTTP for a Vancouver learner, late on a day UTC has already left: the daily plan
+(`GET /api/context/next-action`) and the Insights "right now" card name the habit, and neither
+names it once the day is completed at the calendar's door. A day completed at the door after an
+evening kept as it happened extends the streak to two; a weekends habit completed for a Saturday
+and a weekdays habit completed for a Monday each count one kept day (both read none before). At
+`POST /api/habits/track` a string with a time is stored as it was sent, with or without an
+offset, before and after. The tests: `tests/unit/services/habits/test_track_habit_completion_date.py`,
+`tests/integration/test_habit_completion_bare_day_in_user_zone.py`. The live graph, read-only on
+2026-12-22, held one completion, at its day's first instant in its owner's zone: no stored stamp
+is on the wrong day.
 
 **Acceptance:** no `default_factory=datetime.now` remains; a model written and read back carries
 aware UTC stamps; an integration test reads a mixed column (offset-less UTC string, `+00:00` string,

@@ -306,7 +306,10 @@ class TrackHabitRequest(BaseModel):
     completion_date: str | None = Field(
         default=None,
         validation_alias="date",
-        description="Date of completion (ISO format, default: today)",
+        description=(
+            "When the habit was completed: an ISO date (that day in the user's zone) or an "
+            "ISO datetime (that instant); default: now"
+        ),
     )
     value: int = Field(default=1, ge=1, le=5, description="Quality/value rating (1-5)")
     notes: str | None = Field(default=None, max_length=500, description="Optional completion notes")

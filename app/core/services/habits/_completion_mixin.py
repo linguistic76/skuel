@@ -10,13 +10,13 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit_update_intent import HabitUpdateIntent
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import as_stored_clock, day_of, local_day_bounds, today_in
+from core.utils.timestamp_helpers import day_of, from_wall_clock, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -56,23 +56,27 @@ class _CompletionMixin:
         """
         Track/record a habit completion using typed request object.
 
+        The request's ``completion_date`` decides the instant the completion is
+        stamped at. A day with no time (``"2027-01-06"``) is that day's first
+        instant in the user's zone, so the completion falls on the day that was
+        named wherever the user is. A string that carries a time is the instant
+        it names, as written. No date is now.
+
         Args:
             request: TrackHabitRequest containing habit_uid, completion_date, value, notes
 
         Returns:
             Result with the completion record
         """
-        # Parse date - default to now if not provided (explicit at boundary)
         if request.completion_date:
-            if isinstance(request.completion_date, str):
+            try:
+                day = date.fromisoformat(request.completion_date)
+            except ValueError:
+                # Not a day alone: the string names an instant, or nothing (it raises).
                 completed_at = datetime.fromisoformat(request.completion_date)
-            elif isinstance(request.completion_date, date):
-                # A date-only completion is stamped at its day's first instant in
-                # the user's zone, read on the stored clock like every naive stamp.
-                day_start, _ = local_day_bounds(request.completion_date, current_zone())
-                completed_at = as_stored_clock(day_start)
             else:
-                completed_at = datetime.now()
+                # The day's midnight on the user's wall clock, as a naive stamp is stored.
+                completed_at = from_wall_clock(datetime.combine(day, time.min), current_zone())
         else:
             # Explicit default at boundary - caller decides "now"
             completed_at = datetime.now()

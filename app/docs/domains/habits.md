@@ -397,6 +397,13 @@ result = await habits_service.completions.record_completion(
 )
 ```
 
+**By its day, or by its instant.** The two request doors — `POST /api/habits/track`, and
+the calendar's `POST /cal/habit/{uid}/complete` through
+`CalendarService.record_habit_occurrence` — reach the writer above through
+`HabitsService.track_habit`, which decides `completed_at` from the request's date. Its
+docstring holds the rule (`core/services/habits/_completion_mixin.py`): a day with no time is
+a day in the user's zone, a string with a time is an instant.
+
 **`HabitCompletion` is user-owned.** `user_uid` is a required field, so the
 property is written AND `_create_node` writes the
 `(User)-[:OWNS]->(:HabitCompletion)` edge with it — the property==`:OWNS`
