@@ -1,6 +1,6 @@
 ---
 title: User Architecture — User Model, Auth, Roles, and UserContext
-updated: 2026-12-20
+updated: 2026-12-22
 status: current
 category: architecture
 tags:
@@ -314,6 +314,13 @@ no rate (quarterly, yearly, one-time, or nothing due yet) is left out of the map
 averaged, and the at-risk rule judges it on lateness alone. A section missing those rows raises;
 it is never read as 0.0. The same number is what a `Habit` read through `HabitsService` carries as
 its derived `success_rate`. Design: `/docs/roadmap/habit-completion-persistence-bundle.md`.
+
+The same rows sort the active habits at both depths (`populate_habit_kinds`): `daily_habits`
+holds those recurring daily, on weekdays or on weekends, `weekly_habits` those recurring weekly
+or every two weeks, and `keystone_habits` those marked as an identity habit (the row's
+`is_identity_habit`). A habit of another recurrence, or of none, is in neither cadence list.
+Each list keeps the order of `active_habit_uids`. The workload score counts `daily_habits`
+beside the active tasks and today's events.
 
 | Method | What it populates | Path |
 |--------|-------------------|------|

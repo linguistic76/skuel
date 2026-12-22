@@ -310,6 +310,7 @@ def _row(
         "status": "active",
         "last_completed": None,
         "recurrence_end_date": None,
+        "is_identity_habit": False,
     }
 
 
@@ -430,6 +431,7 @@ def _risk_row(
             if ends_days_ago is not None
             else None
         ),
+        "is_identity_habit": False,
     }
 
 
