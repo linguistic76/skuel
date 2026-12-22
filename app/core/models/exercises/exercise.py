@@ -39,7 +39,7 @@ Terminology
 - EntryReport = the teacher's or AI's response to the UserEntry
 
 Hierarchy:
-    Entity (16 fields)
+    Entity (13 fields)
     └── Curriculum(Entity) +24 fields
         └── Exercise(Curriculum) + exercise-specific fields
 

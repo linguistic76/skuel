@@ -408,7 +408,7 @@ reuses the uid — node, grounding edges, MOC/manual links, and `created_at` all
 survive; the sync reports it in `moves` / `moves_detected`, not a delete + a
 create. **Lexical
 similarity** (rename + edit *in the same sync*): over the exact pass's
-residual, the gone node's last-ingested body (`Entity.content`) is compared
+residual, the gone node's last-ingested body (`UserEntry.content`) is compared
 against each new markdown file's resolved content (frontmatter `content:`
 wins, else the body — the same resolution ingestion applies) with word-shingle
 Jaccard; only a MUTUAL best match at or above `SIMILARITY_MOVE_THRESHOLD`

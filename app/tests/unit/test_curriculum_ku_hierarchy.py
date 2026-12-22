@@ -94,20 +94,17 @@ class TestCurriculumKuCreation:
         assert cu.last_choice_informed_date is None
 
     def test_inherits_entity_fields(self):
-        """Curriculum inherits Entity identity/content/status fields (no user_uid)."""
+        """Curriculum inherits Entity identity/status fields (no user_uid)."""
         cu = _curriculum(
             uid="ku_test",
             title="Test",
             domain=Domain.TECH,
-            content="Some content",
             tags=("python", "testing"),
         )
         # Curriculum is a shared type — user_uid only exists on UserOwnedEntity subclasses
         assert not hasattr(cu, "user_uid")
         assert cu.domain == Domain.TECH
-        assert cu.content == "Some content"
         assert cu.tags == ("python", "testing")
-        assert cu.word_count == 2  # "Some content"
 
 
 # =========================================================================

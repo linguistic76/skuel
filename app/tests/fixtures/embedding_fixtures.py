@@ -151,7 +151,7 @@ def mock_vector_search_service():
                     f"{label.lower()}.similar_{i}",
                     f"Similar {label} {i}",
                     model=model,
-                    content=f"Content {i}",
+                    description=f"Content {i}",
                     **owner,
                 ),
                 score=0.9 - (i * 0.1),  # Descending scores

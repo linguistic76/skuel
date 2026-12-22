@@ -34,9 +34,6 @@ def entity_to_response(entity: Entity) -> dict[str, Any]:
         "updated_at": entity.updated_at.isoformat(),
         "metadata": entity.metadata,
         "visibility": entity.visibility.value,
-        "content": entity.content,
-        "summary": entity.summary,
-        "word_count": entity.word_count,
         "tags": list(entity.tags) if entity.tags else [],
         "is_user_owned": entity.is_user_owned,
         "is_derived": entity.is_derived,
@@ -47,6 +44,8 @@ def entity_to_response(entity: Entity) -> dict[str, Any]:
     if isinstance(entity, UserEntry):
         response.update(
             {
+                "content": entity.content,
+                "word_count": entity.word_count,
                 "original_filename": entity.original_filename,
                 "file_size": entity.file_size,
                 "file_type": entity.file_type,

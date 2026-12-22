@@ -45,21 +45,19 @@ def test_category_card_loads_its_curriculum_fragment_into_the_host_target() -> N
 
 def test_recommendation_card_links_to_the_path_step_detail_page() -> None:
     """A recommendation is a PathStep; its door is `/explore/ps/{uid}`, never the Ku route."""
-    step = PathStep(uid="ps.sel.knowing-yourself", title="Knowing yourself", summary="s")
+    step = PathStep(uid="ps.sel.knowing-yourself", title="Knowing yourself")
     html = to_xml(AdaptiveKUCard(step))
     assert 'href="/explore/ps/ps.sel.knowing-yourself"' in html
     assert "/explore/ku/" not in html
 
 
 def test_recommendation_card_shows_the_level_its_file_authored() -> None:
-    step = PathStep(
-        uid="ps.sel.levelled", title="Levelled", summary="s", learning_level=LearningLevel.ADVANCED
-    )
+    step = PathStep(uid="ps.sel.levelled", title="Levelled", learning_level=LearningLevel.ADVANCED)
     assert "Advanced" in to_xml(AdaptiveKUCard(step))
 
 
 def test_recommendation_card_claims_no_level_its_file_did_not_author() -> None:
-    step = PathStep(uid="ps.sel.unlevelled", title="Unlevelled", summary="s")
+    step = PathStep(uid="ps.sel.unlevelled", title="Unlevelled")
     html = to_xml(AdaptiveKUCard(step))
     assert not any(level.value.title() in html for level in LearningLevel)
 

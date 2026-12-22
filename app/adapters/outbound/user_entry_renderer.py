@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 def render_user_entry_md(entry: UserEntry) -> str:
     """Render one UserEntry as a Markdown document."""
     lines: list[str] = [f"# {entry.title or entry.uid}", ""]
-    description = entry.description or entry.summary or ""
+    description = entry.description or ""
     if description:
         lines += [description, ""]
     body = entry.content or ""

@@ -37,6 +37,7 @@ class LearningPath(Curriculum, entity_type=EntityType.LEARNING_PATH):
     # PATH CONFIGURATION
     # =========================================================================
     path_type: LpType | None = None
+    summary: str | None = None  # A short account of the path, as its vault file authors it
     outcomes: tuple[str, ...] = ()  # Expected learning outcomes
     checkpoint_week_intervals: tuple[int, ...] = ()  # Milestone week intervals
     estimated_hours: float | None = None  # Estimated total hours for this path
@@ -56,7 +57,7 @@ class LearningPath(Curriculum, entity_type=EntityType.LEARNING_PATH):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the learning path."""
-        text = self.description or self.content or self.summary or ""
+        text = self.description or self.summary or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."

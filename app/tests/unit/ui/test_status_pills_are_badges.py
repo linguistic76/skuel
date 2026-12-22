@@ -86,7 +86,7 @@ def test_ai_report_pill() -> None:
         user_uid="user_student",
         status=EntityStatus.COMPLETED,
         processor_type=ReportSource.LLM,
-        content="Good work.",
+        processed_content="Good work.",
         subject_uid="ue_1",
     )
     tokens = _pill(to_xml(render_report_item(report)), "AI")

@@ -245,14 +245,14 @@ class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the habit."""
-        text = self.description or self.routine or self.summary or ""
+        text = self.description or self.routine or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."
 
     def explain_existence(self) -> str:
         """Explain why this habit exists."""
-        return self.description or self.routine or self.summary or f"habit: {self.title}"
+        return self.description or self.routine or f"habit: {self.title}"
 
     @property
     def category(self) -> str | None:

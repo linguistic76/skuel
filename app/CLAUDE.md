@@ -163,7 +163,7 @@ types (2+10+11+2) so they check themselves; `EntityType.<T>.content_origin()` is
 
 **Domain-First Model Hierarchy:**
 ```
-Entity (16 fields: uid, entity_type, title, description, status, tags, ...; a node's vector is node state, no model holds it)
+Entity (13 fields: uid, entity_type, title, description, status, tags, ...; a node's vector is node state, no model holds it; a body, a summary and a word count are fields of the types that hold one)
 +-- UserOwnedEntity(Entity) — Task, Goal, Habit, Event, Choice, Principle, LifePath, ActivityReport, UserEntry, EntryReport
 +-- Ku(Entity) — atomic knowledge unit (nous, aliases, sel_category, complexity; former namespace/ku_category/source fully removed 2026-07-06)
 +-- Curriculum(Entity) +24 fields → PathStep, LearningPath, Exercise

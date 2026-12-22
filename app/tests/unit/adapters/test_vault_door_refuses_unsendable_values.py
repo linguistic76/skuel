@@ -43,13 +43,16 @@ def _nested(depth: int) -> dict[str, Any]:  # boundary: a JSON object
 
 
 def _step(uid: str, metadata: object) -> dict[str, Any]:  # boundary: a prepared file
-    return prepare_entity_data(
+    prepared = prepare_entity_data(
         EntityType.PATH_STEP,
         {"type": "lesson", "title": "T", "uid": uid, "metadata": metadata},
         "body",
         Path("t.md"),
         INGESTION_TEST_OWNER,
     )
+    # The sync moves a chunked type's body into its content chunks before the upsert.
+    prepared.pop("content", None)
+    return prepared
 
 
 @pytest.mark.parametrize(
@@ -118,6 +121,7 @@ def test_a_list_of_objects_is_checked_as_json_text() -> None:
         Path("t.md"),
         INGESTION_TEST_OWNER,
     )
+    ku.pop("content", None)
 
     items, refused = prepare_batch_items([ku], Ku)
 

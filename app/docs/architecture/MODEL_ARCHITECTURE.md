@@ -57,9 +57,10 @@ An Entity is a thing a user or the curriculum authors, or a record made for a us
 ### Domain Models (Frozen Dataclasses)
 
 ```
-Entity (16 fields: uid, title, entity_type, parent_entity_uid, domain, created_by, content,
-│       summary, description, word_count, status, visibility, tags, created_at, updated_at,
-│       metadata. A node's vector is node state, not a field: no model holds it)
+Entity (13 fields: uid, title, entity_type, parent_entity_uid, domain, created_by,
+│       description, status, visibility, tags, created_at, updated_at, metadata.
+│       A node's vector is node state, not a field: no model holds it. A body, a summary
+│       and a word count are fields of the types that hold one: see below)
 │
 ├── UserOwnedEntity (+user_uid, +priority; visibility defaults to PRIVATE)
 │   ├── Task ──────────── + due_date, scheduled_date, completion_date, duration_minutes, …
@@ -107,6 +108,18 @@ One field cannot: `status`, whose default depends on another field (`self.entity
 `Entity.domain` is the category of an entity: what it is about. It is one of the subject areas (`Domain.subject_areas()`: tech, health, personal, spiritual and the rest) or `None`. An entity nobody categorised holds none and stores no `domain` property; a grouping by category files it under `NO_CATEGORY_LABEL`. The system members of `Domain` (knowledge, tasks, goals, …) name a kind of entity, never a category: `EntityType.kind_domain()` answers those.
 
 A Goal and a Choice take a category at their doors. Their request fields are typed `Category` (`core/models/request_base.py`), which refuses a system domain with a 400, and their forms offer "No category" and the subject areas (`category_select`, `ui/patterns/activity_form_helper.py`). A vault file authors `domain:` on any type, and the vault door refuses a system domain against its field (`validate_entity_data`). On an edit form a stored value that is no category stays selected and labelled, so a save is refused with the list and never clears it unasked.
+
+### The body, the summary and the word count
+
+Three fields belong to the types that hold one, and to no other:
+
+| Field | Declared on | What it holds |
+|-------|-------------|---------------|
+| `content` | `UserEntry`, `Resource` | The text a person wrote or uploaded; the body of a resource's vault file. A PathStep's or a Ku's body is not on the model: the sync moves it into the node's content chunks (`UniversalNeo4jBackend.get_content` reads it back). |
+| `summary` | `LearningPath` | A short account of the path, as its vault file authors it. |
+| `word_count` | `UserEntry`, `PathStep`, `Ku` | The words of an entry's `content`, counted when the entry is built; the words of a step's or a Ku's body, counted by the sync as it moves the body out. |
+
+A report's text is its `processed_content`. A vault file that authors one of the three on a type that does not declare it is refused against that field, as any key naming no field is. Every type's `get_summary()` and `explain_existence()` read only fields the type holds.
 
 ### Stored Models Outside `Entity`
 

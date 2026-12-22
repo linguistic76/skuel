@@ -700,7 +700,7 @@ class TestUserContextBuilder:
                     entity_type: 'ku',
                     uid: $uid,
                     title: 'Test Knowledge',
-                    content: 'Test content',
+                    description: 'Test content',
                     created_at: datetime(),
                     updated_at: datetime()
                 })

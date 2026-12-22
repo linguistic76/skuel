@@ -426,7 +426,7 @@ class TestGetForUser:
             author_uid=TEACHER_UID,
             status=EntityStatus.COMPLETED,
             processor_type=ReportSource.HUMAN,
-            content="Solid work.",
+            processed_content="Solid work.",
             subject_uid=SUBMISSION_UID,
         )
         owned = EntryReportForOwner(
@@ -497,7 +497,7 @@ class TestListForSubmission:
             status=EntityStatus.COMPLETED,
             processor_type=ReportSource.LLM,
             assessment_outcome=AssessmentOutcome.AI_EVALUATED,
-            content="AI notes",
+            processed_content="AI notes",
             subject_uid=SUBMISSION_UID,
         )
         teacher_report = EntryReport(
@@ -507,7 +507,7 @@ class TestListForSubmission:
             user_uid=TEACHER_UID,
             status=EntityStatus.COMPLETED,
             processor_type=ReportSource.HUMAN,
-            content="Teacher notes",
+            processed_content="Teacher notes",
             subject_uid=SUBMISSION_UID,
         )
         backend = _make_entry_report_backend()

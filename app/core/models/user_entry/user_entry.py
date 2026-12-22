@@ -140,6 +140,10 @@ class UserEntry(UserOwnedEntity, entity_type=EntityType.USER_ENTRY):
     processing_started_at: datetime | None = None
     processing_completed_at: datetime | None = None
     processing_error: str | None = None
+    # The text the person wrote or uploaded, as they wrote it.
+    content: str | None = None
+    # The number of words in ``content``, counted when the entry is built.
+    word_count: int = 0
     processed_content: str | None = None
     processed_file_path: str | None = None
     instructions: str | None = None  # Pipeline-specific instructions (e.g. LLM prompt)
@@ -192,6 +196,12 @@ class UserEntry(UserOwnedEntity, entity_type=EntityType.USER_ENTRY):
     # authored, and a living note carries neither.
     submitted_from_uid: str | None = None
     submission_fingerprint: str | None = None
+
+    def __post_init__(self) -> None:
+        """Count the words of ``content`` when no count was given, then delegate."""
+        if self.word_count == 0 and self.content:
+            object.__setattr__(self, "word_count", len(self.content.split()))
+        super().__post_init__()
 
     # =========================================================================
     # HELPERS
@@ -252,7 +262,7 @@ class UserEntry(UserOwnedEntity, entity_type=EntityType.USER_ENTRY):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of content (body text or processed content)."""
-        text = self.content or self.processed_content or self.summary or ""
+        text = self.content or self.processed_content or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."
@@ -261,8 +271,6 @@ class UserEntry(UserOwnedEntity, entity_type=EntityType.USER_ENTRY):
         """Explain why this entry exists (pipeline-aware)."""
         if self.description:
             return self.description
-        if self.summary:
-            return self.summary
         return f"UserEntry(pipeline={self.pipeline.value}): {self.title}"
 
     # =========================================================================

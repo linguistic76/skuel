@@ -140,30 +140,24 @@ class PsBundle:
 
     @property
     def curriculum_context_text(self) -> str:
-        """Concatenated PathStep content + Resource references for LLM context.
+        """The cited resources, as references for LLM context.
 
         Used by ResponseGenerator when the pedagogical move needs the curriculum
-        as reference (e.g., SCAFFOLD, REDIRECT_TO_CURRICULUM).
+        as reference (e.g., SCAFFOLD, REDIRECT_TO_CURRICULUM), so Askesis can
+        name cited material (books, talks, films) in conversations.
 
-        Includes resource summaries after step content so Askesis can
-        reference cited material (books, talks, films) in conversations.
+        A step's lesson body is not in this text: it is held as the step's
+        content chunks, not on the ``PathStep`` model.
 
         Truncated to AskesisTokenBudget.MAX_CURRICULUM_CHARS to prevent
-        exceeding LLM context windows when the bundle has many PathSteps.
+        exceeding LLM context windows when the bundle cites many resources.
         """
         from core.constants import AskesisTokenBudget
         from core.utils.text_truncation import truncate_to_budget
 
-        # Primary step content first
         parts: list[str] = []
-        if self.path_step.content:
-            parts.append(f"## {self.path_step.title}\n\n{self.path_step.content}")
-        # Then related steps
-        parts.extend(
-            f"## {step.title}\n\n{step.content}" for step in self.related_steps if step.content
-        )
 
-        # Append resource references — compact summaries, not full content
+        # Resource references: compact summaries, not full content
         if self.resources:
             resource_parts = []
             for resource in self.resources:

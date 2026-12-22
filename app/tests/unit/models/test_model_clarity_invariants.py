@@ -214,7 +214,7 @@ def test_leaf_entities_register_via_init_subclass_with_derived_defaults_and_guar
     with pytest.raises(TypeError):
         registry[EntityType.TASK] = Entity  # type: ignore[index]
 
-    custom_post_init_classes = {"Exercise", "FormTemplate", "Ku", "PathStep"}
+    custom_post_init_classes = {"Exercise", "FormTemplate", "Ku", "PathStep", "UserEntry"}
     for entity_type, model_cls in registry.items():
         assert model_cls.ENTITY_TYPE is entity_type
 

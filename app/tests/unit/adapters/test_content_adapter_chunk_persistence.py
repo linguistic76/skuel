@@ -186,7 +186,7 @@ async def test_default_store_clears_inline_body():
 
 @pytest.mark.asyncio
 async def test_clear_inline_body_false_preserves_entity_content():
-    """UserEntry (canon P3): Entity.content stays load-bearing for /gradebook
+    """UserEntry (canon P3): UserEntry.content stays load-bearing for /gradebook
     and the journal digest — the upsert must never strip it (Codex P1 #615)."""
     conn = _FakeConnection(responses=_create_responses(2))
     adapter = Neo4jContentAdapter(conn)

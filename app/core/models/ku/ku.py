@@ -9,7 +9,7 @@ narrative. Extends Entity directly (not Curriculum — no learning metadata).
 Ku = Unit of Truth/Reference. PathStep = Unit for Learning.
 
 Hierarchy:
-    Entity (16 fields)
+    Entity (13 fields)
     └── Ku(Entity) +6 fields  ← EntityType.KU (this file)
 
 UID Format (flat, opaque — identity not classification, ADR-013):
@@ -62,6 +62,9 @@ class Ku(Entity, entity_type=EntityType.KU):
     # KU-SPECIFIC FIELDS
     # =========================================================================
     aliases: tuple[str, ...] = field(default_factory=tuple)  # alternative names
+    # The number of words in the body, counted by the vault sync when it moves the
+    # body into the Ku's content chunks.
+    word_count: int = 0
     sel_category: SELCategory | None = None  # SEL competency this Ku belongs to
     # How demanding the concept is, as its curriculum file authored it. ``None`` =
     # not authored — never a stand-in level, unlike Curriculum's MEDIUM default.

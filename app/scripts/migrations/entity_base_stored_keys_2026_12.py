@@ -10,11 +10,14 @@ off, on a person's word.
 
 Each entry of ``REMOVALS`` names one key, the entity types it leaves, and (when
 only one stored value is unwanted) that value. A field declared on fewer types
-is one more entry here.
+is one more entry here, its types read from the models: every type whose model
+declares no field of that name.
 
 The census (no flag) prints, per entry and per type, how many nodes hold the
-key; its own statements only read. ``--confirm`` removes the key from those
-nodes and prints the census again, which must read 0. A second run finds
+key and how many of those hold more than an empty value (text, or a number
+above 0), which the removal takes too; its own statements only read.
+``--confirm`` removes the key from those nodes and prints the census again,
+which must read 0. A second run finds
 nothing: the script is safe to run again. It writes no ``:MigrationRecord`` of
 its own: a leftover key breaks no read, so no boot guard waits on this.
 
@@ -31,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import re
 import sys
 import uuid
@@ -41,6 +45,7 @@ from core.utils.process_clock import pin_process_clock_to_utc
 
 pin_process_clock_to_utc()  # before any clock read (ADR-089)
 
+from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import Domain, EntityType
 from core.models.enums.neo_labels import NeoLabel
 
@@ -85,7 +90,11 @@ class Removal:
         return f"MATCH (n:{_ENTITY}) WHERE n.entity_type IN $types AND {self._held()}"
 
     def census_query(self) -> str:
-        return f"{self._where()} RETURN n.entity_type AS type, count(n) AS nodes ORDER BY type"
+        return (
+            f"{self._where()} RETURN n.entity_type AS type, count(n) AS nodes, "
+            f"sum(CASE WHEN n.{self.key} IN ['', 0] THEN 0 ELSE 1 END) AS not_empty "
+            "ORDER BY type"
+        )
 
     def remove_query(self) -> str:
         """Remove the key from each node that still holds it once its lock is taken.
@@ -113,12 +122,36 @@ class Removal:
         return f"{self.key}{suffix}"
 
 
+def types_not_declaring(key: str) -> tuple[EntityType, ...]:
+    """Every entity type whose model declares no field named ``key``."""
+    return tuple(
+        entity_type
+        for entity_type, model in ENTITY_TYPE_CLASS_MAP.items()
+        if key not in {field.name for field in dataclasses.fields(model)}
+    )
+
+
 REMOVALS: tuple[Removal, ...] = (
     Removal(
         key="domain",
         types=tuple(EntityType),
         only_value=Domain.KNOWLEDGE.value,
         why="'knowledge' names a kind of entity, never a category: no door accepts it",
+    ),
+    Removal(
+        key="content",
+        types=types_not_declaring("content"),
+        why="a body kept on the node is a field of an entry and a resource only",
+    ),
+    Removal(
+        key="summary",
+        types=types_not_declaring("summary"),
+        why="a summary is a field of a learning path only",
+    ),
+    Removal(
+        key="word_count",
+        types=types_not_declaring("word_count"),
+        why="a word count is a field of an entry, a path step and a Ku only",
     ),
 )
 
@@ -139,13 +172,16 @@ async def census(driver: AsyncDriver) -> dict[str, dict[str, int]]:
         print(f"\n{removal.label()}  ({removal.why})")
         if not by_type:
             print("  no node holds it")
-        for type_name, nodes in by_type.items():
-            print(f"  {type_name}: {nodes}")
+        for row in rows:
+            held = f"  {row['type']}: {row['nodes']}"
+            if removal.only_value is None:
+                held += f"  ({row['not_empty']} hold more than an empty value)"
+            print(held)
     return counts
 
 
 async def remove(driver: AsyncDriver) -> int:
-    """Take every listed key off its nodes; the number of nodes changed."""
+    """Take every listed key off its nodes; the number of stored values removed."""
     changed = 0
     for removal in REMOVALS:
         params: QueryParams = {**removal.params(), "lock_token": uuid.uuid4().hex}
@@ -172,7 +208,7 @@ async def main() -> int:
         print("=== BEFORE ===")
         before = await census(driver)
         total = sum(sum(by_type.values()) for by_type in before.values())
-        print(f"\nWould change: {total} node(s)")
+        print(f"\nWould remove: {total} stored value(s)")
         if not args.confirm:
             print("\nCENSUS ONLY — nothing written. Re-run with --confirm to write.")
             return 0
@@ -180,7 +216,7 @@ async def main() -> int:
             print("\nNothing to do.")
             return 0
         changed = await remove(driver)
-        print(f"\nChanged: {changed} node(s)")
+        print(f"\nRemoved: {changed} stored value(s)")
         print("\n=== AFTER ===")
         after = await census(driver)
         if any(after.values()):

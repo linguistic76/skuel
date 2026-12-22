@@ -9,7 +9,8 @@ types. A User owns Entities, a Group is a set of users, and an Askesis record is
 a user's settings: each has a frozen model of its own and is no Entity.
 
 ``Entity`` is the base frozen dataclass of the 25 EntityType leaf models. It
-declares 16 fields: Identity (6), Content (4), Status (1), Sharing (1), Meta (4).
+declares 13 fields: Identity (6), Description (1), Status (1), Sharing (1), Meta (4).
+A body, a summary and a word count are fields of the types that hold one.
 A node's vector is no field: it is node state (``NODE_STATE``), read in the graph.
 
 User ownership fields (user_uid, priority) live on UserOwnedEntity — the
@@ -19,7 +20,7 @@ Learning metadata, substance tracking, and curriculum-specific methods live
 on Curriculum (the intermediate class for curriculum-carrying types).
 
 Hierarchy:
-    Entity (16 fields)
+    Entity (13 fields)
     ├── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
     │   ├── Task, Goal, Habit, Event, Choice, Principle
     │   ├── UserEntry (ADR-054), EntryReport, ActivityReport
@@ -58,8 +59,8 @@ class Entity:
     for a user: it has a type, a status and a visibility. A Ku is one type
     among 25.
 
-    Declares the 16 fields every leaf inherits:
-    Identity (6), Content (4), Status (1), Sharing (1), Meta (4).
+    Declares the 13 fields every leaf inherits:
+    Identity (6), Description (1), Status (1), Sharing (1), Meta (4).
 
     User ownership (user_uid, priority) lives on UserOwnedEntity.
     Learning metadata and substance tracking live on Curriculum.
@@ -126,12 +127,9 @@ class Entity:
     created_by: str | None = None
 
     # =========================================================================
-    # CONTENT
+    # DESCRIPTION
     # =========================================================================
-    content: str | None = None  # Body text (submissions, AI output, feedback)
-    summary: str = ""  # Brief description
-    description: str | None = None  # Extended description (used by all activity domains)
-    word_count: int = 0
+    description: str | None = None  # What it is, in a sentence or a paragraph
 
     # =========================================================================
     # STATUS
@@ -177,10 +175,6 @@ class Entity:
         # Default status from EntityType (type-aware)
         if self.status is None:
             object.__setattr__(self, "status", self.entity_type.default_status())
-
-        # Compute word_count from content if not set
-        if self.word_count == 0 and self.content:
-            object.__setattr__(self, "word_count", len(self.content.split()))
 
         # Own every plain nested structure so caller edits cannot reach the entity.
         # Keep a read-only top-level view of metadata (nested containers read from

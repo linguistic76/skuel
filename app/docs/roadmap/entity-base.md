@@ -104,8 +104,8 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 3b | The base's predicates nothing calls | `is_failed`, `is_draft`, `is_archived`, `has_tag()` and `matches_domain()` are deleted from `Entity`. | nothing (ruled 2026-12-22) | **done** (#1888; [§ Row 3b](#row-3b-the-bases-predicates-nothing-calls)) |
 | 4 | The enum of domains outside `Entity` is renamed | NonKuDomain becomes `NonEntityDomain`: one mechanical rename across code, tests, docs and skills. | nothing (ruled 2026-12-22) | **done** (#1887; [§ Row 4](#row-4-the-enum-of-domains-outside-entity-is-renamed)) |
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | **done** (#1886; [§ Row 5](#row-5-the-vector-leaves-the-model)) |
-| 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live nodes of a person's own content. | nothing (ruled 2026-12-22) | in review (#1889; [§ Row 6](#row-6-domain-with-no-default-category)) |
-| 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | open |
+| 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live nodes of a person's own content. | nothing (ruled 2026-12-22) | **done** (#1889; [§ Row 6](#row-6-domain-with-no-default-category)) |
+| 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | in review (#1890; [§ Row 7](#row-7-content-summary-word_count)) |
 | 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | open |
 | 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | open |
 | 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | open |
@@ -485,6 +485,83 @@ door refuses a system domain on a Goal, a Task and a Ku; no category matches no 
 system domain stays selected on the edit form). `tests/integration/migrations/test_entity_base_stored_keys.py`
 (the census counts by type and writes nothing; the removal leaves every subject area and every other property; a second run finds nothing; a Task
 created through the production backend stores no `domain`).
+
+## Row 7: `content`, `summary`, `word_count`
+
+Ruled 2026-12-22 (question 2): each field is declared only on the types that use it; a
+one-shot script with a dry run takes the key off the other types' nodes.
+
+**The table, read on `bea1794ab`** (a trace of both test tiers for named reads and non-empty
+writes, the sync's dict writes and the Cypher reads by hand, the live census of 2026-12-21 for
+what is stored).
+
+| Type | `content` | `summary` | `word_count` |
+|---|---|---|---|
+| UserEntry | **Used.** Written at every entry door; read by the entry page, the extraction pass, the report generator, the journal chat, the renderer, the sync's rename matching; embedded; a search field. Live: 39 of 77 hold text. | Read by the renderer and the recipient card. No writer. Live: 77 of 77 empty. | Counted from `content` when the entry is built. Read by the entry's API answer. Live: 39 above 0. |
+| Resource | **Used.** The body of its vault file, kept on the node; read by the resource page and embedded. Live: 14 of 14. | A last fallback on the resource page; named in the embedding map. No writer. Live: 0. | Not stored. |
+| PathStep | Not stored: the sync moves the body into the content chunks. Read in four places that never found a value. Live: 0 of 25. | Read by `get_summary`; named in the embedding map. No writer. Live: 0. | **Used.** Written by the sync; read by `PsService.get_step_stats`. Live: 22 of 25 above 0. |
+| Ku | Not stored (chunked, as PathStep). Read by the explore page's reading-minutes estimate, which never found one. Live: 0 of 121. | Named in the embedding map. Not stored. | Written by the sync. No reader. Live: 33 of 121 above 0. |
+| LearningPath | Not stored. | Authored by its vault file. Read by `get_summary`. Live: 2 of 2 with text. | Not stored. |
+| The six Activities, FormSubmission, Interaction, ActivityReport, RevisedExercise | Not stored. | Stored empty on every node. No reader. | Stored 0 on every node. No reader. |
+| Exercise, EntryReport, the six templates, FormTemplate, LifePath | Not stored. | Not stored. | Not stored. |
+
+**What changed.**
+
+- `Entity` declares none of the three (13 fields). `content` is a field of `UserEntry` and
+  `Resource`; `summary` of `LearningPath` (`None` when its file authors none); `word_count` of
+  `UserEntry` (which counts its own `content` when it is built), `PathStep` and `Ku`.
+- Every type's `get_summary()` and `explain_existence()` read only fields the type holds.
+- A read of one of the three on a type that never held it is gone: the Askesis bundle's
+  curriculum text (it is the cited resources, as it was in effect), the step page's fallback
+  to `step.content`, the explore page's reading-minutes read, the entry renderer's and the
+  recipient card's `summary`, the report card's `report.content`.
+- The embedding maps of PathStep, Ku and Resource no longer name `summary`. No vector's text
+  changes: none of the three types stores one.
+- `UserEntryUpdateRequest.summary` is deleted (no door sent it).
+- `scripts/migrations/entity_base_stored_keys_2026_12.py` gains three entries. Each takes its
+  key off the nodes of every type whose model does not declare it (the list is read from the
+  models). The census prints, per type, how many nodes hold the key and how many of those hold
+  more than an empty value.
+
+**What a page or a read answers differently.**
+
+| Where | Before | After |
+|---|---|---|
+| An entity in JSON, of a type that does not declare the field | `"content": null`, `"summary": ""`, `"word_count": 0` | the key is absent |
+| A UserEntry's API answer | `content`, `summary` (always empty), `word_count` | `content`, `word_count` |
+| A FormSubmission's API answer | the three, always empty | none of the three |
+| A LearningPath whose file authors no `summary`, in JSON | `""` | `null` |
+| `POST /api/exercises/report` | `"content": null` beside the report's uid | no `content` key (the page reloads and reads the report at its own door) |
+| A node created by the app, of a type that does not declare them | stores `summary: ""` and `word_count: 0` | stores neither |
+| A vault file that authors `summary:`, `content:` or `word_count:` on a type that does not declare it | stored | the file is refused against that field, as any key naming no field is |
+| The search card of an entity with no description | the entity's `content` | the same, for the two types that hold one |
+| Askesis' curriculum text, the step page, the explore page's reading minutes, an entry's Markdown, the recipient card | fell back to a value no node held | unchanged in effect: the fallback is gone |
+
+No file in either local vault authors one of the three on a type that does not declare it:
+two LearningPath files author `summary`, and seven PathStep files author `content:` in
+frontmatter, which the sync moves into the content chunks as it does a body.
+
+**Decided on Mike's behalf, his to reverse.** `summary` stays on LearningPath, where two live
+paths hold text. `word_count` stays on Ku, which the sync writes and nothing reads yet, and on
+UserEntry for its API answer. The script takes a key off a non-declaring type whatever it
+holds; the census shows first how many hold more than an empty value (2026-12-21: none). The
+report endpoint drops its `content` key, which only ever answered `null`.
+
+**Left as it is, filed.** Three Cypher rows still read a `summary` no node holds and answer
+`null` as before (the ready-to-learn and learning-recommendation rows of a Ku, the journal
+metadata of an entry); the prerequisite-candidate row coalesces `summary` before
+`description`. Whether Askesis' bundle should carry the lesson body is a question of its own.
+
+**The live graph.** Nothing was written. Mike runs `--confirm` when he chooses; until then the
+leftover keys are stored and read by nothing.
+
+**Tests.** `tests/unit/models/test_entity_body_fields.py` (23 cases: the declaration table;
+an entry's count; a Task node storing the three reads as a Task; a step, a Ku and a path read
+what the sync stored; the vault door refuses a file authoring one on a type without it and
+stores a path's summary and a resource's body; the entry's and the form submission's
+answers; the curriculum text). `tests/integration/migrations/test_entity_base_stored_keys.py`
+(the census counts each key on the types that do not declare it and writes nothing; the
+removal leaves each key on the types that do; a created Task stores none of the four).
 
 ## Left out, on purpose
 

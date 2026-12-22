@@ -310,9 +310,8 @@ def render_entry_report_detail(
         standing: That revision's standing (``get_revision_standing``); ``None`` without one.
     """
     title = report.title or "Entry Report"
-    # Body field varies by writer: teacher-review/AI reports store
-    # `processed_content` (create_report_node), assessments store `content`.
-    report_content = report.processed_content or report.content or ""
+    # A report's text is its `processed_content` (create_report_node).
+    report_content = report.processed_content or ""
 
     badges: list[FT] = []
     outcome = report.assessment_outcome

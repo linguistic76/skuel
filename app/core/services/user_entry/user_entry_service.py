@@ -799,7 +799,7 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
             return Result.fail(Errors.not_found("UserEntry", uid))
 
         updates: dict[str, Any] = {}
-        for attr_name in ("title", "content", "summary", "description"):
+        for attr_name in ("title", "content", "description"):
             value = getattr(request, attr_name, None)
             if value is not None:
                 updates[attr_name] = value

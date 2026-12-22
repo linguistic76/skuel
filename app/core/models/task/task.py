@@ -219,14 +219,14 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the task."""
-        text = self.description or self.content or self.summary or ""
+        text = self.description or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."
 
     def explain_existence(self) -> str:
         """Explain why this task exists."""
-        return self.description or self.summary or f"task: {self.title}"
+        return self.description or f"task: {self.title}"
 
     def validates_knowledge_mastery(self) -> bool:
         """Check if this task validates knowledge mastery."""

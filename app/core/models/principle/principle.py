@@ -234,19 +234,14 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
 
     def get_summary(self, max_length: int = 200) -> str:
         """Get a summary of the principle."""
-        text = self.description or self.content or self.summary or ""
+        text = self.description or ""
         if len(text) <= max_length:
             return text
         return text[: max_length - 3] + "..."
 
     def explain_existence(self) -> str:
         """Explain why this principle exists."""
-        return (
-            self.personal_interpretation
-            or self.description
-            or self.summary
-            or f"principle: {self.title}"
-        )
+        return self.personal_interpretation or self.description or f"principle: {self.title}"
 
     # =========================================================================
     # DISPLAY

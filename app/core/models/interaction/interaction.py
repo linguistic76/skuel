@@ -15,7 +15,7 @@ Learning context at interaction time — the critical gap this fills:
     ZPD and Askesis to reason about situated learning events.
 
 Hierarchy:
-    Entity (16 fields)
+    Entity (13 fields)
     └── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
         └── Interaction(UserOwnedEntity) +6 fields
 

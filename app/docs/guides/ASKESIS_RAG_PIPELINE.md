@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Askesis RAG Pipeline — Developer Guide
@@ -68,8 +68,8 @@ Before embedding, the system extracts the right text fields per entity type. Thi
 
 ```python
 # Field mappings (subset — full list in EMBEDDING_FIELD_MAPS)
-EntityType.PATH_STEP:  ("title", "intent", "description", "summary")  # NO "content" — body = CHUNK vectors
-EntityType.KU:         ("title", "summary", "description")
+EntityType.PATH_STEP:  ("title", "intent", "description")  # NO "content" — body = CHUNK vectors
+EntityType.KU:         ("title", "description")
 EntityType.TASK:       ("title", "description")
 EntityType.GOAL:       ("title", "description", "vision_statement")
 EntityType.HABIT:      ("title", "description", "cue", "reward")

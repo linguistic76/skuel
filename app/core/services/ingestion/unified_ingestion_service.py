@@ -529,7 +529,7 @@ class UnifiedIngestionService:
         knowledge UserEntries (canon P3 — additive substrate, body NOT popped).
 
         ``preserve_entity_body=True`` (UserEntry) keeps the inline
-        ``Entity.content`` property intact — it stays load-bearing for
+        ``UserEntry.content`` property intact — it stays load-bearing for
         /gradebook and the journal digest; the chunk subtree is purely
         additive. Default ``False`` follows the popped-body contract
         (Ku/PathStep): persisting the subtree also clears any legacy inline

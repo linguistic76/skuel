@@ -13,7 +13,7 @@ strategies in sequence:
 - **Phase 2 — lexical similarity** over Phase 1's residual (the
   still-unmatched delete-candidate rows vs still-unmatched new files):
   a rename + edit in one sync changes the hash, so the gone node's
-  last-ingested body (``Entity.content``) is compared against the new
+  last-ingested body (``UserEntry.content``) is compared against the new
   file's resolved on-disk content with word-shingle Jaccard, and only a
   MUTUAL best match at or above ``SIMILARITY_MOVE_THRESHOLD`` is a move.
   Everything else stays delete+create — a missed move is the safe
@@ -217,7 +217,7 @@ def match_moves_by_similarity(
     """Pair gone rows with new files by mutual-best lexical similarity.
 
     Each candidate arrives with its comparison content: the row's is the gone
-    node's last-ingested body (``Entity.content``), the file's is the resolved
+    node's last-ingested body (``UserEntry.content``), the file's is the resolved
     on-disk content (frontmatter handled the way ingestion resolves it). A
     (row R, file F) pair is a move iff F is R's unique best match AND R is F's
     unique best match AND their score ≥ ``threshold`` — git-style two-way
