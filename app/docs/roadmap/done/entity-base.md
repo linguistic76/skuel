@@ -1,15 +1,14 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
 updated: 2026-12-22
-status: "done 2026-12-22 — eleven rows and row 3b, #1883–#1894 and the record; the stored-key script is Mike's to run"
+status: "done 2026-12-22 — eleven rows and row 3b, #1883–#1895; the stored-key script is Mike's to run"
 registered: 2026-12-21
 ---
 
 # The Entity Base Without the Ku's Shape — Ledger
 
 **Status:** DONE, 2026-12-22. Mike asked for the plan and its building on 2026-12-21; one pull
-request per row ([Working Through an Arc](../../development/ARC_WORKFLOW.md)), #1883 to #1894
-and the record. [§ What the arc leaves](#what-the-arc-leaves) says what is his to run and what
+request per row ([Working Through an Arc](../../development/ARC_WORKFLOW.md)), #1883 to #1895. [§ What the arc leaves](#what-the-arc-leaves) says what is his to run and what
 the rows left open.
 **Measured on:** `main` at `02fac7fdd`, 2026-12-21, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -110,7 +109,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | **done** (#1892; [§ Row 8](#row-8-parent_entity_uid-created_by)) |
 | 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | **done** (#1893; [§ Row 9](#row-9-the-substance-counters)) |
 | 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | **done** (#1894; [§ Row 10](#row-10-created_at-and-updated_at)) |
-| 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | **done** ([§ Row 11](#row-11-the-record)) |
+| 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | **done** (#1895; [§ Row 11](#row-11-the-record)) |
 
 A row whose Status says "open" and whose question is unanswered is skipped for the next row that
 waits on nothing. Rows 6 to 9 are review-first: the session measures, writes its table here, and
