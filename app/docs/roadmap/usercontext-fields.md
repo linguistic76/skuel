@@ -562,7 +562,7 @@ workload formula; the plan's daily-habits slot, the schedule's streak item and t
 had never run, in a test or for a user. Read each reader's branch behind the default before
 writing the field, and test the branch through the real build, not only the list.
 
-## Row 4, measured (2026-12-23, #1900)
+## Row 4, measured (2026-12-22, #1900)
 
 `main` was at `4ed8446be`.
 
