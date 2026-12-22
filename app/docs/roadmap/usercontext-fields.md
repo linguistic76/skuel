@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-22
-status: "open — row 0 done (#1896); row 1 next"
+status: "open — rows 0 and 1 done (#1896, #1897); row 2 next"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Row 1 is next. One pull request per row
+**Status:** open. Row 2 is next. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -43,11 +43,13 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | A page that shows a writer-less field's default keeps showing it: "it helps me to recognize the work that needs to be done. Any user of the app knows the app is in development." |
 | 2026-12-22 | A choice is "against" a principle when it "does something or has the effect of dishonouring a held principle". `decisions_against_principles` stays and gets a writer and a door (row 6b). |
 | 2026-12-22 | The worksheet, field by field: each definition in [§ Every field that is not already live](#every-field-that-is-not-already-live) is his "yes" to the meaning written there, or his "unnecessary". |
+| 2026-12-22 | `this_week_task_uids` and `completed_path_uids` are written as ruled, not staged, though their only production reader is the profile-hub stats, which no route reaches. |
+| 2026-12-22 | The three readings below stand: what the ledger had for them "was fine for now and we can adjust in future". |
 
-### Three readings of his answers, to confirm
+### Three readings of his answers, confirmed
 
-His answer was "yes" where the question offered two branches. Each is taken the conservative way
-and is his to reverse before its row is built.
+His answer was "yes" where the question offered two branches, and each was taken the conservative
+way. He confirmed all three on 2026-12-22: the fields stay staged, and each is his to adjust later.
 
 1. `current_principle_focus` stays, staged (the question said: keep it staged if focus is one
    idea across task, goal and principle).
@@ -117,7 +119,7 @@ finds a meaning cannot be built as written stops and asks.
 | `goal_milestones_completed` | 0 | 1 | a reader takes the milestones from the goal the rich context carries |
 | `prerequisite_counts` | 0 | 1 | the size of each set in `ku_prerequisites` |
 | `task_goal_associations` | 0 | 1 | `tasks_by_goal`, turned around |
-| `goal_supporting_tasks` | 0 | 1 | `tasks_by_goal`, read from the goal's side |
+| `goal_supporting_tasks` | 0 | 1 | `tasks_by_goal`, read from the goal's side over a wider window ([§ Row 1, measured](#row-1-measured-2026-12-22-1897), 1) |
 | `current_energy_level` | 6 | 2 | ruled unnecessary; the schedule keeps its guess from the time of day and the workload |
 | `event_attendance` | 1 | 2 | no attendance quality is stored; "attended" is the count of completed events |
 | `milestone_tasks` | 1 | 2 | no task carries a milestone mark; milestones belong to goals |
@@ -215,14 +217,14 @@ Each is marked `# STAGED:` too, naming
 | Row | What | Scope | Waits on | Status |
 |---|---|---|---|---|
 | 0 | The ledger, and the staged marks | This ledger is tracked. Each of the 47 staged or held fields carries a `# STAGED:` comment naming the roadmap file that says what it waits on. Two case files are written: the staged context fields with the door each waits on, and the per-domain progress design. The class docstring stops saying every field is populated. No behaviour changes. | nothing | done #1896 |
-| 1 | The fields nothing reads are deleted | The twelve with no production reader: the declaration, the populator line, the extractor's computation and the statement key that feed only it, and the tests that only read it back. | nothing | open |
+| 1 | The fields nothing reads are deleted | The twelve with no production reader: the declaration, the populator line, the extractor's computation and the statement key that feed only it, and the tests that only read it back. | nothing | done #1897 |
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | open |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | open |
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. | row 3 | open |
-| 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): written or staged is asked before this row. | nothing | open |
+| 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
-| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): written or staged is asked before this row. | nothing | open |
+| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
 | 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 6b | open |
 
@@ -283,12 +285,66 @@ Where the census differs from this ledger as it was written:
    Three fields have their only production reader there: `this_week_task_uids` (row 5),
    `completed_path_uids` (row 7) and `event_attendance` (row 2, deleted). So no user sees "0 paths
    completed" or "0 of this week's tasks" today. Rows 5 and 7 say so in the table above: the two
-   fields' meanings are ruled, and whether each is written now or staged until that stack has a
-   door is Mike's to say before its row.
+   fields' meanings are ruled, and each is written by its row, not staged until that stack has a
+   door (ruled 2026-12-22).
 
 **Lesson:** a table of read sites counts a field's direct readers. A field read only through one
 of the class's own methods looks unread in it, and the method's callers are where its default
 reaches a user.
+
+## Row 1, measured (2026-12-22, #1897)
+
+`main` was at `751103806`.
+
+- **The type probe, repeated for the twelve at once:** six typed accesses in three files: the
+  three populator writes (`task_goal_associations`, `goal_supporting_tasks`,
+  `prerequisite_counts`) and three reads in two integration tests. No production reader. A
+  control, a field with known readers stripped beside the twelve, showed its readers. A scan of
+  the tracked Python for the twelve names as string constants, keyword arguments and
+  computed-name `getattr` found the same sites and no other read: every other `session_id`,
+  `last_activity` and `needs_review` is the conversation session, an enum value, or a method or
+  field of another class. No test builds a context with one of the twelve or sets one on a mock.
+- **The class holds 149 fields.** The 20 `# STAGED:` marks cover the same 47.
+- **The statement keys:**
+
+  | Key | Statement | Outcome | Why |
+  |---|---|---|---|
+  | `contributing_tasks` on a goal item | tasks and goals | removed, with the match that collected it | the extractor's computation of `goal_supporting_tasks` was its only reader. The goal services' `contributing_tasks` is their cross-context read, another statement. |
+  | `contributing_goals` on a task item | tasks and goals | kept | `tasks_by_goal` is built from it, and the progress report reads it |
+  | `prerequisites` on a knowledge item | knowledge | kept | `ku_prerequisites` is built from it; `prerequisite_counts` had no key of its own, it was the size of each set |
+
+- **The tests:** the pin of `prerequisite_counts` moved onto `ku_prerequisites`, the sets
+  themselves. Two reads of `task_goal_associations` were deleted: the exact pin of `tasks_by_goal`
+  and of the task item's `contributing_goals` beside each holds the same fact. One
+  `"contributing_tasks" in` a goal item was deleted, and the exact pin of the goal item in the
+  merged map lost the key, so it now fails if the key comes back. Each moved pin was made to fail
+  once by a change to the source.
+- **No reader sees a difference:** each of the three live users' rich contexts was built
+  read-only before the change and after it. Every surviving field but `last_refresh` (the
+  build's clock), 148 of them, is equal by exact value, and the two live goal items differ only
+  by the removed key. Before the change each of the twelve held its default for every live
+  user: the three the build wrote were empty maps.
+
+Where the census differs from this ledger as it was written:
+
+1. `goal_supporting_tasks` was not exactly `tasks_by_goal` read from the goal's side. It was
+   collected by the goal's own match, so it held every task of the user's linked to a goal in
+   the goal window, whatever the task's age; `tasks_by_goal` is built from the task items, so it
+   holds only tasks inside the task window (open, or touched since the window's start). Nothing
+   read the wider map. The Deleted table's cell now says so.
+2. The row named the tests that read a deleted field. Two more read the removed statement key:
+   the exact pin of the goal item in the statement-equivalence test and a key check in
+   `tests/integration/test_rich_user_context_pattern.py`.
+3. Two banners in the class file named what a deleted field held: block 1 was "Identity &
+   session" and the goal block "Outcomes and milestones". The goal block holds no milestone
+   field now; a reader takes milestones from the goal the rich context carries.
+4. Of the eight comments row 0 marked "Nothing writes", three went with their fields. Five
+   remain, on `at_risk_goals`, `recently_mastered_uids`, `resolved_choice_uids`, `is_overwhelmed`
+   and `is_blocked`, each for the row that writes it.
+
+**Lesson:** "the same as" in a deletion table is a claim about reach as well as shape. Two maps
+of one edge are equal only where the two matches that fill them have the same window; read both
+predicates before a row leans on one field standing in for another.
 
 ## Left out, on purpose
 

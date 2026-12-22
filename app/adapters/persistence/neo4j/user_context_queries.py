@@ -246,8 +246,8 @@ def _tie_far_nodes(statement: str) -> str:
     return _FAR_NODE_TOKEN.sub(_far_node_fragment, statement)
 
 
-# Tasks and goals — one statement because progress_counts spans both and each
-# projects the other (a task's contributing_goals, a goal's contributing_tasks).
+# Tasks and goals — one statement because progress_counts spans both and a task's
+# row projects the goals it contributes to (contributing_goals).
 TASKS_AND_GOALS_QUERY: str = _tie_far_nodes(
     """
 MATCH (user:User {uid: $user_uid})
@@ -344,24 +344,18 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      active_goal_uids, completed_goal_uids, goal_progress_data,
      [g IN all_goals_nodes WHERE g.status = $status_active OR datetime(g.updated_at) >= datetime($window_start)] as window_goal_nodes
 UNWIND CASE WHEN size(window_goal_nodes) > 0 THEN window_goal_nodes ELSE [null] END as goal
-OPTIONAL MATCH (contributing_task:Task)-[:CONTRIBUTES_TO_GOAL]->(goal)
-WHERE goal IS NOT NULL AND __FAR(contributing_task)__
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
-     active_goal_uids, completed_goal_uids, goal_progress_data,
-     goal, collect(DISTINCT CASE WHEN contributing_task IS NOT NULL THEN {uid: contributing_task.uid, title: contributing_task.title, status: contributing_task.status} END) as goal_tasks
-
 OPTIONAL MATCH (goal)-[:HAS_SUBGOAL]->(subgoal:Goal)
 WHERE goal IS NOT NULL AND __FAR(subgoal)__
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
      active_goal_uids, completed_goal_uids, goal_progress_data,
-     goal, goal_tasks,
+     goal,
      collect(DISTINCT CASE WHEN subgoal IS NOT NULL THEN {uid: subgoal.uid, title: subgoal.title, progress: coalesce(subgoal.progress_percentage, 0.0) / 100.0} END) as goal_subgoals
 
 OPTIONAL MATCH (goal)-[req_rel:REQUIRES_KNOWLEDGE]->(req_ku:Entity)
 WHERE goal IS NOT NULL AND coalesce(req_rel.confidence, 1.0) >= $min_confidence AND __FAR(req_ku)__
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
      active_goal_uids, completed_goal_uids, goal_progress_data,
-     goal, goal_tasks, goal_subgoals,
+     goal, goal_subgoals,
      collect(DISTINCT CASE WHEN req_ku IS NOT NULL THEN {uid: req_ku.uid, title: req_ku.title, confidence: req_rel.confidence} END) as goal_required_knowledge
 
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
@@ -373,7 +367,6 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      collect(CASE WHEN goal IS NOT NULL THEN {
          entity: properties(goal),
          graph_context: {
-             contributing_tasks: goal_tasks,
              sub_goals: goal_subgoals,
              required_knowledge: goal_required_knowledge
          }

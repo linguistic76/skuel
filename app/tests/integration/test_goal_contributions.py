@@ -528,7 +528,6 @@ async def test_a_task_with_two_goals_is_one_context_row_carrying_both(env: Env) 
     assert {goal["uid"] for goal in row["graph_context"]["contributing_goals"]} == {first, second}
     assert task in context.tasks_by_goal[first]
     assert task in context.tasks_by_goal[second]
-    assert set(context.task_goal_associations[task]) == {first, second}
 
 
 # ---------------------------------------------------------------------------

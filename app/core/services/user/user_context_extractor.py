@@ -43,7 +43,6 @@ class TaskRelationshipData:
     dependencies: dict[str, list[str]] = field(default_factory=dict)
     blockers: dict[str, list[str]] = field(default_factory=dict)
     knowledge_applied: dict[str, list[str]] = field(default_factory=dict)
-    goal_associations: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -53,7 +52,6 @@ class GoalRelationshipData:
     knowledge_required: dict[str, list[str]] = field(default_factory=dict)
     knowledge_mastered: dict[str, list[str]] = field(default_factory=dict)
     completion_from_graph: dict[str, float] = field(default_factory=dict)
-    supporting_tasks: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -96,7 +94,6 @@ class PrincipleRelationshipData:
 class KnowledgeRelationshipData:
     """Extracted knowledge relationship data from MEGA-QUERY."""
 
-    prerequisite_counts: dict[str, int] = field(default_factory=dict)
     ready_to_learn_uids: set[str] = field(default_factory=set)
     ku_prerequisites: dict[str, set[str]] = field(default_factory=dict)
 
@@ -222,7 +219,6 @@ class UserContextExtractor:
         - Task dependencies (DEPENDS_ON relationships)
         - Task blockers (inverse of dependencies, deduplicated)
         - Applied knowledge (APPLIES_KNOWLEDGE relationships)
-        - Goal associations (CONTRIBUTES_TO_GOAL relationships — several per task)
 
         Args:
             tasks_rich: List of task items with graph_context
@@ -234,7 +230,6 @@ class UserContextExtractor:
         dependencies: dict[str, list[str]] = {}
         blockers_sets: dict[str, set[str]] = {}  # Use sets to prevent duplicates
         knowledge_applied: dict[str, list[str]] = {}
-        goal_associations: dict[str, list[str]] = {}
 
         for task_item in tasks_rich:
             graph_ctx = task_item["graph_context"]
@@ -253,11 +248,6 @@ class UserContextExtractor:
             if ku_uids:
                 knowledge_applied[task_uid] = ku_uids
 
-            # Extract the goals the task contributes to
-            goal_uids = self._uids(graph_ctx.get("contributing_goals"))
-            if goal_uids:
-                goal_associations[task_uid] = goal_uids
-
         # Convert blocker sets to sorted lists for stable output
         blockers = {k: sorted(v) for k, v in blockers_sets.items()}
 
@@ -265,7 +255,6 @@ class UserContextExtractor:
             dependencies=dependencies,
             blockers=blockers,
             knowledge_applied=knowledge_applied,
-            goal_associations=goal_associations,
         )
 
     def extract_goal_relationships(
@@ -278,7 +267,6 @@ class UserContextExtractor:
         - Required knowledge (REQUIRES_KNOWLEDGE relationships)
         - Mastered knowledge (subset of required that user has mastered)
         - Completion percentage (computed from graph state)
-        - Supporting tasks (CONTRIBUTES_TO_GOAL relationships from tasks)
 
         Args:
             goals_rich: List of goal items with graph_context
@@ -296,7 +284,6 @@ class UserContextExtractor:
         knowledge_required: dict[str, list[str]] = {}
         knowledge_mastered: dict[str, list[str]] = {}
         completion_from_graph: dict[str, float] = {}
-        supporting_tasks: dict[str, list[str]] = {}
 
         for goal_item in goals_rich:
             graph_ctx = goal_item["graph_context"]
@@ -313,16 +300,10 @@ class UserContextExtractor:
                 # Compute completion percentage from graph state
                 completion_from_graph[goal_uid] = len(mastered_for_goal) / len(req_uids)
 
-            # Extract supporting tasks (deduplicated)
-            task_uids = self._uids(graph_ctx.get("contributing_tasks"))
-            if task_uids:
-                supporting_tasks[goal_uid] = task_uids
-
         return GoalRelationshipData(
             knowledge_required=knowledge_required,
             knowledge_mastered=knowledge_mastered,
             completion_from_graph=completion_from_graph,
-            supporting_tasks=supporting_tasks,
         )
 
     def extract_habit_relationships(
@@ -498,7 +479,6 @@ class UserContextExtractor:
 
         Extracts:
         - Prerequisite sets (the knowledge each KU requires)
-        - Prerequisite counts (number of prerequisites per KU)
         - Ready-to-learn UIDs (KUs where all prerequisites are mastered)
 
         Args:
@@ -508,14 +488,13 @@ class UserContextExtractor:
             mastered_uids: Set of UIDs the user has mastered
 
         Returns:
-            KnowledgeRelationshipData with prerequisite sets, counts and ready-to-learn
+            KnowledgeRelationshipData with prerequisite sets and ready-to-learn
 
         Note:
             Ready-to-learn computation distinguishes between:
             - "no prerequisites" (true leaf node - ready if not mastered)
             - "missing graph_context" (data issue - excluded with warning)
         """
-        prerequisite_counts: dict[str, int] = {}
         ready_to_learn_uids: set[str] = set()
 
         # Track KUs with valid graph_context vs those missing it
@@ -545,10 +524,8 @@ class UserContextExtractor:
 
             kus_with_valid_context.add(ku_uid)
 
-            # Count prerequisites (deduplicated)
-            prereq_uids = set(self._uids(graph_ctx.get("prerequisites")))
-            prerequisite_counts[ku_uid] = len(prereq_uids)
-            ku_prerequisites[ku_uid] = prereq_uids
+            # The knowledge this KU requires (deduplicated)
+            ku_prerequisites[ku_uid] = set(self._uids(graph_ctx.get("prerequisites")))
 
         # Compute ready-to-learn UIDs:
         # KUs not yet mastered where all prerequisites ARE mastered
@@ -562,7 +539,6 @@ class UserContextExtractor:
                 ready_to_learn_uids.add(ku_uid)
 
         return KnowledgeRelationshipData(
-            prerequisite_counts=prerequisite_counts,
             ready_to_learn_uids=ready_to_learn_uids,
             ku_prerequisites=ku_prerequisites,
         )

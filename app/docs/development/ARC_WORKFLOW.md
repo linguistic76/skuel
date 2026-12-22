@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Working Through an Arc
@@ -236,7 +236,9 @@ behalf; anything not verified; the next row.
 
 Each arc confirms its own. In the two arcs that split them, the orchestrator ran on the most
 capable model (low volume; its judgment is the review of record) and each builder on a cheaper one
-at high effort (the census, the suites and the review rounds are where the tokens go).
+at high effort (the census, the suites and the review rounds are where the tokens go). From
+2026-12-22 the orchestrator and every builder run on the same model, the most capable one, the
+builders at high effort (Mike's ruling).
 
 ---
 
