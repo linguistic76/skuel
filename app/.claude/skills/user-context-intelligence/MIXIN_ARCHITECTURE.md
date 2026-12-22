@@ -174,10 +174,13 @@ respect_energy=True)` returns `Result[list[ScheduleAwareRecommendation]]` — at
 `max_recommendations` long, highest `overall_score` first; each recommendation carries the
 entity's title from the rich context (`rich_entity_titles`), or its uid when the context has none.
 
-- It reads one service: `self.calendar.event_items_in_range` — the user's events in the horizon
-  (every priority, not done), which take the minutes they overlap it, an overlap counted once.
-  A failed calendar read is the one error it answers with. Habits take no time there: they are
-  candidates it recommends.
+- It reads one service, the calendar, twice. `self.calendar.event_items_in_range` — the user's
+  events in the horizon (every priority, not done), which take the minutes they overlap it, an
+  overlap counted once. `self.calendar.habit_items_for_day` — the habits that recur today and
+  are not done today (`pending_habit_uids`): the at-risk item and the daily item each take the
+  first three of their candidates that are pending, and a user with no at-risk and no daily
+  habit costs no habit read. A failed calendar read, either one, is the one error it answers
+  with. Habits take no time in the horizon: they are candidates it recommends.
 - It always reaches a strict accessor, so it needs a rich context.
 - The time slot is a `TimeOfDay`: `context.preferred_time` when it is a stated slot, else the
   clock's hour through `TimeOfDay.from_hour` (`ANYTIME`, the default, means no preference). The
@@ -285,6 +288,11 @@ _ = HabitsService.get_at_risk_habits_for_user
 service = AsyncMock()
 service.get_at_risk_habits_for_user = AsyncMock(return_value=Result.ok([]))
 ```
+
+A planner or schedule under test that has a habit to offer also needs `self.calendar`: a stub
+whose `habit_items_for_day` answers day-stamped `CalendarItem`s
+(`tests/unit/test_habits_offered_when_due_and_not_done.py`). With no habit to offer the
+calendar is not read for habits and the stub can be left out.
 
 A provider mock returns a `ListContext`-shaped dict; the stats it carries are whatever the test
 supplies, so a passing warning test says nothing about what the live facade's stats contain.

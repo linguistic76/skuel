@@ -10,7 +10,7 @@ onto a temporal grid for calendar views.
 __version__ = "1.0"
 
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
@@ -180,6 +180,25 @@ def habit_block_on(item: CalendarItem, day: date) -> tuple[datetime, datetime]:
     """
     start = datetime.combine(day, item.start_time.time())
     return start, start + (item.end_time - item.start_time)
+
+
+def pending_habit_uids(items: Iterable[CalendarItem]) -> frozenset[str]:
+    """The habits whose day-stamped occurrence among ``items`` is pending.
+
+    Reads the completion state the calendar records on a habit item it scopes to
+    one day (``CalendarService._stamp_habit_occurrence``, the ``occurrence_data``
+    contract): a habit is named when its occurrence on that day is stamped pending. An
+    item carrying no day stamp names no habit. Which habits recur on a day, and
+    what counts as done on it, are the calendar's to decide; a reader that offers
+    a habit for today asks ``CalendarService.habit_items_for_day`` and reads the
+    answer here.
+    """
+    return frozenset(
+        item.source_uid
+        for item in items
+        if item.occurrence_data is not None
+        and item.occurrence_data.get("status") == CompletionStatus.PENDING.value
+    )
 
 
 @dataclass(frozen=True, kw_only=True)

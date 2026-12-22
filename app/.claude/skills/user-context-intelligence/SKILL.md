@@ -53,7 +53,7 @@ factory's `_required_services` dict and its `_HubServices` TypedDict.
 | 5 | **`get_ready_to_work_on_today(prioritize_life_path=True, respect_capacity=True)`** | DailyPlanning | `Result[DailyWorkPlan]` | six Activity facades, `ps`, `exercises`, `report`, `vector_search`, `filtered_providers`, context |
 | 6 | `get_cross_domain_synergies(min_synergy_score=0.3, include_types=None)` | Synergy | `Result[list[CrossDomainSynergy]]` | context only |
 | 7 | `calculate_life_path_alignment()` | LifePath | `Result[LifePathAlignment]` | context only |
-| 8 | `get_schedule_aware_recommendations(max_recommendations=5, time_horizon_hours=8, respect_energy=True)` | Schedule | `Result[list[ScheduleAwareRecommendation]]` — fail-soft on candidates; a failed calendar read is its one error | `calendar` (`event_items_in_range`), context |
+| 8 | `get_schedule_aware_recommendations(max_recommendations=5, time_horizon_hours=8, respect_energy=True)` | Schedule | `Result[list[ScheduleAwareRecommendation]]` — fail-soft on candidates; a failed calendar read is its one error | `calendar` (`event_items_in_range`, `habit_items_for_day`), context |
 | 9 | `get_cross_domain_perception_analysis()` | Perception | `Result[PerceptionAnalysis]` | `goals` / `habits` / `principles` backends, context |
 
 The flags on method 1 mean one thing whichever of its four sources answers: `consider_goals`
@@ -137,7 +137,7 @@ Measured on a standard `UserContext` with a few fields set:
 | Method 6, default `include_types` | Raises at `get_habits_by_goal()` |
 | Method 6, `include_types` limited to `knowledge_task`, `principle_goal`, `goal_learning` or `engagement_completion` | Returns `Result.ok([])` |
 | Method 7, with a life path | Raises — it always reaches a strict accessor; which one comes first depends on the data |
-| Method 8 | Raises at `get_blocked_tasks()` (after the calendar read) |
+| Method 8 | Raises at `get_habits_needing_reinforcement()` (after the calendar's events read) |
 | Methods 2 and 4 | Return a `Result` |
 
 So a wrong-depth context can produce a plausible answer instead of an error. The type is the
@@ -204,7 +204,7 @@ that is `None`.
 | `exercises` | `ExerciseService` facade | DailyPlanning |
 | `lp` | `LpService.relationships` (`UnifiedRelationshipService`) | no mixin — held for method 2's LP walk (`_HUB_CRITICAL_PATH`) |
 | `report` | `ReportRelationshipService` | DailyPlanning (`get_pending_submissions` → `DailyWorkPlan.awaiting_report`, Priority 2.7) |
-| `calendar` | `CalendarService` | Schedule (`event_items_in_range` — the horizon's committed minutes) |
+| `calendar` | `CalendarService` | Schedule (`event_items_in_range` — the horizon's committed minutes); DailyPlanning and Schedule (`habit_items_for_day` — the habits that recur today and are not done today) |
 
 `lp` is required at construction and stored, and no mixin method reads it yet. Life-path
 alignment (method 7) is computed from context fields alone. Document a service as read by a
@@ -239,13 +239,13 @@ past `context.available_minutes_daily`.
 
 | Slot | Source | Takes | Minutes each | Capacity-checked |
 |------|--------|-------|--------------|------------------|
-| 1 At-risk habits | `habits.get_at_risk_habits_for_user(context)` | first 3 | 15 | no |
+| 1 Habits | `habits.get_at_risk_habits_for_user(context, limit=len(context.active_habit_uids))` — every active habit, ranked by a priority that being at risk raises — kept when pending today | first 3 pending | 15 | no |
 | 2 Today's events | `events.get_upcoming_events_for_user(context)` | all returned (`limit` defaults to 5) | 30 | no |
 | 2.3 Pending revisions | `exercises.get_pending_revisions_for_user(context)` | all returned (the service's `limit` defaults to 3) | `est_time_minutes` | yes |
 | 2.5 Unsubmitted exercises | `exercises.get_actionable_exercises_for_user(context)` — empty since ADR-091 (`/docs/roadmap/assigned-exercises-after-adr-091.md`) | all returned (same default) | `est_time_minutes` | yes |
 | 2.7 Entries awaiting a report | `report.get_pending_submissions(user_uid, pipelines=Pipeline.awaiting_report())` → `awaiting_report` | all returned | 0 (out of the user's hands) | no |
 | 3 Tasks | `tasks.get_actionable_tasks_for_user(context, limit=5)` | 2 overdue + 3 others | 30 | yes |
-| 4 Daily habits | `context.daily_habits` not already in slot 1 | first 3 | 15 | yes |
+| 4 Daily habits | `context.daily_habits` pending today and not already in slot 1 | first 3 | 15 | yes |
 | 5 Learning | see below | up to 3 | `context.estimated_minutes(uid, 30)` — a path step in progress answers with its own estimate | yes |
 | 6 Goals | `goals.get_advancing_goals_for_user(context, limit=2)` | all returned | 0 | no |
 | 7 Decisions | `choices.get_pending_decisions_for_user(context)` | 2 with `priority_score >= 0.7` | 0 | no |
@@ -253,6 +253,14 @@ past `context.available_minutes_daily`.
 
 A slot whose service read fails or returns nothing contributes nothing — the plan is still
 returned `Result.ok`. The method has no failing branch of its own.
+
+**Pending today** is the calendar's verdict, not the plan's: a habit that recurs on the user's
+day (`today_in(current_zone())`) and is not done on it. Slots 1 and 4 share one
+`calendar.habit_items_for_day(user_uid, day)` read, taken through `pending_habit_uids`
+(`core/models/event/calendar_models.py`); a user with no ranked habit and no daily habit costs
+no read. When the read fails, neither slot offers a habit and a warning is logged. Method 8
+filters its at-risk and daily habit items by the same read and fails its answer when the read
+fails. Never restate which cadence recurs on a day or what counts as done — ask the calendar.
 
 **Slot 5 (learning)** runs only when `respect_capacity` is off or the plan so far is under 70% of
 the available minutes, and takes the first branch that applies:
@@ -323,7 +331,7 @@ Choice's statuses are `draft` / `active` / `completed` / `archived` — it is th
 
 ### Plan metadata
 
-- `fits_capacity = estimated_time <= available_minutes`. At-risk habits and events are planned
+- `fits_capacity = estimated_time <= available_minutes`. Slot 1's habits and events are planned
   whatever the capacity (15 and 30 minutes each), so a plan can exceed it even with
   `respect_capacity=True`; the other blocks are skipped once they would.
 - `workload_utilization = min(1.0, estimated_time / max(available_minutes, 1))` — 1.0 for a plan

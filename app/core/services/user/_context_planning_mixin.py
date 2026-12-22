@@ -271,7 +271,8 @@ class _ContextPlanningMixin:
         This synthesizes across ALL domains to create an optimal daily plan:
         - Learning: Knowledge ready to learn + aligned with goals
         - Tasks: Today's tasks + high-impact tasks + overdue tasks
-        - Habits: Daily habits + at-risk habits (maintain streaks)
+        - Habits: The habits that recur today and are not done today — the
+          highest-ranked, then daily habits
         - Goals: Goals nearing deadline + primary goal focus
         - Events: Today's events
 

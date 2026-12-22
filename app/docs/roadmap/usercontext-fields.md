@@ -1,7 +1,7 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-22
-status: "open — rows 0, 1, 2, 3 and 4 done (#1896, #1897, #1898, #1899, #1900); row 4a next"
+status: "open — rows 0, 1, 2, 3, 4 and 4b done (#1896, #1897, #1898, #1899, #1900, #1901); row 4a next"
 registered: 2026-12-22
 ---
 
@@ -226,7 +226,7 @@ Each is marked `# STAGED:` too, naming
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. | row 3 | done #1900 |
 | 4a | The workload score with habits in it | What the score counts, and what the schedule deducts from the free time it offers. The row starts by measuring two candidates on the three live users and on the default-day case ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6): a daily habit weighs its own duration against the day, or the schedule's committed share leaves habits out. One recommendation goes to Mike before anything is built. Two things are settled there too: the summary's "overloaded" alert, which is tested above 1.5 and so never fires on a score capped at 1.0, and the wording of the alert line Askesis hands the model at a score of 1.0 ("Workload overwhelming"). | the design | open |
-| 4b | A habit is offered only when it is due and not done today | The daily plan's habit slots and the schedule's streak item skip a habit that is not due today or is already completed today, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state). | nothing | open |
+| 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #1901 |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
@@ -503,8 +503,9 @@ that already reads those nodes.
   | the profile-hub stats (no route) | `activity_score` 5.0 | 25.0 |
 
   For this user every other field but `last_refresh`, 143 at each depth, is equal by exact
-  value. The plan's at-risk habits, its priorities, tasks, learning and warnings, and the
-  health view, are the same. No threshold a reader applies to the score (0.5, 0.7, 0.8, 0.9,
+  value. The plan's first-slot habits (the top three of every active habit, ranked: the slot is
+  not an at-risk read, [§ Row 4b, measured](#row-4b-measured-2026-12-22-1901)), its priorities,
+  tasks, learning and warnings, and the health view, are the same. No threshold a reader applies to the score (0.5, 0.7, 0.8, 0.9,
   1.0) is crossed. For each of the other two users every field but `last_refresh`, 145 at each
   depth, is equal by exact value, and each door answers what it answered.
 - **The tests:** a learner with one habit of each recurrence, two identity habits, a paused one,
@@ -678,6 +679,181 @@ property, and the property's name says less than its reach: it counts mastered K
 standard depth it answers empty instead of refusing. Before a flag is written from a property,
 read what the property holds in the states its name does not suggest, and say each in the
 record.
+
+## Row 4b, measured (2026-12-22, #1901)
+
+`main` was at `5274e6882`.
+
+- **The class holds 146 fields.** The `# STAGED:` marks cover the same 47. No field, statement,
+  key or populator line was added: the rule is not the context's.
+- **Whose rule it is.** Which habits recur on a day, and which of them are done on it, are
+  `CalendarService`'s to say (`core/services/calendar_service.py`: the occurrence generator
+  behind `habit_items_for_day`, and the day stamp it puts on each item). The hub restates
+  neither. Each of the two methods asks `habit_items_for_day(user_uid, day)` once per call, with
+  the day in the user's zone, and reads the stamps through one function, `pending_habit_uids`,
+  beside `CalendarItem` in `core/models/event/calendar_models.py`.
+- **The calendar reads every alive habit.** Its read of a user's alive habits was a page of a
+  hundred, newest first, so a habit older than a hundred others had no occurrence on any day:
+  absent from the calendar's pages, and, once absence means "not due today", offered by
+  neither method while the context still listed it. The read asks for the whole set
+  (`QueryLimit.MAXIMUM`, a full read logged), as the calendar's read of every status already
+  did. The review of this row found it.
+- **Where it is applied.** Four places offered a habit for today. Each now keeps the pending
+  ones and takes its three after the filter, not before it.
+
+  | Place | Its candidates | Door | Before | After |
+  |---|---|---|---|---|
+  | the daily plan, first slot | every active habit, ranked (`HabitsService.get_at_risk_habits_for_user` ranks all of them by a priority that being at risk raises; it is not an at-risk read) | `GET /api/context/next-action` | the first three of the top five | the first three pending of the whole ranking |
+  | the daily plan, daily-habits slot | `daily_habits` not in the first slot | the same | the first three, while they fit the day | the first three pending, while they fit |
+  | the schedule, at-risk item ("Protect your N-day streak!") | `at_risk_habits` | `GET /insights/hub/right-now` | the first three | the first three pending |
+  | the schedule, streak item ("Maintain your N-day streak") | `daily_habits` | the same | of the first three, those not at risk | of the first three pending, those not at risk |
+
+  Each method has a staged second door, Askesis' wrapper, which no route reaches.
+- **A failed read.** The plan offers no habit from either slot, logs one warning and still
+  answers, as a slot whose read fails contributes nothing. The schedule fails its answer, as it
+  does when its events read fails. Neither falls back to the unfiltered list.
+- **The reads added.** `habit_items_for_day` issues two statements and one more for each habit
+  that recurs on the day: the user's alive habits, their adherence rows, and one completions
+  read per occurrence. A method whose user has no candidate (no ranked habit and no daily habit
+  for the plan; no at-risk habit and no daily habit for the schedule) does not call it. Counted
+  on the live graph, read-only, after the context is built:
+
+  | Method | The live user with four habits | Each live user with no habit |
+  |---|---|---|
+  | the daily plan | 12 statements before, 18 after | 10 before, 10 after |
+  | the schedule | 1 before, 7 after | 1 before, 1 after |
+
+- **Each state, measured.** One learner for each state on the integration graph, the habit
+  created at the real door and dated by typed `SET`s, completions recorded by the habits' own
+  writer, the clock travelled to a Wednesday at noon, the same Wednesday at 23:45 (UTC is on
+  Thursday) and the Saturday after, in the app default zone.
+
+  | State | The calendar says | Before | After |
+  |---|---|---|---|
+  | daily, done today (kept once in six weeks, or every day for a month) | done | offered by the plan; "Protect your 1-day streak!", or "Maintain your 31-day streak" | not offered |
+  | daily, never done, done yesterday, or done at 23:30 yesterday (already Wednesday in UTC) | pending | offered | offered |
+  | daily, done at 23:30 today, read at 23:45 (Thursday in UTC) | done | offered | not offered |
+  | weekdays, on the Saturday; weekends, on the Wednesday | no occurrence | offered by the plan, and by the at-risk item as overdue | not offered |
+  | weekly, every two weeks: on its day | pending | offered | offered |
+  | weekly, every two weeks, monthly: off its day | no occurrence | offered by the plan every day; by the at-risk item when overdue | not offered |
+  | schedule ended yesterday; starts tomorrow | no occurrence | offered by the plan and by the streak item | not offered |
+  | schedule ends today | pending | offered | offered |
+  | one-time, begun today | pending | offered by the plan | offered by the plan |
+  | one-time, begun six weeks ago | no occurrence | offered by the plan every day | not offered |
+  | custom (three days a week); no recurrence stored | no occurrence, on any day | offered by the plan every day; by the at-risk item when at risk | not offered |
+  | paused | an item, pending (the calendar reads paused habits) | not offered: not among the active habits | not offered |
+
+- **What follows from the rule being the calendar's, measured.**
+  1. An overdue weekly, every-two-weeks or monthly habit is offered on its own day only.
+  2. A habit of custom recurrence, and a habit with no recurrence stored, is offered by neither
+     method on any day: the calendar's generator projects no occurrence for either. No live
+     habit is in either state. The at-risk rule still reads a habit with no recurrence as due
+     every day ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 3), so such a habit can
+     be at risk and never offered.
+  3. A one-time habit is offered on the day it began and on no other.
+  4. A habit completed through the calendar's own per-day door (`POST /cal/habit/{uid}/complete`,
+     the one page control that records a completion) by a user west of UTC still reads pending
+     on that day, so it stays offered until that door is corrected. The defect is the door's
+     parse of a bare day, registered in [utc-instants-arc.md](utc-instants-arc.md) § PR 7, whose
+     sentence that the parse has no UI caller is corrected with this row.
+- **For row 4a, a measurement.** "Done today" is already derivable at both depths: the row both
+  builds read for each habit (`HabitAdherenceRow`) carries the window's completion stamps. "Due
+  today" is the calendar's generator, a method on `CalendarService` over a `Habit` model; the
+  same row carries its four inputs (the recurrence, `started_at`, `created_at`,
+  `recurrence_end_date`), so knowing it at both depths takes moving that generator's day test
+  into a pure function the calendar and the populator both call, and accepting a context read
+  up to five minutes older than the calendar's fresh one.
+- **The three live users, read-only, before the change and after it** (2026-12-22, 12:39 in
+  `America/Vancouver`). One user owns four habits: active, daily, no start or end date, one
+  completion in all (in September). The other two own none.
+
+  | For the user with habits | Before | After |
+  |---|---|---|
+  | the calendar's rule today | all four pending | the same read |
+  | the daily plan | three habits in the first slot and the fourth in the daily slot; 205 minutes, utilization 0.6833333333333333 | the same four, the same minutes |
+  | the schedule card | one overdue task and three habits to protect; no streak item, all four being at risk | the same |
+  | statements, the plan and the schedule | 12 and 1 | 18 and 7 |
+
+  For each of the other two users both methods answer what they answered, with the same
+  statements. No page shows a new number today. The first difference a live user would see is
+  on a day one of the four is completed: the plan stops listing it and the card stops saying
+  "Protect your streak" for it at the next read. Completed from a page, in this zone, it stays
+  listed (4 above).
+- **The tests:** one learner per state at the three instants: the calendar's verdict (the
+  premise), then the plan and the schedule offering the habit only when it is pending. A learner
+  with seven daily habits, two done today: the slots take the first three pending. A learner
+  over HTTP at the run's clock: `GET /api/context/next-action` and the "right now" card name
+  the habits, and name none once each is completed at `POST /api/habits/track`. Eight of those
+  thirteen failed on `5274e6882` (the other five are premises). A learner whose one active
+  habit is older than a hundred paused ones: the calendar reads it and both methods offer it;
+  it failed while the calendar read a page, and passed there with ninety-nine. The module makes
+  `America/Vancouver` the app default zone whatever the run's environment names (run under
+  `SKUEL_TIMEZONE=Asia/Tokyo`, it passes; with that pin removed, eight fail). Every travelled
+  test hands the clock a number, so the process stays on UTC, as the app's is: an aware
+  datetime handed to `time_machine.travel` moves the process's zone with the clock, and a
+  completion recorded at 23:30 in Vancouver is then stored at 23:30, not at 07:30 UTC the day
+  after. The tests were first written that way, and the review's second round found it; every
+  state reads the same with the process on UTC, the calendar door's three zones too. The callers over a stubbed
+  calendar: one read per call, for the zone's day (23:30 and 00:30 in `America/Vancouver`,
+  00:30 in `Asia/Tokyo`); the first three pending of each candidate list; no read with no candidate; the plan still answering,
+  with its tasks planned and one warning logged, when the read fails, and the schedule failing;
+  and the reader of the day stamp. Fourteen of the 21 failed on the old callers (five hold the
+  new reader, two a user with no habit). Row 3's two reader tests stand on one Wednesday, on
+  which the habits are created, so "weekends" is the daily habit not offered whatever day the
+  suite runs: both failed on `5274e6882`. Its plan test no longer needs the first slot to leave
+  a daily habit out: three daily habits are due that day, every habit there ranks the same, and
+  which three the first slot names is the read's order. That the daily slot is reached for
+  certain is the seven-habit learner's to show. Each control failed once on purpose: the source (the
+  filter removed from each of the four places; the cut taken before the filter in each; a done
+  occurrence read as pending; the day taken from the UTC date, and from the host's clock, in each method; the calendar read
+  twice; the read made with no candidate in each method; the ranking asked for five habits; the
+  schedule swallowing the failure; the plan offering the unfiltered habits on a failure, not
+  logging it, or failing) and the instrument (the stub answering every habit pending, the
+  failing stub answering; the habit done today seeded without its completion, the Saturday
+  moved to a Friday, the table expecting "weekends" on a Wednesday, one habit left uncompleted
+  over HTTP, the seven-habit learner completing none; the clock travelled by an aware datetime,
+  under which the two host's-clock controls passed). The controls on the read's count, on its
+  failure and on the ranking's reach are the stubbed tests' alone: a real calendar does not
+  fail on request. The other thirteen source controls were run against the real graph too, and
+  twelve failed there. The one that passed is the streak item's cut taken before the filter: every
+  habit of the seven-habit learner is at risk, so the streak item is empty either way. The
+  order of a cut is held by the stubbed tests, where the order of the list is the test's; on
+  the real graph it is the match's.
+
+Where the census differs from this ledger as it was written:
+
+1. The plan's first slot is not an at-risk read. `get_at_risk_habits_for_user` ranks every
+   active habit of any cadence and the slot took the first three of its top five. The row's cell
+   and [§ Row 3, measured](#row-3-measured-2026-12-22-1899) are corrected. So that a pending
+   habit ranked sixth is in reach, the slot now asks for the whole ranking; the ranking already
+   built every active habit before it cut.
+2. The cell named three places and there are four. The schedule's at-risk item offered a habit
+   done that morning with "Protect your streak", a weekends habit on a Wednesday and a weekdays
+   habit on a Saturday. The ruling's sentence covers it and it is built.
+3. Three more rules for "due today" stand beside the calendar's: the read behind
+   `GET /api/habits/due-today` (`HabitsSearchService._filter_due_today`, which no page calls),
+   `Habit.should_do_today` behind `get_actionable_habits_for_user` (no caller), and the
+   cadence test in `core/models/habit/adherence.py`. The first two answer "due" for nearly
+   every state in the table above that is not done today. This row adds no rule and removes
+   none; they are filed.
+4. Two names say "at risk" for what is not: the plan's priority line "Maintain N at-risk habit
+   streaks" counts the first slot's habits, and `next-action` returns the plan's first three
+   habits under `recommended_action.at_risk_habits`. Neither is changed here; both are filed.
+5. The streak item takes its first three daily habits before it leaves out the at-risk ones,
+   as before, so three at-risk daily habits ahead of a fourth that is not leave the item empty.
+   Filed, not changed: the row changes how a slot is ordered or cut only as far as skipping
+   requires.
+6. No reader offers a habit from a standard context at a live door.
+7. The calendar's alive read was a page, and the context's is not: see "The calendar reads
+   every alive habit" above. No live user is near a hundred habits (the most is four).
+
+**Lesson:** a slot was named for the method it calls, and the method's name said less than what
+it returns. This ledger, the hub's document, three files of its skill and the facade's own
+docstring called the plan's first slot "at-risk habits"; one learner per state showed it
+offering every active habit, the one ended yesterday and the one-time habit from six weeks ago
+among them. Before a filter is put on a list, read
+what the list holds in each state, through the real services: the name of its source is a
+claim.
 
 ## Left out, on purpose
 

@@ -11,6 +11,9 @@ Schedule-aware recommendations take into account:
 - Available time slots
 - Workload and capacity limits
 - Conflict detection and avoidance
+
+A habit is recommended only when it recurs today and is not done today, by the
+calendar's own rule (``CalendarService.habit_items_for_day``).
 """
 
 from __future__ import annotations
@@ -21,14 +24,15 @@ from typing import TYPE_CHECKING
 from core.models.context_types import ScheduleAwareRecommendation
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.scheduling_enums import TimeOfDay
+from core.models.event.calendar_models import pending_habit_uids
 from core.services.user.intelligence._base import IntelligenceMixinBase
 from core.services.user.rich_context import rich_entity_titles
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import now_in, wall_clock_in
+from core.utils.timestamp_helpers import now_in, today_in, wall_clock_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping
 
     from core.models.event.calendar_models import CalendarItem
 
@@ -89,6 +93,7 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
 
         This method synthesizes:
         - The events in the horizon and their real durations (the calendar)
+        - The habits that recur today and are not done today (the calendar)
         - Available time and capacity
         - Energy levels and preferred times
         - Priority and urgency across all domains
@@ -97,7 +102,8 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
         **Synthesis Algorithm:**
         1. Calculate the free minutes in the horizon from the calendar's events
         2. Assess current energy and capacity
-        3. Gather candidates from all domains (tasks, habits, learning, goals)
+        3. Gather candidates from all domains (tasks, habits pending today,
+           learning, goals)
         4. Score each candidate by schedule fit, energy match, and priority
         5. Filter and rank by overall score
         6. Generate actionable recommendations
@@ -110,7 +116,8 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
         Returns:
             Result[list[ScheduleAwareRecommendation]] sorted by overall score. It is an
             error only when the calendar cannot be read: the free time is the answer's
-            premise, and a guess would rank every candidate against a capacity nobody has.
+            premise, and a guess would rank every candidate against a capacity nobody has;
+            and a habit whose day could not be read may already be done.
         """
         # Rich context is compile-time enforced via `context: RichUserContext`.
         recommendations: list[ScheduleAwareRecommendation] = []
@@ -120,6 +127,9 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
         if available.is_error:
             return Result.fail(available)
         available_minutes = available.value
+        pending = await self._pending_habits_for_schedule()
+        if pending.is_error:
+            return Result.fail(pending)
         current_energy = self._assess_current_energy()
         current_time_slot = self._get_current_time_slot()
         titles = rich_entity_titles(self.context)
@@ -137,7 +147,12 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
             available_minutes, current_energy, current_time_slot, respect_energy, titles
         )
         habit_recs = self._get_habit_schedule_recommendations(
-            available_minutes, current_energy, current_time_slot, respect_energy, titles
+            available_minutes,
+            current_energy,
+            current_time_slot,
+            respect_energy,
+            titles,
+            pending.value,
         )
         learning_recs = self._get_learning_schedule_recommendations(
             available_minutes, current_energy, current_time_slot, respect_energy, titles
@@ -183,6 +198,23 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
 
         available = total_minutes - event_minutes - committed_minutes
         return Result.ok(max(0, min(available, self.context.available_minutes_daily)))
+
+    async def _pending_habits_for_schedule(self) -> Result[frozenset[str]]:
+        """The user's habits that recur today, in their zone, and are not done today.
+
+        Both are the calendar's to decide (``CalendarService.habit_items_for_day``);
+        this reads its answer. The habits this method can recommend are the at-risk
+        ones and the daily ones: a user with neither costs no read. A failed read
+        fails the answer.
+        """
+        if not (self.context.get_habits_needing_reinforcement() or self.context.daily_habits):
+            return Result.ok(frozenset())
+        occurrences = await self.calendar.habit_items_for_day(
+            self.context.user_uid, today_in(current_zone())
+        )
+        if occurrences.is_error:
+            return Result.fail(occurrences)
+        return Result.ok(pending_habit_uids(occurrences.value))
 
     def _assess_current_energy(self) -> str:
         """The user's energy as a category: a guess from the workload score alone."""
@@ -299,13 +331,14 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
         current_time_slot: TimeOfDay,
         respect_energy: bool,
         titles: Mapping[str, str],
+        pending: Collection[str],
     ) -> list[ScheduleAwareRecommendation]:
-        """Get schedule-aware habit recommendations."""
+        """Get schedule-aware habit recommendations, of the habits ``pending`` today."""
         at_risk_habits = self.context.get_habits_needing_reinforcement()
         recommendations = []
 
         # Prioritize at-risk habits (streak protection)
-        for habit_uid in at_risk_habits[:3]:
+        for habit_uid in [uid for uid in at_risk_habits if uid in pending][:3]:
             streak = self.context.habit_streaks.get(habit_uid, 0)
             # Higher streak = higher priority to maintain
             priority = min(1.0, 0.5 + (streak * 0.05))
@@ -337,7 +370,7 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
             )
 
         # Add daily habits
-        for habit_uid in self.context.daily_habits[:3]:
+        for habit_uid in [uid for uid in self.context.daily_habits if uid in pending][:3]:
             if habit_uid not in at_risk_habits:
                 streak = self.context.habit_streaks.get(habit_uid, 0)
                 priority = min(1.0, 0.3 + (streak * 0.03))

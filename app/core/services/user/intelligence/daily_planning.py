@@ -10,10 +10,11 @@ This is the core value proposition: "What should I work on next?"
 Two data sources, kept distinct so callers don't confuse "service queried at
 plan time" with "context field already resolved by the MEGA-QUERY":
 
-**Domain service queries (9 required + 1 optional):**
+**Domain service queries (10 required + 1 optional):**
 - Activity (6): tasks, habits, goals, events, choices, principles
 - Curriculum (2): ps (P5 learning), exercises (P2.3 revisions + P2.5 assignments)
 - Report (1): report (P2.7 entries awaiting a report)
+- Temporal (1): calendar (which habits recur today and are not done today)
 - Optional: vector_search (semantic enhancement of P5 learning recommendations)
 
 Each query returns enriched Contextual* objects with readiness signals —
@@ -37,8 +38,12 @@ from core.constants import LearningTimeEstimate
 from core.models.context_types import ContextualExercise, DailyWorkPlan, EngagedPsGroup
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
+from core.models.event.calendar_models import pending_habit_uids
 from core.services.user.intelligence._base import IntelligenceMixinBase
+from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
     from core.models.context_types import (
@@ -51,23 +56,27 @@ if TYPE_CHECKING:
     from core.services.ps_engagement.engagement import Engagement
     from core.services.user.unified_user_context import RichUserContext
 
+logger = get_logger("skuel.services.user.daily_planning")
+
 
 class DailyPlanningMixin(IntelligenceMixinBase):
     """
     Mixin providing daily planning methods.
 
-    Requires self.context (RichUserContext) and 9 domain services that
+    Requires self.context (RichUserContext) and 10 domain services that
     get_ready_to_work_on_today() actually queries:
     - Activity: self.tasks, self.habits, self.goals, self.events,
       self.choices, self.principles
     - Curriculum: self.ps (learning readiness), self.exercises (actionable
       exercises + pending revisions with prerequisite-mastery enrichment)
     - Report: self.report (entries turned in and still awaiting a report)
+    - Temporal: self.calendar (the habits that recur today and are not done
+      today; read once, and not at all for a user with no habit to offer)
     Optional: self.vector_search (Neo4jVectorSearchService) for semantic
     enhancement of the P5 learning block.
 
-    Other services on UserContextIntelligence (lp, calendar, zpd_service)
-    are used by sibling mixins — this mixin does not call them.
+    Other services on UserContextIntelligence (lp, zpd_service) are used by
+    sibling mixins — this mixin does not call them.
     """
 
     # Forward declarations of TemporalMomentumMixin methods used here. These
@@ -98,7 +107,7 @@ class DailyPlanningMixin(IntelligenceMixinBase):
 
         Activity Domains (6):
         - tasks.get_actionable_tasks_for_user() - Ready tasks
-        - habits.get_at_risk_habits_for_user() - Habits to maintain
+        - habits.get_at_risk_habits_for_user() - Every active habit, ranked
         - goals.get_advancing_goals_for_user() - Goals to progress
         - events.get_upcoming_events_for_user() - Scheduled events
         - choices.get_pending_decisions_for_user() - Decisions awaiting
@@ -112,6 +121,10 @@ class DailyPlanningMixin(IntelligenceMixinBase):
 
         Report Domain (1):
         - report.get_pending_submissions() - Turn-ins still awaiting a report
+
+        Temporal Domain (1):
+        - calendar.habit_items_for_day() - The habits that recur today and are
+          not done today. Both habit slots offer no other habit.
 
         **Respects:**
         - context.available_minutes_daily (capacity) — the one context figure the
@@ -146,14 +159,21 @@ class DailyPlanningMixin(IntelligenceMixinBase):
         estimated_time = 0
 
         # =====================================================================
-        # PRIORITY 1: At-risk habits (maintain streaks - highest priority)
+        # PRIORITY 1: Habits pending today, highest-ranked first (maintain streaks)
+        # Every active habit is ranked, so the first three pending are in reach
+        # wherever they rank.
         # =====================================================================
-        habits_result = await self.habits.get_at_risk_habits_for_user(self.context)
-        if habits_result.is_ok and habits_result.value:
-            for contextual_habit in habits_result.value[:3]:
-                habits_uids.append(contextual_habit.uid)
-                contextual_habits_list.append(contextual_habit)
-                estimated_time += 15  # ~15 min per habit
+        habits_result = await self.habits.get_at_risk_habits_for_user(
+            self.context, limit=len(self.context.active_habit_uids)
+        )
+        ranked_habits = habits_result.value if habits_result.is_ok and habits_result.value else []
+        pending_habits: frozenset[str] = frozenset()
+        if ranked_habits or self.context.daily_habits:
+            pending_habits = await self._pending_habits_for_plan()
+        for contextual_habit in [h for h in ranked_habits if h.uid in pending_habits][:3]:
+            habits_uids.append(contextual_habit.uid)
+            contextual_habits_list.append(contextual_habit)
+            estimated_time += 15  # ~15 min per habit
 
         # =====================================================================
         # PRIORITY 2: Today's events (can't reschedule)
@@ -250,9 +270,11 @@ class DailyPlanningMixin(IntelligenceMixinBase):
                 warnings_list.append(f"{len(overdue)} overdue tasks need attention")
 
         # =====================================================================
-        # PRIORITY 4: Daily habits (consistency)
+        # PRIORITY 4: Daily habits pending today (consistency)
         # =====================================================================
-        daily_habits = [h for h in self.context.daily_habits if h not in habits_uids]
+        daily_habits = [
+            h for h in self.context.daily_habits if h in pending_habits and h not in habits_uids
+        ]
         for habit_uid in daily_habits[:3]:
             if not respect_capacity or estimated_time + 15 <= available_time:
                 habits_uids.append(habit_uid)
@@ -401,6 +423,25 @@ class DailyPlanningMixin(IntelligenceMixinBase):
             plan = replace(plan, engaged_ps_groups=groups, available_to_start=available)
 
         return Result.ok(plan)
+
+    async def _pending_habits_for_plan(self) -> frozenset[str]:
+        """The user's habits that recur today, in their zone, and are not done today.
+
+        Both are the calendar's to decide (``CalendarService.habit_items_for_day``);
+        this reads its answer. A failed read is logged and names no habit: the plan
+        then offers none, as a slot whose read fails contributes nothing, and never
+        a habit that may already be done.
+        """
+        occurrences = await self.calendar.habit_items_for_day(
+            self.context.user_uid, today_in(current_zone())
+        )
+        if occurrences.is_error:
+            logger.warning(
+                "Daily plan: the habits due today could not be read, no habit is offered: %s",
+                occurrences.expect_error().message,
+            )
+            return frozenset()
+        return pending_habit_uids(occurrences.value)
 
     def _build_priority_list(self, plan: DailyWorkPlan) -> list[str]:
         """Build ordered priority list for the day."""

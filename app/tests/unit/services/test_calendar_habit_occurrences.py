@@ -23,6 +23,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from core.constants import QueryLimit
 from core.models.enums import RecurrencePattern
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.habit_enums import CompletionStatus
@@ -443,14 +444,14 @@ async def test_get_item_day_stamp_read_failure_propagates() -> None:
 
 @pytest.mark.asyncio
 async def test_fetch_habits_default_returns_only_alive() -> None:
-    """The default path fetches alive habits (active/paused) via get_active."""
+    """The default path fetches every alive habit (active/paused) via get_active, not a page."""
     svc = _service()
     alive = [_habit(RecurrencePattern.DAILY, created=laptop_wall(2026, 7, 1))]
     svc.habits_service.get_active = AsyncMock(return_value=Result.ok(alive))
     svc.habits_service.get_user_habits = AsyncMock(return_value=Result.ok([]))
 
     assert (await svc._fetch_habits("user_x")).value is alive
-    svc.habits_service.get_active.assert_awaited_once_with("user_x")
+    svc.habits_service.get_active.assert_awaited_once_with("user_x", limit=QueryLimit.MAXIMUM)
     svc.habits_service.get_user_habits.assert_not_awaited()
 
 

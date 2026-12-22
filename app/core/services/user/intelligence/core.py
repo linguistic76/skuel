@@ -104,7 +104,8 @@ class UserContextIntelligence(
     - report: ReportRelationshipService - entries awaiting a report (method 5)
 
     Temporal Domain (1):
-    - calendar: CalendarService - today's event minutes (method 8)
+    - calendar: CalendarService - today's event minutes (method 8), and the habits
+      that recur today and are not done today (methods 5 and 8)
 
     **Philosophy:**
     SKUEL runs at full capacity or not at all. all entity types are REQUIRED

@@ -320,7 +320,9 @@ holds those recurring daily, on weekdays or on weekends, `weekly_habits` those r
 or every two weeks, and `keystone_habits` those marked as an identity habit (the row's
 `is_identity_habit`). A habit of another recurrence, or of none, is in neither cadence list.
 Each list keeps the order of `active_habit_uids`. The workload score counts `daily_habits`
-beside the active tasks and today's events.
+beside the active tasks and today's events. The daily plan and the schedule-aware
+recommendations read the list as candidates and offer the habits in it that are pending today
+([USER_CONTEXT_INTELLIGENCE.md](../intelligence/USER_CONTEXT_INTELLIGENCE.md)).
 
 The builder's last step (`UserContextBuilder._finalize_context`, called by both builds) derives
 the workload score and, beside it, two flags. `is_overwhelmed` is true when the score is at its

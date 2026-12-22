@@ -10,6 +10,11 @@ a reader of the lists: the workload score and the capacity warning's count, the 
 counts, a prioritised habit's keystone mark, the daily plan's fourth slot and the schedule's
 daily items.
 
+The module stands on one Wednesday at noon, on which the habits are created: the two
+readers that offer a habit for today offer it only when it recurs on the day and is not
+done on it, so on that day "weekdays" is offered and "weekends" is not, whatever day the
+suite runs.
+
 The learner's habits (every one active unless it says otherwise):
 
     daily, weekdays, weekends          -> daily
@@ -31,20 +36,23 @@ The app runs bootstrapped over its own graph (``tests/integration/_activity_link
 
 from __future__ import annotations
 
+from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Any
 
 import pytest
 import pytest_asyncio
+import time_machine
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from core.models.enums import RecurrencePattern
 from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.utils.zone_context import current_zone
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import create, signed_in_client
 from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable
+    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
     import httpx
     from neo4j import AsyncDriver
@@ -53,9 +61,22 @@ if TYPE_CHECKING:
 
 pytestmark = [
     pytest.mark.asyncio(loop_scope="session"),
-    pytest.mark.usefixtures("held_run_clock"),
+    pytest.mark.usefixtures("on_the_wednesday"),
     NEEDS_THE_APP,
 ]
+
+WEDNESDAY = date(2027, 1, 6)
+assert WEDNESDAY.weekday() == 2
+
+
+@pytest.fixture(scope="module")
+def on_the_wednesday() -> Iterator[None]:
+    """The process clock stands on ``WEDNESDAY`` at noon in the app default zone, from
+    before the habits are created to after the last read."""
+    noon = datetime.combine(WEDNESDAY, time(12), tzinfo=current_zone())
+    with time_machine.travel(noon.timestamp(), tick=False):
+        yield
+
 
 MARK = "zzzhbc"
 USER = seed_user_uid(MARK)
@@ -100,7 +121,10 @@ class Env:
 
 
 async def _seed_raw_habits(driver: AsyncDriver) -> None:
-    """The learner's habit with no recurrence stored, and another user's marked daily habit."""
+    """The learner's habit with no recurrence stored, and another user's marked daily habit.
+
+    Each is created at the module's noon: a Cypher ``datetime()`` would read the server's
+    clock, which the module's does not move."""
     async with driver.session() as session:
         await session.run(
             """
@@ -108,11 +132,11 @@ async def _seed_raw_habits(driver: AsyncDriver) -> None:
             MERGE (o:User {uid: $other}) ON CREATE SET o.title = $other
             CREATE (bare:Entity:Habit {uid: $bare, title: $bare, entity_type: $habit,
                                        status: $active, user_uid: $user,
-                                       created_at: datetime(), updated_at: datetime()})
+                                       created_at: datetime($now), updated_at: datetime($now)})
             CREATE (foreign:Entity:Habit {uid: $foreign, title: $foreign, entity_type: $habit,
                                           status: $active, user_uid: $other,
                                           recurrence_pattern: $daily, is_identity_habit: true,
-                                          created_at: datetime(), updated_at: datetime()})
+                                          created_at: datetime($now), updated_at: datetime($now)})
             CREATE (u)-[:OWNS]->(bare)
             CREATE (o)-[:OWNS]->(foreign)
             """,
@@ -123,6 +147,7 @@ async def _seed_raw_habits(driver: AsyncDriver) -> None:
             habit=EntityType.HABIT.value,
             active=EntityStatus.ACTIVE.value,
             daily=RecurrencePattern.DAILY.value,
+            now=datetime.now(current_zone()).isoformat(),
         )
 
 
@@ -262,8 +287,10 @@ async def test_the_dashboard_counts_each_list_and_reports_the_score(env: Env) ->
 
 
 async def test_the_daily_plan_adds_daily_habits_its_first_slot_left_out(env: Env) -> None:
-    """Slot 1 names three habits (45 minutes of the 60); slot 4 adds the first daily
-    habit not among them, and with capacity set aside the first three."""
+    """Slot 1 names three habits (45 minutes of the 60); slot 4 adds the daily habits
+    not among them that recur on a Wednesday, and "weekends" is not one. Every habit
+    here ranks the same, so which three slot 1 names is the read's order: each of the
+    three daily habits due is in the plan by one slot or the other."""
     context = await _rich(env)
     intelligence = env.services.context_intelligence.create(context)
     intelligence.zpd_service = None
@@ -274,10 +301,13 @@ async def test_the_daily_plan_adds_daily_habits_its_first_slot_left_out(env: Env
     assert plan.is_ok and uncapped.is_ok, (plan, uncapped)
     first_slot = [habit.uid for habit in plan.value.contextual_habits]
     assert len(first_slot) == 3
-    left_out = [uid for uid in context.daily_habits if uid not in first_slot]
-    assert left_out, "four daily habits, three in the first slot"
-    assert list(plan.value.habits) == [*first_slot, left_out[0]]
-    assert list(uncapped.value.habits) == [*first_slot, *left_out[:3]]
+    assert env.uids["weekends"] not in first_slot
+    left_out = [
+        uid for uid in context.daily_habits if uid not in first_slot and uid != env.uids["weekends"]
+    ]
+    assert list(plan.value.habits) == [*first_slot, *left_out[:1]]
+    assert list(uncapped.value.habits) == [*first_slot, *left_out]
+    assert env.named(("daily", "weekdays", "identity_daily")) <= set(uncapped.value.habits)
 
 
 async def test_a_prioritised_habit_knows_it_is_keystone(env: Env) -> None:
@@ -292,8 +322,8 @@ async def test_a_prioritised_habit_knows_it_is_keystone(env: Env) -> None:
 
 
 async def test_the_schedule_recommends_the_first_three_daily_habits(env: Env) -> None:
-    """Not one is at risk (each was created today), so each of the first three daily
-    habits is offered for its streak."""
+    """Not one is at risk (each was created today), so each of the three daily habits
+    that recur on a Wednesday is offered for its streak; "weekends" is not offered."""
     context = await _rich(env)
     assert context.get_habits_needing_reinforcement() == []
     intelligence = env.services.context_intelligence.create(context)
@@ -302,5 +332,8 @@ async def test_the_schedule_recommends_the_first_three_daily_habits(env: Env) ->
 
     assert recommendations.is_ok, recommendations
     habits = [rec for rec in recommendations.value if rec.entity_type == EntityType.HABIT.value]
-    assert [rec.uid for rec in habits] == context.daily_habits[:3]
+    assert len(context.daily_habits) == 4
+    assert [rec.uid for rec in habits] == [
+        uid for uid in context.daily_habits if uid != env.uids["weekends"]
+    ]
     assert {rec.rationale for rec in habits} == {"Maintain your 0-day streak"}

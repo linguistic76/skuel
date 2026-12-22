@@ -197,8 +197,9 @@ class DailyWorkPlan:
     warnings: tuple[str, ...] = ()
 ```
 
-`habits` holds both the at-risk habits (slot 1) and the daily habits (slot 4);
-`contextual_habits` holds only the at-risk ones. `exercises` holds revisions and assignments —
+`habits` holds slot 1's habits (the highest-ranked of the active ones) and slot 4's daily habits;
+`contextual_habits` holds only slot 1's. Every habit in either recurs today and is not done
+today, by the calendar's rule (`CalendarService.habit_items_for_day`). `exercises` holds revisions and assignments —
 tell them apart by `ContextualExercise.subtype` (`"revision"` / `"assignment"`). `awaiting_report`
 holds the UserEntry uids turned in for review with no report yet (slot 2.7, no minutes).
 
@@ -355,7 +356,7 @@ test needs the fields listed against the mixin it exercises.
 | Field | Type | Read by |
 |-------|------|---------|
 | `active_goal_uids` | `list[str]` | life path, synergy |
-| `active_habit_uids` | `list[str]` | learning, life path, synergy |
+| `active_habit_uids` | `list[str]` | learning, life path, synergy, daily plan |
 | `active_path_steps_rich` | `list[RichPathStepItem]` | daily plan, learning (learning through `estimated_minutes()`) |
 | `active_ps_engagements` | `dict[str, Engagement]` or `None` | daily plan, synergy |
 | `active_task_uids` | `list[str]` | learning, life path, synergy |

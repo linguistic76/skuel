@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from core.services.habits_service import HabitsService
     from core.services.tasks_service import TasksService
 
-from core.constants import HabitBlock
+from core.constants import HabitBlock, QueryLimit
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.habit_enums import CompletionStatus
 from core.models.enums.scheduling_enums import TimeOfDay
@@ -64,6 +64,7 @@ from core.models.task.task import Task
 from core.models.task.task_update_intent import TaskUpdateIntent
 
 # Import protocol interfaces for dependency injection
+from core.services.whole_set_read import warn_if_capped
 from core.utils.decorators import with_error_handling
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
@@ -689,6 +690,10 @@ class CalendarService:
         completed / cancelled too, via ``get_user_habits``), honouring the same flag
         the task/event fetches already respect for audit/timeline callers.
 
+        The alive read is of the whole set, not a page: a habit left off it has no
+        occurrence on any day, on the calendar or for a caller that asks which
+        habits recur on a day. A read that fills the cap is logged.
+
         A dated range read (``get_user_items_in_range`` filters Habits on
         ``created_at``) would drop a habit from every view window that does not
         span its creation day — present on the month view, absent from a later
@@ -700,13 +705,14 @@ class CalendarService:
         that would otherwise replace live chips with an empty container).
         """
         try:
-            return (
-                await self.habits_service.get_user_habits(user_uid)
-                if include_completed
-                else await self.habits_service.get_active(user_uid)
-            )
+            if include_completed:
+                return await self.habits_service.get_user_habits(user_uid)
+            alive = await self.habits_service.get_active(user_uid, limit=QueryLimit.MAXIMUM)
         except NEO4J_EXCEPTIONS as e:
             return Result.fail(Errors.database("calendar.fetch_habits", f"user {user_uid}: {e}"))
+        if alive.is_ok:
+            warn_if_capped(logger, "The calendar's habits", alive.value, user_uid=user_uid)
+        return alive
 
     async def _read_completions(
         self, habit_uid: str, start_date: date, end_date: date
