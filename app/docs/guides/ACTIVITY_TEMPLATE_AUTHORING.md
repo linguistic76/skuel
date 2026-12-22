@@ -1,7 +1,7 @@
 ---
 title: Activity Template Authoring
 created: 2026-09-06
-updated: 2026-11-24
+updated: 2026-12-22
 status: current
 category: guides
 tags: [yaml, ingestion, authoring, curriculum, activity-templates, pathstep, engagement]
@@ -436,8 +436,8 @@ detach. The panel on the PathStep page reads what the last sync wrote.
 
 # Part 3 — Field reference
 
-Fields shared by all six come from `Entity`: `uid`, `title`, `description`, `summary`,
-`content`, `status`, `tags`, `domain`, `metadata`, `parent_entity_uid`. The tables below
+Fields shared by all six come from `Entity`: `uid`, `title`, `description`, `status`,
+`tags`, `domain`, `metadata`. The tables below
 list what each template adds. Everything a template carries is copied to the instance it
 spawns — [What the learner's instance carries](#what-the-learners-instance-carries) is the
 exact account of what spawning changes.

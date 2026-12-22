@@ -3,13 +3,13 @@
 ``scripts/migrations/entity_base_stored_keys_2026_12.py`` takes a key off the nodes of
 the types that do not declare it, or a value no door accepts. Its first entry:
 ``domain: "knowledge"`` on any entity, which names a kind and is no category. Then
-``content``, ``summary`` and ``word_count``, each on the types whose model does not
-declare it.
+``content``, ``summary``, ``word_count``, ``parent_entity_uid`` and ``created_by``, each
+on the types whose model does not declare it.
 
 Held here: the census counts those nodes by type and writes nothing; the removal takes
 the value off them and touches nothing else (a subject area, another key, the same key
 on a type that declares it); a second run finds nothing; and a Task created through the
-production backend stores none of the four.
+production backend stores none of the six.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from core.models.enums.entity_enums import EntityType
 from core.models.task.task import Task
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
@@ -76,7 +77,7 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
             "MERGE (u:User {uid: $owner}) ON CREATE SET u.title = $owner", owner=OWNER
         )
         for uid, label, entity_type, domain in SEEDS:
-            owned = entity_type not in ("ku", "path_step")
+            owned = EntityType(entity_type).is_user_owned()
             await session.run(
                 f"""
                 CREATE (n:Entity:{label} {{uid: $uid, title: $uid, entity_type: $entity_type,
@@ -113,6 +114,8 @@ async def test_the_census_counts_the_default_by_type_and_writes_nothing(
         "content": {},
         "summary": {},
         "word_count": {},
+        "parent_entity_uid": {},
+        "created_by": {},
     }
     assert await _stored(neo4j_driver) == before
 
@@ -156,13 +159,15 @@ async def test_a_second_run_finds_nothing(seeded, neo4j_driver) -> None:
         "content": {},
         "summary": {},
         "word_count": {},
+        "parent_entity_uid": {},
+        "created_by": {},
     }
     assert await migration.remove(neo4j_driver) == 0
 
 
 # uid, label, entity_type, the three keys as stored (None = no key)
 BODY_SEEDS: list[tuple[str, str, str, str | None, str | None, int | None]] = [
-    # An Activity created before the base lost the three: an empty summary and a count of 0.
+    # An Activity holding an empty summary and a count of 0.
     ("task_00000000000000b1", "Task", "task", None, "", 0),
     ("goal_00000000000000b1", "Goal", "goal", "a stray body", "a stray summary", 3),
     # Each type keeps the keys its model declares and loses the others.
@@ -172,7 +177,6 @@ BODY_SEEDS: list[tuple[str, str, str, str | None, str | None, int | None]] = [
     ("ps.keys.step", "PathStep", "path_step", "a body left inline", "", 120),
     ("ku.keys.atom", "Ku", "ku", None, "", 45),
 ]
-_OWNED = ("task", "goal", "user_entry")
 
 
 async def _bodies(driver: AsyncDriver) -> dict[str, tuple[str | None, str | None, int | None]]:
@@ -217,7 +221,7 @@ async def seeded_bodies(clean_neo4j, neo4j_driver) -> None:
                 word_count=word_count,
                 stamp=STAMP,
                 owner=OWNER,
-                owned=entity_type in _OWNED,
+                owned=EntityType(entity_type).is_user_owned(),
             )
 
 
@@ -235,6 +239,8 @@ async def test_the_census_counts_each_key_on_the_types_that_do_not_declare_it(
         "content": {"goal": 1, "path_step": 1},
         "summary": {"goal": 1, "ku": 1, "path_step": 1, "resource": 1, "task": 1, "user_entry": 1},
         "word_count": {"goal": 1, "learning_path": 1, "resource": 1, "task": 1},
+        "parent_entity_uid": {},
+        "created_by": {},
     }
     assert await _bodies(neo4j_driver) == before
 
@@ -262,6 +268,8 @@ async def test_the_removal_leaves_each_key_on_the_types_that_declare_it(
         "content": {},
         "summary": {},
         "word_count": {},
+        "parent_entity_uid": {},
+        "created_by": {},
     }
 
 
@@ -285,7 +293,14 @@ async def test_a_created_task_stores_none_of_the_removed_keys(clean_neo4j, neo4j
             )
         ).single()
     assert node["domain"] is None
-    assert not {"domain", "content", "summary", "word_count"} & set(node["keys"])
+    assert not {
+        "domain",
+        "content",
+        "summary",
+        "word_count",
+        "parent_entity_uid",
+        "created_by",
+    } & set(node["keys"])
     read = await backend.get(task.uid)
     assert read.is_ok, read.expect_error()
     assert read.value is not None
@@ -326,3 +341,81 @@ async def test_a_category_chosen_while_the_removal_waits_is_kept(seeded, neo4j_d
 
     assert changed == 5
     assert (await _stored(neo4j_driver))[edited] == "health"
+
+
+# uid, label, entity_type, the two provenance keys as stored (None = no key)
+PROVENANCE_SEEDS: list[tuple[str, str, str, str | None, str | None]] = [
+    # Types that declare neither: both leave.
+    ("task_00000000000000c1", "Task", "task", "task_00000000000000c0", "user_stray"),
+    ("ku.keys.made", "Ku", "ku", "ku.keys.source", "system"),
+    # An entry names who wrote it and was made from nothing.
+    ("ue_00000000000000c1", "UserEntry", "user_entry", "ue_00000000000000c0", OWNER),
+    # A path keeps the author its vault file names.
+    ("lp.keys.made", "LearningPath", "learning_path", None, "system"),
+    # A revised exercise keeps both.
+    ("re_00000000000000c1", "RevisedExercise", "revised_exercise", "er_00000000000000c1", OWNER),
+]
+
+
+async def _provenance(driver: AsyncDriver) -> dict[str, tuple[str | None, str | None]]:
+    async with driver.session() as session:
+        result = await session.run(
+            "MATCH (n:Entity) WHERE n.uid IN $uids "
+            "RETURN n.uid AS uid, n.parent_entity_uid AS made_from, n.created_by AS created_by",
+            uids=[uid for uid, *_ in PROVENANCE_SEEDS],
+        )
+        return {
+            record["uid"]: (record["made_from"], record["created_by"]) async for record in result
+        }
+
+
+@pytest.fixture
+async def seeded_provenance(clean_neo4j, neo4j_driver) -> None:
+    async with neo4j_driver.session() as session:
+        await session.run(
+            "MERGE (u:User {uid: $owner}) ON CREATE SET u.title = $owner", owner=OWNER
+        )
+        for uid, label, entity_type, made_from, created_by in PROVENANCE_SEEDS:
+            await session.run(
+                f"""
+                CREATE (n:Entity:{label} {{uid: $uid, title: $uid, entity_type: $entity_type,
+                                          created_at: datetime($stamp), updated_at: datetime($stamp),
+                                          description: 'kept'}})
+                SET n.parent_entity_uid = $made_from, n.created_by = $created_by
+                WITH n
+                FOREACH (_ IN CASE WHEN $owned THEN [1] ELSE [] END |
+                    SET n.user_uid = $owner)
+                WITH n
+                MATCH (u:User {{uid: $owner}})
+                FOREACH (_ IN CASE WHEN $owned THEN [1] ELSE [] END |
+                    MERGE (u)-[:OWNS]->(n))
+                """,
+                uid=uid,
+                entity_type=entity_type,
+                made_from=made_from,
+                created_by=created_by,
+                stamp=STAMP,
+                owner=OWNER,
+                owned=EntityType(entity_type).is_user_owned(),
+            )
+
+
+@pytest.mark.stores_undeclared_key("the keys the removal exists to take off, seeded for it")
+async def test_the_removal_leaves_who_wrote_a_thing_on_the_types_that_record_it(
+    seeded_provenance, neo4j_driver
+) -> None:
+    migration = _load()
+
+    counts = await migration.census(neo4j_driver)
+    removed = await migration.remove(neo4j_driver)
+
+    assert counts["parent_entity_uid"] == {"ku": 1, "task": 1, "user_entry": 1}
+    assert counts["created_by"] == {"ku": 1, "task": 1}
+    assert removed == 5
+    assert await _provenance(neo4j_driver) == {
+        "task_00000000000000c1": (None, None),
+        "ku.keys.made": (None, None),
+        "ue_00000000000000c1": (None, OWNER),
+        "lp.keys.made": (None, "system"),
+        "re_00000000000000c1": ("er_00000000000000c1", OWNER),
+    }

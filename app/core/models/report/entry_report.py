@@ -86,6 +86,9 @@ class EntryReport(UserOwnedEntity, entity_type=EntityType.ENTRY_REPORT):
     # user_uid (inherited) = student who OWNS the report (access ownership).
     # author_uid = teacher UID for HUMAN reports; None for LLM/AI reports.
     author_uid: str | None = None
+    # Who wrote the report, as its create statement stamps it: the same uid as
+    # ``author_uid``.
+    created_by: str | None = None
 
     # =========================================================================
     # DISPLAY

@@ -38,6 +38,7 @@ class LearningPath(Curriculum, entity_type=EntityType.LEARNING_PATH):
     # =========================================================================
     path_type: LpType | None = None
     summary: str | None = None  # A short account of the path, as its vault file authors it
+    created_by: str | None = None  # Who made the path, as its vault file authors it
     outcomes: tuple[str, ...] = ()  # Expected learning outcomes
     checkpoint_week_intervals: tuple[int, ...] = ()  # Milestone week intervals
     estimated_hours: float | None = None  # Estimated total hours for this path

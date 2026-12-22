@@ -16,7 +16,7 @@ targeted revision instructions based on feedback, and the student submits
 against them.
 
 Hierarchy:
-    Entity (13 fields)
+    Entity (11 fields)
     └── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
         └── RevisedExercise(UserOwnedEntity) +12 fields
 
@@ -30,6 +30,7 @@ from core.constants import LLMDefaults
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import FeedbackCategory
 from core.models.enums.user_entry_enums import SubmissionModality
+from core.models.type_hints import EntityUID
 from core.models.user_owned_entity import UserOwnedEntity
 
 #: The approval's stamp on a revision: when its teacher approved the entry it answers. Node
@@ -91,6 +92,10 @@ class RevisedExercise(UserOwnedEntity, entity_type=EntityType.REVISED_EXERCISE):
     revision_number: int = 1
     original_exercise_uid: str | None = None
     report_uid: str | None = None
+    # The entity this one was made from: the report it answers.
+    parent_entity_uid: EntityUID | None = None
+    # The teacher who wrote it.
+    created_by: str | None = None
     submission_uid: str | None = None
     student_uid: str | None = None
     instructions: str | None = None

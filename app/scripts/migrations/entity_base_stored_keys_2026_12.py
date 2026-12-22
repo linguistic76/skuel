@@ -153,6 +153,16 @@ REMOVALS: tuple[Removal, ...] = (
         types=types_not_declaring("word_count"),
         why="a word count is a field of an entry, a path step and a Ku only",
     ),
+    Removal(
+        key="parent_entity_uid",
+        types=types_not_declaring("parent_entity_uid"),
+        why="what an entity was made from is a field of a revised exercise only",
+    ),
+    Removal(
+        key="created_by",
+        types=types_not_declaring("created_by"),
+        why="who wrote a thing is a field of the types a person or a reply writes",
+    ),
 )
 
 

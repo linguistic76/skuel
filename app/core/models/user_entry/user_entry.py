@@ -125,6 +125,8 @@ class UserEntry(UserOwnedEntity, entity_type=EntityType.USER_ENTRY):
     # PROCESSING
     # =========================================================================
     pipeline: Pipeline = Pipeline.NONE  # Dispatch discriminator
+    # Who wrote it: on a person's own entry its owner, stamped by ``create_entry``.
+    created_by: str | None = None
     # ``private: true`` frontmatter — the note never holds a vector: no entity
     # embedding (a stored one is removed on the re-sync that marks it; the
     # embedding worker drops a request still waiting when the note is marked,

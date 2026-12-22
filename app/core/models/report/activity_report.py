@@ -67,6 +67,9 @@ class ActivityReport(UserOwnedEntity, entity_type=EntityType.ACTIVITY_REPORT):
     # SUBJECT
     # =========================================================================
     subject_uid: str | None = None  # user_uid this feedback is about
+    # The author when it is not the owner: the admin who wrote a HUMAN report,
+    # which its subject owns.
+    created_by: str | None = None
 
     # =========================================================================
     # TIME WINDOW

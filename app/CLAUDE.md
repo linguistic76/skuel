@@ -75,7 +75,7 @@ SKUEL measures knowledge by how it's LIVED. Substance accrues from lived activit
 
 **Core Principle:** "Entity is the universal base. Ku is one type of Entity."
 
-`Entity` is the base frozen dataclass for all 25 domain types. The `entity_type` field discriminates which kind of entity it is. The `parent_entity_uid` field tracks derivation chains.
+`Entity` is the base frozen dataclass for all 25 domain types. The `entity_type` field discriminates which kind of entity it is.
 
 - **PathStep** (`EntityType.PATH_STEP`, extends `Curriculum`) — THE curriculum content entity. Composes Kus into learning content and sits within LearningPaths. Services in `core/services/ps/`. Facade: `PsService` in `core/services/ps_service.py`.
 - **Ku** (`EntityType.KU`, extends `Entity`) — atomic knowledge unit. Lightweight ontology/reference node. Services in `core/services/ku/`.
@@ -163,7 +163,7 @@ types (2+10+11+2) so they check themselves; `EntityType.<T>.content_origin()` is
 
 **Domain-First Model Hierarchy:**
 ```
-Entity (13 fields: uid, entity_type, title, description, status, tags, ...; a node's vector is node state, no model holds it; a body, a summary and a word count are fields of the types that hold one)
+Entity (11 fields: uid, entity_type, title, description, status, tags, ...; a node's vector is node state, no model holds it; a body, a summary, a word count, who wrote a thing and what it was made from are fields of the types that hold one)
 +-- UserOwnedEntity(Entity) — Task, Goal, Habit, Event, Choice, Principle, LifePath, ActivityReport, UserEntry, EntryReport
 +-- Ku(Entity) — atomic knowledge unit (nous, aliases, sel_category, complexity; former namespace/ku_category/source fully removed 2026-07-06)
 +-- Curriculum(Entity) +24 fields → PathStep, LearningPath, Exercise

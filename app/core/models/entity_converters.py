@@ -26,9 +26,9 @@ def entity_to_response(entity: Entity) -> dict[str, Any]:
         "title": entity.title,
         "entity_type": entity.entity_type.value,
         "user_uid": entity.user_uid if isinstance(entity, UserOwnedEntity) else None,
-        "parent_entity_uid": entity.parent_entity_uid,
         "domain": entity.domain.value if entity.domain else None,
-        "created_by": entity.created_by,
+        # Who wrote it, on the types that record one (an entry, a submission, a report).
+        "created_by": getattr(entity, "created_by", None),
         "status": entity.status.value,
         "created_at": entity.created_at.isoformat(),
         "updated_at": entity.updated_at.isoformat(),
@@ -36,7 +36,6 @@ def entity_to_response(entity: Entity) -> dict[str, Any]:
         "visibility": entity.visibility.value,
         "tags": list(entity.tags) if entity.tags else [],
         "is_user_owned": entity.is_user_owned,
-        "is_derived": entity.is_derived,
         "is_recent": entity.is_recent(),
     }
 

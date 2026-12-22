@@ -127,7 +127,7 @@ def test_a_resource_with_no_description_is_summarised_by_its_body() -> None:
 
 
 def _prepared(
-    entity_type: EntityType, frontmatter: dict[str, Any], body: str = ""
+    entity_type: EntityType, frontmatter: dict[str, object], body: str = ""
 ) -> dict[str, Any]:  # boundary: a prepared vault file
     return prepare_entity_data(entity_type, frontmatter, body, Path("t.md"), INGESTION_TEST_OWNER)
 
@@ -152,7 +152,7 @@ def _prepared(
     ],
 )
 def test_a_file_authoring_one_on_a_type_that_does_not_declare_it_is_refused(
-    entity_type: EntityType, model: type, frontmatter: dict[str, Any], field: str
+    entity_type: EntityType, model: type, frontmatter: dict[str, str], field: str
 ) -> None:
     prepared = _prepared(
         entity_type, {**frontmatter, field: "authored" if field != "word_count" else 7}
