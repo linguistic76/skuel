@@ -196,15 +196,16 @@ MERGE (n:{label_clause} {{uid: item.uid}})
 WITH item, props, n, n.status AS prior_status, n.{_CREATE_MARKER} AS created,
      [_o IN COLLECT {{ MATCH (_prior:User)-[:OWNS]->(n) RETURN _prior.uid }}
             + [n.user_uid, n.owner_uid] WHERE _o IS NOT NULL] AS prior_owners
-// The owner gate (docstring): a node someone else owns takes no write.
+// The owner gate (docstring): a node someone else owns takes no write. It reads
+// the owners alone, never the marker: a node this statement created has none.
 WITH item, props, n, prior_status, created,
-     (NOT created AND any(_o IN prior_owners
-        WHERE _o <> coalesce(props.user_uid, props.owner_uid, ''))) AS refused
+     any(_o IN prior_owners
+        WHERE _o <> coalesce(props.user_uid, props.owner_uid, '')) AS refused
 // Two rows may name one uid, and both then read the node as created by this
 // statement: the created branch merges, so the second row keeps what the first
 // wrote, and the node takes its created_at once. A created node holds both
 // stamps, whether or not the row carries one.
-FOREACH (_ IN CASE WHEN created THEN [1] ELSE [] END |
+FOREACH (_ IN CASE WHEN created AND NOT refused THEN [1] ELSE [] END |
   SET n += props,
       n.created_at = coalesce(props.created_at, n.created_at, toString(datetime())),
       n.updated_at = coalesce(props.updated_at, n.updated_at, datetime()))

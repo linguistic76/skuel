@@ -699,7 +699,9 @@ read answers differently.
   took the created branch: the node was stored with no `created_at`. The second row now keeps
   the marker the first set, the created branch merges (a created node holds only its uid and
   the marker, so the result for one row is the same), and `created_at` is written once
-  (`bulk_upsert_backend.build_node_upsert_template`).
+  (`bulk_upsert_backend.build_node_upsert_template`). The owner gate reads the node's owners
+  alone, never the marker, so a node that stores the marker's key is still refused to anyone
+  but its owner.
 - **No writer leaves a node without a stamp.** A patch or a vault file that holds a null for
   either stamp is refused before any statement runs (`UnstorableValueError`, against that
   field): a null in a `SET n += $props` takes the property off the node. The vault door's

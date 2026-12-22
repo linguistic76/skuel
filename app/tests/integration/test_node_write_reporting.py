@@ -129,6 +129,18 @@ async def _stored(driver: AsyncDriver, uid: str) -> dict[str, Any]:  # boundary:
     return dict(record["p"])
 
 
+async def _owners(driver: AsyncDriver, uid: str) -> list[str]:
+    async with driver.session() as session:
+        record = await (
+            await session.run(
+                "MATCH (u:User)-[:OWNS]->(n:Entity {uid: $uid}) RETURN collect(u.uid) AS owners",
+                uid=uid,
+            )
+        ).single()
+    assert record is not None
+    return sorted(record["owners"])
+
+
 def _touch_forward(path: Path) -> None:
     """Guarantee the mtime moved, so the smart-mode fast path defers to the hash."""
     future = path.stat().st_mtime + 10
@@ -168,6 +180,42 @@ def _task(uid: str, user_uid: str, title: str) -> dict[str, str]:
         "entity_type": EntityType.TASK.value,
         "title": title,
     }
+
+
+async def test_a_node_someone_else_owns_takes_no_write_whatever_it_stores(
+    ensure_test_users, neo4j_driver: AsyncDriver
+):
+    """The owner gate reads who owns the node, never the statement's own marker: a
+    node that stores the marker's key is still another owner's node."""
+    config = ENTITY_CONFIGS[EntityType.TASK]
+    backend = build_production_backends(neo4j_driver)["bulk_upsert_backend"]
+
+    async def upsert(entity: dict[str, str]):
+        result = await backend.upsert_nodes(
+            entity_label=config.entity_label,
+            base_label=config.base_label,
+            entities=[entity],
+            relationship_config=config.relationship_config or {},
+            entity_class=Task,
+        )
+        assert result.is_ok, result
+        return result.value
+
+    try:
+        await upsert(_task(FOREIGN_TASK, OTHER_OWNER, "Someone else's"))
+        async with neo4j_driver.session() as session:
+            await session.run(
+                "MATCH (n:Entity {uid: $uid}) SET n._ingest_new = true", uid=FOREIGN_TASK
+            )
+
+        written = await upsert(_task(FOREIGN_TASK, INGESTION_TEST_OWNER, "Not mine to write"))
+
+        assert written.refused_uids == (FOREIGN_TASK,)
+        assert (written.nodes_created, written.nodes_updated) == (0, 0)
+        assert await _title(neo4j_driver, FOREIGN_TASK) == "Someone else's"
+        assert await _owners(neo4j_driver, FOREIGN_TASK) == [OTHER_OWNER]
+    finally:
+        await _delete_fixture_nodes(neo4j_driver)
 
 
 async def test_upsert_counts_each_node_it_wrote_once(ensure_test_users, neo4j_driver: AsyncDriver):
