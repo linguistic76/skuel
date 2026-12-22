@@ -113,7 +113,8 @@ CREATE (g_active)-[:HAS_SUBGOAL]->(g_done)
 CREATE (g_active)-[:REQUIRES_KNOWLEDGE {confidence: 0.8}]->(ku_a)
 // habits
 CREATE (h_active:Entity:Habit {uid: 'habit.eq.active', entity_type: 'habit', title: 'Active habit', status: 'active',
-                               current_streak: 5, recurrence_pattern: 'daily', updated_at: $iso, user_uid: $user_uid, created_at: $old})
+                               current_streak: 5, recurrence_pattern: 'daily', is_identity_habit: true,
+                               updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (h_pre:Entity:Habit {uid: 'habit.eq.pre', entity_type: 'habit', title: 'Prereq habit', status: 'active',
                             updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (h_old:Entity:Habit {uid: 'habit.eq.old', entity_type: 'habit', title: 'Old habit', status: 'completed',
@@ -420,6 +421,7 @@ async def test_every_section_reads_what_the_one_statement_read(
                 "status": "active",
                 "last_completed": None,
                 "recurrence_end_date": None,
+                "is_identity_habit": True,
             },
             {
                 "uid": "habit.eq.pre",
@@ -431,6 +433,7 @@ async def test_every_section_reads_what_the_one_statement_read(
                 "status": "active",
                 "last_completed": None,
                 "recurrence_end_date": None,
+                "is_identity_habit": None,  # the node stores no mark
             },
         ]
     )
@@ -679,6 +682,12 @@ async def test_the_rich_context_carries_every_section(
     assert context.habit_streaks == {"habit.eq.active": 5, "habit.eq.pre": 0}
     assert context.habit_completion_rates == {"habit.eq.active": 0.8, "habit.eq.pre": 0.0}
     assert context.at_risk_habits == ["habit.eq.pre"]  # no streak, no completions
+    # the daily, marked habit; the one with no recurrence stored joins no cadence list
+    assert context.daily_habits == ["habit.eq.active"]
+    assert context.weekly_habits == []
+    assert context.keystone_habits == ["habit.eq.active"]
+    # two open tasks, today's event and the daily habit, over 60 // 15 items
+    assert context.current_workload_score == (2 + 1 + 1) / (60 // 15)
     assert context.knowledge_mastery == {"ku.eq.a": 0.9, "ku.eq.b": 0.4}
     assert context.mastered_knowledge_uids == {"ku.eq.a"}
     assert context.in_progress_knowledge_uids == {"ku.eq.b"}
@@ -808,6 +817,28 @@ async def test_the_standard_context_derives_the_same_habit_rates(
     assert standard.value.habit_completion_rates == {"habit.eq.active": 0.8, "habit.eq.pre": 0.0}
     assert standard.value.habit_completion_rates == rich.value.habit_completion_rates
     assert standard.value.habit_streaks == rich.value.habit_streaks
+
+
+@pytest.mark.asyncio
+async def test_the_standard_context_sorts_the_same_habits_by_cadence(
+    neo4j_driver: AsyncDriver, every_section_seeded: None
+) -> None:
+    """CONSOLIDATED_QUERY projects the recurrence and the identity mark the rich
+    statement does, so the two builds hold the same three lists and the same score."""
+    builder = UserContextBuilder(UserContextQueryExecutor(Neo4jQueryExecutor(neo4j_driver)))
+    user = User(uid=_USER_UID, title="eq", email="eq@test.com")
+
+    standard = await builder.build_user_context(_USER_UID, user)
+    rich = await builder.build_rich_user_context(_USER_UID, user)
+
+    assert standard.is_ok and rich.is_ok
+    assert standard.value.daily_habits == ["habit.eq.active"]
+    assert standard.value.weekly_habits == []
+    assert standard.value.keystone_habits == ["habit.eq.active"]
+    assert standard.value.daily_habits == rich.value.daily_habits
+    assert standard.value.keystone_habits == rich.value.keystone_habits
+    assert standard.value.current_workload_score == rich.value.current_workload_score
+    assert standard.value.current_workload_score == (2 + 1 + 1) / (60 // 15)
 
 
 @pytest.mark.asyncio

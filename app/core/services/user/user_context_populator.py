@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from core.models.enums.goal_enums import GoalType
 from core.models.enums.principle_enums import PrincipleStrength
+from core.models.enums.scheduling_enums import RecurrencePattern
 from core.models.habit.adherence import (
     completion_days,
     habit_adherence,
@@ -65,6 +66,13 @@ _ENTITY_KEYS: Final = (
     "learning_paths",
     "path_steps",
 )
+
+# The recurrences that make a habit one of the day's (``daily_habits``) or one of
+# the week's (``weekly_habits``); a habit of any other recurrence is in neither.
+_DAILY_CADENCES: Final = frozenset(
+    {RecurrencePattern.DAILY, RecurrencePattern.WEEKDAYS, RecurrencePattern.WEEKENDS}
+)
+_WEEKLY_CADENCES: Final = frozenset({RecurrencePattern.WEEKLY, RecurrencePattern.BIWEEKLY})
 
 
 def habit_adherence_rates(rows: Iterable[HabitAdherenceRow]) -> dict[str, float]:
@@ -171,9 +179,9 @@ class UserContextPopulator:
         # ``uids`` section is the unknown-user sentinel; any other must carry the
         # adherence rows — a missing key is a statement or fake out of shape, and
         # raises rather than reading every habit as 0.0.
-        context.habit_completion_rates = (
-            habit_adherence_rates(uids_data["habit_adherence"]) if uids_data else {}
-        )
+        habit_rows: list[HabitAdherenceRow] = uids_data["habit_adherence"] if uids_data else []
+        context.habit_completion_rates = habit_adherence_rates(habit_rows)
+        self.populate_habit_kinds(context, habit_rows)
 
         # Knowledge - extract mastery scores, timestamps, and confidence
         knowledge_mastery_list = uids_data.get("knowledge_mastery", [])
@@ -311,6 +319,38 @@ class UserContextPopulator:
         context.learning_goals = kinds[GoalType.LEARNING]
         context.outcome_goals = kinds[GoalType.OUTCOME]
         context.process_goals = kinds[GoalType.PROCESS]
+
+    def populate_habit_kinds(self, context: UserContext, rows: Iterable[HabitAdherenceRow]) -> None:
+        """
+        Sort the active habits into ``daily_habits`` / ``weekly_habits`` / ``keystone_habits``.
+
+        A habit recurring daily, on weekdays or on weekends is daily; one recurring
+        weekly or every two weeks is weekly; any other recurrence, or none, joins
+        neither. A habit marked as an identity habit is keystone, whatever its
+        recurrence. Each list keeps the order of ``active_habit_uids``.
+
+        Args:
+            context: UserContext whose ``active_habit_uids`` are already populated
+            rows: One row per active habit, as both builds read them (an active
+                habit with no row joins no list)
+        """
+        row_by_uid = {row["uid"]: row for row in rows}
+        daily: list[str] = []
+        weekly: list[str] = []
+        keystone: list[str] = []
+        for habit_uid in context.active_habit_uids:
+            row = row_by_uid.get(habit_uid)
+            if row is None:
+                continue
+            if row["recurrence_pattern"] in _DAILY_CADENCES:
+                daily.append(habit_uid)
+            elif row["recurrence_pattern"] in _WEEKLY_CADENCES:
+                weekly.append(habit_uid)
+            if row["is_identity_habit"] is True:
+                keystone.append(habit_uid)
+        context.daily_habits = daily
+        context.weekly_habits = weekly
+        context.keystone_habits = keystone
 
     def populate_curriculum_rich(self, context: UserContext, rich_data: dict[str, Any]) -> None:
         """
@@ -499,6 +539,7 @@ class UserContextPopulator:
         context.active_habit_uids = habits_data.get("active_uids", [])
         context.habit_streaks = habits_data.get("habit_streaks", {})
         context.habit_completion_rates = habit_adherence_rates(habits_data["adherence"])
+        self.populate_habit_kinds(context, habits_data["adherence"])
 
         # Goals
         goals_data = data.get("goals", {})

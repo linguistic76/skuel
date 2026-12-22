@@ -109,6 +109,7 @@ def _habit_adherence_row(
         "status": item["status"],
         "last_completed": item["last_completed"],
         "recurrence_end_date": item["recurrence_end_date"],
+        "is_identity_habit": item["is_identity_habit"],
     }
 
 
@@ -205,7 +206,8 @@ _OUTCOME_TALLY_TOKEN = "__OUTCOME_TALLY__"
 # An active habit's adherence inputs (``HabitAdherenceRow``) — its completion
 # stamps in the window, the frequency, the creation and start stamps and the schedule end
 # ``habit_adherence`` reads, and the status and last completion ``habit_at_risk``
-# reads — projected by HABIT_ADHERENCE_QUERY
+# reads — and its identity mark, which with the frequency sorts it into the context's
+# habit lists (``populate_habit_kinds``) — projected by HABIT_ADHERENCE_QUERY
 # and CONSOLIDATED_QUERY from this one spelling. The statements carry the count,
 # never a rate: the rate is derived at read time by the populator.
 _HABIT_ADHERENCE_FIELDS_TOKEN = "__HABIT_ADHERENCE_FIELDS__"
@@ -217,7 +219,8 @@ _HABIT_ADHERENCE_FIELDS = (
     "started_at: habit.started_at, "
     "status: habit.status, "
     "last_completed: habit.last_completed, "
-    "recurrence_end_date: habit.recurrence_end_date"
+    "recurrence_end_date: habit.recurrence_end_date, "
+    "is_identity_habit: habit.is_identity_habit"
 )
 
 # A node read across an edge from one of the user's entities — or, through shared

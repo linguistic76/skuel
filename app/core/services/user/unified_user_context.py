@@ -249,7 +249,10 @@ class UserContext:
         default=None
     )  # RICH-ONLY (see RichUserContext.RICH_ONLY_FIELDS)
 
-    # Habit categorization
+    # The active habits by kind, each list in the order of active_habit_uids:
+    # marked as an identity habit; recurring daily, on weekdays or on weekends;
+    # recurring weekly or every two weeks. A habit of another recurrence, or of
+    # none, is in neither of the last two.
     keystone_habits: list[str] = field(default_factory=list)
     daily_habits: list[str] = field(default_factory=list)
     weekly_habits: list[str] = field(default_factory=list)

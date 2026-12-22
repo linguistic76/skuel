@@ -1,7 +1,7 @@
 ---
 title: Habits Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-22
 status: current
 category: domains
 tags:
@@ -206,8 +206,8 @@ The helper is `core/services/goal_links.py` (one projection for Tasks, Habits an
 
 - `active_habit_uids` - Active habit UIDs
 - `habit_metadata` - Streak per active habit `{uid, streak}`
-- `habit_adherence` - Per active habit, its completions in the adherence window and its frequency
-  (`HABIT_ADHERENCE_QUERY`, its own statement)
+- `habit_adherence` - Per active habit, its completions in the adherence window, its frequency
+  and its identity mark (`HABIT_ADHERENCE_QUERY`, its own statement)
 - `habit_streaks` - Current streaks dict
 - `habit_completion_rates` - Adherence per active habit, derived by the populator from
   `habit_adherence` with `habit_adherence()` — never read off the node

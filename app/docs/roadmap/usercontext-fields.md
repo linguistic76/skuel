@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-22
-status: "open — rows 0, 1 and 2 done (#1896, #1897, #1898); row 3 next"
+status: "open — rows 0, 1, 2 and 3 done (#1896, #1897, #1898, #1899); row 4 next"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Row 3 is next. One pull request per row
+**Status:** open. Row 4 is next. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -221,8 +221,8 @@ Each is marked `# STAGED:` too, naming
 | 0 | The ledger, and the staged marks | This ledger is tracked. Each of the 47 staged or held fields carries a `# STAGED:` comment naming the roadmap file that says what it waits on. Two case files are written: the staged context fields with the door each waits on, and the per-domain progress design. The class docstring stops saying every field is populated. No behaviour changes. | nothing | done #1896 |
 | 1 | The fields nothing reads are deleted | The twelve with no production reader: the declaration, the populator line, the extractor's computation and the statement key that feed only it, and the tests that only read it back. | nothing | done #1897 |
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | done #1898 |
-| 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | open |
-| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. | row 3 | open |
+| 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
+| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. Before it is built, read the open question on what the score counts ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6). | row 3 | open |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
@@ -415,6 +415,147 @@ Where the census differs from this ledger as it was written:
 field's reader is pointed at "the count of X", find the field that holds X at the depth that
 reader reads at. Where there is none, the count is a writer's work, and it belongs to the row
 that already reads those nodes.
+
+## Row 3, measured (2026-12-22, #1899)
+
+`main` was at `1dea19c27`.
+
+- **The type probe, repeated for the three at once:** 17 typed accesses in nine files: the 13
+  production reads the census counted (`keystone_habits` nine, `daily_habits` three,
+  `weekly_habits` one), two reads in the class's own methods (the workload formula and the item
+  count in the capacity warning), and two keyword arguments in an integration test that builds a
+  context by hand to prove the workload formula. No write. A control, `active_habit_uids`
+  stripped beside the three, showed 54 accesses of its own. A scan of the tracked Python for the
+  three names as string constants, keyword arguments and computed-name `getattr` found the same
+  sites and no other.
+- **The class holds 146 fields.** The `# STAGED:` marks cover the same 47.
+- **Where each is written:** `UserContextPopulator.populate_habit_kinds` fills the three from the
+  row both builds already read for each active habit (`HabitAdherenceRow`). The standard build
+  calls it in `populate_from_consolidated_data`, the rich build in `populate_standard_fields`,
+  each before the builder derives the workload score. The row carried the recurrence already and
+  gained one key, `is_identity_habit`, in the one fragment both statements compose. No statement
+  and no section was added.
+
+  | Statement | Depth | Before | After |
+  |---|---|---|---|
+  | `CONSOLIDATED_QUERY` | standard | 8,841 characters, 175 lines | 8,885 characters, 175 lines |
+  | the registry's `habit_adherence` | rich | 867 characters, 11 lines | 911 characters, 11 lines |
+
+  The largest registry statement is `tasks_and_goals` as before (11,783 characters, 144 lines).
+  The plan-cache guard passed on the old source and on the new (15 of 15).
+- **"Active" is the same at both depths:** the user owns the habit and its status is `active`. At
+  the standard depth the uid list and the rows come from one match. At the rich depth they come
+  from two statements run together, and the lists follow the uid list: a row for a habit that
+  list does not hold joins nothing.
+- **Order:** each list is `active_habit_uids` with the other habits taken out, in its order. No
+  statement orders its habits, so that order is whatever the match returned for the build.
+- **Each reader of the three, its depth and its door:**
+
+  | Reader | Depth | Door | Before, for every user | After |
+  |---|---|---|---|---|
+  | the dashboard's three habit counts | rich | `GET /api/context/dashboard`; `GET /api/context/prediction/future-state` copies the map | 0, 0, 0 | the counts |
+  | the daily plan's daily-habits slot | rich | `GET /api/context/next-action` | adds nothing | up to three daily habits the first slot left out, 15 minutes each, while they fit the day |
+  | the schedule's habit items | rich | `GET /insights/hub/right-now` | none offered for its streak | one for each of the first three daily habits that is not at risk |
+  | the workload formula | both | each reader of the score, below | active tasks and today's events | and daily habits |
+  | the capacity warning's item count | rich (the cached context) | the `/search` banner | leaves habits out | counts daily habits |
+  | a prioritised habit's `is_keystone` | rich, by the daily plan's first slot | none: no route returns the flag | False | True for an identity habit; no score reads it there |
+  | a log line in `get_habit_priorities_for_user` | rich | the log | `keystone=0` | the count |
+  | `get_actionable_habits_for_user` | its caller's | none: no caller | no keystone bonus | an identity habit is raised |
+  | `schedule_events_for_all_habits` (two reads) and the routine's habit selection | their caller's | none: staged (`PLANNED_METHODS`) | list order | keystone habits first |
+  | `get_keystone_habits`, `identify_potential_keystone_habits` | their caller's | none: no caller | `[]`; every active habit examined | the identity habits; an identity habit is skipped |
+
+  No reader takes one of the three off a standard context at a live door. The standard build
+  writes them all the same, and derives its score from `daily_habits`.
+- **Each reader of the workload score.** It is written in one place, the builder's
+  `_finalize_context`, which both builds call, from `calculate_current_workload`.
+
+  | Reader | Depth | Door | What it does with the score |
+  |---|---|---|---|
+  | the schedule: a rest recommendation, the free minutes, the energy guess | rich | `GET /insights/hub/right-now` | rest at 0.9 or more; free minutes less the score's share; "low" above 0.7 |
+  | the life-path momentum factor | rich | `GET /insights/hub/alignment`, for a user with a life path | `(1 - score) * 0.5 + 0.25` |
+  | the capacity warning | rich (the cached context) | the `/search` banner | a warning at 0.8 or more, "at capacity" at 1.0 |
+  | the dashboard's `capacity.current_workload` | rich | `GET /api/context/dashboard` | the number |
+  | the summary's `insights.capacity_utilization` | rich | `GET /api/context/analysis` | the number |
+  | the summary's "overloaded" alert | rich | `GET /api/context/analysis`, `GET /api/context/health` | fires above 1.5, which a score capped at 1.0 never reaches |
+  | Askesis: the prompt's workload lines, the "add challenge" actions, the state score, the sustainability and overload figures | rich | Askesis (FULL tier) | "Current Workload: N%"; an action below 0.5; +0.1 below 0.7; an insight above 0.8 |
+  | `assess_goal_feasibility` | its caller's | none: staged (`PLANNED_METHODS`) | infeasible above 0.8 |
+  | the profile-hub stats' `activity_score` | standard | none: no route | the score times 100 |
+
+- **The three live users, read-only, before the change and after it.** One user owns four
+  habits: all active, all daily, none marked as an identity habit. The other two own none.
+
+  | For the user with habits | Before | After |
+  |---|---|---|
+  | `daily_habits`, both depths | `[]` | the four, in `active_habit_uids` order |
+  | `weekly_habits`, `keystone_habits`, both depths | `[]` | `[]` |
+  | the workload score, both depths | 0.05: one task, no event today, over 300 // 15 | 0.25: and four daily habits |
+  | the dashboard | `daily_count` 0, `current_workload` 0.05 | 4, 0.25 |
+  | the summary | `capacity_utilization` 0.05 | 0.25 |
+  | the daily plan | three habits, 190 minutes, utilization 0.6333333333333333 | a fourth habit (the daily one the first slot left out), 205 minutes, 0.6833333333333333 |
+  | the schedule card | one task and three at-risk habits | the same: all four habits are at risk, so none is offered for its streak |
+  | the search banner | the overdue-tasks warning alone | the same: 0.25 is under 0.8 |
+  | the Askesis prompt | "Current Workload: 5%", "Capacity Available: 95%" | "Current Workload: 25%", "Capacity Available: 75%" |
+  | the alignment card | "undefined": no life path | the same |
+  | the profile-hub stats (no route) | `activity_score` 5.0 | 25.0 |
+
+  For this user every other field but `last_refresh`, 143 at each depth, is equal by exact
+  value. The plan's at-risk habits, its priorities, tasks, learning and warnings, and the
+  health view, are the same. No threshold a reader applies to the score (0.5, 0.7, 0.8, 0.9,
+  1.0) is crossed. For each of the other two users every field but `last_refresh`, 145 at each
+  depth, is equal by exact value, and each door answers what it answered.
+- **The tests:** a learner with one habit of each recurrence, two identity habits, a paused one,
+  one with no recurrence stored and another user's, created at the real door: the three lists at
+  each depth through the builder, each in `active_habit_uids` order; the score and the capacity
+  warning's count at each depth; the dashboard's counts; a prioritised habit's keystone mark; the
+  plan's fourth slot; the schedule's streak items. Eleven of the twelve failed on `1dea19c27`
+  (the twelfth checks the seed). The populator's
+  rule over every `RecurrencePattern` member and none, and the mark true, false and absent,
+  through both populate methods: 18 failed. The exact pin of the row both statements project,
+  with the two builds' lists and score beside it: three failed. Each control failed once on
+  purpose: the source (weekends out of the daily set, every-two-weeks out of the weekly set,
+  monthly into it, either build not sorting, the mark read by truthiness, the lists in row order,
+  keystone requiring a cadence, the fragment without the mark, the keystone list left empty) and
+  the instrument (the identity habit seeded without the mark,
+  the paused habit left active).
+
+Where the census differs from this ledger as it was written:
+
+1. The census counted the read sites of the three fields. It did not list the readers of the
+   workload score, where a user sees this row. They are in the second table above: Askesis reads
+   it in four files, and two readers have no door.
+2. Of the nine `keystone_habits` reads, six sit in methods with no production caller: one in
+   `get_actionable_habits_for_user`, three in the staged habit scheduler, two in the progress
+   service. One is a log line. One sets a flag on the daily plan's first slot that no route
+   returns. The dashboard's `keystone_count` is the one door that shows the field. (The habits
+   list's keystone filter reads the mark off the habit, not this field.)
+3. A habit with no recurrence stored is in neither cadence list, as ruled, so the workload does
+   not count it. The adherence rate and the at-risk rule treat the same habit as due every day
+   (`core/models/habit/adherence.py`). The create door defaults a habit to daily; a vault file
+   without the field stores none. No live habit is in that state.
+4. A weekdays habit and a weekends habit are in `daily_habits` on every day of the week, as
+   ruled, so the workload counts a weekdays habit on a Sunday.
+5. "`keystone_habits` has no writer" was a registered residual of the
+   [habit completion bundle](habit-completion-persistence-bundle.md). It is closed there.
+6. **Measured, and an open question, not a ruling.** The default day is 60 minutes, which the
+   formula reads as four items. With this row a daily habit is an item as a task is, so four
+   daily habits alone, with no task and no event, bring the score to 1.0. Measured on a seeded
+   learner in that state, against the same learner with the habits left out of the score: the
+   score 0.0 to 1.0; the schedule's free minutes in its eight-hour horizon 60 to 0; its energy
+   guess "medium" to "low"; the schedule card leads with the rest recommendation and offers
+   three habits for their streaks, each marked as not fitting the time the user has; the search
+   banner says "You're at your daily capacity (4 active items)"; the Askesis prompt says
+   "Current Workload: 100%". Four active tasks gave the same score, banner and prompt before
+   this row. No live user is in that state: the one with habits has a 300-minute day. The
+   schedule's free minutes take the score's share of the horizon, so a daily habit now takes
+   time from the same horizon the schedule offers it in; the method's docstring says so. What
+   the score should count is raised to Mike. It matters first to row 4, which derives
+   `is_overwhelmed` from a score of 1.0 or more.
+
+**Lesson:** a field written for the first time is the first run of every branch its default kept
+closed. Before this row the only tests that set any of the three built a context by hand for the
+workload formula; the plan's daily-habits slot, the schedule's streak item and the keystone mark
+had never run, in a test or for a user. Read each reader's branch behind the default before
+writing the field, and test the branch through the real build, not only the list.
 
 ## Left out, on purpose
 

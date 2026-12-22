@@ -1334,7 +1334,9 @@ class HabitAdherenceRow(TypedDict):
 
     The populator turns each row into the habit's rate with
     ``core.models.habit.adherence.habit_adherence``; the statements carry the
-    completions, never a rate, because the rate is derived at read time.
+    completions, never a rate, because the rate is derived at read time. It sorts
+    the habit into the context's ``daily_habits`` / ``weekly_habits`` /
+    ``keystone_habits`` from the same row.
 
     Fields:
         uid: The habit
@@ -1351,6 +1353,8 @@ class HabitAdherenceRow(TypedDict):
         last_completed: The habit's stored last completion, any shape, or None
         recurrence_end_date: The last day of its schedule, any shape, or None
             (open-ended)
+        is_identity_habit: The habit's stored identity mark, or None when the
+            node holds none
     """
 
     uid: str
@@ -1362,6 +1366,7 @@ class HabitAdherenceRow(TypedDict):
     status: str | None
     last_completed: object
     recurrence_end_date: object
+    is_identity_habit: bool | None
 
 
 class MomentumSignals(TypedDict):

@@ -163,8 +163,10 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
         The horizon starts now on the wall clock. The user's events in it — every
         priority, none cancelled, completed or failed, read from the calendar — take the
         minutes they overlap it, overlapping events counted once; the workload score takes its share of the
-        horizon. Habits take nothing here: they are candidates this method recommends,
-        not commitments. A failed calendar read fails the answer.
+        horizon. The score counts the user's daily habits beside their active tasks and
+        today's events, so a daily habit takes its share here, although the habits this
+        method recommends are drawn from the same list. A failed calendar read fails the
+        answer.
         """
         total_minutes = time_horizon_hours * 60
         start = wall_clock_in(current_zone())
