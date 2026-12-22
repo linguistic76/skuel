@@ -62,7 +62,9 @@ _BULK_INGESTION_TIMEOUT_SECONDS: float = 600.0
 # node is created by this statement only when it holds that token: a property of
 # this name a node already stores is some other value, and reads as a match. A
 # second row naming a uid an earlier row of the statement created reads the same
-# token, so every row reads that node as created. The marker is removed in the
+# token, so every row reads that node as created. A match writes the marker too
+# (``false``, or the token it already holds): that write is what takes a matched
+# node's lock before its status and owners are read. The marker is removed in the
 # same transaction and is never committed: the REMOVE takes it off every row's
 # node. Named once because Cypher reads an unknown property as null rather than
 # erroring, which would silently turn the flag into a constant. (Same device as
@@ -190,6 +192,8 @@ UNWIND $items AS item
 WITH item, item._node_props AS props
 MERGE (n:{label_clause} {{uid: item.uid}})
   ON CREATE SET n.{_CREATE_MARKER} = $create_marker
+  ON MATCH SET n.{_CREATE_MARKER} =
+    CASE WHEN n.{_CREATE_MARKER} = $create_marker THEN $create_marker ELSE false END
 // The prior status is read here — after the MERGE takes the node's write-lock,
 // before the property write overwrites it (ADR-087). The create/match branches
 // therefore live in the FOREACHes below rather than on the MERGE. A created node
