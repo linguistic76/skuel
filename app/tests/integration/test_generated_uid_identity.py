@@ -119,12 +119,12 @@ class TestSimilaritySourceContents:
             neo4j_driver,
             """
             CREATE (:Entity:UserEntry {uid: $minted, content: 'a body', metadata: '{}', title: 'Minted',
-                                       user_uid: $owner})
+                                       user_uid: $owner, created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:UserEntry {uid: $periodic, content: 'a day', metadata: $periodic_md,
-                                       title: 'Daily', user_uid: $owner})
+                                       title: 'Daily', user_uid: $owner, created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:UserEntry {uid: $broken, content: 'a body', metadata: '{not json',
                                        title: 'Broken', user_uid: $owner})
-            CREATE (:Entity:Task {uid: $task, content: 'a body', title: 'Task', user_uid: $owner})
+            CREATE (:Entity:Task {uid: $task, content: 'a body', title: 'Task', user_uid: $owner, created_at: datetime(), updated_at: datetime()})
             """,
             minted=MINTED,
             periodic=PERIODIC,

@@ -290,19 +290,19 @@ async def _seed_curriculum(driver: AsyncDriver) -> None:
         driver,
         """
         UNWIND $kus AS ku
-        MERGE (k:Entity:Ku {uid: ku.uid})
+        MERGE (k:Entity:Ku {uid: ku.uid}) ON CREATE SET k.updated_at = datetime()
         SET k.title = ku.title, k.entity_type = 'ku', k.status = 'active',
             k.publication_state = 'published', k.created_at = $created,
             k.description = ku.title + ' description'
         WITH count(*) AS _
-        MERGE (s:Entity:PathStep {uid: $step})
+        MERGE (s:Entity:PathStep {uid: $step}) ON CREATE SET s.updated_at = datetime()
         SET s.title = 'Jsoncensus breath step', s.entity_type = 'path_step',
             s.status = 'active', s.publication_state = 'published', s.created_at = $created,
             s.description = 'Jsoncensus step description'
-        MERGE (p:Entity:LearningPath {uid: $path})
+        MERGE (p:Entity:LearningPath {uid: $path}) ON CREATE SET p.updated_at = datetime()
         SET p.title = 'Jsoncensus calm path', p.entity_type = 'learning_path',
             p.status = 'active', p.publication_state = 'published', p.created_at = $created
-        MERGE (x:Entity:Exercise {uid: $exercise})
+        MERGE (x:Entity:Exercise {uid: $exercise}) ON CREATE SET x.updated_at = datetime()
         SET x.title = 'Jsoncensus breath log', x.entity_type = 'exercise', x.status = 'active',
             x.scope = 'curriculum', x.instructions = 'Log three breaths.',
             x.publication_state = 'published', x.created_at = $created

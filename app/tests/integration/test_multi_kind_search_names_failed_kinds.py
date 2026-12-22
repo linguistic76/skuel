@@ -240,7 +240,7 @@ async def world(skuel_app: FastHTMLApp) -> AsyncIterator[_World]:
         )
         await session.run(
             """
-            MERGE (s:Entity:PathStep {uid: $uid})
+            MERGE (s:Entity:PathStep {uid: $uid}) ON CREATE SET s.created_at = datetime(), s.updated_at = datetime()
             SET s.title = $title, s.entity_type = 'path_step', s.status = 'active',
                 s.publication_state = 'published'
             """,

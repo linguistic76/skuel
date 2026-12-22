@@ -24,6 +24,7 @@ from core.models.enums import Domain, KuComplexity, LearningLevel, SELCategory
 from core.models.enums.entity_enums import EntityType
 from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.path_step import PathStep
+from tests.helpers.stored_node import STAMPS
 
 
 def _curriculum(**fields: object) -> Curriculum:
@@ -211,17 +212,20 @@ class TestCurriculumKuLearningMethods:
 
     def test_unauthored_complexity_survives_the_mapper_round_trip(self):
         """A node with no complexity reads as a model with none, and is stored back so."""
-        step = from_neo4j_node({"uid": "ps.test.n", "title": "N"}, PathStep)
+        step = from_neo4j_node({"uid": "ps.test.n", "title": "N", **STAMPS}, PathStep)
         assert step.complexity is None
         assert from_neo4j_node(to_neo4j_node(step, PathStep), PathStep).complexity is None
 
     def test_unauthored_level_survives_the_mapper_round_trip(self):
         """A node with no learning level reads as a model with none, and is stored back so."""
-        path = from_neo4j_node({"uid": "lp.test.n", "title": "N"}, LearningPath)
+        path = from_neo4j_node({"uid": "lp.test.n", "title": "N", **STAMPS}, LearningPath)
         assert path.learning_level is None
         stored = to_neo4j_node(path, LearningPath)
         assert from_neo4j_node(stored, LearningPath).learning_level is None
-        assert from_neo4j_node({"uid": "ps.test.n", "title": "N"}, PathStep).learning_level is None
+        assert (
+            from_neo4j_node({"uid": "ps.test.n", "title": "N", **STAMPS}, PathStep).learning_level
+            is None
+        )
 
     def test_requires_prerequisites(self):
         """Advanced TECH knowledge requires prerequisites."""

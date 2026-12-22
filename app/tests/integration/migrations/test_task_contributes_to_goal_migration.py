@@ -138,7 +138,7 @@ async def _node(
     await _run(
         driver,
         f"""
-        CREATE (n:Entity:{label} {{uid: $uid, title: $uid, status: 'active'}})
+        CREATE (n:Entity:{label} {{uid: $uid, title: $uid, status: 'active', created_at: datetime(), updated_at: datetime()}})
         SET n += $properties
         """,
         uid=uid,

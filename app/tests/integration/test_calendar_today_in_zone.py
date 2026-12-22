@@ -272,7 +272,7 @@ class TestADefaultUserInTheVancouverEvening:
             neo4j_driver,
             """
             CREATE (:Entity:LearningPath {uid: $lp, entity_type: 'learning_path',
-                                          title: 'Live well', status: 'active'})
+                                          title: 'Live well', status: 'active', created_at: datetime(), updated_at: datetime()})
             """,
             lp=LIFE_PATH,
         )

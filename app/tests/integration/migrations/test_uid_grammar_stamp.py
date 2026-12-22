@@ -114,7 +114,7 @@ async def test_the_server_filter_reads_every_sample_as_classify_does(graph: Asyn
     )
     # A uid that is not a string, and one two nodes hold.
     await graph.execute_query(
-        "CREATE (:Probe {uid: 7}) CREATE (:Entity:Task {uid: 'task.shared'}) "
+        "CREATE (:Probe {uid: 7}) CREATE (:Entity:Task {uid: 'task.shared', created_at: datetime(), updated_at: datetime()}) "
         "CREATE (:Group {uid: 'task.shared'})"
     )
     backend = build_production_backends(graph)["uid_census_backend"]
@@ -141,8 +141,8 @@ async def test_the_stamp_waits_on_a_census_that_passes(
     graph: AsyncDriver, capsys: pytest.CaptureFixture[str]
 ) -> None:
     await graph.execute_query(
-        "CREATE (:Entity:Task {uid: 'task_3f9a0c41d2e87b65'}) "
-        "CREATE (:Entity:Group {uid: 'group_default_user_admin'})"
+        "CREATE (:Entity:Task {uid: 'task_3f9a0c41d2e87b65', created_at: datetime(), updated_at: datetime()}) "
+        "CREATE (:Entity:Group {uid: 'group_default_user_admin', created_at: datetime(), updated_at: datetime()})"
     )
     code, out = await _run(capsys, "--confirm")
     assert code == 2 and "STOP: the census fails" in out, out
@@ -168,7 +168,9 @@ async def test_the_stamp_waits_on_a_census_that_passes(
 async def test_the_app_opens_the_graph_once_it_is_stamped(
     graph: AsyncDriver, scratch_neo4j_container: Neo4jContainer, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    await graph.execute_query("CREATE (:Entity:Task {uid: 'task_3f9a0c41d2e87b65'})")
+    await graph.execute_query(
+        "CREATE (:Entity:Task {uid: 'task_3f9a0c41d2e87b65', created_at: datetime(), updated_at: datetime()})"
+    )
     assert (await _run(capsys, "--confirm"))[0] == 0
     app = Neo4jConnection(
         uri=scratch_neo4j_container.get_connection_url(), username="neo4j", password="unused"
@@ -182,7 +184,7 @@ async def test_a_record_in_another_state_stops_the_stamp(
     graph: AsyncDriver, capsys: pytest.CaptureFixture[str]
 ) -> None:
     await graph.execute_query(
-        "CREATE (:Entity:Task {uid: 'task_3f9a0c41d2e87b65'}) "
+        "CREATE (:Entity:Task {uid: 'task_3f9a0c41d2e87b65', created_at: datetime(), updated_at: datetime()}) "
         "CREATE (:MigrationRecord {name: $name, state: $state})",
         name=UID_GRAMMAR_MIGRATION,
         state=MigrationState.REVERTED,

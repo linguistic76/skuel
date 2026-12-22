@@ -71,7 +71,7 @@ async def _learner(
             """
             UNWIND $steps AS uid
             CREATE (:Entity:PathStep {uid: uid, entity_type: 'path_step', title: uid,
-                                      status: 'active', publication_state: 'published'})
+                                      status: 'active', publication_state: 'published', created_at: datetime(), updated_at: datetime()})
             """,
             steps=step_uids,
         )
@@ -224,7 +224,7 @@ async def _learner_write_mix(driver: AsyncDriver) -> list[str]:
                 MATCH (ps:PathStep {uid: $ps})
                 UNWIND $kus AS uid
                 CREATE (ku:Entity:Ku {uid: uid, entity_type: 'ku', title: uid,
-                                      status: 'active'})
+                                      status: 'active', created_at: datetime(), updated_at: datetime()})
                 CREATE (ps)-[:USES_KU]->(ku)
                 """,
                 ps=b,

@@ -74,13 +74,13 @@ async def teacher_review_fixture(neo4j_driver):
         MERGE (s1)-[:MEMBER_OF {role: 'student'}]->(gy)
         MERGE (s1)-[:MEMBER_OF {role: 'student'}]->(gz)
 
-        MERGE (sub1:Entity:UserEntry {uid: $submission_1})
+        MERGE (sub1:Entity:UserEntry {uid: $submission_1}) ON CREATE SET sub1.created_at = datetime(), sub1.updated_at = datetime()
           SET sub1.entity_type = 'user_entry',
               sub1.title = 'S1 submission',
               sub1.status = 'submitted',
               sub1.pipeline = 'teacher_review',
               sub1.user_uid = $student_1
-        MERGE (sub2:Entity:UserEntry {uid: $submission_2})
+        MERGE (sub2:Entity:UserEntry {uid: $submission_2}) ON CREATE SET sub2.created_at = datetime(), sub2.updated_at = datetime()
           SET sub2.entity_type = 'user_entry',
               sub2.title = 'S2 submission',
               sub2.status = 'submitted',
@@ -216,7 +216,7 @@ class TestVerifyEntryAsksTeacher:
             """
             MERGE (ta:User {uid: $teacher_a}) ON CREATE SET ta.title = $teacher_a
             MATCH (gx:Group {uid: $group_x})
-            MERGE (self:Entity:UserEntry {uid: $self_owned}) ON CREATE SET self.title = $self_owned
+            MERGE (self:Entity:UserEntry {uid: $self_owned}) ON CREATE SET self.created_at = datetime(), self.updated_at = datetime() ON CREATE SET self.title = $self_owned
               SET self.entity_type = 'user_entry',
                   self.pipeline = 'teacher_review',
                   self.status = 'submitted'

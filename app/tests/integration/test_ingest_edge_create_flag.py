@@ -86,8 +86,8 @@ async def two_entities(neo4j_driver: AsyncDriver):
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            CREATE (:Entity:Ku {uid: $source, title: 'Caffeine', entity_type: 'ku'})
-            CREATE (:Entity:Ku {uid: $target, title: 'Restlessness', entity_type: 'ku'})
+            CREATE (:Entity:Ku {uid: $source, title: 'Caffeine', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
+            CREATE (:Entity:Ku {uid: $target, title: 'Restlessness', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             """,
             source=SOURCE_UID,
             target=TARGET_UID,

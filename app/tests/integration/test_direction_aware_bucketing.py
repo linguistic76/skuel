@@ -75,13 +75,14 @@ async def test_direction_aware_bucketing_2hop_dedup_and_properties(
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, user_uid:$o, "
-                f"status:'active', created_at:datetime()}})",
+                f"status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 o=seed_owner(label, OWNER),
                 t=etype,
             )
         await s.run(
-            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})", u=KU
+            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
+            u=KU,
         )
         # 1-hop registry edges off the center.
         await s.run("MATCH (t{uid:$t}),(d{uid:$d}) CREATE (t)-[:DEPENDS_ON]->(d)", t=TASK, d=DEP)
@@ -154,7 +155,7 @@ async def test_edge_less_node_yields_empty_not_notfound(neo4j_driver, graph_inte
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Task {uid:$u, entity_type:'task', title:$u, user_uid:$o, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=P + "lonely",
             o=OWNER,
         )

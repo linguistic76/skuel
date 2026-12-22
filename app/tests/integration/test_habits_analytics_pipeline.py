@@ -158,13 +158,14 @@ async def _seed_habit_graph(neo4j_driver) -> None:
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, user_uid:$o, "
-                f"status:'active', created_at:datetime()}})",
+                f"status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 o=seed_owner(label, seed_user_uid("hbctx_user")),
                 t=etype,
             )
         await s.run(
-            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})", u=HB_KU
+            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
+            u=HB_KU,
         )
         for a, rel, b in [
             (HB_HABIT, "SUPPORTS_GOAL", HB_GOAL),
@@ -255,7 +256,7 @@ async def test_habit_intelligence_empty_when_no_edges(neo4j_driver, rel_backend,
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Habit {uid:$u, entity_type:'habit', title:$u, user_uid:$o, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=HB_HABIT_BARE,
             o=seed_user_uid("hbctx_user"),
         )
@@ -326,13 +327,13 @@ async def test_habit_goal_support_dedupes_multipath_goals_at_depth2(
         for uid in (dup_habit, dup_mid):
             await s.run(
                 "CREATE (:Entity:Habit {uid:$u, entity_type:'habit', title:$u, user_uid:$o, "
-                "status:'active', created_at:datetime()})",
+                "status:'active', created_at:datetime(), updated_at: datetime()})",
                 u=uid,
                 o=seed_user_uid("hbctx_user"),
             )
         await s.run(
             "CREATE (:Entity:Goal {uid:$u, entity_type:'goal', title:$u, user_uid:$o, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=dup_goal,
             o=seed_user_uid("hbctx_user"),
         )

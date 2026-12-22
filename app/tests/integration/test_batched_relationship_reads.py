@@ -106,7 +106,7 @@ async def _seed_owned(
 async def _seed_ku(neo4j_driver: AsyncDriver) -> None:
     await _run(
         neo4j_driver,
-        "CREATE (:Entity:Ku {uid: $uid, entity_type: 'ku', title: 'Concept'})",
+        "CREATE (:Entity:Ku {uid: $uid, entity_type: 'ku', title: 'Concept', created_at: datetime(), updated_at: datetime()})",
         uid=KU,
     )
 

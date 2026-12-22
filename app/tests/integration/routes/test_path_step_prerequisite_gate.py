@@ -77,7 +77,7 @@ LEARNER_EDGES = ("IN_PROGRESS", "MARKED_AS_READ", "MASTERED", "ENGAGED_WITH")
 _SEED = """
 UNWIND $steps AS step
 CREATE (s:Entity:PathStep {uid: step.uid, entity_type: 'path_step', title: step.title,
-                           status: 'active'})
+                           status: 'active', created_at: datetime(), updated_at: datetime()})
 SET s.publication_state = step.state
 WITH collect(s) AS created
 MATCH (first:PathStep {uid: $first}), (second:PathStep {uid: $second}),
@@ -87,16 +87,16 @@ MATCH (first:PathStep {uid: $first}), (second:PathStep {uid: $second}),
 CREATE (third)-[:REQUIRES_STEP]->(second)
 CREATE (second)-[:REQUIRES_STEP]->(first)
 CREATE (after)-[:REQUIRES_STEP]->(draft)
-CREATE (ku:Entity:Ku {uid: $ku, entity_type: 'ku', title: 'Concept', status: 'active'})
+CREATE (ku:Entity:Ku {uid: $ku, entity_type: 'ku', title: 'Concept', status: 'active', created_at: datetime(), updated_at: datetime()})
 CREATE (hidden)-[:USES_KU]->(ku)
 CREATE (third)-[:USES_KU]->(ku)
 CREATE (trained_ku:Entity:Ku {uid: $trained_ku, entity_type: 'ku', title: 'Trained',
-                              status: 'active'})
+                              status: 'active', created_at: datetime(), updated_at: datetime()})
 CREATE (trained)-[:TRAINS_KU]->(trained_ku)
 WITH composed
 UNWIND $composed_kus AS composed_ku
 CREATE (used:Entity:Ku {uid: composed_ku, entity_type: 'ku', title: composed_ku,
-                        status: 'active'})
+                        status: 'active', created_at: datetime(), updated_at: datetime()})
 CREATE (composed)-[:USES_KU]->(used)
 """
 

@@ -90,7 +90,7 @@ async def _owned(driver: AsyncDriver, label: str, uid: str, owner: str) -> None:
         f"""
         MATCH (u:User {{uid: $owner}})
         CREATE (e:Entity:{label} {{uid: $uid, title: $uid, user_uid: $owner,
-                                   entity_type: $entity_type, status: 'active'}})
+                                   entity_type: $entity_type, status: 'active', created_at: datetime(), updated_at: datetime()}})
         CREATE (u)-[:OWNS]->(e)
         """,
         uid=uid,
@@ -114,12 +114,12 @@ async def graph(skuel_app: FastHTMLApp) -> AsyncIterator[AsyncDriver]:
         driver,
         """
         CREATE (:Entity:Ku {uid: $anchor, title: $anchor, entity_type: 'ku',
-                            publication_state: 'published'})
+                            publication_state: 'published', created_at: datetime(), updated_at: datetime()})
         CREATE (:Entity:Ku {uid: $ku, title: $ku, entity_type: 'ku',
-                            publication_state: 'published'})
+                            publication_state: 'published', created_at: datetime(), updated_at: datetime()})
         CREATE (:Entity:Ku {uid: $draft, title: $draft, entity_type: 'ku',
-                            publication_state: 'draft'})
-        CREATE (:Entity:Ku {uid: $ku_two, title: $ku_two, entity_type: 'ku'})
+                            publication_state: 'draft', created_at: datetime(), updated_at: datetime()})
+        CREATE (:Entity:Ku {uid: $ku_two, title: $ku_two, entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
         WITH 1 AS one
         MATCH (alice:User {uid: $alice})
         CREATE (g:Group {uid: $group, owner_uid: $alice, name: $group})

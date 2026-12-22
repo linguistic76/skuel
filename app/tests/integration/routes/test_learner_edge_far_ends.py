@@ -74,7 +74,7 @@ async def _seed(driver: AsyncDriver) -> None:
             await session.run(
                 f"""
                 CREATE (n:Entity:{label} {{uid: $uid, entity_type: $entity_type, title: $uid,
-                                          status: 'active'}})
+                                          status: 'active', created_at: datetime(), updated_at: datetime()}})
                 SET n.publication_state = $state
                 """,
                 uid=uid,
@@ -87,7 +87,7 @@ async def _seed(driver: AsyncDriver) -> None:
             MATCH (s:PathStep {uid: $ps})
             CREATE (e:Entity:Exercise {uid: $ex, title: $ex, entity_type: 'exercise',
                                        scope: 'curriculum', status: 'active',
-                                       instructions: 'curriculum instructions'})
+                                       instructions: 'curriculum instructions', created_at: datetime(), updated_at: datetime()})
             CREATE (s)-[:HAS_EXERCISE]->(e)
             """,
             ps=PS_PUBLISHED,

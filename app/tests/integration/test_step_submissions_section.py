@@ -470,7 +470,7 @@ async def _seed_noise(driver: AsyncDriver) -> list[str]:
         UNWIND range(1, $notes) AS n
         CREATE (e:Entity:UserEntry {uid: 'ue.' + $mark + '.noise-' + toString(i) + '-' + toString(n),
                                     entity_type: 'user_entry', pipeline: 'knowledge', title: 'note',
-                                    user_uid: u.uid, created_at: '2026-01-03'})
+                                    user_uid: u.uid, created_at: '2026-01-03', updated_at: datetime()})
         CREATE (u)-[:OWNS]->(e)
         """,
         users=users, notes=NOISE_NOTES, mark=MARK,

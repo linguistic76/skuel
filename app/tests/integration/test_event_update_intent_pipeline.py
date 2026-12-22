@@ -220,13 +220,13 @@ class TestEventUpdateIntentPipeline:
         async with neo4j_driver.session() as session:
             await session.run(
                 """
-                MERGE (g_old:Entity:Goal {uid: 'goal.edge-old'})
+                MERGE (g_old:Entity:Goal {uid: 'goal.edge-old'}) ON CREATE SET g_old.created_at = datetime(), g_old.updated_at = datetime()
                   ON CREATE SET g_old.entity_type = 'goal', g_old.title = 'Old goal', g_old.user_uid = $owner
-                MERGE (g_new:Entity:Goal {uid: 'goal.edge-new'})
+                MERGE (g_new:Entity:Goal {uid: 'goal.edge-new'}) ON CREATE SET g_new.created_at = datetime(), g_new.updated_at = datetime()
                   ON CREATE SET g_new.entity_type = 'goal', g_new.title = 'New goal', g_new.user_uid = $owner
-                MERGE (h_old:Entity:Habit {uid: 'habit.edge-old'})
+                MERGE (h_old:Entity:Habit {uid: 'habit.edge-old'}) ON CREATE SET h_old.created_at = datetime(), h_old.updated_at = datetime()
                   ON CREATE SET h_old.entity_type = 'habit', h_old.title = 'Old habit', h_old.user_uid = $owner
-                MERGE (h_new:Entity:Habit {uid: 'habit.edge-new'})
+                MERGE (h_new:Entity:Habit {uid: 'habit.edge-new'}) ON CREATE SET h_new.created_at = datetime(), h_new.updated_at = datetime()
                   ON CREATE SET h_new.entity_type = 'habit', h_new.title = 'New habit', h_new.user_uid = $owner
                 """,
                 owner=seed_user_uid("intent_pipeline"),
@@ -312,9 +312,9 @@ class TestEventUpdateIntentPipeline:
         async with neo4j_driver.session() as session:
             await session.run(
                 """
-                MERGE (g:Entity:Goal {uid: 'goal.to-clear'})
+                MERGE (g:Entity:Goal {uid: 'goal.to-clear'}) ON CREATE SET g.created_at = datetime(), g.updated_at = datetime()
                   ON CREATE SET g.entity_type = 'goal', g.title = 'Goal to clear', g.user_uid = $owner
-                MERGE (h:Entity:Habit {uid: 'habit.keep'})
+                MERGE (h:Entity:Habit {uid: 'habit.keep'}) ON CREATE SET h.created_at = datetime(), h.updated_at = datetime()
                   ON CREATE SET h.entity_type = 'habit', h.title = 'Habit to keep', h.user_uid = $owner
                 """,
                 owner=seed_user_uid("intent_pipeline"),

@@ -12,6 +12,7 @@ from core.models.enums.habit_enums import HabitCategory, HabitDifficulty, HabitP
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.habit_template import HabitTemplate
+from tests.helpers.stored_node import STAMPS
 
 
 class TestHabitTemplateConstruction:
@@ -94,6 +95,7 @@ class TestHabitTemplateStorage:
                 "uid": "htpl_de",
                 "title": "t",
                 "recurrence_end_offset": json.dumps({"days": 7, "hours": 0, "minutes": 0}),
+                **STAMPS,
             },
             HabitTemplate,
         )

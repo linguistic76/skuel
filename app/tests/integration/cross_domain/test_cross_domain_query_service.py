@@ -84,7 +84,8 @@ async def graph(neo4j_driver, clean_neo4j):
                 """
                 CREATE (k:Entity {
                     uid: $uid, entity_type: 'ku', title: $title,
-                    created_at: datetime($ts)
+                    created_at: datetime($ts),
+                    updated_at: datetime()
                 })
                 """,
                 uid=ku_uid,
@@ -97,7 +98,8 @@ async def graph(neo4j_driver, clean_neo4j):
             """
             CREATE (p:Entity {
                 uid: 'principle.cl-xdq', entity_type: 'principle',
-                title: 'Continuous Learning', created_at: datetime($ts)
+                title: 'Continuous Learning', created_at: datetime($ts),
+                updated_at: datetime()
             })
             """,
             ts=now,
@@ -109,7 +111,8 @@ async def graph(neo4j_driver, clean_neo4j):
                 """
                 CREATE (g:Entity {
                     uid: $uid, entity_type: 'goal', title: $title,
-                    status: 'active', created_at: datetime($ts)
+                    status: 'active', created_at: datetime($ts),
+                    updated_at: datetime()
                 })
                 """,
                 uid=uid,
@@ -127,7 +130,8 @@ async def graph(neo4j_driver, clean_neo4j):
                 """
                 CREATE (t:Entity {
                     uid: $uid, entity_type: 'task', title: $title,
-                    status: $status, created_at: datetime($ts)
+                    status: $status, created_at: datetime($ts),
+                    updated_at: datetime()
                 })
                 """,
                 uid=uid,
@@ -143,7 +147,8 @@ async def graph(neo4j_driver, clean_neo4j):
                 uid: 'habit.reading-xdq', entity_type: 'habit',
                 title: 'Morning reading', status: 'active',
                 current_streak: 12, recurrence_pattern: 'daily',
-                created_at: datetime($created), last_completed: $yesterday
+                created_at: datetime($created), last_completed: $yesterday,
+                updated_at: datetime()
             })
             """,
             created=(datetime.now(tz=UTC) - timedelta(days=40)).isoformat(),
@@ -155,7 +160,8 @@ async def graph(neo4j_driver, clean_neo4j):
                 uid: 'habit.exercise-xdq', entity_type: 'habit',
                 title: 'Exercise', status: 'active',
                 current_streak: 3,
-                created_at: datetime($ts)
+                created_at: datetime($ts),
+                updated_at: datetime()
             })
             """,
             ts=now,
@@ -167,7 +173,8 @@ async def graph(neo4j_driver, clean_neo4j):
             CREATE (c:Entity {
                 uid: 'choice.aligned-xdq', entity_type: 'choice',
                 title: 'Pick a book', satisfaction_score: 4.5,
-                created_at: datetime($ts)
+                created_at: datetime($ts),
+                updated_at: datetime()
             })
             """,
             ts=recent,
@@ -177,7 +184,8 @@ async def graph(neo4j_driver, clean_neo4j):
             CREATE (c:Entity {
                 uid: 'choice.plain-xdq', entity_type: 'choice',
                 title: 'Go for a walk',
-                created_at: datetime($ts)
+                created_at: datetime($ts),
+                updated_at: datetime()
             })
             """,
             ts=recent,
@@ -187,7 +195,8 @@ async def graph(neo4j_driver, clean_neo4j):
             CREATE (c:Entity {
                 uid: 'choice.conflict-xdq', entity_type: 'choice',
                 title: 'Skip studying',
-                created_at: datetime($ts)
+                created_at: datetime($ts),
+                updated_at: datetime()
             })
             """,
             ts=recent,
@@ -468,7 +477,7 @@ class TestCountActiveTasksForGoal:
                     f"""
                     MATCH (g:Entity {{uid: 'goal.ship-xdq'}})
                     CREATE (c:Entity {{uid: $uid, entity_type: $entity_type, title: $uid,
-                                       status: $status, user_uid: $user_uid}})
+                                       status: $status, user_uid: $user_uid, created_at: datetime(), updated_at: datetime()}})
                     CREATE (c)-[:{edge}]->(g)
                     """,
                     uid=uid,
@@ -552,7 +561,8 @@ class TestChoicePrincipleAdherence:
                 """
                 CREATE (c:Entity {
                     uid: 'choice.old-xdq', entity_type: 'choice',
-                    title: 'Ancient choice', created_at: datetime($ts)
+                    title: 'Ancient choice', created_at: datetime($ts),
+                    updated_at: datetime()
                 })
                 """,
                 ts=old_ts,

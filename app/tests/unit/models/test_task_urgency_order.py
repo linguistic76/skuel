@@ -13,6 +13,7 @@ from datetime import date
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.enums import Priority
 from core.models.task.task import Task, get_task_urgency
+from tests.helpers.stored_node import STAMPS
 
 EARLY = date(2026, 12, 1)
 LATE = date(2026, 12, 20)
@@ -83,6 +84,7 @@ def _stored(uid: str, priority: str, due_date: str) -> dict[str, object]:
         "entity_type": "task",
         "priority": priority,
         "due_date": due_date,
+        **STAMPS,
     }
 
 

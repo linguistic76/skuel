@@ -98,7 +98,7 @@ async def _node(driver: AsyncDriver, label: str, entity_type: str, uid: str) -> 
         driver,
         f"""
         CREATE (n:Entity:{label} {{uid: $uid, entity_type: $entity_type, title: $uid,
-                                 status: 'active', user_uid: $user}})
+                                 status: 'active', user_uid: $user, created_at: datetime(), updated_at: datetime()}})
         """,
         uid=uid,
         entity_type=entity_type,

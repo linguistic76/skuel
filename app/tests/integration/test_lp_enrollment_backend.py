@@ -33,7 +33,7 @@ async def enrollment_graph(neo4j_driver):
         )
         await session.run(
             """
-            MERGE (lp:Entity:LearningPath {uid: $uid})
+            MERGE (lp:Entity:LearningPath {uid: $uid}) ON CREATE SET lp.created_at = datetime(), lp.updated_at = datetime()
             SET lp.title = 'Enrollment Backend Test LP',
                 lp.entity_type = 'learning_path',
                 lp.status = 'active'

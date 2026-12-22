@@ -79,9 +79,9 @@ class TestTimestampFieldCoercionResidual:
                 """
                 MERGE (u:User {uid: $user_habits}) ON CREATE SET u.title = $user_habits
                 CREATE (u)-[:OWNS]->(:Habit {uid: 'h.at-risk', status: 'active',
-                    current_streak: 1, last_completed: $lapsed, created_at: $done_today, title: 'h.at-risk', user_uid: $seed_owner})
+                    current_streak: 1, last_completed: $lapsed, created_at: $done_today, title: 'h.at-risk', user_uid: $seed_owner, updated_at: datetime()})
                 CREATE (u)-[:OWNS]->(:Habit {uid: 'h.safe', status: 'active',
-                    current_streak: 10, last_completed: $done_today, created_at: $done_today, title: 'h.safe', user_uid: $seed_owner})
+                    current_streak: 10, last_completed: $done_today, created_at: $done_today, title: 'h.safe', user_uid: $seed_owner, updated_at: datetime()})
                 """,
                 lapsed=lapsed,
                 done_today=done_today,

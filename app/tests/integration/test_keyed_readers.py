@@ -100,7 +100,8 @@ async def linked_goals(neo4j_driver, clean_neo4j) -> None:
         for label, uid, owner in nodes:
             await session.run(
                 f"CREATE (:Entity:{label} {{uid: $uid, entity_type: $kind, title: $uid, "
-                "user_uid: $owner, status: 'active'})",
+                "user_uid: $owner, status: 'active', "
+                "created_at: datetime(), updated_at: datetime()})",
                 uid=uid,
                 kind=label.lower(),
                 owner=owner,
@@ -184,9 +185,10 @@ async def test_has_relationship_counts_the_edges_the_wall_withholds(
     async with neo4j_driver.session() as session:
         await session.run(
             "CREATE (:Entity:Goal {uid: $goal, entity_type: 'goal', title: $goal, "
-            "user_uid: $owner, status: 'active'})"
+            "user_uid: $owner, status: 'active', created_at: datetime(), updated_at: datetime()})"
             f"<-[:{EDGE}]-(:Entity:Habit {{uid: $habit, entity_type: 'habit', "
-            "title: $habit, user_uid: $stranger, status: 'active'})",
+            "title: $habit, user_uid: $stranger, status: 'active', "
+            "created_at: datetime(), updated_at: datetime()})",
             goal=GOAL,
             owner=OWNER,
             habit=STRANGERS_HABIT,
@@ -212,11 +214,11 @@ async def test_a_linked_draft_ku_is_withheld_and_a_published_one_returned(
     async with neo4j_driver.session() as session:
         await session.run(
             "CREATE (g:Entity:Goal {uid: $goal, entity_type: 'goal', title: $goal, "
-            "user_uid: $owner, status: 'active'}) "
+            "user_uid: $owner, status: 'active', created_at: datetime(), updated_at: datetime()}) "
             "CREATE (p:Entity:Ku {uid: $published, entity_type: 'ku', title: $published, "
-            "publication_state: $published_state}) "
+            "publication_state: $published_state, created_at: datetime(), updated_at: datetime()}) "
             "CREATE (d:Entity:Ku {uid: $draft, entity_type: 'ku', title: $draft, "
-            "publication_state: $draft_state}) "
+            "publication_state: $draft_state, created_at: datetime(), updated_at: datetime()}) "
             f"CREATE (p)-[:{EDGE}]->(g), (d)-[:{EDGE}]->(g)",
             goal=GOAL_HABIT_ONLY,
             owner=OWNER,

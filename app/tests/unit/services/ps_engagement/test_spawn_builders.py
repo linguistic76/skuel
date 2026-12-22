@@ -55,6 +55,7 @@ from core.services.ps_engagement._spawn_orchestrator import (
 )
 from core.utils.zone_context import current_zone_var
 from tests.helpers.forced_zone import forced_zone
+from tests.helpers.stored_node import STAMPS
 
 ANCHOR = datetime(2026, 5, 9, 12, 0, 0)
 STUDENT = "user_alice"
@@ -297,6 +298,7 @@ class TestEventBuilder:
                 "entity_type": "event_template",
                 "event_type": "learning",
                 "recurrence_pattern": "weekly",
+                **STAMPS,
             },
             EventTemplate,
         )
@@ -327,6 +329,7 @@ class TestHabitBuilder:
                 "title": "Morning practice",
                 "entity_type": "habit_template",
                 "recurrence_pattern": "daily",
+                **STAMPS,
             },
             HabitTemplate,
         )

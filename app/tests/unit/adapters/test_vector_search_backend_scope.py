@@ -27,6 +27,7 @@ from core.models.enums.metadata_enums import IndexReadAudience
 from core.models.enums.neo_labels import NeoLabel
 from core.utils.result_simplified import ErrorCategory, Result
 from tests.helpers.production_backends import build_production_backends
+from tests.helpers.stored_node import STAMPS
 
 _CURRICULUM_HALF = "NOT parent.entity_type IN $user_owned_types"
 _PUBLISHED = "parent.publication_state IS NULL OR parent.publication_state <> $publication_draft"
@@ -54,7 +55,12 @@ class _FakeExecutor:
             [
                 {
                     "chunk_uid": f"c{i}",
-                    "node": {"uid": f"ku.scope.c{i}", "title": f"c{i}", "entity_type": "ku"},
+                    "node": {
+                        "uid": f"ku.scope.c{i}",
+                        "title": f"c{i}",
+                        "entity_type": "ku",
+                        **STAMPS,
+                    },
                     "score": 0.9,
                 }
                 for i in range(self.rows)

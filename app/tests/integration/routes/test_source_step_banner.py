@@ -79,7 +79,7 @@ async def driver(skuel_app: FastHTMLApp) -> AsyncDriver:
         for step_uid, (state, engaged) in STEPS.items():
             await session.run(
                 """
-                MERGE (s:Entity:PathStep {uid: $uid})
+                MERGE (s:Entity:PathStep {uid: $uid}) ON CREATE SET s.created_at = datetime(), s.updated_at = datetime()
                 SET s.title = $title, s.entity_type = 'path_step', s.status = 'active',
                     s.publication_state = $state
                 WITH s
@@ -97,7 +97,7 @@ async def driver(skuel_app: FastHTMLApp) -> AsyncDriver:
             await session.run(
                 """
                 MATCH (u:User {uid: $user})
-                MERGE (t:Entity:Task {uid: $uid})
+                MERGE (t:Entity:Task {uid: $uid}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime()
                 SET t.title = 'a spawned task', t.entity_type = 'task', t.status = 'active',
                     t.priority = 'medium', t.user_uid = $user, t.source_path_step_uid = $step
                 MERGE (u)-[:OWNS]->(t)

@@ -185,7 +185,7 @@ class TestEntryKnowledgeCreditedOnce:
             async with neo4j_driver.session() as session:
                 await session.run(
                     "CREATE (:Entity:UserEntry {uid: $uid, entity_type: 'user_entry', "
-                    "pipeline: 'extract_activities', title: 'race', user_uid: $seed_owner})",
+                    "pipeline: 'extract_activities', title: 'race', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})",
                     uid=entry_uid,
                     seed_owner=seed_user_uid("credit_owner"),
                 )

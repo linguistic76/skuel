@@ -107,8 +107,8 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live nodes of a person's own content. | nothing (ruled 2026-12-22) | **done** (#1889; [§ Row 6](#row-6-domain-with-no-default-category)) |
 | 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | **done** (#1890; [§ Row 7](#row-7-content-summary-word_count)) |
 | 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | **done** (#1892; [§ Row 8](#row-8-parent_entity_uid-created_by)) |
-| 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | in review (#1893; [§ Row 9](#row-9-the-substance-counters)) |
-| 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | open |
+| 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | **done** (#1893; [§ Row 9](#row-9-the-substance-counters)) |
+| 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | in review ([§ Row 10](#row-10-created_at-and-updated_at)) |
 | 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | open |
 
 A row whose Status says "open" and whose question is unanswered is skipped for the next row that
@@ -670,6 +670,62 @@ no path's, exercise's or intermediate's; the methods are a step's), `test_node_s
 (a credit is a PathStep field and Ku node state), `test_curriculum_ku_hierarchy.py` (the
 substance cases build a step), and the migration test's
 `test_a_key_a_type_holds_as_node_state_is_not_taken_off_it`.
+
+## Row 10: `created_at` and `updated_at`
+
+Ruled 2026-12-22 (question 4): both are required stored properties. A create stamps them as
+before; a stored node without one is refused by its read and named by the census.
+
+**How the field says it.** `Entity` keeps the two factories, because a model constructed for a
+create holds the stamps the create writes and no create passes one. Each field also carries
+`STAMPED_AT_CREATE_META` (`core/models/field_storage.py`): the mapper applies no default for a
+field so marked, so a node that lacks the property, or holds a null there, raises
+`UnreadableStoredValueError` ("is absent, and the field requires a value") like any other
+required property, and `unreadable_fields` names it for the census. Taking the default off the
+field was the other way to say it; every construction of an entity for a create would then
+pass two stamps, and the marker leaves those sites as they are.
+
+**The live graph, read-only, 2026-12-21.** All 376 `:Entity` nodes store both stamps. No live
+read answers differently.
+
+**What changed.**
+
+- `_read_node_field` refuses an absent or null stamp. `with_create_stamps(props, cls)` sets the
+  stamps a create will write on properties no node holds yet; the vault door's check that a
+  prepared file's values can be read back (`batch_preparer._unsendable`) reads through it, since
+  a prepared file carries no `created_at` (the upsert statement stamps it on create).
+- **The vault door's node upsert stamps `created_at` when two files name one uid.** Both rows
+  matched the node the first one created, the marker read as "matched" for both, and neither
+  took the created branch: the node was stored with no `created_at`. The second row now keeps
+  the marker the first set, the created branch merges (a created node holds only its uid and
+  the marker, so the result for one row is the same), and `created_at` is written once
+  (`bulk_upsert_backend.build_node_upsert_template`).
+- The stored-value census, the graph-health poller (`check_stored_values`) and
+  `./dev stored-value-census` name a node without a stamp, through the same read.
+
+**What a page or a read answers differently.**
+
+| Where | Before | After |
+|---|---|---|
+| A stored node with no `created_at` or no `updated_at` | read as created, or updated, at the moment of each read | refused by its read, as a node without a `title` is; named by the census |
+| A model constructed for a create | stamped | unchanged |
+| Two vault files naming one uid, synced together | the node holds no `created_at` | it holds one |
+| A goal with no `created_at`, completed from the vault | `GoalAchieved` reports no duration | unchanged: the completion row reads only the fields the event uses, and answers none for a stamp the node lacks |
+
+**The cost, which the recommendation had not priced.** The integration tier seeds most of its
+entity nodes by raw Cypher, and the per-test census fails a test that leaves an unreadable node.
+192 files under `tests/integration` and the shared helpers gained the two stamps on their seeds
+(about 840 changed seed lines), and 47 unit files gained them on node dicts handed to the
+mapper (`STAMPS`, `tests/helpers/stored_node.py`). Three seeds whose test reads a window from
+`created_at` (habit adherence, life-path momentum) take a stamp before the window, not "now".
+
+**Tests.** `tests/unit/adapters/test_mapper_reads_every_type.py` (each of the 25 types refuses
+a node without either stamp; a null is refused as an absent one; the census read names each; a
+model constructed for a create is stamped; properties no node holds yet take the create's
+stamps), `tests/integration/test_graph_census_control.py` (a node seeded without its stamps
+fails an unmarked test and is excused by the marker), and
+`test_vault_door_status_transitions.py` (two files naming one event leave a node holding both
+files' values and a `created_at`; the goal with none is marked as the unreadable node it is).
 
 ## Left out, on purpose
 

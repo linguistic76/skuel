@@ -70,7 +70,7 @@ async def _build_graph(neo4j_driver) -> None:
         for uid, label, etype in nodes:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, user_uid:$o, "
-                f"status:'active', created_at:datetime()}})",
+                f"status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 o=seed_owner(label, OWNER),
                 t=etype,
@@ -178,7 +178,7 @@ async def test_depth_ignores_inverse_prerequisite_cycle(neo4j_driver, clean_neo4
         for uid in (P + "d1", P + "d2"):
             await s.run(
                 "CREATE (n:Entity:Ku {uid:$u, entity_type:'ku', title:$u, "
-                "status:'active', created_at:datetime()})",
+                "status:'active', created_at:datetime(), updated_at: datetime()})",
                 u=uid,
             )
         await s.run(
@@ -210,12 +210,12 @@ async def test_learner_telemetry_excluded_from_degree(neo4j_driver, clean_neo4j)
         for uid in (P + "t-iso", P + "t-a", P + "t-b"):
             await s.run(
                 "CREATE (n:Entity:Ku {uid:$u, entity_type:'ku', title:$u, "
-                "status:'active', created_at:datetime()})",
+                "status:'active', created_at:datetime(), updated_at: datetime()})",
                 u=uid,
             )
         await s.run(
             "CREATE (u:Entity:Task {uid:$u, entity_type:'task', title:$u, user_uid:$o, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=P + "t-user",
             o=OWNER,
         )
@@ -253,7 +253,7 @@ async def test_requires_step_counts_in_prerequisite_dag(neo4j_driver, clean_neo4
         for uid in (P + "rs1", P + "rs2", P + "rs3"):
             await s.run(
                 "CREATE (n:Entity:PathStep {uid:$u, entity_type:'path_step', title:$u, "
-                "status:'active', created_at:datetime()})",
+                "status:'active', created_at:datetime(), updated_at: datetime()})",
                 u=uid,
             )
         # rs1 requires rs2 requires rs3 → a 2-hop PathStep prerequisite chain.
@@ -285,12 +285,12 @@ async def test_label_less_pathstep_counted_by_entity_type(neo4j_driver, clean_ne
         # A label-less path step + a labelled one.
         await s.run(
             "CREATE (n:Entity {uid:$u, entity_type:'path_step', title:$u, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=P + "ll-nolabel",
         )
         await s.run(
             "CREATE (n:Entity:PathStep {uid:$u, entity_type:'path_step', title:$u, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=P + "ll-labelled",
         )
     backend = build_production_backends(neo4j_driver)["knowledge_health_backend"]
@@ -332,8 +332,8 @@ async def test_embedding_coverage_probe_counts_and_scope(neo4j_driver, clean_neo
     async with neo4j_driver.session() as s:
         # Ku: one embedded, one not.
         await s.run(
-            "CREATE (:Entity:Ku {uid:$k1, entity_type:'ku', title:$k1, embedding:[0.1,0.2]}),"
-            " (:Entity:Ku {uid:$k2, entity_type:'ku', title:$k2})",
+            "CREATE (:Entity:Ku {uid:$k1, entity_type:'ku', title:$k1, embedding:[0.1,0.2], created_at: datetime(), updated_at: datetime()}),"
+            " (:Entity:Ku {uid:$k2, entity_type:'ku', title:$k2, created_at: datetime(), updated_at: datetime()})",
             k1=P + "ec-k1",
             k2=P + "ec-k2",
         )
@@ -345,14 +345,14 @@ async def test_embedding_coverage_probe_counts_and_scope(neo4j_driver, clean_neo
         )
         # UserEntry scope: only the non-private knowledge and activity entries count.
         await s.run(
-            "CREATE (:Entity:UserEntry {uid:$u1, entity_type:'user_entry', pipeline:'knowledge', title: $u1, user_uid:$owner}),"
-            " (:Entity:UserEntry {uid:$u2, entity_type:'user_entry', pipeline:'knowledge', private:true, title: $u2, user_uid:$owner}),"
-            " (:Entity:UserEntry {uid:$u3, entity_type:'user_entry', pipeline:'teacher_review', title: $u3, user_uid:$owner}),"
+            "CREATE (:Entity:UserEntry {uid:$u1, entity_type:'user_entry', pipeline:'knowledge', title: $u1, user_uid:$owner, created_at: datetime(), updated_at: datetime()}),"
+            " (:Entity:UserEntry {uid:$u2, entity_type:'user_entry', pipeline:'knowledge', private:true, title: $u2, user_uid:$owner, created_at: datetime(), updated_at: datetime()}),"
+            " (:Entity:UserEntry {uid:$u3, entity_type:'user_entry', pipeline:'teacher_review', title: $u3, user_uid:$owner, created_at: datetime(), updated_at: datetime()}),"
             " (:Entity:UserEntry {uid:$u4, entity_type:'user_entry',"
-            "  pipeline:'extract_activities', title: $u4, user_uid:$owner}),"
+            "  pipeline:'extract_activities', title: $u4, user_uid:$owner, created_at: datetime(), updated_at: datetime()}),"
             " (:Entity:UserEntry {uid:$u5, entity_type:'user_entry',"
-            "  pipeline:'extract_activities', private:true, title: $u5, user_uid:$owner}),"
-            " (:Entity:UserEntry {uid:$u6, entity_type:'user_entry', pipeline:'none', title: $u6, user_uid:$owner})",
+            "  pipeline:'extract_activities', private:true, title: $u5, user_uid:$owner, created_at: datetime(), updated_at: datetime()}),"
+            " (:Entity:UserEntry {uid:$u6, entity_type:'user_entry', pipeline:'none', title: $u6, user_uid:$owner, created_at: datetime(), updated_at: datetime()})",
             owner=OWNER,
             u1=P + "ec-ue1",
             u2=P + "ec-ue2",

@@ -85,7 +85,7 @@ async def seeded_chunks(neo4j_driver):
             {"uid": _PARENT_UID},
         )
         await session.run(
-            "CREATE (:Entity {uid: $uid, title: 'Chunk casing fixture', entity_type: 'path_step'})",
+            "CREATE (:Entity {uid: $uid, title: 'Chunk casing fixture', entity_type: 'path_step', created_at: datetime(), updated_at: datetime()})",
             {"uid": _PARENT_UID},
         )
 

@@ -239,7 +239,7 @@ async def world(
             await _run(
                 driver,
                 """
-                MERGE (k:Entity:Ku {uid: $ku})
+                MERGE (k:Entity:Ku {uid: $ku}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
                 SET k.title = $title, k.entity_type = 'ku', k.status = 'active',
                     k.publication_state = 'published', k.embedding = $e
                 """,

@@ -114,7 +114,7 @@ async def _seed_task_graph(neo4j_driver) -> None:
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Task {uid:$u, entity_type:'task', title:$u, user_uid:$o, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=TK_TASK,
             o=seed_user_uid("tkctx_user"),
         )
@@ -124,14 +124,14 @@ async def _seed_task_graph(neo4j_driver) -> None:
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, user_uid:$o, "
-                f"status:'active', created_at:datetime()}})",
+                f"status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 o=seed_owner(label, seed_user_uid("tkctx_user")),
                 t=etype,
             )
         for uid in (TK_KU_REQ, TK_KU_APP):
             await s.run(
-                "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})",
+                "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
                 u=uid,
             )
         for a, rel, b in [
@@ -204,7 +204,7 @@ async def test_task_insights_empty_when_no_edges(neo4j_driver, rel_backend, clea
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Task {uid:$u, entity_type:'task', title:$u, user_uid:$o, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=TK_TASK_BARE,
             o=seed_user_uid("tkctx_user"),
         )
@@ -271,13 +271,13 @@ async def test_task_insights_dedupes_multipath_goal_at_depth2(
         for uid in (dup_task, dup_mid):
             await s.run(
                 "CREATE (:Entity:Task {uid:$u, entity_type:'task', title:$u, user_uid:$o, "
-                "status:'active', created_at:datetime()})",
+                "status:'active', created_at:datetime(), updated_at: datetime()})",
                 u=uid,
                 o=seed_user_uid("tkctx_user"),
             )
         await s.run(
             "CREATE (:Entity:Goal {uid:$u, entity_type:'goal', title:$u, user_uid:$o, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=dup_goal,
             o=seed_user_uid("tkctx_user"),
         )

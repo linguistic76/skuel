@@ -107,7 +107,8 @@ async def _create_node(neo4j_driver, uid: str, labels: str, entity_type: str, ti
     async with neo4j_driver.session() as session:
         await session.run(
             f"MERGE (n:{labels} {{uid: $uid}}) "
-            "ON CREATE SET n.entity_type = $entity_type, n.title = $title, n.user_uid = $owner",
+            "ON CREATE SET n.entity_type = $entity_type, n.title = $title, n.user_uid = $owner, "
+            "n.created_at = datetime(), n.updated_at = datetime()",
             uid=uid,
             entity_type=entity_type,
             title=title,
@@ -249,10 +250,10 @@ class TestGoalHierarchyEdgeRoundTrip:
         await _create_node(neo4j_driver, "ku.goal-link-abc", "Entity:Ku", "ku", "Systems")
         async with neo4j_driver.session() as session:
             await session.run(
-                "MERGE (p:Entity:Principle {uid: 'principle.goal-link-abc'}) "
+                "MERGE (p:Entity:Principle {uid: 'principle.goal-link-abc'}) ON CREATE SET p.created_at = datetime(), p.updated_at = datetime() "
                 "ON CREATE SET p.entity_type = 'principle', p.title = 'Consistency', "
                 "p.user_uid = $user "
-                "MERGE (h:Entity:Habit {uid: 'habit.goal-link-abc'}) "
+                "MERGE (h:Entity:Habit {uid: 'habit.goal-link-abc'}) ON CREATE SET h.created_at = datetime(), h.updated_at = datetime() "
                 "ON CREATE SET h.entity_type = 'habit', h.title = 'Daily review', "
                 "h.user_uid = $user",
                 user=test_user_uid,
@@ -352,7 +353,7 @@ class TestGoalHierarchyEdgeRoundTrip:
                 victim=VICTIM,
             )
             await session.run(
-                f"MERGE (e:Entity:Exercise {{uid: $uid}}) "
+                f"MERGE (e:Entity:Exercise {{uid: $uid}}) ON CREATE SET e.created_at = datetime(), e.updated_at = datetime() "
                 f"ON CREATE SET e.entity_type = 'exercise', e.title = 'Private drill', "
                 f"{ownership_clause}",
                 uid=uid,
@@ -626,10 +627,10 @@ class TestHabitLinkEdgeRoundTrip:
         # Victim-owned goal and principle; a shared Ku with no user_uid at all.
         async with neo4j_driver.session() as session:
             await session.run(
-                "MERGE (g:Entity:Goal {uid: 'goal.victim-owned'}) "
+                "MERGE (g:Entity:Goal {uid: 'goal.victim-owned'}) ON CREATE SET g.created_at = datetime(), g.updated_at = datetime() "
                 "ON CREATE SET g.entity_type = 'goal', g.title = 'Victim goal', "
                 "g.user_uid = $victim "
-                "MERGE (p:Entity:Principle {uid: 'principle.victim-owned'}) "
+                "MERGE (p:Entity:Principle {uid: 'principle.victim-owned'}) ON CREATE SET p.created_at = datetime(), p.updated_at = datetime() "
                 "ON CREATE SET p.entity_type = 'principle', p.title = 'Victim principle', "
                 "p.user_uid = $victim",
                 victim=VICTIM,
@@ -689,7 +690,7 @@ class TestHabitLinkEdgeRoundTrip:
         """
         async with neo4j_driver.session() as session:
             await session.run(
-                "MERGE (t:Entity:Task {uid: 'task.not-a-habit'}) "
+                "MERGE (t:Entity:Task {uid: 'task.not-a-habit'}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime() "
                 "ON CREATE SET t.entity_type = 'task', t.title = 'Not a habit', "
                 "t.user_uid = $user",
                 user=test_user_uid,

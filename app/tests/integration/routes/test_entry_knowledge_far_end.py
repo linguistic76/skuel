@@ -82,7 +82,7 @@ async def _seed(driver: AsyncDriver) -> None:
             await session.run(
                 f"""
                 CREATE (n:Entity:{label} {{uid: $uid, entity_type: $entity_type, title: $uid,
-                                          status: 'active'}})
+                                          status: 'active', created_at: datetime(), updated_at: datetime()}})
                 SET n.publication_state = $state
                 """,
                 uid=uid,

@@ -75,18 +75,18 @@ async def lateral_neighbourhood(neo4j_driver):
         await session.run(
             """
             MERGE (o:User {uid: $other})
-            CREATE (a:Entity:Ku {uid: $anchor, title: 'Anchor concept', entity_type: 'ku'})
+            CREATE (a:Entity:Ku {uid: $anchor, title: 'Anchor concept', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (m:Entity:Goal {uid: $mine, title: 'My goal',
-                                   entity_type: 'goal', user_uid: $owner})
+                                   entity_type: 'goal', user_uid: $owner, created_at: datetime(), updated_at: datetime()})
             CREATE (f:Entity:Goal {uid: $foreign, title: 'Someone elses goal',
-                                   entity_type: 'goal', user_uid: $other})
+                                   entity_type: 'goal', user_uid: $other, created_at: datetime(), updated_at: datetime()})
             CREATE (x:Entity:Exercise {uid: $foreign_exercise, title: 'Someone elses exercise',
-                                       entity_type: 'exercise', scope: 'curriculum'})
+                                       entity_type: 'exercise', scope: 'curriculum', created_at: datetime(), updated_at: datetime()})
             CREATE (o)-[:OWNS]->(x)
             CREATE (k:Entity {uid: $curriculum, title: 'Shared concept',
-                              entity_type: 'ku'})
+                              entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (d:Entity:Ku {uid: $draft, title: 'Draft concept', entity_type: 'ku',
-                                 publication_state: 'draft'})
+                                 publication_state: 'draft', created_at: datetime(), updated_at: datetime()})
             CREATE (a)-[:RELATED_TO {created_at: $stamp}]->(m)
             CREATE (a)-[:RELATED_TO {created_at: $stamp}]->(f)
             CREATE (a)-[:RELATED_TO {created_at: $stamp}]->(x)

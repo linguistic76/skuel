@@ -58,8 +58,9 @@ _BULK_INGESTION_TIMEOUT_SECONDS: float = 600.0
 # PRIOR status has to be read between the MERGE and the write that overwrites it
 # (ADR-087 — the prior is read under the node's write-lock, never before the
 # statement). The marker is removed in the same transaction and is never
-# committed; the created branch's ``SET n = props`` already drops it, so the
-# REMOVE is the matched branch's cleanup. Named once because Cypher reads an
+# committed: the REMOVE takes it off every row's node. A second row naming a uid
+# an earlier row of the statement created keeps the marker the first one set, so
+# every row reads that node as created. Named once because Cypher reads an
 # unknown property as null rather than erroring, which would silently turn the
 # flag into a constant. (Same device as ``IngestionWriteBackend``'s edge-writer
 # marker.)
@@ -186,11 +187,12 @@ UNWIND $items AS item
 WITH item, item._node_props AS props
 MERGE (n:{label_clause} {{uid: item.uid}})
   ON CREATE SET n.{_CREATE_MARKER} = true
-  ON MATCH SET n.{_CREATE_MARKER} = false
+  ON MATCH SET n.{_CREATE_MARKER} = coalesce(n.{_CREATE_MARKER}, false)
 // The prior status is read here — after the MERGE takes the node's write-lock,
 // before the property write overwrites it (ADR-087). The create/match branches
-// therefore live in the FOREACHes below rather than on the MERGE, with their
-// semantics intact: `n = props` REPLACES, `n += props` MERGES.
+// therefore live in the FOREACHes below rather than on the MERGE. A created node
+// holds only its uid and the marker, so both branches merge `props` onto it; they
+// differ in the stamp: created_at for a created node, updated_at for a matched one.
 WITH item, props, n, n.status AS prior_status, n.{_CREATE_MARKER} AS created,
      [_o IN COLLECT {{ MATCH (_prior:User)-[:OWNS]->(n) RETURN _prior.uid }}
             + [n.user_uid, n.owner_uid] WHERE _o IS NOT NULL] AS prior_owners
@@ -198,9 +200,12 @@ WITH item, props, n, n.status AS prior_status, n.{_CREATE_MARKER} AS created,
 WITH item, props, n, prior_status, created,
      (NOT created AND any(_o IN prior_owners
         WHERE _o <> coalesce(props.user_uid, props.owner_uid, ''))) AS refused
+// Two rows may name one uid, and both then read the node as created by this
+// statement: the created branch merges, so the second row keeps what the first
+// wrote, and the node takes its created_at once.
 FOREACH (_ IN CASE WHEN created THEN [1] ELSE [] END |
-  SET n = props,
-      n.created_at = coalesce(props.created_at, toString(datetime())))
+  SET n += props,
+      n.created_at = coalesce(props.created_at, n.created_at, toString(datetime())))
 FOREACH (_ IN CASE WHEN created OR refused THEN [] ELSE [1] END |
   SET n += props,
       n.updated_at = datetime())

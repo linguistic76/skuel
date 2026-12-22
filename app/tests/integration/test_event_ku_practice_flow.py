@@ -557,9 +557,9 @@ class TestIncrementSubstanceGrain:
             await session.run(
                 """
                 CREATE (:Entity:Task {uid: 'task.test-someones', entity_type: 'task',
-                                      user_uid: $someone, title: 'task.test-someones'})
+                                      user_uid: $someone, title: 'task.test-someones', created_at: datetime(), updated_at: datetime()})
                 CREATE (:Entity:Exercise {uid: 'ex.test-someones', entity_type: 'exercise',
-                                          title: 'ex.test-someones'})
+                                          title: 'ex.test-someones', created_at: datetime(), updated_at: datetime()})
                 """,
                 someone=seed_user_uid("someone"),
             )

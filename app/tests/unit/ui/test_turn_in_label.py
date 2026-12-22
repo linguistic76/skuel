@@ -15,6 +15,7 @@ from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_no
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.pipeline import Pipeline
 from core.models.user_entry.user_entry import UserEntry
+from tests.helpers.stored_node import STAMPS
 from ui.learning_loop.report import render_submission_history_row
 from ui.learning_loop.turn_in_label import TurnInBadge, TurnInNote, turn_in_label
 from ui.teaching.cards import render_queue_item
@@ -52,6 +53,7 @@ def test_the_snapshot_version_is_stored_and_read_back():
             "turn_in_exercise_uid": "ex.root",
             "turn_in_exercise_title": "The Gentle Return",
             "turn_in_revision": 3,
+            **STAMPS,
         },
         UserEntry,
     )

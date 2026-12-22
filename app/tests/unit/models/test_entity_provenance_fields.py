@@ -29,6 +29,7 @@ from core.models.task.task import Task
 from core.models.user_entry.user_entry import UserEntry
 from core.services.ingestion.preparer import prepare_entity_data
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
+from tests.helpers.stored_node import STAMPS
 
 DECLARED_ON = {
     "created_by": {
@@ -75,6 +76,7 @@ def test_a_task_node_that_stores_both_reads_as_a_task_without_them() -> None:
             "user_uid": "user_x",
             "created_by": "user_stray",
             "parent_entity_uid": "task_0123456789abcde0",
+            **STAMPS,
         },
         Task,
     )
@@ -91,6 +93,7 @@ def test_a_revised_exercise_reads_the_report_it_was_made_from_and_its_teacher() 
             "user_uid": "user_teacher",
             "created_by": "user_teacher",
             "parent_entity_uid": "er_0123456789abcdef",
+            **STAMPS,
         },
         RevisedExercise,
     )
@@ -120,7 +123,12 @@ def test_a_task_file_authoring_one_is_refused(field: str) -> None:
 def test_a_path_file_authoring_who_made_it_is_stored() -> None:
     prepared = prepare_entity_data(
         EntityType.LEARNING_PATH,
-        {"type": "learning_path", "title": "P", "uid": "lp.made.path", "created_by": "system"},
+        {
+            "type": "learning_path",
+            "title": "P",
+            "uid": "lp.made.path",
+            "created_by": "system",
+        },
         "",
         Path("p.md"),
         INGESTION_TEST_OWNER,

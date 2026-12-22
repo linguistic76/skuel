@@ -120,7 +120,7 @@ async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> AsyncIterator[
             # ``user_uid`` property and the ``:OWNS`` edge.
             await session.run(
                 f"""
-                CREATE (n:Entity:{label} {{uid: $uid}})
+                CREATE (n:Entity:{label} {{uid: $uid, created_at: datetime(), updated_at: datetime()}})
                 SET n.title = $title, n.entity_type = $entity_type, n.status = 'active',
                     n.embedding = $embedding
                 FOREACH (_ IN CASE WHEN $owner IS NULL THEN [] ELSE [1] END |
@@ -395,7 +395,7 @@ async def test_a_chunk_label_is_refused_at_the_entity_door_though_its_index_answ
         await session.run(
             """
             CREATE (r:Entity:Resource {uid: 'resource.vra.book', title: 'A book',
-                    entity_type: 'resource', status: 'active'})
+                    entity_type: 'resource', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (r)-[:HAS_REFERENCE_CHUNK {sequence: 0}]->(ch:ReferenceChunk {
                     uid: 'refchunk.vra.one', text: 'plans'})
             WITH ch CALL db.create.setNodeVectorProperty(ch, 'embedding', $e)
@@ -484,7 +484,7 @@ async def test_a_private_note_holding_a_vector_is_withheld_from_its_owner_by_the
         await session.run(
             """
             MATCH (u:User {uid: $owner})
-            CREATE (n:Entity:UserEntry {uid: $uid})
+            CREATE (n:Entity:UserEntry {uid: $uid, created_at: datetime(), updated_at: datetime()})
             SET n.title = $title, n.entity_type = 'user_entry', n.status = 'active',
                 n.user_uid = $owner, n.pipeline = 'knowledge', n.private = true
             MERGE (u)-[:OWNS]->(n)
@@ -547,7 +547,7 @@ async def test_a_revision_is_read_by_its_teacher_and_its_student_by_the_entity_r
         await session.run(
             """
             MATCH (teacher:User {uid: $teacher}), (student:User {uid: $student})
-            CREATE (re:Entity:RevisedExercise {uid: $uid})
+            CREATE (re:Entity:RevisedExercise {uid: $uid, created_at: datetime(), updated_at: datetime()})
             SET re.title = 'Revision 1', re.entity_type = 'revised_exercise', re.status = 'draft',
                 re.user_uid = $teacher, re.student_uid = $student, re.revision_number = 1,
                 re.instructions = 'plans to revise'

@@ -26,6 +26,7 @@ from core.models.ku.ku import Ku
 from core.models.task.task import Task
 from core.models.type_hints import UserUID
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.stored_node import STAMPS
 
 _USER_UID = UserUID("user_test")
 
@@ -64,6 +65,7 @@ _PARTIALS: dict[str, dict[str, Any]] = {
                         "title": "T1",
                         "entity_type": "task",
                         "user_uid": _USER_UID,
+                        **STAMPS,
                     },
                     "graph_context": {},
                 }
@@ -82,6 +84,7 @@ _PARTIALS: dict[str, dict[str, Any]] = {
                         "title": "H1",
                         "entity_type": "habit",
                         "user_uid": _USER_UID,
+                        **STAMPS,
                     },
                     "graph_context": {},
                 }
@@ -133,7 +136,7 @@ _PARTIALS: dict[str, dict[str, Any]] = {
             "knowledge": [
                 {
                     "uid": "ku1",
-                    "ku": {"uid": "ku1", "title": "K1", "entity_type": "ku"},
+                    "ku": {"uid": "ku1", "title": "K1", "entity_type": "ku", **STAMPS},
                     "graph_context": {},
                 }
             ]
@@ -145,7 +148,7 @@ _PARTIALS: dict[str, dict[str, Any]] = {
         "rich": {"learning_paths": [], "path_steps": []},
     },
     "learner_state": {
-        "life_path": {"uid": "lp.life", "alignment_score": 0.5},
+        "life_path": {"uid": "lp.life", "alignment_score": 0.5, **STAMPS},
         "activity_report": None,
         "active_insights_raw": [],
     },
@@ -208,7 +211,7 @@ def test_merge_folds_shared_sections_and_takes_owned_ones_whole() -> None:
         "principle_support",
     ]
     # a section one statement owns arrives as is — including a null
-    assert merged["life_path"] == {"uid": "lp.life", "alignment_score": 0.5}
+    assert merged["life_path"] == {"uid": "lp.life", "alignment_score": 0.5, **STAMPS}
     assert merged["activity_report"] is None
     assert merged["active_insights_raw"] == []
 

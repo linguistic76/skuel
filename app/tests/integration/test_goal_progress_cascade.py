@@ -336,7 +336,7 @@ async def test_achievement_context_reads_the_written_links(services: _Composed) 
     assert habit.is_ok, habit
     async with services.neo4j_driver.session() as session:
         await session.run(
-            "CREATE (:Entity:Ku {uid: $uid, entity_type: $type, title: 'Context Ku'})",
+            "CREATE (:Entity:Ku {uid: $uid, entity_type: $type, title: 'Context Ku', created_at: datetime(), updated_at: datetime()})",
             uid=f"{_PREFIX}ku",
             type=EntityType.KU.value,
         )

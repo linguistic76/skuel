@@ -54,7 +54,7 @@ async def designation_graph(neo4j_driver):
         for lp_uid, title in ((_LP_A, "Designation LP Alpha"), (_LP_B, "Designation LP Beta")):
             await session.run(
                 """
-                MERGE (lp:Entity:LearningPath {uid: $uid})
+                MERGE (lp:Entity:LearningPath {uid: $uid}) ON CREATE SET lp.created_at = datetime(), lp.updated_at = datetime()
                 SET lp.title = $title,
                     lp.entity_type = 'learning_path',
                     lp.status = 'active'

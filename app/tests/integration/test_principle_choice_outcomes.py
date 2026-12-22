@@ -120,7 +120,7 @@ async def seeded(skuel_app: FastHTMLApp) -> AsyncIterator[Seeded]:
                 MERGE (u:User {uid: $other}) SET u.title = $other
                 CREATE (c:Entity:Choice {uid: $uid, title: $uid, entity_type: 'choice',
                                          status: 'active', user_uid: $other,
-                                         satisfaction_score: 1})
+                                         satisfaction_score: 1, created_at: datetime(), updated_at: datetime()})
                 CREATE (u)-[:OWNS]->(c)
                 """,
                 other=OTHER,

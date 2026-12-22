@@ -67,7 +67,7 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
             await session.run(
                 """
                 UNWIND $kus AS ku
-                MERGE (k:Entity:Ku {uid: ku.uid})
+                MERGE (k:Entity:Ku {uid: ku.uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
                 SET k.title = ku.title, k.entity_type = 'ku',
                     k.publication_state = 'published'
                 """,

@@ -18,11 +18,18 @@ item that is not the declared record, are refused.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 import pytest
 
-from adapters.persistence.neo4j.neo4j_mapper import UnreadableStoredValueError, from_neo4j_node
+from adapters.persistence.neo4j.neo4j_mapper import (
+    UnreadableStoredValueError,
+    from_neo4j_node,
+    to_neo4j_node,
+    unreadable_fields,
+    with_create_stamps,
+)
 from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.curriculum_enums import PublicationState
@@ -30,8 +37,10 @@ from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.goal.goal import Goal
 from core.models.goal.milestone import Milestone
+from core.models.ku.ku import Ku
 from core.models.task.task import Task
 from core.models.user_owned_entity import UserOwnedEntity
+from tests.helpers.stored_node import STAMPS
 
 _OWNER = "user_0123456789abcdef"
 _TYPES = sorted(ENTITY_TYPE_CLASS_MAP, key=str)
@@ -49,6 +58,7 @@ def _least(entity_type: EntityType, **properties: Any) -> dict[str, Any]:  # bou
         "uid": f"{entity_type.value}.probe",
         "title": "Probe",
         "entity_type": entity_type.value,
+        **STAMPS,
         **owner,
         **properties,
     }
@@ -169,8 +179,20 @@ def test_an_unstated_publication_state_reads_as_published(
 # A sequence field's stored forms
 # ============================================================================
 
-_GOAL = {"uid": "goal_0123456789abcdef", "title": "G", "entity_type": "goal", "user_uid": _OWNER}
-_TASK = {"uid": "task_0123456789abcdef", "title": "T", "entity_type": "task", "user_uid": _OWNER}
+_GOAL = {
+    "uid": "goal_0123456789abcdef",
+    "title": "G",
+    "entity_type": "goal",
+    "user_uid": _OWNER,
+    **STAMPS,
+}
+_TASK = {
+    "uid": "task_0123456789abcdef",
+    "title": "T",
+    "entity_type": "task",
+    "user_uid": _OWNER,
+    **STAMPS,
+}
 _FIRST = Milestone(uid="m1", title="First")
 
 
@@ -216,3 +238,58 @@ def test_list_text_that_is_not_json_is_refused(stored: str) -> None:
 def test_an_item_that_is_not_the_declared_record_is_refused() -> None:
     with pytest.raises(UnreadableStoredValueError, match="an item is a str, not a Milestone"):
         from_neo4j_node({**_GOAL, "milestones": ["[", "{"]}, Goal)
+
+
+# ============================================================================
+# The two stamps
+# ============================================================================
+
+_STAMP_FIELDS = ("created_at", "updated_at")
+
+
+@pytest.mark.parametrize("field", _STAMP_FIELDS)
+@pytest.mark.parametrize("entity_type", _TYPES, ids=str)
+def test_a_node_without_a_stamp_is_refused(entity_type: EntityType, field: str) -> None:
+    """A create stamps both, so no stored node lacks one: a read answers no "now" for it."""
+    node = _least(entity_type)
+    del node[field]
+
+    with pytest.raises(UnreadableStoredValueError) as refused:
+        _read(node, entity_type)
+
+    assert refused.value.field == field
+    assert refused.value.reason == "is absent, and the field requires a value"
+
+
+@pytest.mark.parametrize("field", _STAMP_FIELDS)
+def test_a_null_stamp_is_refused_as_an_absent_one(field: str) -> None:
+    with pytest.raises(UnreadableStoredValueError) as refused:
+        _read(_least(EntityType.TASK, **{field: None}), EntityType.TASK)
+
+    assert refused.value.field == field
+
+
+def test_the_census_names_each_stamp_a_node_lacks() -> None:
+    node = _least(EntityType.KU)
+    del node["created_at"], node["updated_at"]
+
+    assert [refusal.field for refusal in unreadable_fields(node, Ku)] == list(_STAMP_FIELDS)
+
+
+def test_a_model_constructed_for_a_create_is_stamped() -> None:
+    task = Task(uid="task_0123456789abcdef", title="T", user_uid=_OWNER)
+
+    assert isinstance(task.created_at, datetime) and isinstance(task.updated_at, datetime)
+    assert {"created_at", "updated_at"} <= set(to_neo4j_node(task, Task))
+
+
+def test_properties_no_node_holds_yet_take_the_stamps_a_create_writes() -> None:
+    """A prepared vault file is read as its model before its upsert stamps the node."""
+    authored = {"uid": "ku.stamp.file", "title": "K", "updated_at": "2026-12-01T00:00:00+00:00"}
+
+    stamped = with_create_stamps(authored, Ku)
+
+    assert isinstance(stamped["created_at"], datetime)
+    assert stamped["updated_at"] == "2026-12-01T00:00:00+00:00"
+    assert authored.keys() == {"uid", "title", "updated_at"}
+    assert from_neo4j_node(stamped, Ku).uid == "ku.stamp.file"

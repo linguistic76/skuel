@@ -117,7 +117,7 @@ async def graph(skuel_app: FastHTMLApp) -> AsyncIterator[AsyncDriver]:
         await session.run(
             """
             MATCH (u:User {uid: $u})
-            MERGE (t:Entity:Task {uid: $t})
+            MERGE (t:Entity:Task {uid: $t}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime()
             SET t.title = 'lp1 own task', t.entity_type = 'task', t.user_uid = $u,
                 t.status = 'active'
             MERGE (u)-[:OWNS]->(t)

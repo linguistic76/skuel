@@ -104,7 +104,8 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
             CREATE (e:Entity:UserEntry {
                 uid: $entry, entity_type: 'user_entry', title: 'Turn-in',
                 status: 'completed', pipeline: 'teacher_review',
-                created_at: '2026-09-01T10:00:00.000000', user_uid: s.uid
+                created_at: '2026-09-01T10:00:00.000000', user_uid: s.uid,
+                updated_at: datetime()
             })
             CREATE (r:Entity:EntryReport {
                 uid: $report, entity_type: 'entry_report', title: 'Feedback on Turn-in',

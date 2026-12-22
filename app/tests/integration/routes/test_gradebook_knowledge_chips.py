@@ -117,7 +117,7 @@ async def _seed(driver: AsyncDriver) -> None:
             await session.run(
                 """
                 CREATE (:Entity:Ku {uid: $uid, entity_type: 'ku', title: $uid,
-                                    status: 'active', publication_state: 'published'})
+                                    status: 'active', publication_state: 'published', created_at: datetime(), updated_at: datetime()})
                 """,
                 uid=uid,
             )

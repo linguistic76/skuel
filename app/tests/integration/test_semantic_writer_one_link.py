@@ -90,7 +90,7 @@ async def services(skuel_app: FastHTMLApp) -> AsyncIterator[Services]:
     for uid in (KU, KU_PEER):
         await _run(
             services,
-            "MERGE (k:Entity:Ku {uid: $uid}) SET k.title = $uid, k.entity_type = 'ku', "
+            "MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.updated_at = datetime() SET k.title = $uid, k.entity_type = 'ku', "
             "k.status = 'active', k.created_at = '2000-01-01T00:00:00+00:00'",
             uid=uid,
         )

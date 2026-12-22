@@ -33,6 +33,7 @@ from core.models.task.task import Task
 from core.models.user_entry.user_entry import UserEntry
 from core.services.ingestion.preparer import prepare_entity_data
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
+from tests.helpers.stored_node import STAMPS
 
 DECLARED_ON = {
     "content": {EntityType.USER_ENTRY, EntityType.RESOURCE},
@@ -90,6 +91,7 @@ def test_a_task_node_that_stores_the_three_reads_as_a_task_without_them() -> Non
             "content": "a stray body",
             "summary": "",
             "word_count": 0,
+            **STAMPS,
         },
         Task,
     )
@@ -99,15 +101,17 @@ def test_a_task_node_that_stores_the_three_reads_as_a_task_without_them() -> Non
 
 
 def test_a_step_and_a_ku_read_the_count_the_sync_stored() -> None:
-    step = from_neo4j_node({"uid": "ps.body.step", "title": "S", "word_count": 120}, PathStep)
-    ku = from_neo4j_node({"uid": "ku.body.atom", "title": "K", "word_count": 45}, Ku)
+    step = from_neo4j_node(
+        {"uid": "ps.body.step", "title": "S", "word_count": 120, **STAMPS}, PathStep
+    )
+    ku = from_neo4j_node({"uid": "ku.body.atom", "title": "K", "word_count": 45, **STAMPS}, Ku)
 
     assert (step.word_count, ku.word_count) == (120, 45)
 
 
 def test_a_path_reads_the_summary_its_file_authors() -> None:
     path = from_neo4j_node(
-        {"uid": "lp.body.path", "title": "P", "summary": "A short account"}, LearningPath
+        {"uid": "lp.body.path", "title": "P", "summary": "A short account", **STAMPS}, LearningPath
     )
 
     assert path.summary == "A short account"
@@ -135,7 +139,12 @@ def _prepared(
 @pytest.mark.parametrize(
     ("entity_type", "model", "frontmatter", "field"),
     [
-        (EntityType.KU, Ku, {"type": "ku", "title": "K", "uid": "ku.body.atom"}, "summary"),
+        (
+            EntityType.KU,
+            Ku,
+            {"type": "ku", "title": "K", "uid": "ku.body.atom"},
+            "summary",
+        ),
         (
             EntityType.TASK,
             Task,
@@ -148,7 +157,12 @@ def _prepared(
             {"type": "learning_path", "title": "P", "uid": "lp.body.path"},
             "word_count",
         ),
-        (EntityType.TASK, Task, {"type": "task", "title": "T", "uid": "task.body.one"}, "content"),
+        (
+            EntityType.TASK,
+            Task,
+            {"type": "task", "title": "T", "uid": "task.body.one"},
+            "content",
+        ),
     ],
 )
 def test_a_file_authoring_one_on_a_type_that_does_not_declare_it_is_refused(
@@ -186,7 +200,9 @@ def test_a_path_file_authoring_a_summary_is_stored() -> None:
 
 def test_a_resource_file_keeps_its_body_on_the_node() -> None:
     prepared = _prepared(
-        EntityType.RESOURCE, {"type": "resource", "title": "R", "uid": "res.body.book"}, "The body"
+        EntityType.RESOURCE,
+        {"type": "resource", "title": "R", "uid": "res.body.book"},
+        "The body",
     )
 
     items, refused = prepare_batch_items([prepared], Resource)

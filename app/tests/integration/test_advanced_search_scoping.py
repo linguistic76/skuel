@@ -100,7 +100,7 @@ async def _seed_tasks(neo4j_driver, tasks_service) -> dict[str, str]:
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            MERGE (g:Entity:Goal {uid: $goal_uid})
+            MERGE (g:Entity:Goal {uid: $goal_uid}) ON CREATE SET g.created_at = datetime(), g.updated_at = datetime()
             ON CREATE SET g.entity_type = 'goal', g.title = 'Scope goal', g.user_uid = $owner
             WITH g
             MATCH (t:Task) WHERE t.uid IN $task_uids
@@ -126,7 +126,8 @@ async def _seed_exercises(neo4j_driver) -> dict[str, str]:
                 uid: row.uid, entity_type: 'exercise', scope: 'curriculum',
                 title: 'Nebula ' + row.key + ' drill', status: 'active',
                 instructions: 'advanced_search scoping fixture',
-                publication_state: row.state, created_at: datetime()
+                publication_state: row.state, created_at: datetime(),
+                updated_at: datetime()
             })
             """,
             rows=[

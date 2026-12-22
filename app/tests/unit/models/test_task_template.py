@@ -15,6 +15,7 @@ from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.task_template import TaskTemplate
+from tests.helpers.stored_node import STAMPS
 
 
 class TestTaskTemplateConstruction:
@@ -136,6 +137,7 @@ class TestTaskTemplateStorage:
             "due_offset": json.dumps({"days": 7, "hours": 0, "minutes": 0}),
             "scheduled_offset": None,
             "recurrence_end_offset": None,
+            **STAMPS,
         }
         read = from_neo4j_node(data, TaskTemplate)
         assert read.due_offset == RelativeOffset(days=7)
@@ -143,7 +145,7 @@ class TestTaskTemplateStorage:
         assert read.recurrence_end_offset is None
 
     def test_offset_text_that_is_not_json_is_refused(self):
-        data = {"uid": "ttpl_bad", "title": "t", "due_offset": "not json"}
+        data = {"uid": "ttpl_bad", "title": "t", "due_offset": "not json", **STAMPS}
         with pytest.raises(UnreadableStoredValueError, match="due_offset"):
             from_neo4j_node(data, TaskTemplate)
 

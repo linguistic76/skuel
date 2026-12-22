@@ -22,6 +22,7 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.user.user import User
 from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
+from tests.helpers.stored_node import STAMPS
 
 
 class RecordingLogger:
@@ -82,7 +83,13 @@ class OneRowExecutor:
 
 
 async def test_the_census_names_a_node_whose_uid_is_a_list() -> None:
-    stored = {"uid": ["task_a", "task_b"], "title": "Probe", "entity_type": "task", "user_uid": "u"}
+    stored = {
+        "uid": ["task_a", "task_b"],
+        "title": "Probe",
+        "entity_type": "task",
+        "user_uid": "u",
+        **STAMPS,
+    }
     rows = [{"labels": ["Entity", "Task"], "n": stored, "embedded": False}]
     census = build_production_backends(object(), OneRowExecutor(rows))[
         "stored_value_census_backend"

@@ -30,7 +30,12 @@ from typing import Any, NewType, TypeVar, get_args, get_origin
 from core.models.declared_types import field_types, without_none
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
-from core.models.field_storage import FieldStorage, field_storage, non_stored_fields
+from core.models.field_storage import (
+    FieldStorage,
+    field_storage,
+    is_stamped_at_create,
+    non_stored_fields,
+)
 from core.models.node_state import EMBEDDING_OWNED_PROPERTIES, node_state
 from core.models.type_hints import Neo4jProperties
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, UnreadableValueError
@@ -636,17 +641,19 @@ def _read_node_field(
 ) -> Any:  # boundary: node properties in, the field's value out
     """One field of a node as every read takes it; ``UnreadableStoredValueError`` when it cannot.
 
-    An absent field reads as its default, and is refused where it has none: the node
-    lacks a property its class requires. Neo4j stores no null, so a null on a field
-    with a default reads as the key's absence. Any other value is read as its type.
+    An absent field reads as its default, and is refused where it has none, or where
+    its default is what a create stamps (``STAMPED_AT_CREATE_META``): the node lacks a
+    property its class requires. Neo4j stores no null, so a null on a field with a
+    default reads as the key's absence. Any other value is read as its type.
     ``from_neo4j_node`` and the stored-value census both read through here.
     """
     name = spec.field.name
     if name not in data or _null_takes_the_default(data, spec):
-        if spec.field.default is not MISSING:
-            return spec.field.default
-        if spec.field.default_factory is not MISSING:
-            return spec.field.default_factory()
+        if not is_stamped_at_create(spec.field):
+            if spec.field.default is not MISSING:
+                return spec.field.default
+            if spec.field.default_factory is not MISSING:
+                return spec.field.default_factory()
         raise UnreadableStoredValueError(
             entity_class, data.get("uid"), name, None, "is absent, and the field requires a value"
         )
@@ -979,6 +986,27 @@ def from_neo4j_node[T](data: Neo4jProperties, entity_class: type[T]) -> T:
     except UnreadableStoredValueError as refusal:
         log_refusal(refusal)
         raise
+
+
+def with_create_stamps(
+    props: Mapping[str, Any], entity_class: type
+) -> dict[str, Any]:  # boundary: node properties
+    """``props`` with each stamp a create writes that they lack, set as a create sets it.
+
+    For building a model from properties no node holds yet: a prepared vault file, whose
+    upsert stamps ``created_at`` as it creates the node. A stored node is read as it is
+    (``from_neo4j_node``), and refused when it lacks one.
+    """
+    stamped = dict(props)
+    for spec in _field_specs(entity_class):
+        factory = spec.field.default_factory
+        if (
+            is_stamped_at_create(spec.field)
+            and factory is not MISSING
+            and stamped.get(spec.field.name) is None
+        ):
+            stamped[spec.field.name] = factory()
+    return stamped
 
 
 def read_stored_fields(

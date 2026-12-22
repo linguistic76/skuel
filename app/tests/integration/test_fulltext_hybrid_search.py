@@ -41,18 +41,18 @@ CREATE (:Entity:PathStep {uid: $published, entity_type: 'path_step',
                           title: 'Photosynthesis in deep shade',
                           intent: 'Understand chloroplast behaviour',
                           description: 'A published step about photosynthesis.',
-                          created_at: '2026-01-01'})
+                          created_at: '2026-01-01', updated_at: datetime()})
 CREATE (:Entity:PathStep {uid: $draft, entity_type: 'path_step',
                           title: 'Photosynthesis draft notes',
                           intent: 'Draft intent about photosynthesis',
                           description: 'A draft step about photosynthesis.',
                           created_at: '2026-01-02',
-                          publication_state: 'draft'})
+                          publication_state: 'draft', updated_at: datetime()})
 CREATE (:Entity:PathStep {uid: $specials, entity_type: 'path_step',
                           title: 'C++ (advanced) topics',
                           intent: 'Syntax that Lucene would parse',
                           description: 'Title carries Lucene special characters.',
-                          created_at: '2026-01-03'})
+                          created_at: '2026-01-03', updated_at: datetime()})
 """
 
 CLEANUP = "MATCH (n) WHERE n.uid STARTS WITH 'ps.fulltext-probe.' DETACH DELETE n"

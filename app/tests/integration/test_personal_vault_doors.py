@@ -99,7 +99,7 @@ async def _seed_owned_task(driver: AsyncDriver, uid: str, owner: UserUID, title:
         await session.run(
             "MATCH (u:User {uid: $owner}) "
             "CREATE (u)-[:OWNS]->(:Entity:Task {uid: $uid, user_uid: $owner, title: $title, "
-            "entity_type: 'task', status: 'active'})",
+            "entity_type: 'task', status: 'active', created_at: datetime(), updated_at: datetime()})",
             uid=uid,
             owner=owner,
             title=title,
@@ -112,7 +112,7 @@ async def _seed_owned_ku(driver: AsyncDriver, uid: str, owner: UserUID, title: s
         await session.run(
             "MATCH (u:User {uid: $owner}) "
             "CREATE (u)-[:OWNS]->(:Entity:Ku {uid: $uid, title: $title, entity_type: 'ku', "
-            "status: 'completed'})",
+            "status: 'completed', created_at: datetime(), updated_at: datetime()})",
             uid=uid,
             owner=owner,
             title=title,

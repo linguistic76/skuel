@@ -53,30 +53,30 @@ async def _seed(neo4j_driver) -> None:
             // Goal: stamped, no history at all
             CREATE (:Entity:Goal {uid: 'goal.seed.stamped', entity_type: 'goal',
                                   last_progress_update: '2026-08-20T09:00:00',
-                                  progress_percentage: 40.0, title: 'goal.seed.stamped', user_uid: $seed_owner})
+                                  progress_percentage: 40.0, title: 'goal.seed.stamped', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             // Goal: stamped, the mapper's empty native list
             CREATE (:Entity:Goal {uid: 'goal.seed.empty', entity_type: 'goal',
                                   last_progress_update: '2026-08-21T09:00:00',
-                                  progress_percentage: 55, progress_history: [], title: 'goal.seed.empty', user_uid: $seed_owner})
+                                  progress_percentage: 55, progress_history: [], title: 'goal.seed.empty', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             // Goal: stamped AND already holding history — untouched
             CREATE (:Entity:Goal {uid: 'goal.seed.has', entity_type: 'goal',
                                   last_progress_update: '2026-08-22T09:00:00',
                                   progress_percentage: 70.0,
                                   progress_history: '[{"date": "2026-08-01T09:00:00", "progress_percentage": 10.0}]',
-                                  title: 'goal.seed.has', user_uid: $seed_owner})
+                                  title: 'goal.seed.has', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             // Goal: no stamp — untouched
             CREATE (:Entity:Goal {uid: 'goal.seed.none', entity_type: 'goal',
-                                  progress_percentage: 0.0, title: 'goal.seed.none', user_uid: $seed_owner})
+                                  progress_percentage: 0.0, title: 'goal.seed.none', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             // Principle: stamped (a date string, as the live graph stores it), no history
             CREATE (:Entity:Principle {uid: 'principle.seed.stamped', entity_type: 'principle',
                                        last_review_date: '2026-03-29',
-                                       current_alignment: 'mostly_aligned', title: 'principle.seed.stamped', user_uid: $seed_owner})
+                                       current_alignment: 'mostly_aligned', title: 'principle.seed.stamped', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             // Principle: stamped, empty native list, no current level
             CREATE (:Entity:Principle {uid: 'principle.seed.empty', entity_type: 'principle',
-                                       last_review_date: '2026-05-05', alignment_history: [], title: 'principle.seed.empty', user_uid: $seed_owner})
+                                       last_review_date: '2026-05-05', alignment_history: [], title: 'principle.seed.empty', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             // Principle: no stamp — untouched
             CREATE (:Entity:Principle {uid: 'principle.seed.none', entity_type: 'principle',
-                                       alignment_history: [], title: 'principle.seed.none', user_uid: $seed_owner})
+                                       alignment_history: [], title: 'principle.seed.none', user_uid: $seed_owner, created_at: datetime(), updated_at: datetime()})
             """,
             seed_owner=seed_user_uid("seed_history_owner"),
         )

@@ -12,6 +12,7 @@ from fasthtml.common import to_xml
 
 from adapters.persistence.neo4j.backends.sharing_backend import _shared_entity
 from core.ports.query_types import VIA_DIRECT, ReviewStanding, SharedByMeItem, SharedWithMeItem
+from tests.helpers.stored_node import STAMPS
 from ui.profile.shared_view import (
     SHARED_LIST_ID,
     WALL_ID,
@@ -46,6 +47,7 @@ _ENTRY_PROPS = {
     "title": "Small steps design",
     "description": "How I broke the habit down.",
     "user_uid": "user_peer",
+    **STAMPS,
 }
 
 
@@ -53,7 +55,12 @@ def _wall_item(**overrides) -> SharedByMeItem:
     item: SharedByMeItem = {
         "entity": _shared_entity({**_ENTRY_PROPS, "user_uid": "user_me"}),
         "users": [
-            {"uid": "user_a", "username": "alice", "display_name": "Alice", "shared_at": None}
+            {
+                "uid": "user_a",
+                "username": "alice",
+                "display_name": "Alice",
+                "shared_at": None,
+            }
         ],
         "groups": [{"uid": "g_1", "name": "Physics 101", "shared_at": None}],
         "last_shared_at": "2026-09-25T12:42:38.288833Z",
@@ -80,7 +87,11 @@ def test_card_is_the_r6_card() -> None:
 def test_card_via_chips_name_direct_and_each_group() -> None:
     html = to_xml(
         SharedItemCard(
-            _item(_ENTRY_PROPS, via_direct=True, via_groups=[{"uid": "g_1", "name": "Physics 101"}])
+            _item(
+                _ENTRY_PROPS,
+                via_direct=True,
+                via_groups=[{"uid": "g_1", "name": "Physics 101"}],
+            )
         )
     )
     assert "directly" in html
@@ -94,6 +105,7 @@ def test_card_renders_form_submission() -> None:
         "status": "completed",
         "title": "Weekly check-in",
         "user_uid": "user_peer",
+        **STAMPS,
     }
     html = to_xml(SharedItemCard(_item(props)))
     assert "Weekly check-in" in html

@@ -980,6 +980,9 @@ async def test_a_goals_duration_counts_from_its_authored_creation_day(
             None,
             {"actual_duration_days": None},
             id="goal-no-created-at",
+            marks=pytest.mark.stores_unreadable_value(
+                "a goal without the created_at its model requires; the row reads none"
+            ),
         ),
     ],
 )
@@ -1420,10 +1423,11 @@ async def test_one_completion_at_the_calendars_edge_does_not_cost_the_sync_its_e
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("laptop_zone")
 async def test_two_files_naming_one_event_announce_what_the_node_ends_up_holding(
-    clean_neo4j, door, bus: _CapturingBus, tmp_path: Path
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
 ) -> None:
     """One file completes the event and another dates it: the node is read once,
-    after both have landed, and the one announcement carries the date."""
+    after both have landed, and the one announcement carries the date. The node
+    holds what both files author, and the stamp a create writes."""
     vault = tmp_path / "vault"
     vault.mkdir()
     for name, frontmatter in (
@@ -1440,3 +1444,5 @@ async def test_two_files_naming_one_event_announce_what_the_node_ends_up_holding
     (event,) = bus.completions(CalendarEventCompleted)
     assert event.occurred_at == laptop_wall(2026, 3, 4)
     assert event.completion_date == date(2026, 3, 4)
+    assert await _prop(neo4j_driver, "event.vault-read-two", "status") == "completed"
+    assert await _prop(neo4j_driver, "event.vault-read-two", "created_at") is not None

@@ -25,6 +25,7 @@ from core.models.ku.ku import Ku
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter
 from core.utils.result_simplified import Result
+from tests.helpers.stored_node import STAMPS
 from ui.askesis.chat import render_askesis_shell
 from ui.search.components import (
     _render_nous_select,
@@ -47,7 +48,7 @@ class TestKuNousSubtopicField:
     def test_mapper_round_trip_carries_nous_subtopic(self) -> None:
         # stored list → tuple on the model → stored list
         ku = from_neo4j_node(
-            {"uid": "ku_test_3", "title": "Body", "nous_subtopic": ["nervous-system"]}, Ku
+            {"uid": "ku_test_3", "title": "Body", "nous_subtopic": ["nervous-system"], **STAMPS}, Ku
         )
         assert ku.nous_subtopic == ("nervous-system",)
 

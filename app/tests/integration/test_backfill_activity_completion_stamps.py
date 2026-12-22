@@ -60,19 +60,19 @@ async def seeded(neo4j_driver):
         await session.run(
             """
             CREATE (:Entity:Task {uid: $t_unstamped, entity_type: 'task',
-                status: 'completed', updated_at: $unstamped_at, title: $t_unstamped, user_uid: $seed_owner})
+                status: 'completed', updated_at: $unstamped_at, title: $t_unstamped, user_uid: $seed_owner, created_at: datetime()})
             CREATE (:Entity:Task {uid: $t_native, entity_type: 'task',
-                status: 'completed', updated_at: datetime($unstamped_at), title: $t_native, user_uid: $seed_owner})
+                status: 'completed', updated_at: datetime($unstamped_at), title: $t_native, user_uid: $seed_owner, created_at: datetime()})
             CREATE (:Entity:Task {uid: $t_stamped, entity_type: 'task',
-                status: 'completed', completion_date: $stamped, updated_at: $edited_at, title: $t_stamped, user_uid: $seed_owner})
+                status: 'completed', completion_date: $stamped, updated_at: $edited_at, title: $t_stamped, user_uid: $seed_owner, created_at: datetime()})
             CREATE (:Entity:Task {uid: $t_active, entity_type: 'task',
-                status: 'active', updated_at: $edited_at, title: $t_active, user_uid: $seed_owner})
+                status: 'active', updated_at: $edited_at, title: $t_active, user_uid: $seed_owner, created_at: datetime()})
             CREATE (:Entity:Goal {uid: $g_unstamped, entity_type: 'goal',
-                status: 'completed', updated_at: $unstamped_at, title: $g_unstamped, user_uid: $seed_owner})
+                status: 'completed', updated_at: $unstamped_at, title: $g_unstamped, user_uid: $seed_owner, created_at: datetime()})
             CREATE (:Entity:Choice {uid: $c_unstamped, entity_type: 'choice',
-                status: 'completed', updated_at: $unstamped_at, title: $c_unstamped, user_uid: $seed_owner})
+                status: 'completed', updated_at: $unstamped_at, title: $c_unstamped, user_uid: $seed_owner, created_at: datetime()})
             CREATE (:Entity:Principle {uid: $p_illegal, entity_type: 'principle',
-                status: 'completed', updated_at: $unstamped_at, title: $p_illegal, user_uid: $seed_owner})
+                status: 'completed', updated_at: $unstamped_at, title: $p_illegal, user_uid: $seed_owner, created_at: datetime()})
             """,
             t_unstamped=_UIDS[0],
             t_native=_UIDS[1],

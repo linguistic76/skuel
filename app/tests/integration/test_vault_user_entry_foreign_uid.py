@@ -26,7 +26,7 @@ async def test_a_note_naming_another_users_entry_is_ignored_with_reason(rig: Rig
             "MERGE (u:User {uid: $other}) ON CREATE SET u.title = $other "
             "CREATE (u)-[:OWNS]->(:Entity:UserEntry {uid: 'ue.taken', user_uid: $other, "
             "title: 'Not yours', entity_type: 'user_entry', pipeline: 'knowledge', "
-            "status: 'active'})",
+            "status: 'active', created_at: datetime(), updated_at: datetime()})",
             other=OTHER,
         )
     notes = rig.vault / "knowledge"

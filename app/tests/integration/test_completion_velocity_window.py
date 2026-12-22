@@ -101,7 +101,7 @@ async def _seed_task(
         result = await session.run(
             f"""
             MATCH (u:User {{uid: $user_uid}})
-            MERGE (t:Entity:Task {{uid: $task_uid}})
+            MERGE (t:Entity:Task {{uid: $task_uid}}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime()
             SET t.user_uid = $user_uid,
                 t.entity_type = 'task',
                 t.title = $task_uid,

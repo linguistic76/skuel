@@ -68,17 +68,17 @@ async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> None:
             """
             CREATE (prerequisite:Entity:PathStep {uid: $prerequisite_uid,
                     entity_type: 'path_step', title: 'Breathing basics',
-                    created_at: datetime()})
+                    created_at: datetime(), updated_at: datetime()})
             CREATE (step:Entity:PathStep {uid: $step_uid, entity_type: 'path_step',
-                    title: 'Stillness practice', created_at: datetime()})
+                    title: 'Stillness practice', created_at: datetime(), updated_at: datetime()})
             CREATE (step)-[:REQUIRES_STEP]->(prerequisite)
             CREATE (exercise:Entity:Exercise {uid: $exercise_uid, entity_type: 'exercise',
                     scope: 'curriculum', title: 'Attention drill', status: 'active',
-                    instructions: 'Notice where attention goes.', created_at: datetime()})
-            CREATE (ku:Entity:Ku {uid: $ku_uid, entity_type: 'ku', title: 'Attention'})
+                    instructions: 'Notice where attention goes.', created_at: datetime(), updated_at: datetime()})
+            CREATE (ku:Entity:Ku {uid: $ku_uid, entity_type: 'ku', title: 'Attention', created_at: datetime(), updated_at: datetime()})
             CREATE (exercise)-[:REQUIRES_KNOWLEDGE]->(ku)
             CREATE (answer:Entity:UserEntry {uid: $answer_uid, entity_type: 'user_entry',
-                    title: 'My attention notes', user_uid: $student_uid})
+                    title: 'My attention notes', user_uid: $student_uid, created_at: datetime(), updated_at: datetime()})
             CREATE (answer)-[:FULFILLS_EXERCISE]->(exercise)
             RETURN count(*) AS seeded
             """,

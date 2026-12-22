@@ -25,6 +25,7 @@ from core.services.user.intelligence import (
 )
 from core.services.user.unified_user_context import RichUserContext
 from core.utils.zone_context import current_zone
+from tests.helpers.stored_node import STAMPS
 
 pytestmark = pytest.mark.asyncio
 
@@ -68,6 +69,7 @@ def _event(
             "event_date": DAY.isoformat(),
             "start_time": "08:00:00",
             "end_time": end.isoformat(),
+            **STAMPS,
         },
         "graph_context": {},
     }
@@ -176,6 +178,7 @@ async def test_an_event_whose_end_carries_an_offset_is_placed_on_its_instant() -
                         "status": "scheduled",
                         "event_date": end.date().isoformat(),
                         "end_time": end.timetz().isoformat(),
+                        **STAMPS,
                     },
                     "graph_context": {},
                 }

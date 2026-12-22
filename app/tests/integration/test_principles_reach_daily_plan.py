@@ -78,7 +78,7 @@ async def _seed_foreign_principle(driver: AsyncDriver) -> None:
         await session.run(
             """
             MERGE (o:User {uid: $other}) ON CREATE SET o.title = $other
-            MERGE (p:Entity:Principle {uid: $principle})
+            MERGE (p:Entity:Principle {uid: $principle}) ON CREATE SET p.created_at = datetime(), p.updated_at = datetime()
             SET p.title = $principle, p.entity_type = 'principle', p.status = 'active',
                 p.user_uid = $other, p.strength = 'core'
             MERGE (o)-[:OWNS]->(p)

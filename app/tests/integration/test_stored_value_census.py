@@ -57,15 +57,15 @@ async def test_the_census_names_each_unreadable_value_and_nothing_else(
             """
             MERGE (u:User {uid: $owner}) SET u.title = $owner, u.preferences = '{not json'
             CREATE (:Entity:Task {uid: $stray, title: 'Stray', entity_type: 'task',
-                                  user_uid: $owner, status: 'no-such-status'})
+                                  user_uid: $owner, status: 'no-such-status', created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Task {uid: $clean, title: 'Clean', entity_type: 'task',
-                                  user_uid: $owner, status: 'active'})
+                                  user_uid: $owner, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Task {uid: $untitled, entity_type: 'task', user_uid: $owner,
-                                  status: 'active'})
+                                  status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Task {uid: $text_minutes, title: 'Text minutes', entity_type: 'task',
-                                  user_uid: $owner, status: 'active', duration_minutes: '45'})
+                                  user_uid: $owner, status: 'active', duration_minutes: '45', created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Ku {uid: $ku, title: 'Stray', entity_type: 'ku',
-                                complexity: 'no-such-complexity'})
+                                complexity: 'no-such-complexity', created_at: datetime(), updated_at: datetime()})
             """,
             owner=OWNER,
             stray=STRAY_TASK,
@@ -134,9 +134,9 @@ async def test_the_census_names_each_key_no_read_reads_and_no_registered_one(
             CREATE (:Entity:Task {uid: $task, title: 'Keyed', entity_type: 'task',
                                   user_uid: $user, status: 'active', titel: 'typo',
                                   grounded_at: datetime(), embedding_text_hash: 'h',
-                                  predicted_duration_minutes: 30})
+                                  predicted_duration_minutes: 30, created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Ku {uid: $ku, title: 'Keyed', entity_type: 'ku',
-                                times_applied_in_tasks: 2, hub_score: 4, heading: 'h'})
+                                times_applied_in_tasks: 2, hub_score: 4, heading: 'h', created_at: datetime(), updated_at: datetime()})
             """,
             user=KEYED_USER,
             task=KEYED_TASK,

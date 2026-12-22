@@ -25,6 +25,7 @@ from core.models.group.group import create_group
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
 from tests.helpers.seed_uids import seed_user_uid
+from tests.helpers.stored_node import STAMPS
 
 
 def _make_request(user_uid: str | None = seed_user_uid("stud_01")) -> Any:
@@ -193,6 +194,7 @@ class TestGroupsSharedPreview:
                         "entity_type": "user_entry",
                         "title": "Reflection 1",
                         "user_uid": seed_user_uid("alex"),
+                        **STAMPS,
                     }
                 ),
                 "shared_at": "2026-04-10T12:00:00",

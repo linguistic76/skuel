@@ -74,13 +74,14 @@ async def test_tasks_registry_sourced_traversal(neo4j_driver, graph_intel, clean
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, user_uid:$o, "
-                f"status:'active', created_at:datetime()}})",
+                f"status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 o=seed_owner(label, OWNER),
                 t=etype,
             )
         await s.run(
-            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})", u=KU
+            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
+            u=KU,
         )
         await s.run(
             "MATCH (t{uid:$t}),(d{uid:$d}) CREATE (t)-[:DEPENDS_ON]->(d)", t=TASK, d=TASK_DEP
@@ -145,7 +146,7 @@ async def test_events_registry_sourced_traversal(neo4j_driver, graph_intel, clea
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, user_uid:$o, "
-                f"status:'active', created_at:datetime()}})",
+                f"status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 o=seed_owner(label, OWNER),
                 t=etype,
@@ -217,7 +218,7 @@ async def test_registry_sourced_excludes_non_registry_tail_at_depth_2(
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, user_uid:$o, "
-                f"status:'active', created_at:datetime()}})",
+                f"status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 o=seed_owner(label, OWNER),
                 t=etype,
@@ -267,7 +268,7 @@ async def test_registry_sourced_no_edges_yields_empty_context(
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Task {uid:$u, entity_type:'task', title:$u, user_uid:$o, "
-            "status:'active', created_at:datetime()})",
+            "status:'active', created_at:datetime(), updated_at: datetime()})",
             u=bare,
             o=OWNER,
         )

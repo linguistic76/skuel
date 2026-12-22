@@ -93,7 +93,8 @@ async def _create_owned(
         "user_uid": owner,
     }
     await session.run(
-        f"CREATE (n:Entity:{label}) SET n = $props, n.created_at = datetime()", props=props
+        f"CREATE (n:Entity:{label}) SET n = $props, n.created_at = datetime(), n.updated_at = datetime()",
+        props=props,
     )
     await session.run(
         "MATCH (u:User {uid:$owner}), (n {uid:$uid}) CREATE (u)-[:OWNS]->(n)",
@@ -104,7 +105,8 @@ async def _create_owned(
 
 async def _create_ku(session: AsyncSession, uid: str) -> None:
     await session.run(
-        "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})", u=uid
+        "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
+        u=uid,
     )
 
 
@@ -250,7 +252,7 @@ async def test_shared_content_has_only_shared_content_around_it(
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:PathStep {uid:$u, entity_type:'path_step', title:$u, "
-            "created_at:datetime()})",
+            "created_at:datetime(), updated_at: datetime()})",
             u=step,
         )
         await _link(s, step, "USES_KU", KU)

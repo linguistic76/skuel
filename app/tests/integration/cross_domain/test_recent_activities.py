@@ -79,34 +79,41 @@ async def graph(neo4j_driver, clean_neo4j):
             MATCH (u:User {uid: $user_uid})
             CREATE (u)-[:OWNS]->(:Task:Entity {
                 uid: 'task.unstamped-ra', title: 'Closed before the stamp existed',
-                entity_type: 'task', user_uid: $user_uid, status: 'completed'
+                entity_type: 'task', user_uid: $user_uid, status: 'completed',
+                created_at: datetime(), updated_at: datetime()
             })
             CREATE (u)-[:OWNS]->(:Task:Entity {
                 uid: 'task.stamped-ra', title: 'Ship the fix', entity_type: 'task',
                 user_uid: $user_uid, status: 'completed',
-                completion_date: $d1_date, updated_at: $d0_dt
+                completion_date: $d1_date, updated_at: $d0_dt,
+                created_at: datetime()
             })
             CREATE (u)-[:OWNS]->(:Goal:Entity {
                 uid: 'goal.achieved-ra', title: 'Hit 100 percent', entity_type: 'goal',
                 user_uid: $user_uid, status: 'completed',
-                achieved_date: $d2_date, updated_at: $d0_dt
+                achieved_date: $d2_date, updated_at: $d0_dt,
+                created_at: datetime()
             })
             CREATE (u)-[:OWNS]->(:Goal:Entity {
                 uid: 'goal.legacy-ra', title: 'Close the arc', entity_type: 'goal',
                 user_uid: $user_uid, status: 'completed',
-                completion_date: $d3_date, updated_at: $d0_dt
+                completion_date: $d3_date, updated_at: $d0_dt,
+                created_at: datetime()
             })
             CREATE (u)-[:MASTERED {mastered_at: datetime($d4_dt)}]->(:Ku:Entity {
-                uid: 'ku.done-ra', title: 'Cypher subqueries', entity_type: 'ku'
+                uid: 'ku.done-ra', title: 'Cypher subqueries', entity_type: 'ku',
+                created_at: datetime(), updated_at: datetime()
             })
             CREATE (u)-[:OWNS]->(:Task:Entity {
                 uid: 'task.active-ra', title: 'Still open', entity_type: 'task',
                 user_uid: $user_uid, status: 'active',
-                completion_date: $d0_date, updated_at: $d0_dt
+                completion_date: $d0_date, updated_at: $d0_dt,
+                created_at: datetime()
             })
             CREATE (u)-[:OWNS]->(:Goal:Entity {
                 uid: 'goal.active-ra', title: 'Still going', entity_type: 'goal',
-                user_uid: $user_uid, status: 'active', updated_at: $d0_dt
+                user_uid: $user_uid, status: 'active', updated_at: $d0_dt,
+                created_at: datetime()
             })
             """,
             user_uid=USER_UID,
@@ -124,7 +131,8 @@ async def graph(neo4j_driver, clean_neo4j):
             CREATE (u)-[:OWNS]->(:Task:Entity {
                 uid: 'task.done-other-ra', title: 'Someone else finished this',
                 entity_type: 'task', user_uid: $user_uid,
-                status: 'completed', completion_date: $d5_date
+                status: 'completed', completion_date: $d5_date,
+                created_at: datetime(), updated_at: datetime()
             })
             """,
             user_uid=OTHER_USER_UID,

@@ -326,21 +326,21 @@ class TestCurriculumRichContext:
                 MATCH (user:User {uid: $user_uid})
                 MATCH (other:User {uid: $someone_else})
                 CREATE (ps:Entity:PathStep {uid: $ps_uid, title: 'Shared Lesson',
-                                            entity_type: 'path_step'})
+                                            entity_type: 'path_step', created_at: datetime(), updated_at: datetime()})
                 CREATE (user)-[:OWNS]->(:Entity:Habit {uid: $mine_habit, title: 'My Practice',
-                    entity_type: 'habit', user_uid: $user_uid, source_path_step_uid: $ps_uid})
+                    entity_type: 'habit', user_uid: $user_uid, source_path_step_uid: $ps_uid, created_at: datetime(), updated_at: datetime()})
                 CREATE (other)-[:OWNS]->(:Entity:Habit {uid: $foreign_habit,
                     title: 'Their Practice', entity_type: 'habit', user_uid: $someone_else,
-                    source_path_step_uid: $ps_uid})
+                    source_path_step_uid: $ps_uid, created_at: datetime(), updated_at: datetime()})
                 CREATE (user)-[:OWNS]->(:Entity:Habit {uid: $unstamped_habit,
-                    title: 'My Own Habit', entity_type: 'habit', user_uid: $user_uid})
+                    title: 'My Own Habit', entity_type: 'habit', user_uid: $user_uid, created_at: datetime(), updated_at: datetime()})
                 CREATE (user)-[:OWNS]->(:Entity:Task {uid: $mine_task, title: 'My Drill',
-                    entity_type: 'task', user_uid: $user_uid, source_path_step_uid: $ps_uid})
+                    entity_type: 'task', user_uid: $user_uid, source_path_step_uid: $ps_uid, created_at: datetime(), updated_at: datetime()})
                 CREATE (other)-[:OWNS]->(:Entity:Task {uid: $foreign_task, title: 'Their Drill',
-                    entity_type: 'task', user_uid: $someone_else, source_path_step_uid: $ps_uid})
+                    entity_type: 'task', user_uid: $someone_else, source_path_step_uid: $ps_uid, created_at: datetime(), updated_at: datetime()})
                 CREATE (user)-[:OWNS]->(:Entity:Task {uid: $other_step_task,
                     title: 'Another Step Drill', entity_type: 'task', user_uid: $user_uid,
-                    source_path_step_uid: $other_step})
+                    source_path_step_uid: $other_step, created_at: datetime(), updated_at: datetime()})
                 CREATE (user)-[:IN_PROGRESS]->(ps)
                 SET ps.status = 'active'
                 """,

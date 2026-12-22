@@ -27,6 +27,7 @@ from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.path_step import PathStep
 from core.models.task.task import Task
 from core.ports.query_types import UnreadRichNode
+from tests.helpers.stored_node import STAMP, STAMPS
 
 _USER = "user_0123456789abcdef"
 
@@ -44,6 +45,7 @@ def _task(uid: str, title: str, **overrides: object) -> _Props:
         "priority": "high",
         "due_date": DriverDate(2026, 12, 20),
         "created_at": "2026-11-21T03:04:54.336Z",
+        "updated_at": STAMP,
     }
     props.update(overrides)
     return props
@@ -57,6 +59,7 @@ def _step(uid: str, title: str, **overrides: object) -> _Props:
         "status": "active",
         "learning_level": "beginner",
         "publication_state": "published",
+        "created_at": STAMP,
         "updated_at": DriverDateTime.from_native(datetime(2026, 11, 20, 9, 30, tzinfo=UTC)),
     }
     props.update(overrides)
@@ -64,7 +67,12 @@ def _step(uid: str, title: str, **overrides: object) -> _Props:
 
 
 def _merged() -> _Merged:
-    path = {"uid": "lp.t.feelings", "title": "Feelings 101", "entity_type": "learning_path"}
+    path = {
+        "uid": "lp.t.feelings",
+        "title": "Feelings 101",
+        "entity_type": "learning_path",
+        **STAMPS,
+    }
     steps = [
         {"step": _step("ps.t.noticing", "Noticing"), "graph_context": {"kus": ["ku.t.breath"]}},
         {
@@ -97,6 +105,7 @@ def _merged() -> _Merged:
                         "event_date": DriverDate(2026, 12, 20),
                         "start_time": DriverTime(7, 30),
                         "end_time": DriverTime(8, 15),
+                        **STAMPS,
                     },
                     "graph_context": {},
                 }
@@ -111,7 +120,7 @@ def _merged() -> _Merged:
             "knowledge": [
                 {
                     "uid": "ku.t.breath",
-                    "ku": {"uid": "ku.t.breath", "title": "Breath", "entity_type": "ku"},
+                    "ku": {"uid": "ku.t.breath", "title": "Breath", "entity_type": "ku", **STAMPS},
                     "graph_context": {"prerequisites": []},
                 }
             ],
@@ -233,7 +242,11 @@ def test_a_node_stored_as_another_entity_type_is_refused_and_its_siblings_read()
     merged["rich"]["knowledge"].append(
         {
             "uid": "ku.t.misfiled",
-            "ku": {"uid": "ku.t.misfiled", "title": "Misfiled Ku", "entity_type": "path_step"},
+            "ku": {
+                "uid": "ku.t.misfiled",
+                "title": "Misfiled Ku",
+                "entity_type": "path_step",
+            },
         }
     )
     read_rich_context_nodes(merged)

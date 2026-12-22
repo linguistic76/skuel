@@ -40,6 +40,7 @@ from tests.helpers.entity_samples import (
     record_field_values,
     required_fields,
 )
+from tests.helpers.stored_node import STAMPS
 
 #: Fields the round trip does not compare, each with why.
 NOT_COMPARED: dict[tuple[type[Entity], str], str] = {}
@@ -173,6 +174,7 @@ def test_revised_exercise_empty_feedback_points_reads_as_tuple() -> None:
         "user_uid": OWNER,
         "entity_type": EntityType.REVISED_EXERCISE.value,
         "feedback_points": [],
+        **STAMPS,
     }
 
     read = from_neo4j_node(stored, RevisedExercise)
@@ -187,6 +189,7 @@ def test_revised_exercise_feedback_points_reads_typed_json_and_refuses_plain_str
         "title": "Probe",
         "user_uid": OWNER,
         "entity_type": EntityType.REVISED_EXERCISE.value,
+        **STAMPS,
     }
     typed_stored = {
         **base,

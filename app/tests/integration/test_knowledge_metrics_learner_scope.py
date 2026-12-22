@@ -35,10 +35,10 @@ node's ``updated_at``, so ``ENGAGED_OUT_OF_WINDOW`` carries a *fresh*
 ``updated_at`` and a stale edge: a "fix" that windowed on the node would admit
 it and fail at 4.
 
-**The MAGNITUDES are per-learner too, since 2026-08-12.** They were not: the
-score came from ``PathStep.substance_score()``, which reads counters
-``increment_substance`` writes onto the SHARED node with no ``user_uid``. The
-selection was one learner's, every number on it was six learners'.
+**The MAGNITUDES are per-learner too.** ``PathStep.substance_score()`` reads
+counters ``increment_substance`` writes onto the SHARED node with no
+``user_uid``: a score read from it would put every learner's activity under one
+learner's selection.
 
 That is what the seeding below is shaped around. Each in-window step carries
 NODE counters (the global figure) that DISAGREE with the learner's own activity
@@ -203,7 +203,7 @@ class TestKnowledgeMetricsLearnerScope:
                                                updated_at: $updated,
                                                times_built_into_habits: 3,
                                                last_built_into_habit_date: datetime($updated)
-                                               {extra}}})
+                                               {extra}, created_at: datetime()}})
                     """,
                     uid=uid,
                     title=title,
@@ -217,7 +217,7 @@ class TestKnowledgeMetricsLearnerScope:
                 await session.run(
                     """
                     CREATE (k:Entity:Ku {uid: $uid, entity_type: 'ku',
-                                         title: $uid, status: 'active'})
+                                         title: $uid, status: 'active', created_at: datetime(), updated_at: datetime()})
                     """,
                     uid=ku_uid,
                 )
@@ -274,7 +274,7 @@ class TestKnowledgeMetricsLearnerScope:
                 """
                 MATCH (u:User {uid: $u}), (k:Entity {uid: $ku_uid})
                 CREATE (a:Entity {uid: 'other.habit', entity_type: 'habit',
-                                  title: 'Their habit', status: 'active'})
+                                  title: 'Their habit', status: 'active', created_at: datetime(), updated_at: datetime()})
                 MERGE (u)-[:OWNS]->(a)
                 MERGE (a)-[:REINFORCES_KNOWLEDGE]->(k)
                 """,
@@ -380,11 +380,10 @@ class TestKnowledgeMetricsLearnerScope:
     async def test_magnitudes_are_the_learners_own_not_the_corpus(self, backend):
         """The headline number must come from THIS learner's activity channels.
 
-        Pre-fix the score was ``PathStep.substance_score()`` — counters
-        written onto the shared node by every learner's activity, since
-        ``increment_substance`` carries no ``user_uid``. The seeded nodes make
-        the two readings disagree on every step, so each assertion here names
-        the wrong answer it excludes.
+        ``PathStep.substance_score()`` reads counters written onto the shared
+        node by every learner's activity, since ``increment_substance`` carries
+        no ``user_uid``. The seeded nodes make the two readings disagree on
+        every step, so each assertion here names the wrong answer it excludes.
         """
         start, end = self._window()
         result = await _metrics_service(backend).calculate_knowledge_metrics(USER, start, end)
@@ -471,10 +470,10 @@ class TestKnowledgeMetricsLearnerScope:
             await session.run(
                 """
                 CREATE (p:Entity:PathStep {uid: 'ps.contains', entity_type: 'path_step',
-                                           title: 'Contains-only step', status: 'active'})
+                                           title: 'Contains-only step', status: 'active', created_at: datetime(), updated_at: datetime()})
                 CREATE (k:Entity:Ku {uid: 'ku.contains-only', entity_type: 'ku',
                                      title: 'Reachable only by CONTAINS_KNOWLEDGE',
-                                     status: 'active'})
+                                     status: 'active', created_at: datetime(), updated_at: datetime()})
                 MERGE (p)-[:CONTAINS_KNOWLEDGE]->(k)
                 """
             )
@@ -491,9 +490,9 @@ class TestKnowledgeMetricsLearnerScope:
                 MATCH (u:User {uid: $u}), (k:Entity {uid: 'ku.contains-only'}),
                       (p:Entity {uid: 'ps.contains'})
                 CREATE (h:Entity {uid: 'cn.habit', entity_type: 'habit',
-                                  title: 'Habit', status: 'active'})
+                                  title: 'Habit', status: 'active', created_at: datetime(), updated_at: datetime()})
                 CREATE (t:Entity {uid: 'cn.task', entity_type: 'task',
-                                  title: 'Task', status: 'completed'})
+                                  title: 'Task', status: 'completed', created_at: datetime(), updated_at: datetime()})
                 MERGE (u)-[:OWNS]->(h)
                 MERGE (u)-[:OWNS]->(t)
                 MERGE (h)-[:REINFORCES_KNOWLEDGE]->(k)
@@ -533,7 +532,7 @@ class TestKnowledgeMetricsLearnerScope:
                 CREATE (n:Entity:PathStep {uid: 'ps.teaches-nothing',
                                            entity_type: 'path_step',
                                            title: 'Teaches nothing', status: 'active',
-                                           times_built_into_habits: 3})
+                                           times_built_into_habits: 3, created_at: datetime(), updated_at: datetime()})
                 """
             )
         started = await backend.mark_in_progress(
@@ -645,9 +644,9 @@ class TestKnowledgeMetricsLearnerScope:
         """No learner activity, no per-learner figure — refuse rather than fall back.
 
         The fallback would be ``PathStep.substance_score()``, i.e. silently
-        reporting the corpus-global number under a per-learner heading. That is
-        the defect this whole module guards; it must not be reachable through an
-        unwired dependency.
+        reporting the corpus-global number under a per-learner heading. This
+        module guards against that reading; an unwired dependency must not
+        reach it.
         """
         start, end = self._window()
         service = AnalyticsMetricsService(ku_service=_StubPsService(backend))
@@ -671,7 +670,7 @@ class TestKnowledgeMetricsLearnerScope:
                 UNWIND range(1, 120) AS i
                 CREATE (n:Entity:PathStep {uid: 'ps.bulk-' + toString(i),
                                            entity_type: 'path_step',
-                                           title: 'Bulk ' + toString(i), status: 'active'})
+                                           title: 'Bulk ' + toString(i), status: 'active', created_at: datetime(), updated_at: datetime()})
                 WITH n
                 MATCH (u:User {uid: $u})
                 MERGE (u)-[r:IN_PROGRESS]->(n) SET r.last_activity_at = datetime($t)
@@ -710,7 +709,7 @@ class TestKnowledgeMetricsLearnerScope:
                 await session.run(
                     """
                     CREATE (n:Entity:PathStep {uid: $uid, entity_type: 'path_step',
-                                               title: $uid, status: 'active'})
+                                               title: $uid, status: 'active', created_at: datetime(), updated_at: datetime()})
                     """,
                     uid=uid,
                 )
@@ -767,10 +766,10 @@ class TestKnowledgeMetricsLearnerScope:
             await session.run(
                 """
                 CREATE (k:Entity:Ku {uid: 'ku.mastered-via-report', entity_type: 'ku',
-                                     title: 'Mastered KU', status: 'active'})
+                                     title: 'Mastered KU', status: 'active', created_at: datetime(), updated_at: datetime()})
                 CREATE (p:Entity:PathStep {uid: 'ps.engaged-alongside',
                                            entity_type: 'path_step',
-                                           title: 'Engaged step', status: 'active'})
+                                           title: 'Engaged step', status: 'active', created_at: datetime(), updated_at: datetime()})
                 """
             )
 

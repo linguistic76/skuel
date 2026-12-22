@@ -106,7 +106,7 @@ async def _seed_classroom(driver: AsyncDriver) -> None:
             MERGE (g:Group {uid: $group}) SET g.name = 'Class', g.is_active = true
             MERGE (t)-[:OWNS]->(g)
             MERGE (s)-[:MEMBER_OF]->(g)
-            MERGE (ps:Entity:PathStep {uid: $step})
+            MERGE (ps:Entity:PathStep {uid: $step}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
             SET ps.title = $step, ps.entity_type = 'path_step', ps.status = 'active',
                 ps.publication_state = 'published'
             MERGE (s)-[ip:IN_PROGRESS]->(ps)
@@ -114,7 +114,7 @@ async def _seed_classroom(driver: AsyncDriver) -> None:
                 ip.progress_score = 0.0
             WITH t, ps
             UNWIND $exercises AS exercise_uid
-            MERGE (ex:Entity:Exercise {uid: exercise_uid})
+            MERGE (ex:Entity:Exercise {uid: exercise_uid}) ON CREATE SET ex.created_at = datetime(), ex.updated_at = datetime()
             SET ex.title = exercise_uid, ex.entity_type = 'exercise',
                 ex.status = 'active', ex.visibility = 'private', ex.scope = 'curriculum'
             MERGE (ex)-[:REVIEWED_BY]->(t)

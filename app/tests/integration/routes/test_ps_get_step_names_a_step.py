@@ -46,7 +46,7 @@ async def _seed_ku(driver: AsyncDriver) -> None:
     async with driver.session() as session:
         await session.run(
             """
-            MERGE (k:Entity:Ku {uid: $uid})
+            MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
             SET k.title = 'A concept', k.entity_type = 'ku', k.status = 'active',
                 k.publication_state = 'published'
             """,

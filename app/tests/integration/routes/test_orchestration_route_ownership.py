@@ -137,7 +137,7 @@ async def _seed_owned(
         await session.run(
             f"""
             MATCH (u:User {{uid: $owner}})
-            MERGE (e:Entity:{label} {{uid: $uid}})
+            MERGE (e:Entity:{label} {{uid: $uid}}) ON CREATE SET e.created_at = datetime(), e.updated_at = datetime()
             SET e.title = $title, e.description = $title + ' description',
                 e.entity_type = $entity_type, e.status = 'active', e.user_uid = $owner
             SET e += $schedule

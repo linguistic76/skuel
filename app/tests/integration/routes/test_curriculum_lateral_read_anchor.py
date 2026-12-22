@@ -123,13 +123,13 @@ async def graph(neo4j_driver):
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            CREATE (parent:Entity:Ku {uid: $parent, title: 'Parent', entity_type: 'ku'})
-            CREATE (a:Entity:Ku {uid: $ku_a, title: 'Ku A', entity_type: 'ku'})
-            CREATE (b:Entity:Ku {uid: $ku_b, title: 'Ku B', entity_type: 'ku'})
+            CREATE (parent:Entity:Ku {uid: $parent, title: 'Parent', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
+            CREATE (a:Entity:Ku {uid: $ku_a, title: 'Ku A', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
+            CREATE (b:Entity:Ku {uid: $ku_b, title: 'Ku B', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})
             CREATE (d:Entity:Ku {uid: $ku_draft, title: 'Ku Draft', entity_type: 'ku',
-                                 publication_state: 'draft'})
-            CREATE (ps:Entity:PathStep {uid: $ps_a, title: 'Step', entity_type: 'path_step'})
-            CREATE (lp:Entity:LearningPath {uid: $lp_a, title: 'Path', entity_type: 'learning_path'})
+                                 publication_state: 'draft', created_at: datetime(), updated_at: datetime()})
+            CREATE (ps:Entity:PathStep {uid: $ps_a, title: 'Step', entity_type: 'path_step', created_at: datetime(), updated_at: datetime()})
+            CREATE (lp:Entity:LearningPath {uid: $lp_a, title: 'Path', entity_type: 'learning_path', created_at: datetime(), updated_at: datetime()})
             CREATE (parent)-[:ORGANIZES]->(a), (parent)-[:ORGANIZES]->(b),
                    (parent)-[:ORGANIZES]->(d),
                    (parent)-[:ORGANIZES]->(ps), (parent)-[:ORGANIZES]->(lp)
@@ -138,16 +138,16 @@ async def graph(neo4j_driver):
             CREATE (b)-[:BLOCKS]->(ps), (ps)-[:BLOCKED_BY]->(b)
             CREATE (b)-[:BLOCKS]->(lp), (lp)-[:BLOCKED_BY]->(b)
             CREATE (t:Entity:Task {uid: $private, title: 'Stranger secret', entity_type: 'task',
-                                   user_uid: $other, status: 'active'})
+                                   user_uid: $other, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (tb:Entity:Task {uid: $private_blocker, title: 'Stranger blocker',
-                                    entity_type: 'task', user_uid: $other, status: 'active'})
+                                    entity_type: 'task', user_uid: $other, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (ta:Entity:Task {uid: $private_alt, title: 'Stranger alternative',
-                                    entity_type: 'task', user_uid: $other, status: 'active'})
+                                    entity_type: 'task', user_uid: $other, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (b)-[:BLOCKS]->(t), (t)-[:BLOCKED_BY]->(b)
             CREATE (tb)-[:BLOCKS]->(t), (t)-[:BLOCKED_BY]->(tb)
             CREATE (t)-[:ALTERNATIVE_TO]->(ta)
             CREATE (m:Entity:Task {uid: $member_task, title: 'Mine', entity_type: 'task',
-                                   user_uid: $member, status: 'active'})
+                                   user_uid: $member, status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (b)-[:BLOCKS]->(m), (m)-[:BLOCKED_BY]->(b)
             """,
             parent=KU_PARENT,

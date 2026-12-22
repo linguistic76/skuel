@@ -122,7 +122,7 @@ async def _create_node(neo4j_driver, uid, labels, entity_type, title, user_uid=N
         await session.run(
             f"MERGE (n:{labels} {{uid: $uid}}) "
             "ON CREATE SET n.entity_type = $entity_type, n.title = $title, "
-            "n.user_uid = $user_uid",
+            "n.user_uid = $user_uid, n.created_at = datetime(), n.updated_at = datetime()",
             uid=uid,
             entity_type=entity_type,
             title=title,

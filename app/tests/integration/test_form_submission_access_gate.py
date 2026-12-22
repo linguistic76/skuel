@@ -64,13 +64,13 @@ CREATE (ta:User {uid: $ta, title: $ta}), (tb:User {uid: $tb, title: $tb}), (tc:U
        (gy:Group {uid: $gy, is_active: true, name: $gy}),
        (gz:Group {uid: $gz, is_active: true, name: $gz}),
        (gi:Group {uid: $gi, is_active: false, name: $gi}),
-       (ft:Entity {uid: $ft, entity_type: 'form_template'}),
+       (ft:Entity {uid: $ft, entity_type: 'form_template', created_at: datetime(), updated_at: datetime()}),
        (fs1:Entity {uid: $fs1, entity_type: 'form_submission', title: 'One', user_uid: $s1,
-                    created_at: '2026-01-01'}),
+                    created_at: '2026-01-01', updated_at: datetime()}),
        (fs2:Entity {uid: $fs2, entity_type: 'form_submission', title: 'Two', user_uid: $s1,
-                    created_at: '2026-01-02'}),
+                    created_at: '2026-01-02', updated_at: datetime()}),
        (fs3:Entity {uid: $fs3, entity_type: 'form_submission', title: 'Three', user_uid: $s1,
-                    created_at: '2026-01-03'})
+                    created_at: '2026-01-03', updated_at: datetime()})
 CREATE (ta)-[:OWNS]->(gx), (tb)-[:OWNS]->(gy), (tc)-[:OWNS]->(gz), (ta)-[:OWNS]->(gi)
 // joined_at is a Neo4j datetime (GroupBackend.add_member), while a
 // submission's created_at is an ISO *string* — the audience write compares
@@ -88,14 +88,14 @@ CREATE (fs3)-[:SUBMITTED_TO_GROUP]->(gi)
 // The template is embedded in a PathStep, so its audience-less submissions are
 // backfill candidates — the embedded route is the one that could not declare
 // an audience. `_STANDALONE` below is the same template minus that edge.
-CREATE (ps:Entity {uid: $ps, entity_type: 'path_step'})-[:EMBEDS_FORM]->(ft)
+CREATE (ps:Entity {uid: $ps, entity_type: 'path_step', created_at: datetime(), updated_at: datetime()})-[:EMBEDS_FORM]->(ft)
 """
 
 # A template with no PathStep embedding it. An audience-less submission here can
 # only have come through the API, where leaving the audience empty was a choice.
 _STANDALONE = """
-CREATE (ft2:Entity {uid: $ft2, entity_type: 'form_template'})
-CREATE (fs:Entity {uid: $fs, entity_type: 'form_submission', created_at: '2026-01-04'})
+CREATE (ft2:Entity {uid: $ft2, entity_type: 'form_template', created_at: datetime(), updated_at: datetime()})
+CREATE (fs:Entity {uid: $fs, entity_type: 'form_submission', created_at: '2026-01-04', updated_at: datetime()})
 CREATE (fs)-[:RESPONDS_TO_FORM]->(ft2)
 WITH fs
 MATCH (s1:User {uid: $s1})
@@ -551,7 +551,7 @@ class TestShareWithDefaultAudience:
         await gate_backend.execute_query(
             """
             MATCH (ta:User {uid: $ta}), (gx:Group {uid: $gx})
-            CREATE (fs:Entity {uid: $fs, entity_type: 'form_submission'})
+            CREATE (fs:Entity {uid: $fs, entity_type: 'form_submission', created_at: datetime(), updated_at: datetime()})
             CREATE (ta)-[:OWNS]->(fs)
             CREATE (ta)-[:MEMBER_OF {role: 'teacher'}]->(gx)
             """,
@@ -763,7 +763,7 @@ class TestShareWithDefaultAudience:
         await gate_backend.execute_query(
             """
             CREATE (u:User {uid: $u, title: $u})
-            CREATE (fs:Entity {uid: $fs, entity_type: 'form_submission'})
+            CREATE (fs:Entity {uid: $fs, entity_type: 'form_submission', created_at: datetime(), updated_at: datetime()})
             CREATE (u)-[:OWNS]->(fs)
             """,
             {"u": LONER, "fs": f"fs.{PREFIX}-loner"},

@@ -119,10 +119,10 @@ async def two_goals(neo4j_driver):
             """
             CREATE (:Entity:Goal {uid: $source, title: 'Row the Atlantic', user_uid: $owner,
                                   entity_type: 'goal', status: 'active',
-                                  priority: 'high', description: 'By boat'})
+                                  priority: 'high', description: 'By boat', created_at: datetime(), updated_at: datetime()})
             CREATE (:Entity:Goal {uid: $target, title: 'Cycle the Andes', user_uid: $owner,
                                   entity_type: 'goal', status: 'active',
-                                  priority: 'medium', description: 'By bike'})
+                                  priority: 'medium', description: 'By bike', created_at: datetime(), updated_at: datetime()})
             """,
             source=SOURCE_UID,
             target=TARGET_UID,

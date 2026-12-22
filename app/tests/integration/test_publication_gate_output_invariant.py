@@ -171,46 +171,46 @@ exclusion would silently stop checking that."""
 SEED = """
 CREATE (u:User {uid: $user, title: $user})
 CREATE (g:Goal:Entity {uid: $goal, entity_type: 'goal', title: 'Gate probe goal',
-                       user_uid: $user})
+                       user_uid: $user, created_at: datetime(), updated_at: datetime()})
 
 CREATE (lp_pub:Entity:LearningPath {uid: $lp_published, entity_type: 'learning_path',
-                                    title: 'Published path', created_at: '2026-01-01'})
+                                    title: 'Published path', created_at: '2026-01-01', updated_at: datetime()})
 CREATE (lp_draft:Entity:LearningPath {uid: $lp_draft, entity_type: 'learning_path',
                                       title: 'Draft path', created_at: '2026-01-02',
-                                      publication_state: 'draft'})
+                                      publication_state: 'draft', updated_at: datetime()})
 
 CREATE (s_pub:Entity:PathStep {uid: $step_published, entity_type: 'path_step',
                                title: 'Published step', sequence: 1,
-                               created_at: '2026-01-01'})
+                               created_at: '2026-01-01', updated_at: datetime()})
 CREATE (s_draft:Entity:PathStep {uid: $step_draft, entity_type: 'path_step',
                                  title: 'Draft step', sequence: 2,
-                                 created_at: '2026-01-02', publication_state: 'draft'})
+                                 created_at: '2026-01-02', publication_state: 'draft', updated_at: datetime()})
 CREATE (s_alone:Entity:PathStep {uid: $step_standalone_draft, entity_type: 'path_step',
                                  title: 'Standalone draft step', sequence: 1,
-                                 created_at: '2026-01-03', publication_state: 'draft'})
+                                 created_at: '2026-01-03', publication_state: 'draft', updated_at: datetime()})
 
 // `aliases` is populated because search_by_alias matches on it; without the
 // property the query returns nothing and its gate cannot be measured at all.
 CREATE (ku_draft_only:Entity:Ku {uid: $ku_via_draft_only, entity_type: 'ku',
                                  title: 'Reachable only via a draft step',
                                  domain: 'research', created_at: '2026-01-01',
-                                 aliases: ['gate probe draft-only']})
+                                 aliases: ['gate probe draft-only'], updated_at: datetime()})
 CREATE (ku_shared:Entity:Ku {uid: $ku_shared, entity_type: 'ku', title: 'Shared KU',
                              domain: 'research', created_at: '2026-01-01',
-                             aliases: ['gate probe shared']})
+                             aliases: ['gate probe shared'], updated_at: datetime()})
 CREATE (ku_d:Entity:Ku {uid: $ku_draft, entity_type: 'ku', title: 'Draft KU',
                         domain: 'research', created_at: '2026-01-01',
                         publication_state: 'draft',
-                        aliases: ['gate probe draft']})
+                        aliases: ['gate probe draft'], updated_at: datetime()})
 
 CREATE (s_req:Entity:PathStep {uid: $step_requires_draft, entity_type: 'path_step',
                                title: 'Step requiring a draft', sequence: 1,
-                               created_at: '2026-01-01'})
+                               created_at: '2026-01-01', updated_at: datetime()})
 CREATE (s_req)-[:REQUIRES_STEP]->(s_pub)
 CREATE (s_req)-[:REQUIRES_STEP]->(s_draft)
 CREATE (s_beyond:Entity:PathStep {uid: $step_beyond_draft, entity_type: 'path_step',
                                   title: 'Step reached only through a draft', sequence: 1,
-                                  created_at: '2026-01-01'})
+                                  created_at: '2026-01-01', updated_at: datetime()})
 CREATE (s_draft)-[:REQUIRES_STEP]->(s_beyond)
 // STEP_PUBLISHED's dependents: STEP_REQUIRES_DRAFT, and this draft.
 CREATE (s_draft)-[:REQUIRES_STEP]->(s_pub)
@@ -227,10 +227,10 @@ CREATE (s_draft)-[:CONTAINS_KNOWLEDGE]->(ku_draft_only)
 
 CREATE (ku_bridge:Entity:Ku {uid: $ku_bridge, entity_type: 'ku', title: 'Bridge concept',
                              domain: 'research', created_at: '2026-01-01',
-                             aliases: ['gate probe bridge']})
+                             aliases: ['gate probe bridge'], updated_at: datetime()})
 CREATE (ku_far:Entity:Ku {uid: $ku_far_draft, entity_type: 'ku', title: 'Far draft KU',
                           domain: 'creative', created_at: '2026-01-01',
-                          publication_state: 'draft', aliases: ['gate probe far']})
+                          publication_state: 'draft', aliases: ['gate probe far'], updated_at: datetime()})
 // The RELATED_TO edges around ku_shared hold a semantic reading (cross:related_to) as
 // the semantic writer stores one, so the path step semantic reads reach a published Ku
 // (ku_bridge), drafts one hop out (ku_d, ku_draft_only) and a draft two hops out (ku_far).
@@ -244,12 +244,12 @@ CREATE (u)-[:MASTERED]->(ku_shared)
 // Engaged drafts: the gate must yield to the learner's own progress/enrolment.
 CREATE (s_prog:Entity:PathStep {uid: $step_draft_in_progress, entity_type: 'path_step',
                                 title: 'Draft step already started', sequence: 3,
-                                created_at: '2026-01-04', publication_state: 'draft'})
+                                created_at: '2026-01-04', publication_state: 'draft', updated_at: datetime()})
 CREATE (lp_enrolled:Entity:LearningPath {uid: $lp_draft_enrolled,
                                          entity_type: 'learning_path',
                                          title: 'Draft path already joined',
                                          created_at: '2026-01-04',
-                                         publication_state: 'draft'})
+                                         publication_state: 'draft', updated_at: datetime()})
 CREATE (u)-[:IN_PROGRESS]->(s_prog)
 CREATE (u)-[:ENROLLED_IN]->(lp_enrolled)
 
@@ -266,10 +266,10 @@ CREATE (lp_draft)-[:ALIGNED_WITH_GOAL]->(g)
 
 CREATE (ex_shared:Entity:Exercise {uid: $exercise_shared, entity_type: 'exercise',
                                    scope: 'curriculum', title: 'Shared exercise',
-                                   created_at: '2026-01-01'})
+                                   created_at: '2026-01-01', updated_at: datetime()})
 CREATE (ex_draft:Entity:Exercise {uid: $exercise_draft, entity_type: 'exercise',
                                   scope: 'curriculum', title: 'Draft exercise',
-                                  created_at: '2026-01-02', publication_state: 'draft'})
+                                  created_at: '2026-01-02', publication_state: 'draft', updated_at: datetime()})
 CREATE (s_pub)-[:HAS_EXERCISE]->(ex_shared)
 CREATE (s_pub)-[:HAS_EXERCISE]->(ex_draft)
 CREATE (ex_shared)-[:REQUIRES_KNOWLEDGE]->(ku_shared)
@@ -277,7 +277,7 @@ CREATE (ex_draft)-[:REQUIRES_KNOWLEDGE]->(ku_shared)
 
 CREATE (entry:Entity:UserEntry {uid: $entry, entity_type: 'user_entry',
                                 pipeline: 'extract_activities', title: 'Gate probe note',
-                                user_uid: $user, created_at: '2026-01-05'})
+                                user_uid: $user, created_at: '2026-01-05', updated_at: datetime()})
 CREATE (u)-[:OWNS]->(entry)
 CREATE (entry)-[:APPLIES_KNOWLEDGE]->(ku_shared)
 CREATE (entry)-[:APPLIES_KNOWLEDGE {inferred: true, confidence: 0.8}]->(ku_d)
@@ -286,11 +286,11 @@ CREATE (entry)-[:APPLIES_KNOWLEDGE]->(s_draft)
 CREATE (turn_shared:Entity:UserEntry {uid: $turn_in_shared, entity_type: 'user_entry',
                                       pipeline: 'teacher_review', title: 'Gate probe turn-in',
                                       status: 'submitted', user_uid: $user,
-                                      created_at: '2026-01-06'})
+                                      created_at: '2026-01-06', updated_at: datetime()})
 CREATE (turn_draft:Entity:UserEntry {uid: $turn_in_draft, entity_type: 'user_entry',
                                      pipeline: 'teacher_review', title: 'Gate probe draft turn-in',
                                      status: 'submitted', user_uid: $user,
-                                     created_at: '2026-01-07'})
+                                     created_at: '2026-01-07', updated_at: datetime()})
 CREATE (u)-[:OWNS]->(turn_shared)
 CREATE (u)-[:OWNS]->(turn_draft)
 CREATE (turn_shared)-[:FULFILLS_EXERCISE]->(ex_shared)

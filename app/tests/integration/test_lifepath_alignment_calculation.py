@@ -89,15 +89,15 @@ async def alignment_graph(neo4j_driver):
         # --- Rich scenario: designated life path with two KUs -------------
         await session.run(
             """
-            MERGE (lp:Entity:LearningPath {uid: $lp})
+            MERGE (lp:Entity:LearningPath {uid: $lp}) ON CREATE SET lp.created_at = datetime(), lp.updated_at = datetime()
             SET lp.title = 'Rich Alignment LP', lp.entity_type = 'learning_path',
                 lp.status = 'active'
-            MERGE (ps:Entity:PathStep {uid: 'ps.test.align-rich'})
+            MERGE (ps:Entity:PathStep {uid: 'ps.test.align-rich'}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
             SET ps.title = 'Rich Step', ps.entity_type = 'path_step', ps.status = 'active'
             MERGE (lp)-[:HAS_STEP {sequence: 1}]->(ps)
-            MERGE (ku1:Entity:Ku {uid: 'ku.test-align-mastered'})
+            MERGE (ku1:Entity:Ku {uid: 'ku.test-align-mastered'}) ON CREATE SET ku1.created_at = datetime(), ku1.updated_at = datetime()
             SET ku1.title = 'Mastered KU', ku1.entity_type = 'ku'
-            MERGE (ku2:Entity:Ku {uid: 'ku.test-align-gap'})
+            MERGE (ku2:Entity:Ku {uid: 'ku.test-align-gap'}) ON CREATE SET ku2.created_at = datetime(), ku2.updated_at = datetime()
             SET ku2.title = 'Gap KU', ku2.entity_type = 'ku'
             MERGE (ps)-[:USES_KU]->(ku1)
             MERGE (ps)-[:USES_KU]->(ku2)
@@ -132,7 +132,7 @@ async def alignment_graph(neo4j_driver):
                 MATCH (u:User {uid: $user})
                 MERGE (t:Entity:Task {uid: $uid})
                 SET t.title = $uid, t.entity_type = 'task', t.status = 'active',
-                    t.user_uid = $user, t.created_at = $created_at
+                    t.user_uid = $user, t.created_at = $created_at, t.updated_at = $created_at
                 MERGE (u)-[:OWNS]->(t)
                 """,
                 user=_USER_RICH,
@@ -156,7 +156,7 @@ async def alignment_graph(neo4j_driver):
             await session.run(
                 """
                 MATCH (u:User {uid: $user})
-                MERGE (h:Entity:Habit {uid: $uid})
+                MERGE (h:Entity:Habit {uid: $uid}) ON CREATE SET h.created_at = datetime() - duration({days: 60}), h.updated_at = datetime() - duration({days: 60})
                 SET h.title = $uid, h.entity_type = 'habit', h.status = 'active',
                     h.user_uid = $user
                 MERGE (u)-[:OWNS]->(h)
@@ -183,7 +183,7 @@ async def alignment_graph(neo4j_driver):
             await session.run(
                 """
                 MATCH (u:User {uid: $user})
-                MERGE (g:Entity:Goal {uid: $uid})
+                MERGE (g:Entity:Goal {uid: $uid}) ON CREATE SET g.created_at = datetime() - duration({days: 60}), g.updated_at = datetime() - duration({days: 60})
                 SET g.title = $uid, g.entity_type = 'goal', g.status = 'active',
                     g.user_uid = $user
                 MERGE (u)-[:OWNS]->(g)
@@ -209,7 +209,7 @@ async def alignment_graph(neo4j_driver):
             await session.run(
                 """
                 MATCH (u:User {uid: $user})
-                MERGE (p:Entity:Principle {uid: $uid})
+                MERGE (p:Entity:Principle {uid: $uid}) ON CREATE SET p.created_at = datetime() - duration({days: 60}), p.updated_at = datetime() - duration({days: 60})
                 SET p.title = $uid, p.entity_type = 'principle', p.status = 'active',
                     p.user_uid = $user
                 MERGE (u)-[:OWNS]->(p)
@@ -230,13 +230,13 @@ async def alignment_graph(neo4j_driver):
         # --- Facade scenario: undesignated LP with one untouched KU -------
         await session.run(
             """
-            MERGE (lp:Entity:LearningPath {uid: $lp})
+            MERGE (lp:Entity:LearningPath {uid: $lp}) ON CREATE SET lp.created_at = datetime(), lp.updated_at = datetime()
             SET lp.title = 'Facade Flow LP', lp.entity_type = 'learning_path',
                 lp.status = 'active'
-            MERGE (ps:Entity:PathStep {uid: 'ps.test.align-facade'})
+            MERGE (ps:Entity:PathStep {uid: 'ps.test.align-facade'}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
             SET ps.title = 'Facade Step', ps.entity_type = 'path_step', ps.status = 'active'
             MERGE (lp)-[:HAS_STEP {sequence: 1}]->(ps)
-            MERGE (ku:Entity:Ku {uid: 'ku.test-align-facade'})
+            MERGE (ku:Entity:Ku {uid: 'ku.test-align-facade'}) ON CREATE SET ku.created_at = datetime(), ku.updated_at = datetime()
             SET ku.title = 'Facade KU', ku.entity_type = 'ku'
             MERGE (ps)-[:USES_KU]->(ku)
             """,

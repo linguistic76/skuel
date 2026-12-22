@@ -162,7 +162,7 @@ async def seed_exercise(neo4j_driver) -> Callable[..., Awaitable[str]]:
                               ex.visibility = 'private',
                               ex.created_at = datetime($now),
                               ex.updated_at = datetime($now)
-                MERGE (ps:Entity:PathStep {uid: $step_uid})
+                MERGE (ps:Entity:PathStep {uid: $step_uid}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
                 ON CREATE SET ps.title = $step_uid,
                               ps.entity_type = 'path_step',
                               ps.status = 'active',

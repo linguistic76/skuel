@@ -57,25 +57,25 @@ async def _seed(neo4j_driver) -> None:
             await s.run(
                 f"MATCH (u:User {{uid:$o}}) CREATE (u)-[:OWNS]->(:Entity:{label} "
                 "{uid:$u, entity_type:$et, title:$u, user_uid:$o, status:'active', "
-                "created_at:datetime()})",
+                "created_at: datetime(), updated_at: datetime()})",
                 u=uid,
                 et=entity_type,
                 o=owner,
             )
         for uid in (KU, PREREQUISITE, GOAL_KU):
             await s.run(
-                "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})",
+                "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
                 u=uid,
             )
         await s.run(
             "CREATE (:Entity:Ku {uid:$u, entity_type:'ku', title:$u, "
-            "publication_state:'draft', created_at:datetime()})",
+            "publication_state:'draft', created_at:datetime(), updated_at: datetime()})",
             u=DRAFT,
         )
         await s.run(
             "CREATE (:Entity:PathStep {uid:$u, entity_type:'path_step', title:$u, "
             "domain:'health', complexity:'basic', publication_state:'published', "
-            "created_at:datetime()})",
+            "created_at:datetime(), updated_at: datetime()})",
             u=STEP,
         )
         for start, rel, end in [

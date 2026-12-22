@@ -207,7 +207,7 @@ async def _seed(driver: AsyncDriver, uids_and_labels: Mapping[str, tuple[str, st
     async with driver.session() as session:
         for uid, (label, entity_type, publication_state) in uids_and_labels.items():
             await session.run(
-                f"MERGE (n:Entity:{label} {{uid: $uid}}) "
+                f"MERGE (n:Entity:{label} {{uid: $uid}}) ON CREATE SET n.created_at = datetime(), n.updated_at = datetime() "
                 "SET n.entity_type = $entity_type, n.title = $uid, "
                 "n.publication_state = $publication_state",
                 uid=uid,

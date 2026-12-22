@@ -154,7 +154,7 @@ async def _life_path(env: Env, name: str) -> str:
         await session.run(
             """
             MATCH (u:User {uid: $user})
-            MERGE (p:Entity:LifePath {uid: $uid})
+            MERGE (p:Entity:LifePath {uid: $uid}) ON CREATE SET p.created_at = datetime(), p.updated_at = datetime()
             SET p.title = $title, p.entity_type = 'life_path', p.status = 'active',
                 p.user_uid = $user
             MERGE (u)-[:OWNS]->(p)

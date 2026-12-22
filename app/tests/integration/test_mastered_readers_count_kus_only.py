@@ -36,8 +36,8 @@ async def graph(neo4j_driver, clean_neo4j) -> None:
         await session.run(
             """
             CREATE (ps:Entity:PathStep {uid: $step, entity_type: 'path_step',
-                                        title: 'The step', status: 'active'})
-            CREATE (k:Entity:Ku {uid: $ku, entity_type: 'ku', title: 'The Ku'})
+                                        title: 'The step', status: 'active', created_at: datetime(), updated_at: datetime()})
+            CREATE (k:Entity:Ku {uid: $ku, entity_type: 'ku', title: 'The Ku', created_at: datetime(), updated_at: datetime()})
             CREATE (ps)-[:USES_KU]->(k)
             """,
             step=STEP,

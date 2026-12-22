@@ -172,7 +172,7 @@ async def test_create_with_spawned_from_holds_the_same_invariant(
     await _seed_users(neo4j_driver)
     async with neo4j_driver.session() as session:
         await session.run(
-            "MERGE (t:Entity {uid: $uid}) ON CREATE SET t.entity_type = 'task_template'",
+            "MERGE (t:Entity {uid: $uid}) ON CREATE SET t.created_at = datetime(), t.updated_at = datetime() ON CREATE SET t.entity_type = 'task_template'",
             uid=f"tt.{MARKER}-template",
         )
 

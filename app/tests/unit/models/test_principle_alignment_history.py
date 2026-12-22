@@ -17,6 +17,7 @@ from core.models.enums.principle_enums import AlignmentLevel
 from core.models.principle.principle import Principle
 from core.models.principle.principle_types import AlignmentAssessment
 from tests.helpers.entity_samples import OWNER
+from tests.helpers.stored_node import STAMPS
 
 
 def _read_back(
@@ -29,6 +30,7 @@ def _read_back(
         "user_uid": OWNER,
         "entity_type": "principle",
         "alignment_history": json.dumps(list(records)),
+        **STAMPS,
     }
     return from_neo4j_node(stored, Principle).alignment_history
 

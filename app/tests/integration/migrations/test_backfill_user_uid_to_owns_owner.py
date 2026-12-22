@@ -70,7 +70,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'task',
                 user_uid: 'user_system',
                 status: 'pending',
-                created_at: datetime(), title: 'owns.mig.diverging'
+                created_at: datetime(), title: 'owns.mig.diverging',
+                updated_at: datetime()
             })
             // Null property: owned by user_owns_mig but user_uid is missing
             CREATE (n:Entity:Event {
@@ -78,7 +79,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'event',
                 user_uid: null,
                 status: 'scheduled',
-                created_at: datetime(), title: 'owns.mig.nullprop'
+                created_at: datetime(), title: 'owns.mig.nullprop',
+                updated_at: datetime()
             })
             // Consistent: owned by user_owns_mig and property agrees
             CREATE (g:Entity:Goal {
@@ -86,7 +88,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'goal',
                 user_uid: $user_owns_mig,
                 status: 'active',
-                created_at: datetime(), title: 'owns.mig.consistent'
+                created_at: datetime(), title: 'owns.mig.consistent',
+                updated_at: datetime()
             })
             // Ownerless system catalog node — no :OWNS edge, must stay untouched
             CREATE (c:Entity:Habit {
@@ -94,7 +97,8 @@ async def _seed(neo4j_driver) -> None:
                 entity_type: 'habit',
                 user_uid: 'user_system',
                 status: 'active',
-                created_at: datetime(), title: 'owns.mig.catalog'
+                created_at: datetime(), title: 'owns.mig.catalog',
+                updated_at: datetime()
             })
             CREATE (owner)-[:OWNS]->(t)
             CREATE (owner)-[:OWNS]->(n)

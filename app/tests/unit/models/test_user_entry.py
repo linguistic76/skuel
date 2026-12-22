@@ -13,6 +13,7 @@ from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_entry_enums import SubmissionModality
 from core.models.user_entry.user_entry import UserEntry, periodic_note_uid
 from core.utils.uid_grammar import UidVerdict, classify, exemptions_for
+from tests.helpers.stored_node import STAMPS
 
 
 class TestUserEntryConstruction:
@@ -191,6 +192,7 @@ class TestUserEntryStorage:
             "entity_type": "user_entry",
             "status": "submitted",
             "pipeline": "transcribe",
+            **STAMPS,
         }
         entry = from_neo4j_node(stored, UserEntry)
         assert entry.pipeline is Pipeline.TRANSCRIBE

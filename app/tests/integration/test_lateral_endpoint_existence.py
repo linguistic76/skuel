@@ -49,9 +49,9 @@ def service(neo4j_driver) -> LateralRelationshipService:
 async def one_ku(neo4j_driver):
     async with neo4j_driver.session() as session:
         await session.run(
-            "CREATE (:Entity:Ku {uid: $uid, title: 'Present', entity_type: 'ku'})"
+            "CREATE (:Entity:Ku {uid: $uid, title: 'Present', entity_type: 'ku', created_at: datetime(), updated_at: datetime()})"
             " CREATE (:Entity:Task {uid: $private, title: 'Private', entity_type: 'task',"
-            " user_uid: $user_existence_owner, status: 'active'})",
+            " user_uid: $user_existence_owner, status: 'active', created_at: datetime(), updated_at: datetime()})",
             uid=PRESENT_UID,
             private=PRIVATE_UID,
             user_existence_owner=seed_user_uid("existence_owner"),

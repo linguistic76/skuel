@@ -59,19 +59,19 @@ async def seeded(neo4j_driver):
         await session.run(
             """
             CREATE (:Entity:Task {uid: $undated, entity_type: 'task',
-                status: 'draft', created_at: $created_at, title: $undated, user_uid: $seed_owner})
+                status: 'draft', created_at: $created_at, title: $undated, user_uid: $seed_owner, updated_at: datetime()})
             CREATE (:Entity:Task {uid: $native, entity_type: 'task',
-                status: 'draft', created_at: datetime($created_at), title: $native, user_uid: $seed_owner})
+                status: 'draft', created_at: datetime($created_at), title: $native, user_uid: $seed_owner, updated_at: datetime()})
             CREATE (:Entity:Task {uid: $earlier, entity_type: 'task',
-                status: 'completed', created_at: $created_at, completion_date: $earlier_done, title: $earlier, user_uid: $seed_owner})
+                status: 'completed', created_at: $created_at, completion_date: $earlier_done, title: $earlier, user_uid: $seed_owner, updated_at: datetime()})
             CREATE (:Entity:Task {uid: $later, entity_type: 'task',
-                status: 'completed', created_at: $created_at, completion_date: $later_done, title: $later, user_uid: $seed_owner})
+                status: 'completed', created_at: $created_at, completion_date: $later_done, title: $later, user_uid: $seed_owner, updated_at: datetime()})
             CREATE (:Entity:Task {uid: $has_due, entity_type: 'task',
-                status: 'draft', created_at: $created_at, due_date: $due, title: $has_due, user_uid: $seed_owner})
+                status: 'draft', created_at: $created_at, due_date: $due, title: $has_due, user_uid: $seed_owner, updated_at: datetime()})
             CREATE (:Entity:Task {uid: $has_sched, entity_type: 'task',
-                status: 'draft', created_at: $created_at, scheduled_date: $scheduled, title: $has_sched, user_uid: $seed_owner})
+                status: 'draft', created_at: $created_at, scheduled_date: $scheduled, title: $has_sched, user_uid: $seed_owner, updated_at: datetime()})
             CREATE (:Entity:Task {uid: $open_stale, entity_type: 'task',
-                status: 'active', created_at: $created_at, completion_date: $earlier_done, title: $open_stale, user_uid: $seed_owner})
+                status: 'active', created_at: $created_at, completion_date: $earlier_done, title: $open_stale, user_uid: $seed_owner, updated_at: datetime()})
             """,
             undated=_UIDS[0],
             native=_UIDS[1],

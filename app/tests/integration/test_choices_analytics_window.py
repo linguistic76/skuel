@@ -65,7 +65,7 @@ class TestChoicesAnalyticsWindow:
                 """
                 CREATE (n:Entity:Choice {uid: $uid, user_uid: $u, entity_type: 'choice',
                                          title: 'In window (string)', status: 'active',
-                                         domain: 'personal', created_at: $c})
+                                         domain: 'personal', created_at: $c, updated_at: datetime()})
                 """,
                 uid=IN_WINDOW_STRING,
                 u=USER,
@@ -77,7 +77,7 @@ class TestChoicesAnalyticsWindow:
                 CREATE (n:Entity:Choice {uid: $uid, user_uid: $u, entity_type: 'choice',
                                          title: 'In window (datetime)', status: 'active',
                                          domain: 'personal',
-                                         created_at: datetime() - duration({days: 5})})
+                                         created_at: datetime() - duration({days: 5}), updated_at: datetime()})
                 """,
                 uid=IN_WINDOW_DATETIME,
                 u=USER,
@@ -87,7 +87,7 @@ class TestChoicesAnalyticsWindow:
                 """
                 CREATE (n:Entity:Choice {uid: $uid, user_uid: $u, entity_type: 'choice',
                                          title: 'Out of window', status: 'active',
-                                         domain: 'health', created_at: $c})
+                                         domain: 'health', created_at: $c, updated_at: datetime()})
                 """,
                 uid=OUT_OF_WINDOW,
                 u=USER,
@@ -188,7 +188,7 @@ class TestDomainPatternsRefuseAnUnknownDomain:
                 """
                 CREATE (n:Entity:Choice {uid: $uid, user_uid: $u, entity_type: 'choice',
                                          title: 'Unknown domain', status: 'active',
-                                         domain: $domain, created_at: $c})
+                                         domain: $domain, created_at: $c, updated_at: datetime()})
                 """,
                 uid=UNKNOWN_DOMAIN_CHOICE,
                 u=USER_UNKNOWN_DOMAIN,
@@ -201,7 +201,7 @@ class TestDomainPatternsRefuseAnUnknownDomain:
                 """
                 CREATE (n:Entity:Choice {uid: $uid, user_uid: $u, entity_type: 'choice',
                                          title: 'Known domain', status: 'active',
-                                         domain: 'personal', created_at: $c})
+                                         domain: 'personal', created_at: $c, updated_at: datetime()})
                 """,
                 uid=KNOWN_DOMAIN_CHOICE,
                 u=USER_UNKNOWN_DOMAIN,

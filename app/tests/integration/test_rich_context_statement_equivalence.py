@@ -54,15 +54,17 @@ _USER_UID = seed_user_uid("test")
 # Noon yesterday: inside every activity window the reads apply (a fixed calendar
 # date ages out of the 30-day window and drops the in-window rows the test pins).
 _SEEDED_AT = datetime.combine(RUN_TODAY - timedelta(days=1), time(12, 0))
+# Every seeded node's creation: before any window the statements read.
+_CREATED_AT = (_SEEDED_AT - timedelta(days=60)).isoformat()
 
 _SEED = """
 MATCH (u:User {uid: $user_uid})
 // knowledge
-CREATE (ku_a:Entity:Ku {uid: 'ku.eq.a', entity_type: 'ku', title: 'Ku A', domain: 'learning'})
-CREATE (ku_b:Entity:Ku {uid: 'ku.eq.b', entity_type: 'ku', title: 'Ku B'})
-CREATE (ku_c:Entity:Ku {uid: 'ku.eq.c', entity_type: 'ku', title: 'Ku C'})
-CREATE (ku_pre:Entity:Ku {uid: 'ku.eq.pre', entity_type: 'ku', title: 'Ku Pre'})
-CREATE (ku_dep:Entity:Ku {uid: 'ku.eq.dep', entity_type: 'ku', title: 'Ku Dep'})
+CREATE (ku_a:Entity:Ku {uid: 'ku.eq.a', entity_type: 'ku', title: 'Ku A', domain: 'learning', created_at: datetime(), updated_at: datetime()})
+CREATE (ku_b:Entity:Ku {uid: 'ku.eq.b', entity_type: 'ku', title: 'Ku B', created_at: datetime(), updated_at: datetime()})
+CREATE (ku_c:Entity:Ku {uid: 'ku.eq.c', entity_type: 'ku', title: 'Ku C', created_at: datetime(), updated_at: datetime()})
+CREATE (ku_pre:Entity:Ku {uid: 'ku.eq.pre', entity_type: 'ku', title: 'Ku Pre', created_at: datetime(), updated_at: datetime()})
+CREATE (ku_dep:Entity:Ku {uid: 'ku.eq.dep', entity_type: 'ku', title: 'Ku Dep', created_at: datetime(), updated_at: datetime()})
 CREATE (u)-[:MASTERED {mastery_score: 0.9, mastered_at: $iso, confidence: 0.8}]->(ku_a)
 CREATE (u)-[:IN_PROGRESS {progress: 0.4}]->(ku_b)
 CREATE (ku_a)-[:REQUIRES_KNOWLEDGE {confidence: 0.9}]->(ku_pre)
@@ -72,10 +74,10 @@ CREATE (u)-[:VIEWED {view_count: 3, time_spent_seconds: 120, last_viewed_at: $is
 CREATE (u)-[:MARKED_AS_READ]->(ku_a)
 CREATE (u)-[:BOOKMARKED]->(ku_b)
 // curriculum
-CREATE (lp:Entity:LearningPath {uid: 'lp.eq.path', entity_type: 'learning_path', title: 'Path'})
-CREATE (ps0:Entity:PathStep {uid: 'ps.eq.zero', entity_type: 'path_step', title: 'Step 0'})
-CREATE (ps1:Entity:PathStep {uid: 'ps.eq.one', entity_type: 'path_step', title: 'Step 1'})
-CREATE (ps2:Entity:PathStep {uid: 'ps.eq.two', entity_type: 'path_step', title: 'Step 2'})
+CREATE (lp:Entity:LearningPath {uid: 'lp.eq.path', entity_type: 'learning_path', title: 'Path', created_at: datetime(), updated_at: datetime()})
+CREATE (ps0:Entity:PathStep {uid: 'ps.eq.zero', entity_type: 'path_step', title: 'Step 0', created_at: datetime(), updated_at: datetime()})
+CREATE (ps1:Entity:PathStep {uid: 'ps.eq.one', entity_type: 'path_step', title: 'Step 1', created_at: datetime(), updated_at: datetime()})
+CREATE (ps2:Entity:PathStep {uid: 'ps.eq.two', entity_type: 'path_step', title: 'Step 2', created_at: datetime(), updated_at: datetime()})
 CREATE (u)-[:ENROLLED_IN]->(lp)
 CREATE (lp)-[:HAS_STEP {sequence: 1}]->(ps1)
 CREATE (lp)-[:HAS_STEP {sequence: 2}]->(ps2)
@@ -88,11 +90,11 @@ CREATE (ps1)-[:USES_KU]->(ku_c)
 CREATE (ps1)-[:REQUIRES_KNOWLEDGE]->(ku_pre)
 // tasks
 CREATE (t_open:Entity:Task {uid: 'task.eq.open', entity_type: 'task', title: 'Open task', status: 'active',
-                            due_date: $today, updated_at: $iso, user_uid: $user_uid})
+                            due_date: $today, updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (t_sub:Entity:Task {uid: 'task.eq.sub', entity_type: 'task', title: 'Done subtask', status: 'completed',
-                           updated_at: $old, user_uid: $user_uid})
+                           updated_at: $old, user_uid: $user_uid, created_at: $old})
 CREATE (t_dep:Entity:Task {uid: 'task.eq.dep', entity_type: 'task', title: 'Blocking task', status: 'scheduled',
-                           due_date: $yesterday, updated_at: $iso, user_uid: $user_uid})
+                           due_date: $yesterday, updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (u)-[:OWNS]->(t_open) CREATE (u)-[:OWNS]->(t_sub) CREATE (u)-[:OWNS]->(t_dep)
 CREATE (t_open)-[:HAS_SUBTASK]->(t_sub)
 CREATE (t_open)-[:DEPENDS_ON {confidence: 0.9}]->(t_dep)
@@ -101,9 +103,9 @@ CREATE (t_open)-[:APPLIES_KNOWLEDGE {confidence: 0.3}]->(ku_b)
 CREATE (t_open)-[:APPLIES_KNOWLEDGE]->(ps1)
 // goals
 CREATE (g_active:Entity:Goal {uid: 'goal.eq.active', entity_type: 'goal', title: 'Active goal', status: 'active',
-                              progress_percentage: 40.0, updated_at: $iso, user_uid: $user_uid})
+                              progress_percentage: 40.0, updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (g_done:Entity:Goal {uid: 'goal.eq.done', entity_type: 'goal', title: 'Done goal', status: 'completed',
-                            progress_percentage: 100.0, updated_at: $old, user_uid: $user_uid})
+                            progress_percentage: 100.0, updated_at: $old, user_uid: $user_uid, created_at: $old})
 CREATE (u)-[:OWNS]->(g_active) CREATE (u)-[:OWNS]->(g_done)
 CREATE (t_open)-[:CONTRIBUTES_TO_GOAL]->(g_active)
 CREATE (t_open)-[:CONTRIBUTES_TO_GOAL]->(g_done)
@@ -111,13 +113,13 @@ CREATE (g_active)-[:HAS_SUBGOAL]->(g_done)
 CREATE (g_active)-[:REQUIRES_KNOWLEDGE {confidence: 0.8}]->(ku_a)
 // habits
 CREATE (h_active:Entity:Habit {uid: 'habit.eq.active', entity_type: 'habit', title: 'Active habit', status: 'active',
-                               current_streak: 5, recurrence_pattern: 'daily', updated_at: $iso, user_uid: $user_uid})
+                               current_streak: 5, recurrence_pattern: 'daily', updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (h_pre:Entity:Habit {uid: 'habit.eq.pre', entity_type: 'habit', title: 'Prereq habit', status: 'active',
-                            updated_at: $iso, user_uid: $user_uid})
+                            updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (h_old:Entity:Habit {uid: 'habit.eq.old', entity_type: 'habit', title: 'Old habit', status: 'completed',
-                            updated_at: $old, user_uid: $user_uid})
+                            updated_at: $old, user_uid: $user_uid, created_at: $old})
 CREATE (h_other:Entity:Habit {uid: 'habit.eq.other', entity_type: 'habit', title: 'Other user habit',
-                              status: 'active', updated_at: $iso, user_uid: $other})
+                              status: 'active', updated_at: $iso, user_uid: $other, created_at: $old})
 CREATE (u)-[:OWNS]->(h_active) CREATE (u)-[:OWNS]->(h_pre) CREATE (u)-[:OWNS]->(h_old)
 CREATE (h_active)-[:SUPPORTS_GOAL]->(g_active)
 CREATE (h_active)-[:REINFORCES_KNOWLEDGE]->(ku_a)
@@ -129,11 +131,11 @@ SET h_active.source_path_step_uid = 'ps.eq.one', h_other.source_path_step_uid = 
     t_open.source_path_step_uid = 'ps.eq.one'
 // events
 CREATE (e_today:Entity:Event {uid: 'event.eq.today', entity_type: 'event', title: 'Today event', event_date: $today,
-                              updated_at: $iso, user_uid: $user_uid})
+                              updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (e_next:Entity:Event {uid: 'event.eq.next', entity_type: 'event', title: 'Tomorrow event',
-                             event_date: $tomorrow, updated_at: $iso, user_uid: $user_uid})
+                             event_date: $tomorrow, updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (e_past:Entity:Event {uid: 'event.eq.past', entity_type: 'event', title: 'Past event', event_date: $old_date,
-                             updated_at: $old, user_uid: $user_uid})
+                             updated_at: $old, user_uid: $user_uid, created_at: $old})
 CREATE (u)-[:OWNS]->(e_today) CREATE (u)-[:OWNS]->(e_next) CREATE (u)-[:OWNS]->(e_past)
 CREATE (e_today)-[:APPLIES_KNOWLEDGE]->(ku_a)
 CREATE (e_today)-[:CONTRIBUTES_TO_GOAL]->(g_active)
@@ -141,7 +143,7 @@ CREATE (e_today)-[:CONFLICTS_WITH]->(e_next)
 CREATE (e_today)-[:REINFORCES_HABIT]->(h_active)
 // principles
 CREATE (p:Entity:Principle {uid: 'principle.eq.core', entity_type: 'principle', title: 'Core principle',
-                            status: 'active', user_uid: $user_uid})
+                            status: 'active', user_uid: $user_uid, created_at: datetime(), updated_at: datetime()})
 CREATE (u)-[:OWNS]->(p)
 CREATE (p)-[:GROUNDED_IN_KNOWLEDGE]->(ku_a)
 CREATE (p)-[:SUPPORTS_GOAL]->(g_active)
@@ -152,9 +154,9 @@ CREATE (lp)-[:ALIGNED_WITH_GOAL]->(g_active)
 CREATE (lp)-[:EMBODIES_PRINCIPLE]->(p)
 // choices
 CREATE (c:Entity:Choice {uid: 'choice.eq.pending', entity_type: 'choice', title: 'Pending choice', status: 'draft',
-                         created_at: $iso, user_uid: $user_uid})
+                         created_at: $iso, user_uid: $user_uid, updated_at: datetime()})
 CREATE (c_old:Entity:Choice {uid: 'choice.eq.old', entity_type: 'choice', title: 'Old choice', status: 'completed',
-                             created_at: $old, decided_at: $old, user_uid: $user_uid})
+                             created_at: $old, decided_at: $old, user_uid: $user_uid, updated_at: datetime()})
 CREATE (u)-[:OWNS]->(c) CREATE (u)-[:OWNS]->(c_old)
 CREATE (p)-[:INFORMS_CHOICE]->(c)
 // a habit and a path step inform the choice too: neither is a principle, in either row
@@ -165,13 +167,13 @@ CREATE (c)-[:AFFECTS_GOAL]->(g_active)
 CREATE (c)-[:OPENS_LEARNING_PATH]->(lp)
 CREATE (t_dep)-[:IMPLEMENTS_CHOICE]->(c)
 // life path, organizer, activity reports, insights
-CREATE (life:Entity:LearningPath {uid: 'lp.eq.life', entity_type: 'learning_path', title: 'Life path'})
+CREATE (life:Entity:LearningPath {uid: 'lp.eq.life', entity_type: 'learning_path', title: 'Life path', created_at: datetime(), updated_at: datetime()})
 CREATE (u)-[:ULTIMATE_PATH {designated_at: $iso, alignment_score: 0.7}]->(life)
 // the life path's knowledge: what its step composes, the draft left out
-CREATE (ps_life:Entity:PathStep {uid: 'ps.eq.life', entity_type: 'path_step', title: 'Life step'})
-CREATE (ku_life:Entity:Ku {uid: 'ku.eq.life', entity_type: 'ku', title: 'Ku Life'})
+CREATE (ps_life:Entity:PathStep {uid: 'ps.eq.life', entity_type: 'path_step', title: 'Life step', created_at: datetime(), updated_at: datetime()})
+CREATE (ku_life:Entity:Ku {uid: 'ku.eq.life', entity_type: 'ku', title: 'Ku Life', created_at: datetime(), updated_at: datetime()})
 CREATE (ku_draft:Entity:Ku {uid: 'ku.eq.draft', entity_type: 'ku', title: 'Ku Draft',
-                            publication_state: 'draft'})
+                            publication_state: 'draft', created_at: datetime(), updated_at: datetime()})
 CREATE (life)-[:HAS_STEP {sequence: 1}]->(ps_life)
 CREATE (ps_life)-[:USES_KU]->(ku_a)
 CREATE (ps_life)-[:TRAINS_KU]->(ku_life)
@@ -180,23 +182,23 @@ CREATE (ps_life)-[:USES_KU]->(ku_draft)
 CREATE (g_active)-[:SERVES_LIFE_PATH]->(life)
 CREATE (g_done)-[:SERVES_LIFE_PATH]->(life)
 CREATE (g_other:Entity:Goal {uid: 'goal.eq.other', entity_type: 'goal', title: 'Other user goal',
-                             status: 'active', user_uid: $other})
+                             status: 'active', user_uid: $other, created_at: datetime(), updated_at: datetime()})
 CREATE (g_other)-[:SERVES_LIFE_PATH]->(life)
-CREATE (moc:Entity {uid: 'moc.eq.one', entity_type: 'ku', title: 'MOC', updated_at: $iso})
+CREATE (moc:Entity {uid: 'moc.eq.one', entity_type: 'ku', title: 'MOC', updated_at: $iso, created_at: $old})
 CREATE (u)-[:OWNS]->(moc)
 CREATE (moc)-[:ORGANIZES {order: 1}]->(ku_a)
 CREATE (moc)-[:ORGANIZES {order: 2}]->(ku_b)
 CREATE (ar_old:Entity:ActivityReport {uid: 'ar.eq.old', entity_type: 'activity_report', time_period: '2026-08',
-                                      period_end: '2026-08-31', processed_content: 'Older', title: 'ar.eq.old', user_uid: u.uid})
+                                      period_end: '2026-08-31', processed_content: 'Older', title: 'ar.eq.old', user_uid: u.uid, created_at: datetime(), updated_at: datetime()})
 CREATE (ar_new:Entity:ActivityReport {uid: 'ar.eq.new', entity_type: 'activity_report', time_period: '2026-W36',
                                       period_end: '2026-09-07', processed_content: 'Latest',
-                                      user_annotation: 'note', title: 'ar.eq.new', user_uid: u.uid})
+                                      user_annotation: 'note', title: 'ar.eq.new', user_uid: u.uid, created_at: datetime(), updated_at: datetime()})
 // An admin's report about the user is the user's own (Submit & Share arc R11) and the
 // newest by period — and never the latest report for intelligence: it is a
 // review, not the user's generation.
 CREATE (ar_admin:Entity:ActivityReport {uid: 'ar.eq.admin', entity_type: 'activity_report', time_period: '2026-W38',
                                         period_end: '2026-09-21', processed_content: 'Admin review',
-                                        processor_type: 'human', created_by: $admin, title: 'ar.eq.admin', user_uid: u.uid})
+                                        processor_type: 'human', created_by: $admin, title: 'ar.eq.admin', user_uid: u.uid, created_at: datetime(), updated_at: datetime()})
 CREATE (u)-[:OWNS]->(ar_old) CREATE (u)-[:OWNS]->(ar_new) CREATE (u)-[:OWNS]->(ar_admin)
 CREATE (i_live:Insight {uid: 'ins.eq.active', insight_type: 'cross_domain', title: 'Live insight', impact: 'high',
                         confidence: 0.9, dismissed: false, actioned: false})
@@ -214,7 +216,7 @@ def _seed_params(user_uid: UserUID) -> dict[str, Any]:
         "other": seed_user_uid("other"),
         "admin": seed_user_uid("admin"),
         "iso": _SEEDED_AT.isoformat(),
-        "old": (_SEEDED_AT - timedelta(days=60)).isoformat(),
+        "old": _CREATED_AT,
         "today": today.isoformat(),
         "yesterday": (today - timedelta(days=1)).isoformat(),
         "tomorrow": (today + timedelta(days=1)).isoformat(),
@@ -416,7 +418,7 @@ async def test_every_section_reads_what_the_one_statement_read(
                 "completion_stamps": _kept_daily_stamps(24),
                 "recurrence_pattern": "daily",
                 "target_days_per_week": None,
-                "created_at": None,
+                "created_at": _CREATED_AT,
                 "started_at": None,
                 "status": "active",
                 "last_completed": None,
@@ -427,7 +429,7 @@ async def test_every_section_reads_what_the_one_statement_read(
                 "completion_stamps": [],
                 "recurrence_pattern": None,
                 "target_days_per_week": None,
-                "created_at": None,
+                "created_at": _CREATED_AT,
                 "started_at": None,
                 "status": "active",
                 "last_completed": None,
@@ -841,9 +843,9 @@ async def test_a_learner_whose_every_insight_is_dismissed_keeps_the_rest_of_the_
             """
             MATCH (u:User {uid: $user_uid})
             CREATE (u)-[:OWNS]->(:Entity:Task {uid: 'task.dismissed.only', entity_type: 'task', title: 'Still here',
-                                               status: 'active', updated_at: $iso, user_uid: $user_uid})
+                                               status: 'active', updated_at: $iso, user_uid: $user_uid, created_at: datetime()})
             CREATE (u)-[:ULTIMATE_PATH {designated_at: $iso, alignment_score: 0.5}]->
-                   (:Entity:LearningPath {uid: 'lp.dismissed.life', entity_type: 'learning_path', title: 'Life'})
+                   (:Entity:LearningPath {uid: 'lp.dismissed.life', entity_type: 'learning_path', title: 'Life', created_at: datetime(), updated_at: datetime()})
             CREATE (u)-[:HAS_INSIGHT]->(:Insight {uid: 'ins.dismissed.only', insight_type: 'x', title: 'gone',
                                                   impact: 'low', confidence: 0.5, dismissed: true, actioned: false})
             """,
@@ -874,7 +876,7 @@ async def test_a_goal_with_milestones_builds(neo4j_driver: AsyncDriver, clean_ne
             MATCH (u:User {uid: $user_uid})
             CREATE (u)-[:OWNS]->(:Entity:Goal {uid: 'goal.with.milestones', entity_type: 'goal', title: 'Staged',
                                                status: 'active', progress_percentage: 10.0, updated_at: $iso,
-                                               user_uid: $user_uid, milestones: $milestones})
+                                               user_uid: $user_uid, milestones: $milestones, created_at: datetime()})
             """,
             user_uid=user_uid,
             iso=datetime.now().isoformat(),
@@ -915,7 +917,7 @@ async def test_a_cancelled_event_is_not_one_of_todays_events(
             CREATE (u)-[:OWNS]->(:Entity:Event {uid: 'event.day.' + day[0] + '-' + status,
                                                 entity_type: 'event', title: status,
                                                 status: status, event_date: day[1],
-                                                updated_at: $iso, user_uid: $user_uid})
+                                                updated_at: $iso, user_uid: $user_uid, created_at: datetime()})
             """,
             user_uid=user_uid,
             statuses=statuses,

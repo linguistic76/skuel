@@ -102,11 +102,11 @@ async def _seed_classroom(driver: Any) -> None:
             MERGE (g:Group {uid: $group}) SET g.name = 'Essay class', g.is_active = true
             MERGE (t)-[:OWNS]->(g)
             MERGE (s)-[:MEMBER_OF]->(g)
-            MERGE (ex:Entity:Exercise {uid: $exercise})
+            MERGE (ex:Entity:Exercise {uid: $exercise}) ON CREATE SET ex.created_at = datetime(), ex.updated_at = datetime()
             SET ex.title = 'A personal essay', ex.entity_type = 'exercise',
                 ex.status = 'active', ex.visibility = 'private', ex.scope = 'curriculum'
             MERGE (ex)-[:REVIEWED_BY]->(t)
-            MERGE (ps:Entity:PathStep {uid: $step})
+            MERGE (ps:Entity:PathStep {uid: $step}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
             SET ps.title = 'Essay step', ps.entity_type = 'path_step', ps.status = 'active',
                 ps.publication_state = 'published'
             MERGE (ps)-[:HAS_EXERCISE]->(ex)

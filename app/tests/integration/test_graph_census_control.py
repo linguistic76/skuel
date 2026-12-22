@@ -26,6 +26,7 @@ from tests.integration._graph_census_controls import (
     write_a_clean_task,
     write_a_stray,
     write_an_undeclared_key,
+    write_an_unstamped_task,
     write_an_untitled_task,
     write_fields_and_node_state,
 )
@@ -36,7 +37,8 @@ pytestmark = pytest.mark.asyncio(loop_scope="session")
 @pytest.mark.outside_uid_grammar("the census's control: a uid outside the grammar")
 async def test_the_census_reads_a_uid_outside_the_grammar(control_graph: AsyncDriver) -> None:
     await write(
-        control_graph, "CREATE (:Entity:Task {uid: $outside, title: $outside, user_uid: $owner})"
+        control_graph,
+        "CREATE (:Entity:Task {uid: $outside, title: $outside, user_uid: $owner, created_at: datetime(), updated_at: datetime()})",
     )
 
 
@@ -44,7 +46,7 @@ async def test_the_census_reads_a_uid_outside_the_grammar(control_graph: AsyncDr
 async def test_the_census_reads_a_uid_two_nodes_hold(control_graph: AsyncDriver) -> None:
     await write(
         control_graph,
-        "CREATE (:Entity:Task {uid: $shared, title: $shared, user_uid: $owner}), (:Entity:Task {uid: $shared, title: $shared, user_uid: $owner})",
+        "CREATE (:Entity:Task {uid: $shared, title: $shared, user_uid: $owner, created_at: datetime(), updated_at: datetime()}), (:Entity:Task {uid: $shared, title: $shared, user_uid: $owner, created_at: datetime(), updated_at: datetime()})",
     )
 
 
@@ -55,7 +57,7 @@ async def test_the_census_reads_a_uid_two_nodes_hold(control_graph: AsyncDriver)
 async def test_the_census_reads_the_apps_graph(control_app_graph: AsyncDriver) -> None:
     await write(
         control_app_graph,
-        "CREATE (:Entity:Task {uid: $outside, title: $outside, user_uid: $owner})",
+        "CREATE (:Entity:Task {uid: $outside, title: $outside, user_uid: $owner, created_at: datetime(), updated_at: datetime()})",
     )
 
 
@@ -70,7 +72,7 @@ async def test_a_static_only_marker_does_not_excuse_a_breach_the_census_sees(
 ) -> None:
     await write(
         control_graph,
-        "CREATE (:Entity:Task {uid: 'task_zzzgraphcensuscontrol', title: 'Control', user_uid: $owner})",
+        "CREATE (:Entity:Task {uid: 'task_zzzgraphcensuscontrol', title: 'Control', user_uid: $owner, created_at: datetime(), updated_at: datetime()})",
     )
 
 
@@ -116,6 +118,22 @@ async def test_an_unmarked_node_without_a_required_property_fails_its_test(
     control_graph: AsyncDriver,
 ) -> None:
     await write_an_untitled_task(control_graph)
+
+
+@pytest.mark.stores_unreadable_value("the census's control: a node without the create's stamps")
+async def test_the_census_reads_a_node_without_the_stamps_a_create_writes(
+    control_graph: AsyncDriver,
+) -> None:
+    await write_an_unstamped_task(control_graph)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="an unmarked test that stores a node without its stamps fails"
+)
+async def test_an_unmarked_node_without_its_stamps_fails_its_test(
+    control_graph: AsyncDriver,
+) -> None:
+    await write_an_unstamped_task(control_graph)
 
 
 @pytest.mark.xfail(strict=True, reason="a marked test that stores no stray fails as stale")

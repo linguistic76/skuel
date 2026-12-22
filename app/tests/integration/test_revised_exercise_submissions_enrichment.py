@@ -36,18 +36,18 @@ async def answered_revision(neo4j_driver: AsyncDriver, clean_neo4j) -> None:
         result = await session.run(
             """
             MERGE (teacher:User {uid: $teacher_uid})
-            CREATE (root:Entity:Exercise {uid: $root_uid, entity_type: 'exercise', title: 'Root'})
+            CREATE (root:Entity:Exercise {uid: $root_uid, entity_type: 'exercise', title: 'Root', created_at: datetime(), updated_at: datetime()})
             CREATE (re:Entity:RevisedExercise {uid: $revision_uid, entity_type: 'revised_exercise',
                                                title: 'Lineage revision', user_uid: $teacher_uid,
-                                               student_uid: $student_uid, created_at: '2026-09-25'})
+                                               student_uid: $student_uid, created_at: '2026-09-25', updated_at: datetime()})
             CREATE (teacher)-[:OWNS]->(re)
             CREATE (re)-[:REVISES_EXERCISE]->(root)
             CREATE (answer:Entity:UserEntry {uid: $answer_uid, entity_type: 'user_entry',
-                                             title: 'Answer', user_uid: $student_uid})
+                                             title: 'Answer', user_uid: $student_uid, created_at: datetime(), updated_at: datetime()})
             CREATE (answer)-[:FULFILLS_EXERCISE {revision: 2}]->(root)
             CREATE (answer)-[:FULFILLS_REVISED_EXERCISE {revision: 2}]->(re)
             CREATE (orphan:Entity:UserEntry {uid: $orphan_answer_uid, entity_type: 'user_entry',
-                                             title: 'Orphan answer', user_uid: $student_uid})
+                                             title: 'Orphan answer', user_uid: $student_uid, created_at: datetime(), updated_at: datetime()})
             CREATE (orphan)-[:FULFILLS_EXERCISE {revision: 3}]->(re)
             RETURN count(re) AS seeded
             """,

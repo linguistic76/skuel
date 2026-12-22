@@ -81,7 +81,8 @@ class TestEmbeddingWorkerEventProcessing:
                     title: $title,
                     description: $description,
                     status: 'pending',
-                    created_at: datetime()
+                    created_at: datetime(),
+                    updated_at: datetime()
                 })
                 """,
                 uid=task_uid,
@@ -165,7 +166,8 @@ class TestEmbeddingWorkerEventProcessing:
                     title: $title,
                     description: $description,
                     status: 'pending',
-                    created_at: datetime()
+                    created_at: datetime(),
+                    updated_at: datetime()
                 })
                 """,
                 uid=task_uid,
@@ -185,7 +187,8 @@ class TestEmbeddingWorkerEventProcessing:
                     description: $description,
                     vision_statement: $vision,
                     status: 'active',
-                    created_at: datetime()
+                    created_at: datetime(),
+                    updated_at: datetime()
                 })
                 """,
                 uid=goal_uid,
@@ -285,7 +288,8 @@ class TestEmbeddingWorkerBatchProcessing:
                         entity_type: 'task',
                         title: $title,
                         status: 'pending',
-                        created_at: datetime()
+                        created_at: datetime(),
+                        updated_at: datetime()
                     })
                     """,
                     uid=uid,
@@ -370,7 +374,8 @@ class TestEmbeddingWorkerErrorRecovery:
                     entity_type: 'task',
                     title: $title,
                     status: 'pending',
-                    created_at: datetime()
+                    created_at: datetime(),
+                    updated_at: datetime()
                 })
                 """,
                 uid=valid_uid,

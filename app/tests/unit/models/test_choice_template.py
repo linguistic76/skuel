@@ -13,6 +13,7 @@ from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.choice_template import ChoiceTemplate
+from tests.helpers.stored_node import STAMPS
 
 
 class TestChoiceTemplateConstruction:
@@ -91,6 +92,7 @@ class TestChoiceTemplateStorage:
                 "uid": "ctpl_de",
                 "title": "t",
                 "decision_deadline_offset": json.dumps({"days": 5, "hours": 0, "minutes": 0}),
+                **STAMPS,
             },
             ChoiceTemplate,
         )

@@ -105,13 +105,14 @@ async def _seed_goal_graph(neo4j_driver) -> None:
         ]:
             await s.run(
                 f"CREATE (n:Entity:{label} {{uid:$u, entity_type:$t, title:$u, "
-                f"user_uid:$owner, status:'active', created_at:datetime()}})",
+                f"user_uid:$owner, status:'active', created_at:datetime(), updated_at: datetime()}})",
                 u=uid,
                 t=etype,
                 owner=GL_USER,
             )
         await s.run(
-            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})", u=GL_KU
+            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
+            u=GL_KU,
         )
         for a, rel, b in [
             (GL_TASK, "CONTRIBUTES_TO_GOAL", GL_GOAL),  # incoming -> contributing_tasks
@@ -179,7 +180,7 @@ async def _seed_tally_goal(neo4j_driver, goal_uid: str, contributors: list[dict[
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Goal {uid:$u, entity_type:'goal', title:$u, "
-            "user_uid:$owner, status:'active', created_at:datetime()})",
+            "user_uid:$owner, status:'active', created_at:datetime(), updated_at: datetime()})",
             u=goal_uid,
             owner=GL_USER,
         )
@@ -198,7 +199,7 @@ async def _seed_tally_goal(neo4j_driver, goal_uid: str, contributors: list[dict[
             await s.run(
                 "MATCH (g:Entity {uid:$g}) "
                 f"CREATE (c:Entity:{label})-[:CONTRIBUTES_TO_GOAL {{confidence:$c}}]->(g) "
-                "SET c = $props, c.created_at = datetime()",
+                "SET c = $props, c.created_at = datetime(), c.updated_at = datetime()",
                 g=goal_uid,
                 c=contributor.get("confidence", 0.95),
                 props=props,
@@ -349,7 +350,7 @@ async def _seed_owned_goal(neo4j_driver, goal_uid: str) -> None:
         await s.run(
             "MATCH (owner:User {uid:$owner}) "
             "CREATE (owner)-[:OWNS]->(:Entity:Goal {uid:$u, entity_type:'goal', title:$u, "
-            "user_uid:$owner, status:'active', created_at:datetime()})",
+            "user_uid:$owner, status:'active', created_at:datetime(), updated_at: datetime()})",
             u=goal_uid,
             owner=GL_OWNER,
         )
@@ -430,7 +431,7 @@ async def test_habit_contribution_is_the_weighted_adherence_of_the_supporting_ha
             "MATCH (g:Entity {uid:$g}) "
             "CREATE (:Entity:Habit {uid:$h, entity_type:'habit', title:$h, user_uid:$other, "
             "recurrence_pattern:'daily', status:'active', "
-            "created_at:datetime() - duration({days:3})})"
+            "created_at:datetime() - duration({days:3}), updated_at: datetime()})"
             "-[:SUPPORTS_GOAL {confidence:0.95, essentiality:'essential'}]->(g)",
             g=goal_uid,
             h=GL + "foreign-habit",
@@ -456,7 +457,7 @@ async def test_learning_contribution_is_the_share_of_required_knowledge_mastered
             await s.run(
                 "MATCH (g:Entity {uid:$g}) "
                 "CREATE (g)-[:REQUIRES_KNOWLEDGE {confidence:0.95}]->"
-                "(:Entity:Ku {uid:$k, entity_type:'ku', title:$k, created_at:datetime()})",
+                "(:Entity:Ku {uid:$k, entity_type:'ku', title:$k, created_at:datetime(), updated_at: datetime()})",
                 g=goal_uid,
                 k=ku,
             )
@@ -544,7 +545,7 @@ async def test_goal_completion_forecast_reads_the_goals_tasks_and_habit_adherenc
             await s.run(
                 "MATCH (owner:User {uid:$owner}), (g:Entity {uid:$g}) "
                 "CREATE (owner)-[:OWNS]->(t:Entity:Task {uid:$t, entity_type:'task', title:$t, "
-                "user_uid:$owner, status:$status, created_at:datetime()})"
+                "user_uid:$owner, status:$status, created_at:datetime(), updated_at: datetime()})"
                 "-[:CONTRIBUTES_TO_GOAL {confidence:0.95}]->(g)",
                 owner=GL_OWNER,
                 g=goal_uid,
@@ -652,7 +653,7 @@ async def test_goal_intelligence_empty_when_no_edges(neo4j_driver, rel_backend, 
     async with neo4j_driver.session() as s:
         await s.run(
             "CREATE (:Entity:Goal {uid:$u, entity_type:'goal', title:$u, "
-            "user_uid:$owner, status:'active', created_at:datetime()})",
+            "user_uid:$owner, status:'active', created_at:datetime(), updated_at: datetime()})",
             u=GL_GOAL_BARE,
             owner=GL_USER,
         )
@@ -726,12 +727,12 @@ async def test_goal_dashboard_dedupes_multipath_knowledge_at_depth2(
         for uid in (dup_goal, dup_mid):
             await s.run(
                 "CREATE (:Entity:Goal {uid:$u, entity_type:'goal', title:$u, "
-                "user_uid:$owner, status:'active', created_at:datetime()})",
+                "user_uid:$owner, status:'active', created_at:datetime(), updated_at: datetime()})",
                 u=uid,
                 owner=GL_USER,
             )
         await s.run(
-            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime()})",
+            "CREATE (:Entity {uid:$u, entity_type:'ku', title:$u, created_at:datetime(), updated_at: datetime()})",
             u=dup_ku,
         )
         for a, rel, b in [

@@ -126,7 +126,7 @@ async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> AsyncIterator[
             await session.run(
                 f"""
                 MATCH (u:User {{uid: $owner}})
-                CREATE (u)-[:OWNS]->(n:Entity:{label} {{uid: $uid}})
+                CREATE (u)-[:OWNS]->(n:Entity:{label} {{uid: $uid, created_at: datetime(), updated_at: datetime()}})
                 SET n.title = $uid, n.description = 'what ' + $uid + ' is',
                     n.entity_type = $entity_type, n.status = 'active', n.user_uid = $owner
                 FOREACH (_ IN CASE WHEN $vector IS NULL THEN [] ELSE [1] END |

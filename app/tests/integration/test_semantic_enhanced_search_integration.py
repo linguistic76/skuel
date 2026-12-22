@@ -39,7 +39,8 @@ async def test_semantic_enhanced_search_with_relationships(
                 title: 'Python Basics',
                 description: 'Introduction to Python programming',
                 embedding: $embedding,
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
         """,
             embedding=[0.1] * 1024,
@@ -55,7 +56,8 @@ async def test_semantic_enhanced_search_with_relationships(
                 title: 'Advanced Python',
                 description: 'Advanced Python programming concepts',
                 embedding: $embedding,
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
         """,
             embedding=[0.15] * 1024,
@@ -144,7 +146,8 @@ async def test_learning_aware_search_with_states(
                 title: 'Mastered Topic',
                 description: 'A topic the user has mastered',
                 embedding: $embedding,
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
         """,
             embedding=[0.2] * 1024,
@@ -160,7 +163,8 @@ async def test_learning_aware_search_with_states(
                 title: 'New Topic',
                 description: 'A topic the user has not started',
                 embedding: $embedding,
-                created_at: datetime()
+                created_at: datetime(),
+                updated_at: datetime()
             })
         """,
             embedding=[0.25] * 1024,
@@ -235,7 +239,8 @@ async def test_semantic_boost_multiple_relationships(
                 uid: 'ku.context1',
                 entity_type: 'ku',
                 title: 'Context 1',
-                embedding: $embedding
+                embedding: $embedding,
+                created_at: datetime(), updated_at: datetime()
             })
         """,
             embedding=[0.1] * 1024,
@@ -248,7 +253,8 @@ async def test_semantic_boost_multiple_relationships(
                 uid: 'ku.context2',
                 entity_type: 'ku',
                 title: 'Context 2',
-                embedding: $embedding
+                embedding: $embedding,
+                created_at: datetime(), updated_at: datetime()
             })
         """,
             embedding=[0.12] * 1024,
@@ -263,7 +269,8 @@ async def test_semantic_boost_multiple_relationships(
                 entity_type: 'ku',
                 title: 'Target KU',
                 description: 'Has multiple relationships',
-                embedding: $embedding
+                embedding: $embedding,
+                created_at: datetime(), updated_at: datetime()
             })
         """,
             embedding=[0.15] * 1024,
@@ -333,7 +340,8 @@ async def test_performance_semantic_enhanced_search(
                     entity_type: 'ku',
                     title: 'Test KU {i}',
                     description: 'Test knowledge unit {i}',
-                    embedding: $embedding
+                    embedding: $embedding,
+                    created_at: datetime(), updated_at: datetime()
                 }})
             """,
                 embedding=[0.1 + i * 0.01] * 1024,
@@ -402,7 +410,8 @@ async def test_performance_learning_aware_search(
                     uid: 'ku.perf-{i}',
                     entity_type: 'ku',
                     title: 'Performance Test KU {i}',
-                    embedding: $embedding
+                    embedding: $embedding,
+                    created_at: datetime(), updated_at: datetime()
                 }})
             """,
                 embedding=[0.1 + i * 0.01] * 1024,
@@ -473,7 +482,8 @@ async def test_graceful_degradation_no_vector_index(
                 uid: 'ku.no-index',
                 entity_type: 'ku',
                 title: 'No Vector Index',
-                description: 'KU without embedding'
+                description: 'KU without embedding',
+                created_at: datetime(), updated_at: datetime()
             })
         """)
         await result.consume()
@@ -520,19 +530,22 @@ async def test_end_to_end_semantic_discovery_workflow(
                 uid: 'ku.python-basics',
                 entity_type: 'ku',
                 title: 'Python Basics',
-                embedding: $emb1
+                embedding: $emb1,
+                created_at: datetime(), updated_at: datetime()
             })
             CREATE (k2:Entity:Ku {
                 uid: 'ku.python-intermediate',
                 entity_type: 'ku',
                 title: 'Python Intermediate',
-                embedding: $emb2
+                embedding: $emb2,
+                created_at: datetime(), updated_at: datetime()
             })
             CREATE (k3:Entity:Ku {
                 uid: 'ku.python-advanced',
                 entity_type: 'ku',
                 title: 'Python Advanced',
-                embedding: $emb3
+                embedding: $emb3,
+                created_at: datetime(), updated_at: datetime()
             })
         """,
             emb1=[0.1] * 1024,

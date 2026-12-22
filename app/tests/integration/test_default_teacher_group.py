@@ -92,7 +92,7 @@ async def default_group_graph(neo4j_driver):
     async with neo4j_driver.session() as session:
         await session.run(
             """
-            MERGE (ex:Entity:Exercise {uid: $uid})
+            MERGE (ex:Entity:Exercise {uid: $uid}) ON CREATE SET ex.created_at = datetime(), ex.updated_at = datetime()
             SET ex.title = 'DTG curriculum exercise',
                 ex.entity_type = 'exercise',
                 ex.scope = 'curriculum'
@@ -101,7 +101,7 @@ async def default_group_graph(neo4j_driver):
         )
         await session.run(
             """
-            MERGE (ex:Entity:Exercise {uid: $uid})
+            MERGE (ex:Entity:Exercise {uid: $uid}) ON CREATE SET ex.created_at = datetime(), ex.updated_at = datetime()
             SET ex.title = 'DTG exercise naming no teacher',
                 ex.entity_type = 'exercise',
                 ex.scope = 'curriculum'
@@ -140,11 +140,11 @@ async def default_group_graph(neo4j_driver):
         await session.run(
             """
             MATCH (curriculum:Entity:Exercise {uid: $curriculum_uid})
-            MERGE (rc:Entity:RevisedExercise {uid: $curriculum_revision_uid}) ON CREATE SET rc.title = $curriculum_revision_uid
+            MERGE (rc:Entity:RevisedExercise {uid: $curriculum_revision_uid}) ON CREATE SET rc.created_at = datetime(), rc.updated_at = datetime() ON CREATE SET rc.title = $curriculum_revision_uid
             SET rc.entity_type = 'revised_exercise', rc.student_uid = $student_uid,
                 rc.user_uid = $teacher_uid
             MERGE (rc)-[:REVISES_EXERCISE]->(curriculum)
-            MERGE (ro:Entity:RevisedExercise {uid: $orphan_revision_uid}) ON CREATE SET ro.title = $orphan_revision_uid
+            MERGE (ro:Entity:RevisedExercise {uid: $orphan_revision_uid}) ON CREATE SET ro.created_at = datetime(), ro.updated_at = datetime() ON CREATE SET ro.title = $orphan_revision_uid
             SET ro.entity_type = 'revised_exercise', ro.user_uid = $teacher_uid
             """,
             curriculum_uid=_CURRICULUM_EX_UID,
@@ -192,7 +192,7 @@ async def enrollment_cap_graph(neo4j_driver):
         for ps_uid in _PS_UIDS:
             await session.run(
                 """
-                MERGE (ps:Entity:PathStep {uid: $uid})
+                MERGE (ps:Entity:PathStep {uid: $uid}) ON CREATE SET ps.created_at = datetime(), ps.updated_at = datetime()
                 SET ps.title = $uid, ps.entity_type = 'path_step', ps.status = 'active'
                 """,
                 uid=ps_uid,
@@ -209,7 +209,7 @@ async def enrollment_cap_graph(neo4j_driver):
         # count against the PathStep enrollment cap.
         await session.run(
             """
-            MERGE (k:Entity:Ku {uid: $uid})
+            MERGE (k:Entity:Ku {uid: $uid}) ON CREATE SET k.created_at = datetime(), k.updated_at = datetime()
             SET k.title = $uid, k.entity_type = 'ku'
             WITH k
             MATCH (u:User {uid: $user_uid})

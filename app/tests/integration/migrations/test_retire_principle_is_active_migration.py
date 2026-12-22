@@ -107,7 +107,7 @@ async def graph(neo4j_driver, clean_neo4j) -> AsyncDriver:
             MATCH (u:User {uid: $owner})
             CREATE (u)-[:OWNS]->(n:Entity:Principle {uid: $uid, entity_type: 'principle',
                                                      title: $uid, user_uid: $owner,
-                                                     status: $status})
+                                                     status: $status, created_at: datetime(), updated_at: datetime()})
             SET n.is_active = $flag
             """,
             owner=OWNER,

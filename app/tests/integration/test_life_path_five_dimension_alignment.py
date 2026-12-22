@@ -117,11 +117,11 @@ async def graph(neo4j_driver, clean_neo4j):
         await session.run(
             """
             CREATE (ps:Entity:PathStep {uid: $ps, entity_type: 'path_step',
-                                        title: 'Shared step', status: 'active'})
+                                        title: 'Shared step', status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (on:Entity:Ku {uid: $on, entity_type: 'ku', title: 'On path',
-                                  status: 'active'})
+                                  status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (off:Entity:Ku {uid: $off, entity_type: 'ku', title: 'Off path',
-                                   status: 'active'})
+                                   status: 'active', created_at: datetime(), updated_at: datetime()})
             CREATE (ps)-[:USES_KU]->(on)
             """,
             ps=PS_SHARED,
@@ -136,7 +136,7 @@ async def graph(neo4j_driver, clean_neo4j):
             """
             CREATE (lp:Entity:LearningPath {uid: 'lp.test.5d-unclaimed',
                                             entity_type: 'learning_path',
-                                            title: 'Unclaimed', status: 'active'})
+                                            title: 'Unclaimed', status: 'active', created_at: datetime(), updated_at: datetime()})
             WITH lp
             MATCH (ps:Entity {uid: $ps})
             CREATE (lp)-[:HAS_STEP {sequence: 0}]->(ps)
@@ -149,7 +149,7 @@ async def graph(neo4j_driver, clean_neo4j):
                 """
                 CREATE (lp:Entity:LearningPath {uid: $lp, entity_type: 'learning_path',
                                                 title: 'Become a mindful engineer',
-                                                status: 'active'})
+                                                status: 'active', created_at: datetime(), updated_at: datetime()})
                 WITH lp
                 MATCH (ps:Entity {uid: $ps})
                 CREATE (lp)-[:HAS_STEP {sequence: 0}]->(ps)
