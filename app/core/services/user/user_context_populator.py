@@ -421,13 +421,11 @@ class UserContextPopulator:
         context.task_dependencies = graph_data.tasks.dependencies
         context.task_blockers = graph_data.tasks.blockers
         context.task_knowledge_applied = graph_data.tasks.knowledge_applied
-        context.task_goal_associations = graph_data.tasks.goal_associations
 
         # Goal relationships
         context.goal_knowledge_required = graph_data.goals.knowledge_required
         context.goal_knowledge_mastered = graph_data.goals.knowledge_mastered
         context.goal_completion_from_graph = graph_data.goals.completion_from_graph
-        context.goal_supporting_tasks = graph_data.goals.supporting_tasks
 
         # Habit relationships
         context.habit_knowledge_applied = graph_data.habits.knowledge_applied
@@ -448,7 +446,6 @@ class UserContextPopulator:
         context.principles_by_habit = graph_data.principles.by_habit
 
         # Knowledge relationships
-        context.prerequisite_counts = graph_data.knowledge.prerequisite_counts
         context.ready_to_learn_uids = graph_data.knowledge.ready_to_learn_uids
         context.ku_prerequisites = graph_data.knowledge.ku_prerequisites
 
@@ -563,9 +560,9 @@ class UserContextPopulator:
           no writer for a scalar exists anywhere. Deriving "current" energy
           from the pattern is a product decision, not a wiring fix.
         - ``preferred_personality`` / ``preferred_tone`` /
-          ``preferred_guidance`` — not ``UserPreferences`` fields and written
-          nowhere (Askesis reads them off preferences via ``getattr``
-          fallbacks for the same reason).
+          ``preferred_guidance`` — not ``UserPreferences`` fields, written
+          nowhere and read by no production code (staged:
+          /docs/roadmap/staged-context-fields.md).
 
         Args:
             context: UserContext to populate
@@ -771,7 +768,7 @@ class UserContextPopulator:
             habit_adherence: The adherence rows the rates were derived from
                 (``HABIT_ADHERENCE_QUERY``) — the at-risk rule reads them
         """
-        # Build tasks_by_goal (inverse of task_goal_associations)
+        # Build tasks_by_goal: each goal lists the tasks that contribute to it
         tasks_by_goal: dict[str, list[str]] = {}
         blocked_task_uids: set[str] = set()
 

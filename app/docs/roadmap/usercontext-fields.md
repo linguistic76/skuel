@@ -43,11 +43,13 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | A page that shows a writer-less field's default keeps showing it: "it helps me to recognize the work that needs to be done. Any user of the app knows the app is in development." |
 | 2026-12-22 | A choice is "against" a principle when it "does something or has the effect of dishonouring a held principle". `decisions_against_principles` stays and gets a writer and a door (row 6b). |
 | 2026-12-22 | The worksheet, field by field: each definition in [§ Every field that is not already live](#every-field-that-is-not-already-live) is his "yes" to the meaning written there, or his "unnecessary". |
+| 2026-12-22 | `this_week_task_uids` and `completed_path_uids` are written as ruled, not staged, though their only production reader is the profile-hub stats, which no route reaches. |
+| 2026-12-22 | The three readings below stand: what the ledger had for them "was fine for now and we can adjust in future". |
 
-### Three readings of his answers, to confirm
+### Three readings of his answers, confirmed
 
-His answer was "yes" where the question offered two branches. Each is taken the conservative way
-and is his to reverse before its row is built.
+His answer was "yes" where the question offered two branches, and each was taken the conservative
+way. He confirmed all three on 2026-12-22: the fields stay staged, and each is his to adjust later.
 
 1. `current_principle_focus` stays, staged (the question said: keep it staged if focus is one
    idea across task, goal and principle).
@@ -219,10 +221,10 @@ Each is marked `# STAGED:` too, naming
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | open |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | open |
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. | row 3 | open |
-| 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): written or staged is asked before this row. | nothing | open |
+| 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
-| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): written or staged is asked before this row. | nothing | open |
+| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
 | 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 6b | open |
 
@@ -283,8 +285,8 @@ Where the census differs from this ledger as it was written:
    Three fields have their only production reader there: `this_week_task_uids` (row 5),
    `completed_path_uids` (row 7) and `event_attendance` (row 2, deleted). So no user sees "0 paths
    completed" or "0 of this week's tasks" today. Rows 5 and 7 say so in the table above: the two
-   fields' meanings are ruled, and whether each is written now or staged until that stack has a
-   door is Mike's to say before its row.
+   fields' meanings are ruled, and each is written by its row, not staged until that stack has a
+   door (ruled 2026-12-22).
 
 **Lesson:** a table of read sites counts a field's direct readers. A field read only through one
 of the class's own methods looks unread in it, and the method's callers are where its default

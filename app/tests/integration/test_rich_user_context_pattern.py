@@ -200,7 +200,6 @@ class TestRichUserContextPattern:
 
         # Validate goal graph context structure
         goal_graph = goal_rich["graph_context"]
-        assert "contributing_tasks" in goal_graph
         assert "required_knowledge" in goal_graph
         assert "sub_goals" in goal_graph
         # Goal.milestones is a JSON string on the node; a Cypher count over it

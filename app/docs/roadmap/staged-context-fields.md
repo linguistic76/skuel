@@ -48,9 +48,10 @@ keyword sites, the same sites the census of that day recorded for each field.
 | `current_principle_focus` | a principle focus, after the task focus and the goal focus have a writer ([ledger](usercontext-fields.md), row 8) |
 | `principle_conflicts` | a reader of a principle's stored `conflicting_principles` and of the `CONFLICTS_WITH_PRINCIPLE` edge |
 
-Three readings of 2026-12-22 are Mike's to reverse. They cover `current_principle_focus`, the three
-Askesis preferences, and the three Activity Report copies below: see the ledger's
-[§ Three readings](usercontext-fields.md#three-readings-of-his-answers-to-confirm).
+Three readings of 2026-12-22 were confirmed by Mike the same day: the fields stay staged, and each
+is his to adjust later. They cover `current_principle_focus`, the three Askesis preferences, and
+the three Activity Report copies below: see the ledger's
+[§ Three readings](usercontext-fields.md#three-readings-of-his-answers-confirmed).
 
 ## Staged, written and unread (19)
 

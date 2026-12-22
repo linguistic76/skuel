@@ -394,9 +394,6 @@ async def test_every_section_reads_what_the_one_statement_read(
     assert sorted(goals) == ["goal.eq.active"]  # the completed goal is outside the window
     assert _canon(goals["goal.eq.active"]) == _canon(
         {
-            "contributing_tasks": [
-                {"uid": "task.eq.open", "title": "Open task", "status": "active"}
-            ],
             "sub_goals": [{"uid": "goal.eq.done", "title": "Done goal", "progress": 1.0}],
             "required_knowledge": [{"uid": "ku.eq.a", "title": "Ku A", "confidence": 0.8}],
         }
@@ -728,9 +725,6 @@ async def test_the_rich_context_carries_every_section(
     assert context.task_dependencies == {"task.eq.open": ["task.eq.dep"]}
     assert context.blocked_task_uids == {"task.eq.open"}
     assert context.task_knowledge_applied == {"task.eq.open": ["ku.eq.a", "ku.eq.c"]}
-    assert {k: sorted(v) for k, v in context.task_goal_associations.items()} == {
-        "task.eq.open": ["goal.eq.active", "goal.eq.done"]
-    }
     assert context.tasks_by_goal == {
         "goal.eq.active": ["task.eq.open"],
         "goal.eq.done": ["task.eq.open"],
@@ -752,7 +746,7 @@ async def test_the_rich_context_carries_every_section(
     assert context.principle_guided_choice_counts == {"principle.eq.core": 1}
     assert context.principle_choice_satisfaction_avg == {}
     assert context.principle_integration_score == 0.5
-    assert context.prerequisite_counts == {"ku.eq.a": 2, "ku.eq.b": 0}
+    assert context.ku_prerequisites == {"ku.eq.a": {"ku.eq.pre", "ku.eq.c"}, "ku.eq.b": set()}
     assert context.ready_to_learn_uids == {"ku.eq.b"}
     assert context.overall_progress == pytest.approx(1 / 3)
     # learner state

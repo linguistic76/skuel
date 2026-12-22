@@ -32,7 +32,7 @@ drift as fields are added.
 
 Field blocks (data):
 
- 1. Identity & session        → CORE IDENTITY
+ 1. Identity                  → CORE IDENTITY
  2. Activity domains          → TASK / EVENT / GOAL / HABIT AWARENESS
  3. Curriculum & learning     → KNOWLEDGE & LEARNING PATH AWARENESS
  4. Graph-sourced metadata    → GRAPH-SOURCED RELATIONSHIP METADATA
@@ -176,11 +176,6 @@ class UserContext:
     # a "Knowledge" bucket in alongside the other dimensions without a second read.
     knowledge_checkins: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
-    # Session tracking
-    session_id: str | None = None
-    session_start: datetime | None = None
-    last_activity: datetime | None = None
-
     # Context metadata
     context_version: str = "3.0"  # Bumped to 3.0 for services layer move
     last_refresh: datetime = field(default_factory=datetime.now)
@@ -202,7 +197,6 @@ class UserContext:
     blocked_task_uids: set[str] | None = field(
         default=None
     )  # RICH-ONLY (see RichUserContext.RICH_ONLY_FIELDS)
-    task_progress: dict[str, float] = field(default_factory=dict)  # uid -> completion %
 
     # Task-Goal relationships (RICH-ONLY — see RichUserContext.RICH_ONLY_FIELDS)
     tasks_by_goal: dict[str, list[str]] | None = field(default=None)  # goal_uid -> task_uids
@@ -226,19 +220,15 @@ class UserContext:
     event_attendance: dict[str, int] = field(default_factory=dict)  # uid -> quality (1-5)
     missed_event_uids: set[str] = field(default_factory=set)
 
-    # Event scheduling: all scheduled (future) events. Nothing writes it.
-    scheduled_event_uids: list[str] = field(default_factory=list)
-
     # Event-Habit relationships
     events_by_habit: dict[str, list[str]] = field(default_factory=dict)  # habit_uid -> event_uids
 
     # =========================================================================
-    # GOAL AWARENESS - Outcomes and milestones
+    # GOAL AWARENESS - Outcomes and progress
     # =========================================================================
     active_goal_uids: list[str] = field(default_factory=list)
     primary_goal_focus: str | None = None
     goal_progress: dict[str, float] = field(default_factory=dict)  # uid -> progress %
-    goal_milestones_completed: dict[str, list[str]] = field(default_factory=dict)
     goal_deadlines: dict[str, date] = field(default_factory=dict)
     completed_goal_uids: set[str] = field(default_factory=set)
 
@@ -328,9 +318,7 @@ class UserContext:
     ku_marked_as_read_uids: set[str] = field(default_factory=set)  # KUs marked as read
     ku_bookmarked_uids: set[str] = field(default_factory=set)  # Bookmarked KUs
 
-    # Learning path tracking: active path step UIDs, and recently mastered KU UIDs (for
-    # momentum). Nothing writes either.
-    learning_path_step_uids: list[str] = field(default_factory=list)
+    # Recently mastered KU UIDs (for momentum). Nothing writes it.
     recently_mastered_uids: set[str] = field(default_factory=set)
 
     # Learning velocity.
@@ -353,7 +341,6 @@ class UserContext:
     mastery_confidence_scores: dict[str, float] = field(default_factory=dict)  # uid -> confidence
 
     ready_to_learn_uids: set[str] = field(default_factory=set)  # Computed from graph pattern
-    prerequisite_counts: dict[str, int] = field(default_factory=dict)  # uid -> prereq count
     # Ku -> the knowledge it REQUIRES_KNOWLEDGE, for each Ku the user has mastered or
     # has in progress (the knowledge statement's reach); rich build only.
     ku_prerequisites: dict[str, set[str]] = field(default_factory=dict)
@@ -365,7 +352,6 @@ class UserContext:
     # Task relationship metadata (from [:DEPENDS_ON], [:BLOCKS] relationships)
     task_blockers: dict[str, list[str]] = field(default_factory=dict)  # task -> blockers
     task_knowledge_applied: dict[str, list[str]] = field(default_factory=dict)  # task -> ku_uids
-    task_goal_associations: dict[str, list[str]] = field(default_factory=dict)  # task -> goal_uids
 
     # Goal progress metadata (from [:REQUIRES_KNOWLEDGE], [:MASTERED] relationships)
     goal_knowledge_required: dict[str, list[str]] = field(default_factory=dict)  # goal -> ku_uids
@@ -376,8 +362,6 @@ class UserContext:
     goal_completion_from_graph: dict[str, float] = field(
         default_factory=dict
     )  # Computed from graph
-
-    goal_supporting_tasks: dict[str, list[str]] = field(default_factory=dict)  # goal -> task_uids
 
     # Habit reinforcement metadata (from [:APPLIES_KNOWLEDGE], [:REQUIRES_HABIT] relationships)
     habit_knowledge_applied: dict[str, list[str]] = field(default_factory=dict)  # habit -> ku_uids
@@ -468,7 +452,6 @@ class UserContext:
     pending_choice_uids: list[str] = field(default_factory=list)  # Choices awaiting decision
     # Recently resolved choices. Nothing writes it.
     resolved_choice_uids: set[str] = field(default_factory=set)
-    choice_outcomes: dict[str, str] = field(default_factory=dict)  # choice_uid -> outcome
 
     # =========================================================================
     # FEEDBACK DOMAIN - Latest activity report reference
@@ -558,10 +541,9 @@ class UserContext:
     preferred_tone: ResponseTone = ResponseTone.FRIENDLY
     preferred_guidance: GuidanceMode = GuidanceMode.DIRECT
 
-    # Current state. Nothing writes these three.
+    # Current state. Nothing writes these two.
     is_overwhelmed: bool = False  # Too many active items
     is_blocked: bool = False  # Blocked by prerequisites
-    needs_review: bool = False  # Has items needing review
 
     # =========================================================================
     # WORKLOAD & CAPACITY
