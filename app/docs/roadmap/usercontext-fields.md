@@ -222,7 +222,7 @@ Each is marked `# STAGED:` too, naming
 | 1 | The fields nothing reads are deleted | The twelve with no production reader: the declaration, the populator line, the extractor's computation and the statement key that feed only it, and the tests that only read it back. | nothing | done #1897 |
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | done #1898 |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
-| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. | row 3 | open |
+| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. Before it is built, read the open question on what the score counts ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6). | row 3 | open |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
@@ -536,6 +536,20 @@ Where the census differs from this ledger as it was written:
    ruled, so the workload counts a weekdays habit on a Sunday.
 5. "`keystone_habits` has no writer" was a registered residual of the
    [habit completion bundle](habit-completion-persistence-bundle.md). It is closed there.
+6. **Measured, and an open question, not a ruling.** The default day is 60 minutes, which the
+   formula reads as four items. With this row a daily habit is an item as a task is, so four
+   daily habits alone, with no task and no event, bring the score to 1.0. Measured on a seeded
+   learner in that state, against the same learner with the habits left out of the score: the
+   score 0.0 to 1.0; the schedule's free minutes in its eight-hour horizon 60 to 0; its energy
+   guess "medium" to "low"; the schedule card leads with the rest recommendation and offers
+   three habits for their streaks, each marked as not fitting the time the user has; the search
+   banner says "You're at your daily capacity (4 active items)"; the Askesis prompt says
+   "Current Workload: 100%". Four active tasks gave the same score, banner and prompt before
+   this row. No live user is in that state: the one with habits has a 300-minute day. The
+   schedule's free minutes take the score's share of the horizon, so a daily habit now takes
+   time from the same horizon the schedule offers it in; the method's docstring says so. What
+   the score should count is raised to Mike. It matters first to row 4, which derives
+   `is_overwhelmed` from a score of 1.0 or more.
 
 **Lesson:** a field written for the first time is the first run of every branch its default kept
 closed. Before this row the only tests that set any of the three built a context by hand for the

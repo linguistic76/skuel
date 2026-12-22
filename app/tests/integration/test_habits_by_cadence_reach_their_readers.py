@@ -301,6 +301,6 @@ async def test_the_schedule_recommends_the_first_three_daily_habits(env: Env) ->
     recommendations = await intelligence.get_schedule_aware_recommendations(max_recommendations=50)
 
     assert recommendations.is_ok, recommendations
-    habits = [rec for rec in recommendations.value if rec.entity_type == "habit"]
+    habits = [rec for rec in recommendations.value if rec.entity_type == EntityType.HABIT.value]
     assert [rec.uid for rec in habits] == context.daily_habits[:3]
     assert {rec.rationale for rec in habits} == {"Maintain your 0-day streak"}
