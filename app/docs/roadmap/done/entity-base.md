@@ -759,13 +759,16 @@ code is, each count read from the models:
 `updated_at`, `metadata`. It names no type, holds no vector, and its methods are true of every
 type. Each field that left is declared on the types that hold one.
 
-**For Mike to run.** `scripts/migrations/entity_base_stored_keys_2026_12.py` takes six keys
-(`domain` where it holds the old default, `content`, `summary`, `word_count`,
-`parent_entity_uid`, `created_by`) off the live nodes of the types whose model no longer holds
-them. With no flag it prints the census and writes nothing; `--confirm` removes and prints the
-census again, which must read 0. No read is broken while it has not run: the model's read skips
-a key it does not declare, and the stored-value census names each one as an undeclared key
-(`./dev stored-value-census`, and the graph-health poller's warning).
+**For Mike to run.** `scripts/migrations/entity_base_stored_keys_2026_12.py` takes five keys
+(`content`, `summary`, `word_count`, `parent_entity_uid`, `created_by`) off the live nodes of
+the types whose model no longer holds them, and the old default (`domain: knowledge`) off
+every node that stores it. With no flag it prints the census and writes nothing; `--confirm`
+removes and prints the census again, which must read 0. No read is broken while it has not
+run. The five keys are skipped by the model's read and named as undeclared keys by the
+stored-value census (`./dev stored-value-census`, and the graph-health poller's warning). The
+old default is another matter: `domain` is still a field and `knowledge` still a member of its
+enum, so the stored-value census reads it as a value like any other, and only the script's own
+census counts it. A clean stored-value census does not say the script has run.
 
 **Questions the rows raised and left.** Each is in the arc's to-do file with what was measured.
 
@@ -774,8 +777,9 @@ a key it does not declare, and the stored-value census names each one as an unde
   holds no `created_by`.
 - `SUBSTANCE_COUNTERS` and `SUBSTANCE_TIMESTAMPS` live in `core/models/curriculum.py`, which no
   longer declares a counter; `Ku` and `PsService` read them there.
-- The category door (`domain`) is on Goal's and Choice's forms only, and the subject-area list
-  it offers holds `finance` and `learning`, which are system areas.
+- The category door (`domain`) is on Goal's and Choice's forms only. It offers the subject
+  areas (`Domain.subject_areas()`), which leave out `finance` and `learning` as system areas:
+  a goal about money takes `business` or none. Whether that list is right is Mike's to say.
 - The vault door's completion row answers no `created_at` for a goal whose node lacks one,
   where the model's read refuses that node (row 10).
 - The vault door reports nothing when two files name one uid, and its prior-status read has no
