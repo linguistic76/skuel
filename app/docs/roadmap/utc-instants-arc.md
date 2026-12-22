@@ -1,6 +1,6 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
-updated: 2026-12-20
+updated: 2026-12-22
 status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud; from PR 3, one local session per row; PR 4 deployed 2026-09-28; PR 5 merged 2026-09-28; PR 6 split, 6a and 6b merged 2026-09-28"
 registered: 2026-09-27
 ruled: 2026-09-27
@@ -1308,8 +1308,14 @@ Codex round 3): `_CompletionMixin.track_habit` (`POST /api/habits/track`) parses
 `TrackHabitRequest` carries — becomes naive midnight, read as UTC: west of UTC that is the
 previous local day, so the completion's day (streaks, the derived adherence's weekday / weekend,
 window and creation-day cuts, and — since HA-2 — `last_completed` as `habit_overdue` reads it, so
-a daily habit tracked that way reads at risk a day early) is a day early. The door has no UI
-caller. A bare day takes the method's own `date` branch
+a daily habit tracked that way reads at risk a day early) is a day early. `POST /api/habits/track`
+has no UI caller, but the parse has one: the calendar's per-day complete door
+(`POST /cal/habit/{uid}/complete`, "Mark Complete" in the item-details modal the calendar and
+the Today page open) reaches it through `CalendarService.record_habit_occurrence`, which hands
+`track_habit` the day as a bare `"YYYY-MM-DD"`. Measured 2026-12-22 through that service method
+on the integration graph: in `America/Vancouver` the completion is stored at the day's UTC
+midnight, the calendar reads the day as pending, and a second call fails; in `UTC` and in
+`Asia/Tokyo` the day reads done and a second call answers the first completion. A bare day takes the method's own `date` branch
 (`local_day_bounds` in the user's zone); a string with a time stays an instant.
 
 **Acceptance:** no `default_factory=datetime.now` remains; a model written and read back carries

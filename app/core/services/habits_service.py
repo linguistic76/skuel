@@ -428,7 +428,11 @@ class HabitsService(
     async def get_at_risk_habits_for_user(
         self, context: UserContext, limit: int = 5
     ) -> Result[list[ContextualHabit]]:
-        """Habits with at-risk streaks, ranked by urgency. For the daily plan P1 slot."""
+        """The user's active habits ranked by priority, which being at risk raises; up to ``limit``.
+
+        The daily plan's first slot reads the ranking and offers the habits in it that
+        are pending today.
+        """
         return await self.planning.get_habit_priorities_for_user(context, limit)
 
     # Scheduling delegations

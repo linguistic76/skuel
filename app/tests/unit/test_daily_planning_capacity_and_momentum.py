@@ -18,6 +18,7 @@ The plan under test is assembled by the real ``DailyPlanningMixin`` over the
 no-op domain services of ``test_daily_planning_domain_stats``.
 """
 
+from datetime import date, datetime, time
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -26,9 +27,12 @@ import pytest
 from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.models.context_types import ContextualHabit, DailyWorkPlan
 from core.models.enums.entity_enums import EntityStatus
+from core.models.enums.habit_enums import CompletionStatus
+from core.models.event.calendar_models import CalendarItem, CalendarItemType
 from core.models.habit.habit import Habit
 from core.models.task.task import Task
 from core.ports.query_types import RichEntityItem
+from core.services.calendar_service import CalendarService
 from core.services.user.user_context_builder import UserContextBuilder
 from core.services.user.user_context_service import UserContextService
 from core.services.user_service import UserService
@@ -48,12 +52,40 @@ def _at_risk_habits(count: int) -> list[ContextualHabit]:
     return [ContextualHabit(uid=f"habit_{n}", title=f"Habit {n}") for n in range(count)]
 
 
+class _EveryHabitPending:
+    """Stands in for the calendar: each of ``habits`` recurs on the day and is not done on it."""
+
+    def __init__(self, habits: list[ContextualHabit]) -> None:
+        self._habits = habits
+
+    async def habit_items_for_day(self, _user_uid: str, day: date) -> Result[list[CalendarItem]]:
+        start = datetime.combine(day, time(9))
+        return Result.ok(
+            [
+                CalendarItem(
+                    uid=f"habit-{habit.uid}",
+                    source_uid=habit.uid,
+                    item_type=CalendarItemType.HABIT,
+                    title=habit.title,
+                    start_time=start,
+                    end_time=start,
+                    occurrence_data={
+                        "date": day.isoformat(),
+                        "status": CompletionStatus.PENDING.value,
+                    },
+                )
+                for habit in self._habits
+            ]
+        )
+
+
 def _planner(available_minutes: int, at_risk_habits: int = 0) -> MockDailyPlanningService:
-    """A planner whose only planned work is ``at_risk_habits`` habits (15 minutes each)."""
+    """A planner whose only planned work is ``at_risk_habits`` habits (15 minutes each),
+    each pending today."""
+    habits = _at_risk_habits(at_risk_habits)
     service = MockDailyPlanningService(context=make_context(available_minutes=available_minutes))
-    service.habits.get_at_risk_habits_for_user = AsyncMock(
-        return_value=Result.ok(_at_risk_habits(at_risk_habits))
-    )
+    service.habits.get_at_risk_habits_for_user = AsyncMock(return_value=Result.ok(habits))
+    service.calendar = cast("CalendarService", _EveryHabitPending(habits))
     return service
 
 

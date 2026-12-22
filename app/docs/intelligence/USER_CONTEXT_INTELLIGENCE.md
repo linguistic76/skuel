@@ -1,7 +1,7 @@
 ---
 related_skills:
 - user-context-intelligence
-updated: 2026-12-10
+updated: 2026-12-22
 ---
 # UserContextIntelligence — the Hub Methods
 
@@ -95,7 +95,7 @@ constructors validate while the method raises `AttributeError`.
 | | `lp` | `LpService.relationships` (`UnifiedRelationshipService`) | no method yet (held for method 2's LP walk) |
 | | `exercises` | `ExerciseService` facade | method 5 (revisions, unsubmitted exercises) |
 | Processing (1) | `report` | `ReportRelationshipService` | method 5 — `get_pending_submissions(pipelines=Pipeline.awaiting_report())`, the plan's `awaiting_report` slot |
-| Temporal (1) | `calendar` | `CalendarService` | method 8 — `event_items_in_range` for the horizon's committed minutes |
+| Temporal (1) | `calendar` | `CalendarService` | method 8 — `event_items_in_range` for the horizon's committed minutes; methods 5 and 8 — `habit_items_for_day`, the habits that recur today and are not done today |
 
 Optional: `zpd_service` (`ZPDOperations`, FULL tier — method 1's first candidate source),
 `vector_search_service` (FULL tier — methods 1 and 5's semantic step: `learning_aware_search`
@@ -145,9 +145,10 @@ What `build_rich()` reads, and why a new read is a new `RICH_CONTEXT_STATEMENTS`
 ## The flagship: the daily plan (method 5)
 
 `get_ready_to_work_on_today(prioritize_life_path=True, respect_capacity=True)` fills its slots
-in a fixed order — at-risk habits, today's events, pending revisions, unsubmitted exercises,
-entries awaiting a report (named, no minutes), tasks, daily habits, learning, goals, decisions,
-principles — accumulating `estimated_time` and, under `respect_capacity`, skipping a
+in a fixed order — habits (the first three pending today, in the facade's ranking of every
+active habit), today's events, pending revisions, unsubmitted exercises, entries awaiting a
+report (named, no minutes), tasks, daily habits (pending today and not already named),
+learning, goals, decisions, principles — accumulating `estimated_time` and, under `respect_capacity`, skipping a
 capacity-checked item that would push the total past `context.available_minutes_daily`. The
 learning slot takes the first source that answers: the ZPD assessment's top three **learn**
 actions (`top_recommended_actions(3, action_type="learn")` — filtered before the cut, so three
@@ -155,6 +156,18 @@ blocking gaps at `UNBLOCK_PRIORITY` cannot empty the slot; an unblock target is 
 learning), vector search of the Ku index, `ps.get_ready_to_learn_for_user`; a candidate's minutes come from
 `context.estimated_minutes(uid, default)` (a path step in progress answers with its own
 estimate). A slot whose read fails contributes nothing; the plan is still `Result.ok`.
+
+**A habit is offered only when it is due today and not done today.** The plan's two habit
+slots, and method 8's two habit items (the at-risk habits and the daily ones), keep only the
+habits the calendar says recur on the user's day and are not done on it: one
+`calendar.habit_items_for_day(user_uid, today_in(current_zone()))` per call, read through
+`pending_habit_uids` (`core/models/event/calendar_models.py`), and none for a user with no
+habit to offer. Which cadence recurs on a day, where a habit begins and ends and what counts
+as done are `CalendarService`'s to decide and are restated nowhere: a weekly, biweekly or
+monthly habit is offered on its own day only, and a habit of a cadence the calendar projects
+no occurrence for is not offered by either method. When that read fails the plan offers no
+habit, logs a warning and is still `Result.ok`; method 8 fails its answer, as it does when
+its events read fails.
 
 `prioritize_life_path` changes one clause of the rationale, not the selection. Warnings, the
 domain-health checks over `filtered_providers`, the momentum signals and the ADR-059 engagement

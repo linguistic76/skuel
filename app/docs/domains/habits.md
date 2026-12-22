@@ -285,7 +285,9 @@ Unlike deadline-based domains (Goals, Events, Choices), Habits use **backwards-l
 **Methods using this logic:**
 - `_is_habit_due_in_window()` — used by the `get_upcoming()` override
 - `_is_habit_overdue()` — used by the `get_overdue()` override
-- `get_user_due_today()` — standalone method for daily planning
+- `get_user_due_today()` — the read behind `GET /api/habits/due-today`. The daily plan and
+  the schedule-aware recommendations do not use it: they offer a habit by the calendar's rule
+  for the day (`CalendarService.habit_items_for_day`)
 
 **Never-completed habits** are always considered due. Unknown frequencies default to daily.
 
