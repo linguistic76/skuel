@@ -277,8 +277,6 @@ class _ContextPlanningMixin:
 
         Considers:
         - User capacity (available_minutes_daily)
-        - Energy level (current_energy_level)
-        - Workload (current_workload_score)
         - Life path alignment (if prioritize_life_path=True)
 
         Args:

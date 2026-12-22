@@ -281,7 +281,9 @@ def _compute_domain_stats_from_context(context: UserContext) -> DomainStatsAggre
             1 for uid in context.upcoming_event_uids if uid in context.today_event_uids
         ),  # Simplified
         this_month=len(context.upcoming_event_uids),  # Simplified
-        attended=sum(context.event_attendance.values()),
+        # No context field holds the user's completed events, whose count this is:
+        # /docs/roadmap/usercontext-fields.md, row 6
+        attended=0,
     )
 
     # Choices, Principles, Journals, Finance - simplified defaults

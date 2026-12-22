@@ -1,6 +1,6 @@
 ---
 title: Context-First Relationship Pattern
-updated: 2026-10-10
+updated: 2026-12-22
 category: patterns
 related_skills:
 - neo4j-cypher-patterns
@@ -270,7 +270,7 @@ def from_entity_and_context(
 
 **Standard scoring path:** Readiness from prerequisite knowledge/tasks, relevance from goal alignment, urgency from deadline + overdue status, priority from 3D weighted sum.
 
-**Additional fields populated:** `can_start` (readiness >= 0.7), `is_overdue` (uid in `context.overdue_task_uids`), `is_milestone` (uid in `context.milestone_tasks`), `contributes_to_goals`, `applies_knowledge`, `blocking_reasons`.
+**Additional fields populated:** `can_start` (readiness >= 0.7), `is_overdue` (uid in `context.overdue_task_uids`), `contributes_to_goals`, `applies_knowledge`, `blocking_reasons`.
 
 **Call sites (4):**
 - `tasks_planning_service.get_task_dependencies_for_user()` — default weights

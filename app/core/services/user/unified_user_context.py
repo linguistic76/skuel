@@ -73,7 +73,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeGuard
 
 from core.models.enums import (
     Domain,
-    EnergyLevel,
     GuidanceMode,
     LearningLevel,
     Personality,
@@ -200,7 +199,6 @@ class UserContext:
 
     # Task-Goal relationships (RICH-ONLY — see RichUserContext.RICH_ONLY_FIELDS)
     tasks_by_goal: dict[str, list[str]] | None = field(default=None)  # goal_uid -> task_uids
-    milestone_tasks: list[str] = field(default_factory=list)
 
     # Task scheduling
     overdue_task_uids: list[str] = field(default_factory=list)
@@ -217,7 +215,6 @@ class UserContext:
     today_event_uids: list[str] = field(default_factory=list)
 
     # Event participation
-    event_attendance: dict[str, int] = field(default_factory=dict)  # uid -> quality (1-5)
     missed_event_uids: set[str] = field(default_factory=set)
 
     # Event-Habit relationships
@@ -530,7 +527,6 @@ class UserContext:
     # USER PREFERENCES & STATE
     # =========================================================================
     learning_level: LearningLevel = LearningLevel.INTERMEDIATE
-    current_energy_level: EnergyLevel | None = None
     preferred_time: TimeOfDay = TimeOfDay.ANYTIME
     available_minutes_daily: int = 60
 

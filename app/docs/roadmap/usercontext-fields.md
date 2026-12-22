@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-22
-status: "open — rows 0 and 1 done (#1896, #1897); row 2 next"
+status: "open — rows 0, 1 and 2 done (#1896, #1897, #1898); row 3 next"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Row 2 is next. One pull request per row
+**Status:** open. Row 3 is next. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -96,8 +96,10 @@ What the rulings make of the 84 that are not live:
 | Held for a design already owed | 8 |
 | Identity, kept (`username`, `email`, `user_role`: copied off the User the build holds) | 3 |
 
-When the arc ends the class holds 146 fields: 94 with a writer and a reader, 2 internal, 47
-staged or held, 3 identity.
+When the arc ends the class holds 147 fields: 146 of the 161 (94 with a writer and a reader, 2
+internal, 47 staged or held, 3 identity) and one the census did not count, `completed_event_uids`,
+which row 6 adds because "attended" is the count of completed events and no field of the 161
+carries them ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2).
 
 ## Every field that is not already live
 
@@ -120,8 +122,8 @@ finds a meaning cannot be built as written stops and asks.
 | `prerequisite_counts` | 0 | 1 | the size of each set in `ku_prerequisites` |
 | `task_goal_associations` | 0 | 1 | `tasks_by_goal`, turned around |
 | `goal_supporting_tasks` | 0 | 1 | `tasks_by_goal`, read from the goal's side over a wider window ([§ Row 1, measured](#row-1-measured-2026-12-22-1897), 1) |
-| `current_energy_level` | 6 | 2 | ruled unnecessary; the schedule keeps its guess from the time of day and the workload |
-| `event_attendance` | 1 | 2 | no attendance quality is stored; "attended" is the count of completed events |
+| `current_energy_level` | 6 | 2 | ruled unnecessary; the schedule keeps its guess from the workload score ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 1) |
+| `event_attendance` | 1 | 2 | no attendance quality is stored; "attended" is the count of completed events, which arrives with row 6 ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2) |
 | `milestone_tasks` | 1 | 2 | no task carries a milestone mark; milestones belong to goals |
 
 ### Given a writer (19)
@@ -218,11 +220,11 @@ Each is marked `# STAGED:` too, naming
 |---|---|---|---|---|
 | 0 | The ledger, and the staged marks | This ledger is tracked. Each of the 47 staged or held fields carries a `# STAGED:` comment naming the roadmap file that says what it waits on. Two case files are written: the staged context fields with the door each waits on, and the per-domain progress design. The class docstring stops saying every field is populated. No behaviour changes. | nothing | done #1896 |
 | 1 | The fields nothing reads are deleted | The twelve with no production reader: the declaration, the populator line, the extractor's computation and the statement key that feed only it, and the tests that only read it back. | nothing | done #1897 |
-| 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | open |
+| 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | done #1898 |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | open |
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. | row 3 | open |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
-| 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. | nothing | open |
+| 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
 | 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
@@ -345,6 +347,74 @@ Where the census differs from this ledger as it was written:
 **Lesson:** "the same as" in a deletion table is a claim about reach as well as shape. Two maps
 of one edge are equal only where the two matches that fill them have the same window; read both
 predicates before a row leans on one field standing in for another.
+
+## Row 2, measured (2026-12-22, #1898)
+
+`main` was at `05f8d8b22`.
+
+- **The type probe, repeated for the three at once:** nine typed accesses in five files: eight
+  reads (`current_energy_level` six, `event_attendance` one, `milestone_tasks` one) and one keyword
+  argument, in an integration test that built a context with an energy level and asserted nothing
+  on it. No write: none of the three had a writer. A control, `task_priorities` stripped beside
+  the three, showed its four readers. A scan of the tracked Python for the three names as string
+  constants, keyword arguments and computed-name `getattr` found the same sites and no other;
+  `milestone_tasks` in the goal task generator is that service's own flag, method and local
+  variable.
+- **The class holds 146 fields.** The 20 `# STAGED:` marks cover the same 47.
+- **What each reader answered, and answers:**
+
+  | Reader | Door | Before, for every user | After |
+  |---|---|---|---|
+  | the schedule's energy guess | `GET /insights/hub/{question}`, the schedule card | the guess: the field's branch was never taken | the same guess |
+  | the dashboard's `capacity` map | `GET /api/context/dashboard` | `energy_level: ""` | no `energy_level` key |
+  | the summary's `key_metrics` map | `GET /api/context/analysis`, and `GET /api/context/health` as `metrics` | `energy_level: "unknown"` | no `energy_level` key |
+  | the profile-hub stats' `attended` | none | 0 | 0, a constant (2 below) |
+  | a contextual task's `is_milestone` | none: no route returns a contextual task | `False`, and `to_dict` emitted the key | the field and the key are gone |
+
+  Nothing read the key in any of the three responses: no page, no script, no test.
+  `DashboardCapacityInfo` and `KeyMetrics` lose `energy_level` with it.
+- **The tests:** each of the three maps is held to its exact keys, and so is what a contextual
+  task adds to the base map. All four failed on `05f8d8b22`, each on the one extra key. The energy
+  guess is pinned at its boundary (0.7 is "medium", 0.71 is "low"); the pin passed before the
+  change, since nothing changes for a real context, and was made to fail once by moving the
+  threshold to 0.8.
+- **No reader sees a difference but the three responses:** each of the three live users' rich
+  contexts was built read-only before the change and after it. Every surviving field but
+  `last_refresh`, 145 of them, is equal by exact value. Each user's energy guess ("medium"),
+  schedule recommendations and profile-hub event stats are the same before and after.
+
+Where the census differs from this ledger as it was written:
+
+1. The Deleted table said the schedule keeps its guess "from the time of day and the workload".
+   The guess reads the workload score alone: "low" above 0.7, otherwise "medium". The time of day
+   enters the schedule elsewhere, in what a learning candidate requires and in how well a candidate
+   fits the slot. The cell now says what the guess reads, and so does the method's own comment,
+   which had the same words.
+2. "Attended is the count of completed events" could not be built in this row: no context field
+   carries completed events, at either depth. The standard build, which the profile-hub stats
+   read, matches only events dated today or later and returns two uid lists with no status. The
+   rich build holds the window's events as models, so it can count the completed ones inside the
+   window and none before it. Tasks and goals have `completed_task_uids` and `completed_goal_uids`
+   at both depths; events have no counterpart. The live count of completed events is 0, 0 and 0
+   (one user owns five events, all scheduled). So this row deletes `event_attendance` and leaves
+   `attended` a constant 0, as the choice and journal stats beside it are, and the count is
+   recorded for row 6, which already has to read events dated before today for
+   `missed_event_uids`. That is a decision made while the row was built, on Mike's behalf, not a
+   ruling of his. It adds a field the census did not count, so the class ends the arc at 147.
+3. The row named the context APIs that drop the energy key as two. There are three doors: the
+   health view's `metrics` is the summary's `key_metrics` map.
+4. Three things went with the fields: `ContextualTask.is_milestone` and its `to_dict` key (one
+   setter and no reader; the one caller of that `to_dict` has no caller), the two TypedDict keys,
+   and the `EnergyLevel` import in the class file. The enum stays: `User.preferences.energy_pattern`
+   uses it.
+5. One docstring said the daily plan considers the user's energy level and workload score, and
+   another that it plans under energy constraints. It reads neither: the daily plan's own
+   docstring names both as the schedule's inputs. The two docstrings now leave them out.
+
+**Lesson:** a ruling that says what a number is names a meaning, not a carrier. Before a deleted
+field's reader is pointed at "the count of X", find the field that holds X at the depth that
+reader reads at. Where there is none, the count is a writer's work, and it belongs to the row
+that already reads those nodes.
 
 ## Left out, on purpose
 

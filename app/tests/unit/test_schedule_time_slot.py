@@ -9,6 +9,9 @@ hour↔slot mapping. The scorer then has a verdict for every slot ``TimeOfDay`` 
 
 The free time the recommendations are ranked against comes from the calendar: the
 user's events in the horizon take the minutes they overlap it, an overlap counted once.
+
+The energy a candidate is matched against is a guess from the user's workload score:
+"low" above 0.7, "medium" otherwise.
 """
 
 from datetime import date, datetime, time, timedelta
@@ -102,6 +105,20 @@ class TestTheSlot:
     ) -> None:
         with _at(hour):
             assert _schedule()._get_current_time_slot() is slot
+
+
+class TestTheEnergyGuess:
+    @pytest.mark.parametrize(
+        ("workload", "energy"),
+        [(0.0, "medium"), (0.7, "medium"), (0.71, "low"), (1.0, "low")],
+    )
+    def test_energy_is_low_above_a_workload_of_seven_tenths(
+        self, workload: float, energy: str
+    ) -> None:
+        schedule = _schedule()
+        schedule.context.current_workload_score = workload
+
+        assert schedule._assess_current_energy() == energy
 
 
 def _fit(entity_type: str, slot: TimeOfDay) -> float:

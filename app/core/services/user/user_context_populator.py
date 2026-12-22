@@ -550,15 +550,9 @@ class UserContextPopulator:
         The :User node stores preferences as a JSON-string blob (the
         ``preferences`` property, written by ``to_neo4j_node`` and ``to_neo4j_patch``), and
         ``from_neo4j_node`` is the ONE parser of that blob — so the builder
-        hands the already-parsed ``UserPreferences`` here. This replaced flat
-        node-property reads (``available_minutes``, ``energy_level``, ...)
-        that matched no writer and left every context at defaults (July 2026).
+        hands the already-parsed ``UserPreferences`` here.
 
         NOT populated from preferences (context defaults stand):
-        - ``current_energy_level`` — the blob carries ``energy_pattern`` (a
-          time-of-day → expected-energy map), not a current-state scalar, and
-          no writer for a scalar exists anywhere. Deriving "current" energy
-          from the pattern is a product decision, not a wiring fix.
         - ``preferred_personality`` / ``preferred_tone`` /
           ``preferred_guidance`` — not ``UserPreferences`` fields, written
           nowhere and read by no production code (staged:
