@@ -3,13 +3,16 @@ The Analytics page's goal numbers, from the real doors to the page
 =================================================================
 
 ``GET /ui/analytics/view?analytics_domain=goals`` shows four numbers about the goals
-whose target date falls in the picked period and that are not completed or cancelled:
+in the picked period that are in play (``core/services/analytics/period.py`` says which
+goals a period holds):
 
-    Active Goals    how many there are
-    On Track        the ones still pursued that the pace rule does not call at risk
-    At Risk         the ones still pursued that are behind the share of their time used,
-                    or past their target date (``core/models/goal/pace.py``)
+    Active Goals    the ones whose status is active
+    On Track        the ones the pace rule does not call at risk
+    At Risk         the ones behind the share of their time used, or past their target
+                    date (``core/models/goal/pace.py``)
     Avg Progress    the mean of each one's own progress, as a percent
+
+A paused goal is in the last three and is not under Active Goals.
 
 Three learners, each seeded at the real create door forty days before one Wednesday and
 read on that Wednesday at noon:
@@ -17,7 +20,7 @@ read on that Wednesday at noon:
     goals     one goal per state (``GOALS``): a goal runs from the seeding day to forty
               days after the Wednesday unless its row says otherwise, so half of its
               time is used
-    undated   two active goals with no target date
+    undated   an ongoing goal (a start date, no target date) and a goal with no dates
     empty     nothing
 
 The same figures leave through the monthly life review
@@ -50,7 +53,6 @@ from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
-    from pathlib import Path
 
     import httpx
 
@@ -82,10 +84,12 @@ GOALS: dict[str, dict[str, Any]] = {  # boundary: a seed's dates, percent and st
     "archived": {"progress": 40, "move": EntityStatus.ARCHIVED.value},
     "achieved": {"target": WEDNESDAY - DAY, "progress": 80, "move": EntityStatus.COMPLETED.value},
     "cancelled": {"progress": 40, "move": EntityStatus.CANCELLED.value},
+    # Begins thirty days after the Wednesday: in February, and in no period before it.
+    "starts_in_february": {"start": WEDNESDAY + 30 * DAY},
 }
-# What the page counts over a period that holds every seeded date: a target date in
-# the period, and neither completed nor cancelled.
-COUNTED = set(GOALS) - {"no_target", "achieved", "cancelled"}
+# The goals in play over a period that holds every seeded date. The archived and the
+# cancelled goal are in no period; the achieved one is the period's completion.
+IN_PLAY = set(GOALS) - {"archived", "achieved", "cancelled"}
 AT_RISK = {
     "three_points_behind",
     "untouched",
@@ -94,19 +98,21 @@ AT_RISK = {
     "no_start_date_passed",
     "paused",
 }
-ON_TRACK = {"ahead", "exact", "nearly_done", "two_thirds_by_tally"}
-# The archived goal is counted and averaged, and is neither.
-SET_ASIDE = {"archived"}
-# The goals whose target date is in January 2027, the Wednesday's month.
-DUE_IN_JANUARY = {
+ON_TRACK = {
+    "ahead",
+    "exact",
+    "nearly_done",
     "two_thirds_by_tally",
-    "due_today_half_done",
-    "date_passed_half_done",
-    "no_start_date_passed",
+    "no_target",
+    "starts_in_february",
 }
+# In play and not under Active Goals.
+NOT_ACTIVE = {"paused"}
+# The goals in play in January 2027, the Wednesday's month: every one that has begun.
+IN_PLAY_IN_JANUARY = IN_PLAY - {"starts_in_february"}
 UNDATED: dict[str, dict[str, Any]] = {  # boundary: a seed's dates and percent
-    "first": {"target": None, "progress": 30},
-    "second": {"start": None, "target": None},
+    "ongoing": {"target": None, "progress": 30},
+    "no_dates": {"start": None, "target": None},
 }
 
 USERS = ["goals", "undated", "empty"]
@@ -147,17 +153,11 @@ def _travel(instant: datetime) -> time_machine.travel:
 
 
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
-async def env(
-    skuel_app: FastHTMLApp, in_the_default_zone: None, tmp_path_factory: pytest.TempPathFactory
-) -> AsyncIterator[Env]:
+async def env(skuel_app: FastHTMLApp, in_the_default_zone: None) -> AsyncIterator[Env]:
     services = skuel_app.state.services
     uids: dict[str, dict[str, str]] = {name: {} for name in USERS}
     seeds = (("goals", GOALS), ("undated", UNDATED))
-    # The goal moved to completed below saves a report file: under the run's own directory.
-    reports: Path = tmp_path_factory.mktemp("analytics_reports")
     async with AsyncExitStack() as stack:
-        environment = stack.enter_context(pytest.MonkeyPatch.context())
-        environment.setattr(services.analytics, "report_dir", reports)
         with _travel(datetime.combine(SEEDED, time(12), tzinfo=ZONE)):
             clients = {
                 name: await stack.enter_async_context(
@@ -235,9 +235,9 @@ async def test_the_premise_each_goal_is_stored_as_the_module_says(env: Env) -> N
         assert goal.progress_percentage == expected, name
 
 
-async def test_the_premise_the_states_cover_every_counted_goal_once() -> None:
-    assert AT_RISK | ON_TRACK | SET_ASIDE == COUNTED
-    assert len(AT_RISK) + len(ON_TRACK) + len(SET_ASIDE) == len(COUNTED)
+async def test_the_premise_the_states_cover_every_goal_in_play_once() -> None:
+    assert AT_RISK | ON_TRACK == IN_PLAY
+    assert len(AT_RISK) + len(ON_TRACK) == len(IN_PLAY)
 
 
 # --------------------------------------------------------------------------------------
@@ -250,37 +250,45 @@ async def test_the_page_shows_each_goals_own_progress_and_pace_verdict(env: Env)
 
     assert numbers == {
         "Active Goals": "11",
-        "On Track": "4",
+        "On Track": "6",
         "At Risk": "6",
-        "Avg Progress": "50.2%",
+        "Avg Progress": "46.9%",
     }
-    # The archived goal is counted and is in neither group: the two sum to one less.
-    assert (len(COUNTED), len(ON_TRACK), len(AT_RISK)) == (11, 4, 6)
-    assert _mean_percent(COUNTED) == 50.2
+    # Twelve goals in play, the paused one paced and averaged and not under Active Goals.
+    assert (len(IN_PLAY), len(IN_PLAY - NOT_ACTIVE)) == (12, 11)
+    assert (len(ON_TRACK), len(AT_RISK)) == (6, 6)
+    assert _mean_percent(IN_PLAY) == 46.9
 
 
-async def test_the_page_for_this_month_counts_the_goals_due_in_it(env: Env) -> None:
+async def test_the_page_for_this_month_counts_the_goals_that_have_begun(env: Env) -> None:
+    """A goal is in January whatever its target date, once it has begun and while it is
+    in play: the goal whose date passed on Tuesday and the one due in February alike. The
+    goal that begins in February is not."""
     numbers = await _page_numbers(env, "goals", "period=month_current")
 
     assert numbers == {
-        "Active Goals": "4",
-        "On Track": "1",
-        "At Risk": "3",
-        "Avg Progress": "54.2%",
+        "Active Goals": "10",
+        "On Track": "5",
+        "At Risk": "6",
+        "Avg Progress": "51.2%",
     }
-    assert ON_TRACK.intersection(DUE_IN_JANUARY) == {"two_thirds_by_tally"}
-    assert _mean_percent(DUE_IN_JANUARY) == 54.2
+    assert len(IN_PLAY_IN_JANUARY - NOT_ACTIVE) == 10
+    assert len(ON_TRACK & IN_PLAY_IN_JANUARY) == 5
+    assert _mean_percent(IN_PLAY_IN_JANUARY) == 51.2
 
 
-async def test_a_goal_with_no_target_date_is_in_no_period(env: Env) -> None:
-    numbers = await _page_numbers(env, "undated", EVERY_DATE)
-
-    assert numbers == {
-        "Active Goals": "0",
-        "On Track": "0",
-        "At Risk": "0",
-        "Avg Progress": "0.0%",
-    }
+async def test_an_ongoing_goal_is_in_the_period_and_a_goal_with_no_dates_is_in_none(
+    env: Env,
+) -> None:
+    """The learner's two goals: one started forty days ago with no target date, which is
+    never behind its pace, and one with neither date."""
+    for period in (EVERY_DATE, "period=month_current", "period=week_current"):
+        assert await _page_numbers(env, "undated", period) == {
+            "Active Goals": "1",
+            "On Track": "1",
+            "At Risk": "0",
+            "Avg Progress": "30.0%",
+        }, period
 
 
 async def test_a_learner_with_no_goals_reads_zeros(env: Env) -> None:
@@ -298,13 +306,14 @@ async def test_the_pages_markdown_carries_the_same_figures(env: Env) -> None:
     page = await env.clients["goals"].get(f"/ui/analytics/view?analytics_domain=goals&{EVERY_DATE}")
 
     assert page.status_code == 200, page.text[:300]
+    # One goal achieved of the thirteen in the period: the twelve in play and it.
     for line in (
         "- **Total Active**: 11",
         "- **Total Completed**: 1",
-        "- **On Track Count**: 4",
+        "- **On Track Count**: 6",
         "- **At Risk Count**: 6",
-        "- **Avg Progress Percentage**: 50.2",
-        "- **Completion Rate**: 8.3",
+        "- **Avg Progress Percentage**: 46.9",
+        "- **Completion Rate**: 7.7",
     ):
         assert line in page.text, line
 
@@ -321,11 +330,12 @@ async def test_the_monthly_life_review_answers_the_same_figures(env: Env) -> Non
 
     assert answered.status_code == 200, answered.text[:300]
     review = answered.json()
+    # January: the eleven goals in play that have begun, and the one achieved on the 6th.
     assert review["goal_progress_analysis"] == {
-        "on_track": 1,
-        "at_risk": 3,
-        "avg_progress": 54.2,
-        "completion_rate": 20.0,
+        "on_track": 5,
+        "at_risk": 6,
+        "avg_progress": 51.2,
+        "completion_rate": 8.3,
     }
-    assert review["monthly_trends"]["completion_trends"]["goals"] == 54.2
-    assert "Goal progress: 54.2%. On track: 1, At risk: 3." in review["summary"]
+    assert review["monthly_trends"]["completion_trends"]["goals"] == 51.2
+    assert "Goal progress: 51.2%. On track: 5, At risk: 6." in review["summary"]

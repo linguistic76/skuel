@@ -96,13 +96,15 @@ def __init__(
 - Query individual services for raw data
 - Calculate completion rates, totals, averages
 
+**In the period:** each of the six Activity metric functions reads everything the user owns of its type (the facade's whole-set read: `get_user_tasks`, `get_user_goals` …, never a page of 100) and keeps the things in the picked period. What a period holds is one rule, stated in the docstring of `core/services/analytics/period.py` (a thing is in a period when its life overlaps it); read it there. Each function names its type's dates where it calls `standing_in_period`, and the lines below say which dates those are.
+
 **Metrics by Domain:**
-- **Tasks:** completion_rate, overdue_count, priority_distribution, avg_completion_time_days
-- **Habits:** current_streaks, consistency_score, completion_rate
-- **Goals:** total_active, total_completed, on_track_count, at_risk_count, avg_progress_percentage, completion_rate — over the goals whose target date falls in the period and that are not completed or cancelled (a goal with no target date is in no period). Each figure reads the goal: `avg_progress_percentage` is the mean of `Goal.calculate_progress()` as a percent; `at_risk_count` is the one pace rule (`core/models/goal/pace.py::goal_at_risk`: behind the share of its time already used, or past its target date, as of today in the user's zone); `on_track_count` is every other goal still pursued, a paused one included. An archived or failed goal the read returns is counted and averaged and is in neither group, so the two can sum to less than `total_active`.
-- **Events:** total_count, completion_rate, time_distribution, total_hours_scheduled
-- **Choices:** total_count, domain_distribution, decision_quality_avg
-- **Principles:** total_principles, active_principles, avg_strength, alignment_score
+- **Tasks:** total_count, completed_count, in_progress_count, pending_count, overdue_count, completion_rate, priority_distribution, avg_completion_time_days — a task begins on its `scheduled_date`, else its `due_date`; the completed figures count the tasks whose `completion_date` is in the period.
+- **Habits:** total_active, current_streaks, best_streaks, consistency_rate, completion_rate — over the habits in play that have begun (`inception_day`: `started_at`, else the day made). `total_active` counts the ones whose status is active (`Habit.is_active`); a paused habit keeps its streaks and its adherence.
+- **Goals:** total_active, total_completed, on_track_count, at_risk_count, avg_progress_percentage, completion_rate — a goal begins on its `start_date`, else its `target_date`. The pace and progress figures are over the goals in play: `avg_progress_percentage` is the mean of `Goal.calculate_progress()` as a percent; `at_risk_count` is the one pace rule (`core/models/goal/pace.py::goal_at_risk`: behind the share of its time already used, or past its target date, as of today in the user's zone); `on_track_count` is every other one. `total_active` counts the ones whose status is active (`Goal.is_active`), so a paused or draft goal is paced and is not under it. `total_completed` counts the goals whose `achieved_date` is in the period, and `completion_rate` is their percent of every goal in the period.
+- **Events:** total_count, upcoming_count, completed_count, cancelled_count, total_hours_scheduled, events_by_type — the events dated in the period, whatever their status. Hours add each event's `duration_minutes`, or its start to its end when no duration is stored.
+- **Choices:** total_choices, choices_by_domain, decision_quality_avg — a choice is in from the day it was made until it is decided. `decision_quality_avg` is the mean of `Choice.get_decision_quality_score()` over the choices decided in the period (`Choice.is_decided`), and `None` when none was: the report shows no number.
+- **Principles:** total_principles, active_principles, avg_strength, principles_by_category, alignment_score — a principle is in from its `adopted_date`, else the day it was made. `active_principles` counts the ones in play, a paused principle among them (as the Principles list groups it), so it equals `total_principles`.
 - **Knowledge:** substance_scores, mastery_levels, review_recommendations — **all per-learner.** Selection travels over the learner's engagement edges (curriculum is ownerless), and magnitudes come from their own six activity channels via `core/services/knowledge/user_substance.py`, never from `PathStep.substance_score()`, which is corpus-global. `review_recommendations` replaced the old `decay_warnings` key: it is a personal review list, not a decay prediction, and carries no days-until field because there is no personal clock to predict from — see `knowledge_substance_philosophy.md` § Ruling.
 - **Curriculum:** active / completed learning paths, mastered / remaining steps, current_focus (`CurriculumProgressMetrics`). Two reads: the learner's paths with their steps (`LpService.list_user_paths` — enrolled or authored) and the learner's mastered set (`UserProgressService.get_mastered_uids`). A path is completed when it has steps and every one is mastered; step counts are distinct across the learner's paths. A failed read fails the metric — it never reads as zero.
 - **Submissions:** reflection_frequency, theme_analysis, metacognition_score
@@ -185,9 +187,10 @@ The dashboard (`/ui/analytics`) offers each member in its domain picker and each
 Domain Services (Source of Truth)
     ↓ read
 AnalyticsMetricsService
-    ↓ queries — one read per domain, the same method on each facade
+    ↓ queries — one read per domain: everything the user owns of that type
 {Tasks,Habits,Goals,Events,Choices,Principles}Service
-    .get_user_items_in_range(user_uid, start_date, end_date, include_completed=True)
+    .get_user_tasks(user_uid) … .get_user_principles(user_uid)
+    ↓ keep the things in the period (core/services/analytics/period.py)
     ↓ aggregate
 Statistical Metrics Dict
     ↓ format
@@ -363,12 +366,12 @@ Analytics doesn't have external API validation models — generated internally o
 
 | Service | Data Provided | Query Method |
 |---------|---------------|--------------|
-| TasksService | Task completions, statuses | `get_user_items_in_range(user_uid, dates)` |
-| HabitsService | Habit streaks, completions | `get_user_items_in_range(user_uid, dates)` |
-| GoalsService | Goal progress, milestones | `get_user_items_in_range(user_uid, dates)` |
-| EventsService | Event completions, schedules | `get_user_items_in_range(user_uid, dates)` |
-| ChoicesService | Decisions, outcomes | `get_user_items_in_range(user_uid, dates)` |
-| PrincipleService | Principle strength, alignment | `get_user_items_in_range(user_uid, dates)` |
+| TasksService | Task completions, statuses | `get_user_tasks(user_uid)` |
+| HabitsService | Habit streaks, adherence | `get_user_habits(user_uid)`, `get_adherence_rates(habits)` |
+| GoalsService | Goal progress, pace | `get_user_goals(user_uid)` |
+| EventsService | Event completions, schedules | `get_user_events(user_uid)` |
+| ChoicesService | Decisions, outcomes | `get_user_choices(user_uid)` |
+| PrinciplesService | Principle strength, alignment | `get_user_principles(user_uid)` |
 | ContentEnrichment | Submission reflection patterns | Direct submission node query |
 | PsService | The learner's engaged knowledge | `find_engaged_steps_in_window`, `count_engaged_knowledge`, `get_user_substance_scores` |
 | LpService | The learner's paths and their steps | `list_user_paths(user_uid, limit)` |

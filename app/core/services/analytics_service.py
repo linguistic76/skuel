@@ -48,6 +48,9 @@ from core.utils.uid_generator import UIDGenerator
 
 logger = get_logger(__name__)
 
+#: What a report's markdown shows for a figure with nothing to measure in the period.
+NO_FIGURE = "—"
+
 
 class AnalyticsService:
     """
@@ -572,7 +575,9 @@ class AnalyticsService:
                     lines.append(f"- **{sub_key}**: {sub_value}")
                 lines.append("")
             else:
-                lines.append(f"- **{key.replace('_', ' ').title()}**: {value}")
+                # ``None`` is a figure with nothing to measure in the period.
+                shown = NO_FIGURE if value is None else value
+                lines.append(f"- **{key.replace('_', ' ').title()}**: {shown}")
 
         lines.append("")
         lines.append("---")

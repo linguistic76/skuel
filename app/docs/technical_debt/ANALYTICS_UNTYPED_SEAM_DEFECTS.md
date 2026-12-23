@@ -1,6 +1,6 @@
 ---
 title: Analytics Untyped-Seam Defects
-updated: 2026-12-14
+updated: 2026-12-23
 status: resolved
 category: technical-debt
 tags: [analytics, error-handling, result, technical-debt, types]
@@ -9,10 +9,12 @@ related: [RETURN_VALUE_ERRORS_ANALYSIS.md, ERROR_HANDLING.md]
 
 # Analytics Untyped-Seam Defects
 
-**Status**: ✅ RESOLVED (2026-08-12)
-**Defect count**: 8 (1 reported, 5 found by fixing it, 2 more by Codex on #1032)
-**Surfaces affected**: every cross-layer analytics report; three single-domain reports
-**Guard**: `tests/unit/test_weekly_life_summary_composition.py`
+**Status**: ✅ RESOLVED (2026-08-12 for the first eight; the last two 2026-12-23)
+**Defect count**: 10 (1 reported, 5 found by fixing it, 2 more by Codex on #1032, 2 that
+returned a constant and were found by reading the Analytics page's figures)
+**Surfaces affected**: every cross-layer analytics report; four single-domain reports
+**Guard**: `tests/unit/test_weekly_life_summary_composition.py`; for the last two,
+`tests/unit/services/test_analytics_in_the_period.py`
 
 ## Overview
 
@@ -81,6 +83,8 @@ service and the aggregator.
 | 6 | `calculate_task_metrics` | `AttributeError: 'Task' object has no attribute 'completed_at'` | user holds ≥1 completed task |
 | 7 | `_correlate_knowledge_activities` | names a `top_substance_driver` on a week with no activity | zero activity |
 | 8 | `calculate_event_metrics` | a completed future event counts in both `upcoming` and `completed` | future-dated COMPLETED event |
+| 9 | `calculate_choice_metrics` | `decision_quality_avg` is 0.0 for every user | any call |
+| 10 | `calculate_choice_metrics` | `choices_reviewed_count` (the page's "Reviewed" tile) is 0 for every user | any call |
 
 Defects 7–8 were found by Codex on #1032 **after** the first six were fixed — see
 [Two the fix itself introduced](#two-the-fix-itself-introduced).
@@ -188,14 +192,39 @@ now leaves out a cancelled event as well as a completed one (any terminal status
 the metric reads the same `status.is_terminal()` — a second rule here is how the two
 drift apart in the first place.
 
+## Two that raised nothing
+
+Defects 1 to 6 raised, which is how they were found. These two returned a constant,
+so the status above read "resolved" while they were live.
+
+### 9. A quality score read from a name no model has
+
+`getattr(choice, "quality_score", None)` — `Choice` has no `quality_score`; its
+score is the method `get_decision_quality_score()`. The default was taken for every
+choice, no score was ever collected, and `decision_quality_avg` was `0.0` for every
+user. The metric calls the method, over the choices decided in the period
+(`Choice.is_decided`), and answers `None` when none was decided: no decision is no
+measurement, and the report shows no number for it.
+
+### 10. A "reviewed" flag no model has
+
+`getattr(choice, "reviewed", False)` — `Choice` has no `reviewed`, and no record of
+a review at all. The page's "Reviewed" tile and the report's line showed 0 for
+every user. Both are removed with the key; nothing replaces them until a choice
+holds a review a figure can count.
+
+Both wore the disguise named under *Finding more of this class*: a `getattr` with a
+default, on a name the model never spelled.
+
 ## The guard
 
 `tests/unit/test_weekly_life_summary_composition.py`.
 
 Its one structural decision is where the stubs sit. The metrics service is the
 **real** one, so the `Result` wrapper and every asserted number come from production
-code; the stubs are one layer further out, at the six `get_user_items_in_range`
-delegations and the knowledge and journal reads. A test that stubbed
+code; the stubs are one layer further out, at each Layer-1 facade's read of everything
+the user owns (`get_user_tasks` and its five siblings) and the knowledge and journal
+reads. A test that stubbed
 `calculate_*_metrics` instead would pass against defect 1. The curriculum layer has
 no stub there: its figures are guarded over the real LP and mastery reads in
 `tests/integration/routes/test_weekly_summary_curriculum.py`.
@@ -242,4 +271,5 @@ same defects are invisible by construction.
 - For any metric or report method with no test that asserts on its *output*, assume
   nothing about whether it has ever returned. Call it once with realistic inputs.
 - `getattr(obj, "field", <default>)` is not a null guard when the attribute exists
-  and holds `None`, or holds an enum. Defects 4 and 6 both wore that disguise.
+  and holds `None`, or holds an enum. Defects 4 and 6 both wore that disguise. When
+  the attribute does not exist, the default is the answer every time: defects 9 and 10.

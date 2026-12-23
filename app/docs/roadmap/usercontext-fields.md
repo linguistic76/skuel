@@ -50,6 +50,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | To row 4a's one recommendation: "Yes build it as recommended." The workload score stays as row 3 left it. The schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes: the score takes no share of them. The summary's "overloaded" alert is deleted. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". |
 | 2026-12-22 | To "Should 'blocked' leave out knowledge the learner has already mastered? I recommend yes, as a small PR of its own.": "Go with your recommendation." A learner is blocked by what stands between them and something they are still learning, so a Ku they have mastered is not blocked, whatever its prerequisites. Built between rows 4a and 5 (#1905): `UserContext.unmet_prerequisites_by_ku` leaves a mastered Ku out, and the blocked set, `is_blocked` and each reader of the three follow it ([§ Row 4, measured](#row-4-measured-2026-12-22-1900), "Blocked leaves out mastered knowledge"). |
 | 2026-12-23 | To "Should opening an Analytics view save a report file?": "As per your recommendation." A page view writes nothing; a report is saved when the learner asks for one. Built between rows 6 and 7 (#1911): the view door reads and saves nothing ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "An Analytics page view writes no report file"). Not ruled: the door by which a learner asks, the three milestone handlers' files, the files already on disk. |
+| 2026-12-23 | To "what should 'in the period' mean on the Analytics page": ""in the period" would show someting that has started and does not have an end date ie it is "ongoing." For example, for something ongoing the start date is relevant, the end date isn't. "in the period" doesn't show something something that is undated. ie doesn't have any meaning for somethign undated." Built between rows 6 and 7 (#1912): a thing is in a period when its life overlaps it, one rule in `core/services/analytics/period.py` ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "What 'in the period' means on the Analytics page"). His words settle the ongoing thing and the undated thing; what the entry lists as the arc's readings (a thing with an end date, a finished thing, in play, the made-day start, carried forward past its end date) are his to reverse. On a choice's "Reviewed": a review is attention paid on a date, with notes kept as a log on the choice. `Choice` holds no such log, so the "Reviewed" figure is removed and waits for one. |
 
 ### Three readings of his answers, confirmed
 
@@ -1897,6 +1898,157 @@ is saved when the learner asks for one.
 directory the service holds, not the one the test made, and then make the writer write there
 once: the same test that proves the view saves nothing proves the place it looked is where a
 file would be.
+
+**What "in the period" means on the Analytics page (between rows 6 and 7, 2026-12-23, #1912).**
+`main` was at `beb14e531`. Mike's words of the same day, to "what should 'in the period'
+mean":
+
+> "in the period" would show someting that has started and does not have an end date ie it is
+> "ongoing." For example, for something ongoing the start date is relevant, the end date isn't.
+> "in the period" doesn't show something something that is undated. ie doesn't have any meaning
+> for somethign undated.
+
+and, on a choice's "Reviewed": "Reviewed means a choice has had attention paid to it on a
+certain date. For example, on December 23, 2026 a choice was reviewed, a review includes notes
+added to the choice, ie notes associated to the choice in the form of a log."
+
+- **The rule** is stated once, in the docstring of `core/services/analytics/period.py`, and
+  the six metric functions call its one function, `standing_in_period`, each naming its type's
+  dates at the call: a thing has a life, and it is in a period when its life overlaps the
+  period.
+- **Two things are Mike's:** an ongoing thing (started, no end date) is in the period, by its
+  start; an undated thing is in no period. **The rest are the arc's readings of his words,
+  his to reverse,** and each is one line of that function or one argument at a call:
+  1. *A thing with an end date and no start* (a task with only a due date, a goal with only a
+     target date) begins at that date.
+  2. *The planned end does not end a life.* A task past its due date and still open, a goal
+     past its target and still pursued, is in every period from its beginning on. To reverse
+     it, `last_day` in `standing_in_period` takes `planned_end`;
+     `TestThePlannedEndDoesNotEndALife` is the test that turns red.
+  3. *A finished thing* is in the periods its life overlapped, up to the one it was finished
+     in, and every figure that counts finishing (Completed, the completion rate, the average
+     completion time, the decision quality) counts it only in the period its finishing day
+     falls in: `completion_date`, `achieved_date`, `decided_at` else `completed_at`. Finished
+     with no such day on record, it is read at its planned end; with neither, nowhere.
+  4. *In play* is `not status.is_terminal()`: a paused or a draft thing is in the period. A
+     thing set aside without being finished (cancelled, archived, failed) is in no period.
+     Status is read as of now.
+  5. *A habit, a principle and a choice begin the day they were made,* by the models' own
+     fallbacks (`inception_day` for a habit's `started_at`, a principle's `adopted_date` else
+     its made day): none has a start a learner sets in the app. `created_at` is never the
+     start of a task or a goal, or nothing would be undated.
+  6. *An event is a point:* in the period its `event_date` falls in, whatever its status.
+  7. *"Active"* on a tile counts what the context's active list counts, by the model's own
+     property (`Goal.is_active`, `Habit.is_active`): a paused goal is paced and averaged and is
+     not under Active Goals. `Principle` has no such property, and the Principles list groups
+     a paused principle under Active, so for principles Active equals Total: every principle
+     in the period is in play. Filed, not built: a `Principle.is_active`.
+- **What it did.** Each function made its facade's dated range read
+  (`get_user_items_in_range`), a page of 100, on one date per type: a task's `due_date`, a
+  habit's `created_at`, a goal's `target_date`, a choice's `decision_deadline`, a principle's
+  `adopted_date`. So an ongoing goal, a task with only a scheduled date, a choice with no
+  deadline and a principle made in the app were in no period, ever; a habit only in the period
+  it was made in; a task or goal finished early or late was "completed" in the period of its
+  planned date; a cancelled task and an archived goal were counted; the 101st of anything was
+  not. `decision_quality_avg` and the "Reviewed" tile read two names `Choice` does not have and
+  showed 0.0 and 0 for every user. "Hours Scheduled" read `duration_minutes`, which no door
+  stores, and showed 0.0.
+- **What it does.** Each function reads everything the user owns of its type
+  (`get_user_tasks` … `get_user_principles`, the whole-set reads) and keeps the things in the
+  period. Decision quality is the mean of `Choice.get_decision_quality_score()` over the
+  choices decided in the period (`Choice.is_decided`), and with none decided there is no
+  number: the report shows "—". The "Reviewed" tile, its report line and its key are gone, and
+  nothing replaces them: `Choice` holds no review log, and a figure waits for one. An event
+  with no stored duration adds the minutes from its start to its end. No context field is
+  touched: 147 fields, 47 `# STAGED:` marks.
+- **Where the same dicts go, unchanged in shape:** the view door, the report's markdown,
+  `/api/analytics/weekly-life-summary`, the monthly, quarterly and yearly reviews, the
+  cross-domain patterns, and the three milestone handlers' files.
+- **The census.** `get_user_items_in_range` had six production callers in the metrics service
+  and has none there now (`tests/unit/services/test_whole_set_read.py` holds that). Its other
+  callers are untouched and still read a page of 100 through it: the calendar, the Today
+  ribbon, the visualization aggregation service and the calendar optimization. With the metric's
+  call gone, the Principles range read had no caller (its facade delegation, its core
+  override, its protocol member and its backend method with a statement of its own on
+  `adopted_date`): the four are deleted, 128 lines. The Habits facade's delegation is left:
+  it is the adherence-hydrating override of a member every facade inherits, and deleting it
+  would leave the unhydrated read answering under the same name.
+- **What the three live users see** (one read-only census, counts only): one holds things, two
+  hold none. For the one: two ongoing goals (a start, no target) were in no period and are in
+  every period from their start on; 73 of 75 tasks have only a due date and 74 are completed,
+  each with its completion day, so each is counted as Completed in the period it was completed
+  in, where it was counted in the period of its due date; four habits were in the period they were made in and
+  are in every period since; one principle with no adopted date was in no period and is in
+  every one since it was made; eight choices with no deadline, each closed from the list with
+  no decision recorded, were in no period and are each in the periods from the day made to the
+  day closed, with the model's score for a choice closed that way (0.3) as the decision quality
+  of the period it was closed in; five events are the same events, and Hours Scheduled reads
+  their start to end where it read 0.0. For the two who hold nothing, every figure is 0 as it
+  was and the decision quality line reads "—" where it read 0.0.
+- **Tests.** `tests/unit/services/test_analytics_in_the_period.py` (75 cases: the rule on its
+  own, the carried-forward reading in a class of its own, each type's dates over a stub facade
+  that owns everything whatever its dates, the report and the page) and
+  `tests/integration/test_analytics_in_the_period.py` (21 tests at the real route on the
+  container graph: one learner with 41 things made and moved at the real doors on held days,
+  read on a held Wednesday for this week and last week; one learner with a single undecided
+  choice; one who owns 101 of each type and 1,001 principles). On `beb14e531`, in a detached
+  worktree, the unit file does not import (the module is new), 94 of the 118 cases of the
+  three re-pointed unit files fail, the whole-set test fails, and 18 of the 21 integration
+  tests fail; the three that pass are premises.
+- **Re-pointed tests whose assertions changed meaning,** not only value.
+  `tests/unit/services/test_analytics_goal_metrics_read_the_goal.py` and its integration twin:
+  `total_active` was "goals in the range read, not completed or cancelled" and is "goals in
+  play whose status is active", so a paused goal left it and an archived goal left every
+  figure it was counted and averaged in; "a goal with no target date is in no period" became
+  "an ongoing goal is in the period and a goal with no dates is in none"; "this month counts
+  the goals due in it" became "the goals that have begun". In
+  `tests/unit/test_weekly_life_summary_composition.py` the stubs answered a range read and
+  ignored its dates; they answer the whole set, and the metric does the dating, so each seed
+  carries a date; the two tests of a second, failing completed-goals read are gone with that
+  read. `tests/integration/test_nested_records_read_from_stored_nodes.py` held the deleted
+  Principles range read to the mapper and holds the whole-set read to it.
+  `tests/integration/test_habit_adherence_derived.py`'s facade stub answers under the
+  whole-set name.
+- **Controls, each failed once on purpose,** each file restored and compared byte for byte.
+  Source, against the four unit files: 40 one-line changes to the rule and to the six calls
+  (the carried-forward reading reversed, an undated thing let in, a finished thing kept in
+  later periods, a dropped thing let in, each type's start or finishing day swapped for
+  another, Active counted as in play, the hours read from the stored duration only, no
+  decision read as 0.0, the tile put back, and the rest), each red. On the first pass five
+  stayed green. Four were holes in the tests, closed by a seed that tells "finished" from
+  "finished in the period" (a task completed and a choice decided after the week) and by
+  splitting the two principles of the adopted-date test. The fifth was the source: the habit
+  call filtered on in play twice, so its argument could be changed with no effect, and the
+  second filter is gone. Source, against the route tests: 13 of the same changes, one run
+  each, each red (1 to 6 tests), a range read put back in the task metric among them (the
+  101st task, both task views). Instrument, unit: the stub facade owning nothing (33 red),
+  the metric read for the week before (18), the rule's helper read for the week before (26),
+  the clock held a year back (2); the clock held a year on stayed green, because no
+  assertion of that file turns on a later day (an overdue task stays overdue), and the route
+  tests hold that side: read a week on, 12 of them are red. Instrument, routes: "this week"
+  asking for last week (13 red), every view asked as the learner who owns one choice (15),
+  one copy short of 101 (6, at the premise). The whole-set test: red with a range read put
+  back, and red when it parses another file.
+- **The integration tier's report directory.** The `skuel_app` fixture gives the composed
+  analytics service a directory under the run's temp path, so a milestone a test reaches
+  saves there and not into the working tree's `data/reports/`: 11,075 files before this
+  change's integration runs and 11,075 after. `tests/integration/test_skuel_app_fixture.py`
+  holds the fixture to a directory outside the tree, and is red with the fixture's line
+  taken out.
+- **Filed, not built.** The choice review log, and with it a true "Reviewed" figure. A
+  `Principle.is_active` (reading 7). `get_user_items_in_range` is a page of 100 with no
+  warning when it fills, outside the whole-set census, at each caller named above.
+  `AnalyticsDomain.get_metrics()` has no reader and lists keys no metric writes. No door
+  writes the status `failed` for a goal or a task (the tests set it in the graph). A habits
+  view reads adherence twice (the whole-set read hydrates it, the metric asks for the rates).
+  A choice archived after it was decided is counted as a decision of the period it was decided
+  in. The journal metric's `action_items` read stays as filed under #1907.
+
+**Lesson:** a test that is red on the old source sees the change; it does not hold each
+line of the new rule. Every decided choice in the first seeds was decided in the week, so
+"decided" and "decided in the period" were the same set, and the line that tells them apart
+could be deleted with every test green. Mutate each line of a new rule once, and where a
+mutation fails nothing, the seed set is missing the thing only that line counts.
 
 ## Left out, on purpose
 

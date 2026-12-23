@@ -461,7 +461,7 @@ Facade-specific public methods — what each facade adds on top of the shared Ba
 
 ### PrinciplesService
 
-**Facade-specific public methods:** 49
+**Facade-specific public methods:** 48
 
 | Method | Async |
 |--------|-------|
@@ -502,7 +502,6 @@ Facade-specific public methods — what each facade adds on top of the shared Ba
 | `get_related_principles()` | ✅ |
 | `get_subprinciples()` | ✅ |
 | `get_upcoming()` | ✅ |
-| `get_user_items_in_range()` | ✅ |
 | `get_user_principle_portfolio()` | ✅ |
 | `get_user_principles()` | ✅ |
 | `link_principle_to_knowledge()` | ✅ |

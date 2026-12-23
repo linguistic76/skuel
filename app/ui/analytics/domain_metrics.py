@@ -155,10 +155,7 @@ def render_choices_metrics(metrics: dict) -> Any:
     return Div(
         H3("Choice Metrics", cls="text-lg font-semibold mb-4"),
         StatsGrid(
-            [
-                StatItem(label="Total Choices", value=str(metrics.get("total_choices", 0))),
-                StatItem(label="Reviewed", value=str(metrics.get("choices_reviewed_count", 0))),
-            ],
+            [StatItem(label="Total Choices", value=str(metrics.get("total_choices", 0)))],
             cols=2,
         ),
     )

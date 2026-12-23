@@ -4,8 +4,9 @@ A node stores a list of records — a goal's milestones, a choice's options, a
 principle's expressions and alignment history — as one JSON string. Held here
 against a real graph, for the three reads that do not go through ``backend.get``:
 
-- ``PrinciplesBackend.get_user_items_in_range`` reads its nodes through the
-  mapper, as its sibling backends do;
+- the read of every principle a user owns (``PrinciplesService.get_user_principles``),
+  which the Analytics page's principle figures are counted from, reads its nodes
+  through the mapper;
 - so does the shared date-range read (``user_activity_range``), whose models a
   service hands on;
 - the pending-choices read (``get_pending_choices``), which the daily plan
@@ -54,7 +55,7 @@ async def _user(driver: AsyncDriver, name: str) -> UserUID:
     return uid
 
 
-async def test_a_principle_in_range_comes_back_with_its_history_and_expressions(
+async def test_a_user_s_principles_come_back_with_their_history_and_expressions(
     services, principles_backend, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, "nested_principle_range")
@@ -88,17 +89,14 @@ async def test_a_principle_in_range_comes_back_with_its_history_and_expressions(
     )
     assert created.is_ok, created
 
-    window = (_today() - timedelta(days=30), _today() + timedelta(days=1))
-    from_backend = await principles_backend.get_user_items_in_range(user, *window)
-    from_service = await services.principles.get_user_items_in_range(user, *window)
+    result = await services.principles.get_user_principles(user)
 
-    for result in (from_backend, from_service):
-        assert result.is_ok, result
-        (principle,) = result.value
-        assert type(principle) is Principle
-        assert principle.alignment_history == history
-        assert principle.expressions == expressions
-        assert principle.alignment_history[-1].alignment_level is AlignmentLevel.ALIGNED
+    assert result.is_ok, result
+    (principle,) = result.value
+    assert type(principle) is Principle
+    assert principle.alignment_history == history
+    assert principle.expressions == expressions
+    assert principle.alignment_history[-1].alignment_level is AlignmentLevel.ALIGNED
 
 
 async def test_a_goal_in_range_comes_back_with_its_milestones(

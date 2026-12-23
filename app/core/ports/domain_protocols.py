@@ -790,26 +790,6 @@ class PrinciplesOperations(
         """Get all principles for a user."""
         ...
 
-    async def get_user_items_in_range(
-        self, user_uid: UserUID, start_date: date, end_date: date, include_completed: bool = False
-    ) -> Result[list[Principle]]:
-        """Get user's principles adopted within a date range.
-
-        Unified interface for meta-services (Calendar, Reports) that query across
-        all activity domains. Principles range on adopted_date; a principle has no
-        completed state, so "completed" here is an archived one.
-
-        Args:
-            user_uid: User identifier
-            start_date: Lower bound on adopted_date (inclusive)
-            end_date: Upper bound on adopted_date (inclusive)
-            include_completed: When True, archived principles are included
-
-        Returns:
-            Result[list[Principle]] filtered by adopted_date range and active state
-        """
-        ...
-
     # NOTE: get_related_uids() and count_related() inherited from GraphRelationshipOperations
 
     async def get_principles_needing_review(

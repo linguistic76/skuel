@@ -16,9 +16,11 @@ identical defect one method down.
 exactly at the boundary between the metrics service and the aggregator. So the
 metrics service here is the REAL one — it is what wraps in ``Result``, and it is
 what computes every number asserted below from real domain-model instances. The
-stubs sit one layer further out, at the six ``get_user_items_in_range``
-delegations (``TimeQueryMixin``, declared in ``core/ports/domain_protocols.py``)
-and the knowledge and journal reads. A test that instead stubbed
+stubs sit one layer further out, at each Layer-1 facade's read of everything the
+user owns (``get_user_tasks`` and its five siblings) and the knowledge and journal
+reads. The metrics service keeps the things in the period
+(``core/services/analytics/period.py``), so the clock is held inside the window
+and each seed is dated in it. A test that instead stubbed
 ``calculate_*_metrics`` to return plain dicts would pass against the bug, which
 is the whole reason no existing test caught it.
 
@@ -44,12 +46,14 @@ not name a top substance driver (P2), and ``upcoming`` must not count an event
 already marked completed (P2).
 """
 
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
+import time_machine
 from neo4j.exceptions import ServiceUnavailable
 
 from core.models.choice.choice import Choice
@@ -80,6 +84,17 @@ USER = "user_weekly_summary"
 START_DATE = date(2026, 8, 1)
 END_DATE = date(2026, 8, 7)
 WINDOW_DAYS = 7
+IN_THE_WINDOW = date(2026, 8, 4)
+BEFORE_THE_WINDOW = date(2026, 7, 1)
+
+
+@pytest.fixture(autouse=True)
+def _clock_inside_the_window() -> Iterator[None]:
+    """Noon UTC on the window's fourth day: a habit, a principle or a choice made
+    "now" is made in the window, and an event two or three days ahead is dated in it
+    and still to happen."""
+    with time_machine.travel(datetime(2026, 8, 4, 12, 0, tzinfo=UTC), tick=False):
+        yield
 
 
 # ============================================================================
@@ -88,28 +103,22 @@ WINDOW_DAYS = 7
 
 
 class _StubDomainService:
-    """The single method every ``calculate_*_metrics`` call makes on a Layer-1 facade.
-
-    Mirrors ``TimeQueryMixin.get_user_items_in_range``, including the
-    ``include_completed`` filtering: ``calculate_goal_metrics`` calls it twice,
-    once with each value, and derives ``completion_rate`` from the difference.
-    A stub that ignored the flag would make that rate meaningless.
-    """
+    """The single read every ``calculate_*_metrics`` call makes on a Layer-1 facade:
+    everything the user owns of that type, whatever its status or its dates. One stub
+    stands for any of the six facades, so it answers under each one's name."""
 
     def __init__(self, items: list[Any]) -> None:
         self._items = items
 
-    async def get_user_items_in_range(
-        self,
-        user_uid: str,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-        date_field: Any = None,
-    ) -> Result[list[Any]]:
-        if include_completed:
-            return Result.ok(list(self._items))
-        return Result.ok([i for i in self._items if i.status != EntityStatus.COMPLETED])
+    async def _everything(self, user_uid: str) -> Result[list[Any]]:  # boundary: any Activity model
+        return Result.ok(list(self._items))
+
+    get_user_tasks = _everything
+    get_user_habits = _everything
+    get_user_goals = _everything
+    get_user_events = _everything
+    get_user_choices = _everything
+    get_user_principles = _everything
 
 
 class _StubHabitsService(_StubDomainService):
@@ -236,8 +245,21 @@ def metrics() -> AnalyticsMetricsService:
         # Layer 1 — 2 tasks, 3 habits, 2 goals, 2 events, 1 choice, 2 principles
         tasks_service=_StubDomainService(
             [
-                Task(uid="t1", title="Ship report", user_uid=USER, status=EntityStatus.COMPLETED),
-                Task(uid="t2", title="Draft outline", user_uid=USER, status=EntityStatus.ACTIVE),
+                Task(
+                    uid="t1",
+                    title="Ship report",
+                    user_uid=USER,
+                    status=EntityStatus.COMPLETED,
+                    due_date=IN_THE_WINDOW,
+                    completion_date=IN_THE_WINDOW,
+                ),
+                Task(
+                    uid="t2",
+                    title="Draft outline",
+                    user_uid=USER,
+                    status=EntityStatus.ACTIVE,
+                    due_date=IN_THE_WINDOW,
+                ),
             ]
         ),
         habits_service=_StubHabitsService(
@@ -249,8 +271,21 @@ def metrics() -> AnalyticsMetricsService:
         ),
         goals_service=_StubDomainService(
             [
-                Goal(uid="g1", title="Learn Cypher", user_uid=USER, status=EntityStatus.ACTIVE),
-                Goal(uid="g2", title="Run 10k", user_uid=USER, status=EntityStatus.COMPLETED),
+                Goal(
+                    uid="g1",
+                    title="Learn Cypher",
+                    user_uid=USER,
+                    status=EntityStatus.ACTIVE,
+                    start_date=BEFORE_THE_WINDOW,
+                ),
+                Goal(
+                    uid="g2",
+                    title="Run 10k",
+                    user_uid=USER,
+                    status=EntityStatus.COMPLETED,
+                    start_date=BEFORE_THE_WINDOW,
+                    achieved_date=IN_THE_WINDOW,
+                ),
             ]
         ),
         events_service=_StubDomainService(
@@ -796,45 +831,21 @@ class TestCurriculumMetricsFailures:
 
 
 class _FailingDomainService[T]:
-    """Stub domain facade whose range read fails with a database error."""
+    """Stub domain facade whose read of everything the user owns fails with a database
+    error, under each of the six facades' names."""
 
-    def __init__(self, message: str = "range read failed") -> None:
+    def __init__(self, message: str = "read failed") -> None:
         self._message = message
 
-    async def get_user_items_in_range(
-        self,
-        user_uid: str,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-        date_field: str | list[str] | None = None,
-    ) -> Result[list[T]]:
-        return Result.fail(
-            Errors.database(operation="get_user_items_in_range", message=self._message)
-        )
+    async def _everything(self, user_uid: str) -> Result[list[T]]:
+        return Result.fail(Errors.database(operation="find_all_by", message=self._message))
 
-
-class _FailingCompletedGoalsService:
-    """Stub goals facade: active range read succeeds, completed range read fails."""
-
-    def __init__(self, active_goals: list[Goal]) -> None:
-        self._active_goals = active_goals
-
-    async def get_user_items_in_range(
-        self,
-        user_uid: str,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-        date_field: str | list[str] | None = None,
-    ) -> Result[list[Goal]]:
-        if include_completed:
-            return Result.fail(
-                Errors.database(
-                    operation="get_user_items_in_range", message="completed goals read failed"
-                )
-            )
-        return Result.ok(list(self._active_goals))
+    get_user_tasks = _everything
+    get_user_habits = _everything
+    get_user_goals = _everything
+    get_user_events = _everything
+    get_user_choices = _everything
+    get_user_principles = _everything
 
 
 class _FailingJournalBackend:
@@ -865,10 +876,10 @@ _LAYER1_METHODS: list[tuple[str, str, str]] = [
 
 @pytest.mark.asyncio
 class TestRangeReadFailuresPropagate:
-    """A failed range read or unavailable service fails the metric instead of reporting zeros."""
+    """A failed read or unavailable service fails the metric instead of reporting zeros."""
 
     @pytest.mark.parametrize(("kwarg", "method_name", "_zero_key"), _LAYER1_METHODS)
-    async def test_layer1_range_read_error_propagates(
+    async def test_layer1_read_error_propagates(
         self, kwarg: str, method_name: str, _zero_key: str
     ) -> None:
         service = AnalyticsMetricsService(**{kwarg: _FailingDomainService("unreadable node")})
@@ -879,7 +890,7 @@ class TestRangeReadFailuresPropagate:
         assert result.expect_error().message == "unreadable node"
 
     @pytest.mark.parametrize(("kwarg", "method_name", "zero_key"), _LAYER1_METHODS)
-    async def test_layer1_empty_range_still_returns_zero_metrics(
+    async def test_layer1_nothing_owned_still_returns_zero_metrics(
         self, kwarg: str, method_name: str, zero_key: str
     ) -> None:
         service = AnalyticsMetricsService(**{kwarg: _StubDomainService([])})
@@ -916,26 +927,16 @@ class TestRangeReadFailuresPropagate:
 
         assert result.is_error
 
-    async def test_goal_completed_range_read_error_propagates(self) -> None:
-        active = [Goal(uid="g1", title="Active goal", user_uid=USER, status=EntityStatus.ACTIVE)]
-        service = AnalyticsMetricsService(goals_service=_FailingCompletedGoalsService(active))
-
-        result = await service.calculate_goal_metrics(USER, START_DATE, END_DATE)
-
-        assert result.is_error
-        assert result.expect_error().message == "completed goals read failed"
-
-    async def test_goal_completed_range_read_error_propagates_when_no_active_goals(self) -> None:
-        service = AnalyticsMetricsService(goals_service=_FailingCompletedGoalsService([]))
-
-        result = await service.calculate_goal_metrics(USER, START_DATE, END_DATE)
-
-        assert result.is_error
-        assert result.expect_error().message == "completed goals read failed"
-
     async def test_goal_metrics_counts_completed_goals_when_no_active_goals(self) -> None:
         completed = [
-            Goal(uid="g_done", title="Done goal", user_uid=USER, status=EntityStatus.COMPLETED)
+            Goal(
+                uid="g_done",
+                title="Done goal",
+                user_uid=USER,
+                status=EntityStatus.COMPLETED,
+                start_date=BEFORE_THE_WINDOW,
+                achieved_date=IN_THE_WINDOW,
+            )
         ]
         service = AnalyticsMetricsService(goals_service=_StubDomainService(completed))
 
@@ -998,7 +999,7 @@ class TestRangeReadFailuresPropagate:
         # Average over the 5 surviving domains: (20 + 45 + 20 + 3 + 25) / 5 = 22.6
         assert summary["total_activity_score"] == 22.6
 
-    async def test_generate_report_fails_and_writes_no_file_on_range_read_error(
+    async def test_generate_report_fails_and_writes_no_file_on_read_error(
         self, tmp_path: Path
     ) -> None:
         analytics_service = AnalyticsService(

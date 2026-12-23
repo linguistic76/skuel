@@ -8,10 +8,13 @@ open. Every service of a domain now holds one ``DomainConfig`` (the identity tes
 the readers users see, against a real graph:
 
 - the calendar's goal and task fetches (``include_completed=False``, the view's default);
-- ``AnalyticsMetricsService.calculate_goal_metrics``' active count;
 - the Today ribbon's dated read (its in-memory rule is ``ui/today/membership.py``).
 
 FAILED was not ruled finished, so a failed task stays in.
+
+``AnalyticsMetricsService.calculate_goal_metrics`` makes no range read: it counts a
+user's goals by ``core/services/analytics/period.py``, where a cancelled goal is in no
+period. That it is not counted as active is held here beside the range reads' effects.
 
 Requires: Docker running with Neo4j testcontainer.
 """

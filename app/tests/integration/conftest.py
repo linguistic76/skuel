@@ -205,7 +205,7 @@ async def _stop_graph_health_poller() -> None:
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
-async def skuel_app(skuel_app_container):
+async def skuel_app(skuel_app_container, tmp_path_factory):
     """
     Bootstrap the whole SKUEL app once per session — against its own testcontainer.
 
@@ -222,6 +222,10 @@ async def skuel_app(skuel_app_container):
     reads the credential store before the environment, so on a machine with a
     keychain the stored value is what the driver sends (and the container
     ignores); the env value fills a store-less process (CI).
+
+    The app's analytics service writes its milestone report files under a
+    session temp directory: the default is ``data/reports`` in the working tree,
+    which a test run must leave as it found it.
 
     Consumers: every integration module that drives the composed app — its
     routes, its services or its driver (each takes ``skuel_app: FastHTMLApp``),
@@ -241,6 +245,11 @@ async def skuel_app(skuel_app_container):
         reload_config()
 
         container = await bootstrap_skuel()
+        env.setattr(
+            container.services.analytics,
+            "report_dir",
+            tmp_path_factory.mktemp("analytics_reports"),
+        )
         try:
             version = await running_kernel_version(container.services.neo4j_driver)
             if version != NEO4J_SERVER_VERSION:

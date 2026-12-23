@@ -50,7 +50,7 @@ from neo4j import AsyncDriver
 from adapters.persistence.neo4j.backends.activity_backends import HabitsBackend
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
 from adapters.persistence.neo4j.user_context_queries import UserContextQueryExecutor
-from core.constants import HabitConsistencyWindow
+from core.constants import HabitConsistencyWindow, QueryLimit
 from core.models.enums import RecurrencePattern
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.habit.habit import Habit
@@ -130,8 +130,9 @@ class _Momentum(TemporalMomentumMixin):
 
 
 class _HabitsFacade:
-    """The two facade calls ``calculate_habit_metrics`` makes, answered from the graph —
-    the rates by the real ``HabitsProgressService`` over the real backend."""
+    """The two facade calls ``calculate_habit_metrics`` makes, answered from the graph:
+    every habit the user owns, and the rates by the real ``HabitsProgressService`` over
+    the real backend."""
 
     def __init__(self, backend: HabitsBackend) -> None:
         self._backend = backend
@@ -139,8 +140,8 @@ class _HabitsFacade:
             backend, completions_service=None, relationship_service=None
         )
 
-    async def get_user_items_in_range(self, user_uid: str, **_: object) -> Result[list[Habit]]:
-        return await self._backend.find_by(user_uid=user_uid)
+    async def get_user_habits(self, user_uid: str) -> Result[list[Habit]]:
+        return await self._backend.find_by(user_uid=user_uid, limit=QueryLimit.MAXIMUM)
 
     async def get_adherence_rates(self, habits: list[Habit]) -> Result[dict[str, float]]:
         return await self._progress.get_adherence_rates(habits)
