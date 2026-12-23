@@ -694,10 +694,6 @@ class UserContextService:
             elif alert_type == "blocked_tasks":
                 item_count = alert.get("item_count", 0)
                 recommendations.append(f"Unblock {item_count} tasks to maintain workflow")
-            elif alert_type == "overloaded":
-                recommendations.append(
-                    "Reduce workload or increase available capacity to avoid burnout"
-                )
 
         # Add general recommendations if no specific alerts
         if not recommendations:
@@ -765,18 +761,6 @@ class UserContextService:
                     "severity": "medium",
                     "message": f"{blocked_count} tasks are blocked",
                     "item_count": blocked_count,
-                }
-            )
-
-        # Capacity warning (current_workload_score is 0-1, where 1 is at capacity)
-        if context.current_workload_score > 1.5:
-            alerts.append(
-                {
-                    "type": "overloaded",
-                    "severity": "high",
-                    "message": "Workload exceeds available capacity by 50%+",
-                    "workload_score": context.current_workload_score,
-                    "capacity": context.available_minutes_daily,
                 }
             )
 

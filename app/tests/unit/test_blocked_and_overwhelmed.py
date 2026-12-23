@@ -159,9 +159,9 @@ def _alert_lines(block: str) -> list[str]:
     ("tasks", "prerequisites", "alerts"),
     [
         (3, {}, []),
-        (4, {}, ["Workload overwhelming"]),
+        (4, {}, ["Workload at daily capacity"]),
         (0, {"ku.t.a": {"ku.t.b"}}, ["Blocked by prerequisites"]),
-        (4, {"ku.t.a": {"ku.t.b"}}, ["Blocked by prerequisites", "Workload overwhelming"]),
+        (4, {"ku.t.a": {"ku.t.b"}}, ["Blocked by prerequisites", "Workload at daily capacity"]),
     ],
     ids=["neither", "overwhelmed", "blocked", "both"],
 )

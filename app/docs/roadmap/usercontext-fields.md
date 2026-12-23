@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-23
-status: "open — rows 0, 1, 2, 3, 4 and 4b done (#1896, #1897, #1898, #1899, #1900, #1901); row 4a next"
+status: "open — rows 0, 1, 2, 3, 4, 4a and 4b done (#1896, #1897, #1898, #1899, #1900, #1904, #1901); row 5 next"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Row 4a is next. One pull request per row
+**Status:** open. Rows 0 to 4b are done; row 5 is next. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -47,6 +47,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | The three readings below stand: what the ledger had for them "was fine for now and we can adjust in future". |
 | 2026-12-22 | To the two questions row 3 raised: "Let's go with your recommendations for the two questions." The first: row 3 stands as ruled, a daily habit is an item in the workload score, and what the score counts is settled in its own row (4a), which measures two candidates and brings him one recommendation before anything is built. |
 | 2026-12-22 | The second, by the same answer: the daily plan and the schedule offer a habit only when it is due today and not already done today, by the calendar's own rule (row 4b). |
+| 2026-12-22 | To row 4a's one recommendation: "Yes build it as recommended." The workload score stays as row 3 left it. The schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes: the score takes no share of them. The summary's "overloaded" alert is deleted. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". |
 
 ### Three readings of his answers, confirmed
 
@@ -225,7 +226,7 @@ Each is marked `# STAGED:` too, naming
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | done #1898 |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. | row 3 | done #1900 |
-| 4a | The workload score with habits in it | What the score counts, and what the schedule deducts from the free time it offers. The row starts by measuring two candidates on the three live users and on the default-day case ([§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6): a daily habit weighs its own duration against the day, or the schedule's committed share leaves habits out. One recommendation goes to Mike before anything is built. Two things are settled there too: the summary's "overloaded" alert, which is tested above 1.5 and so never fires on a score capped at 1.0, and the wording of the alert line Askesis hands the model at a score of 1.0 ("Workload overwhelming"). | the design | open |
+| 4a | The workload score with habits in it | The row measured two candidates for what the workload score counts (a daily habit weighs its own duration; the schedule's committed share leaves habits out) and built neither: the score stays as row 3 left it, and the schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes, with no share taken for the score (`ScheduleIntelligenceMixin._calculate_available_minutes`). A score at its cap still recommends rest; the tasks and habits offered beside it are marked against the time the day has. The summary's "overloaded" alert, tested above 1.5 on a score capped at 1.0, is deleted with the two `ContextAlert` keys it alone set. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". [§ Row 4a, measured](#row-4a-measured-2026-12-23-1904). | the design | done #1904 |
 | 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #1901 |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
@@ -475,13 +476,14 @@ that already reads those nodes.
 
   | Reader | Depth | Door | What it does with the score |
   |---|---|---|---|
-  | the schedule: a rest recommendation, the free minutes, the energy guess | rich | `GET /insights/hub/right-now` | rest at 0.9 or more; free minutes less the score's share; "low" above 0.7 |
+  | the schedule: a rest recommendation, the free minutes, the energy guess | rich | `GET /insights/hub/right-now` | rest at 0.9 or more; free minutes less the score's share (row 4a took the share out: [§ Row 4a, measured](#row-4a-measured-2026-12-23-1904)); "low" above 0.7 |
   | the life-path momentum factor | rich | `GET /insights/hub/alignment`, for a user with a life path | `(1 - score) * 0.5 + 0.25` |
   | the capacity warning | rich (the cached context) | the `/search` banner | a warning at 0.8 or more, "at capacity" at 1.0 |
   | the dashboard's `capacity.current_workload` | rich | `GET /api/context/dashboard` | the number |
   | the summary's `insights.capacity_utilization` | rich | `GET /api/context/analysis` | the number |
-  | the summary's "overloaded" alert | rich | `GET /api/context/analysis`, `GET /api/context/health` | fires above 1.5, which a score capped at 1.0 never reaches |
-  | Askesis: the prompt's workload lines, the "add challenge" actions, the state score, the sustainability and overload figures | rich | Askesis (FULL tier) | "Current Workload: N%"; an action below 0.5; +0.1 below 0.7; an insight above 0.8 |
+  | the summary's "overloaded" alert (deleted by row 4a) | rich | `GET /api/context/analysis`, `GET /api/context/health` | fired above 1.5, which a score capped at 1.0 never reaches |
+  | Askesis, the context block's two workload lines and the "add challenge" suggested action (`ResponseGenerator.build_llm_context`, `generate_actions`) | rich | the Askesis ask routes (`/api/askesis/ask`, `POST /askesis/api/submit`), FULL tier | "Current Workload: N%" and "Capacity Available: N%"; the action below 0.5 |
+  | Askesis, every other read: the "Increase challenge level" recommendation, the state score, the sustainability and overload figures, the state summary's workload, the "High workload detected" insight | its caller's | none: the four facade methods that reach them (`AskesisService.analyze_user_state`, `get_next_best_action`, `identify_patterns`, `calculate_system_health`) have no caller | a recommendation below 0.5; +0.1 below 0.7; 1 minus the score, and the score; the number; an insight above 0.8 |
   | `assess_goal_feasibility` | its caller's | none: staged (`PLANNED_METHODS`) | infeasible above 0.8 |
   | the profile-hub stats' `activity_score` | standard | none: no route | the score times 100 |
 
@@ -552,7 +554,8 @@ Where the census differs from this ledger as it was written:
    "Current Workload: 100%". Four active tasks gave the same score, banner and prompt before
    this row. No live user is in that state: the one with habits has a 300-minute day. The
    schedule's free minutes take the score's share of the horizon, so a daily habit now takes
-   time from the same horizon the schedule offers it in; the method's docstring says so. What
+   time from the same horizon the schedule offers it in; the method's docstring says so (row 4a
+   took the share out). What
    the score should count was raised to Mike, who ruled that this row stands and that the
    question is row 4a's. Row 4 derives `is_overwhelmed` from a score of 1.0 or more and follows
    the score.
@@ -601,7 +604,7 @@ writing the field, and test the branch through the real build, not only the list
 
   | Reader | Reads | Depth, and the call that shows it | Door | Before, for every user | After |
   |---|---|---|---|---|---|
-  | the context block Askesis hands the model (`ResponseGenerator.build_llm_context`) | both flags, four reads | rich: its one caller, the answer pipeline in `core/services/askesis/query_processor.py`, passes it the context `get_rich_unified_context` returned | the Askesis ask routes (`/api/askesis/ask`, `POST /askesis/api/submit`), FULL tier only, on the branch that answers with no guided prompt: the learner set a topic scope, or no step in progress could be opened | no Alerts block | `--- Alerts ---`, then "Blocked by prerequisites" and "Workload overwhelming", one line for each flag that is true |
+  | the context block Askesis hands the model (`ResponseGenerator.build_llm_context`) | both flags, four reads | rich: its one caller, the answer pipeline in `core/services/askesis/query_processor.py`, passes it the context `get_rich_unified_context` returned | the Askesis ask routes (`/api/askesis/ask`, `POST /askesis/api/submit`), FULL tier only, on the branch that answers with no guided prompt: the learner set a topic scope, or no step in progress could be opened | no Alerts block | `--- Alerts ---`, then "Blocked by prerequisites" and "Workload overwhelming" (since row 4a, "Workload at daily capacity"), one line for each flag that is true |
   | the next best action (`ActionRecommendationEngine.get_next_best_action`) | `is_blocked` | its caller's | none: `AskesisService.get_next_best_action` has no caller | falls through to a goal action or "Build learning foundation" | "Unblock your progress": study the prerequisite that blocks the most Kus, ahead of any goal action |
   | the state score (`score_current_state`) | `is_blocked` | its caller's | none: its one caller is the next best action, which does not use the result | 0.1 added for every user | 0.1 added only when the learner is not blocked |
   | the state summary's `capacity` map (`UserStateAnalyzer`) | both flags | its caller's | none: `AskesisService.analyze_user_state` has no caller | `False`, `False` | the two flags |
@@ -668,7 +671,8 @@ Where the census differs from this ledger as it was written:
 4. "Workload overwhelming" is said at a score of exactly 1.0: four items on the default
    60-minute day, one item on a day shorter than 15 minutes. The same context already says
    "Current Workload: 100%" and "Capacity Available: 0%", and the search banner calls the same
-   score "at your daily capacity". The wording is row 4a's, with the score.
+   score "at your daily capacity". The wording is row 4a's, with the score, and row 4a made
+   the line "Workload at daily capacity".
 5. The two depths do not hold the same knowledge sets. The standard statement matches the
    `MASTERED` edges alone, so a Ku the user has in progress is in `in_progress_knowledge_uids`
    only on a rich context. That is why the flag cannot be derived at the standard depth from
@@ -906,6 +910,172 @@ offering every active habit, the one ended yesterday and the one-time habit from
 among them. Before a filter is put on a list, read
 what the list holds in each state, through the real services: the name of its source is a
 claim.
+
+## Row 4a, measured (2026-12-23, #1904)
+
+`main` was at `5274e6882` when the two candidates were measured and at `abb3d70f6` when the
+ruled rule was built: rows 4b, #1902 and #1903 merged between.
+
+- **The class holds 146 fields.** The `# STAGED:` marks cover the same 47. No field, statement,
+  key or populator line was added, and `calculate_current_workload` is unchanged: the score
+  counts the active tasks, today's events and the daily habits, as row 3 left it.
+- **The rule built.** In `ScheduleIntelligenceMixin._calculate_available_minutes`, the one
+  place the schedule's free minutes are computed: the horizon (eight hours from now) less the
+  minutes the user's events take of it, capped at the day's minutes
+  (`available_minutes_daily`), never below 0. Before, the workload score's share of the horizon
+  (`int(horizon × score)`) was taken as well. The free minutes have one reader: each task and
+  habit of the "right now" card is marked "fits your time" or "longer than the time you have"
+  against them. The score keeps its two other reads in the method: a rest recommendation at 0.9
+  or more, and "low" energy above 0.7.
+- **The candidates measured.** 41 states built by hand (the default 60-minute day with one to
+  five daily habits of 5, 15, 30 and 60 minutes, and of no stored duration; four tasks; three;
+  a task, an event and two habits; a 300-minute day, realistic and heavy; a backlog of 19 tasks
+  with none due; days of 0, 10, 50, 90 and 480 minutes; the same days with habits done or not
+  due left out), each put through the own code of the 23 answers that read the score or the
+  free minutes, under the rule as it was and five others: 5,658 answers. The first given
+  candidate: a daily habit weighs its stored minutes (15 when it stores none) where a task and
+  an event stay one item of 15. The second: the share the schedule takes leaves habits out.
+  The third, found by the measurement: the schedule takes no share.
+- **Why neither given candidate was built.**
+  1. The case that raised the row is four daily habits of 15 minutes, or of no stored
+     duration, on the default day: the card says "Take a Break", then offers three habits each
+     marked "longer than the time you have". The first candidate does not move it, by exact
+     value: four habits of 15 minutes are 60 of 60. It moves only a learner whose habit stores
+     a duration other than 15, and it needs a key on the adherence row and a new field (147),
+     which then weighs one kind of item in minutes and two in counts. On the heavy day it lowers the
+     score under the rest threshold while the free minutes stay 0: six rows all "longer than
+     the time you have" and no rest row to say why. On a 0-minute day a 5-minute habit reads
+     33% and the answer carries "You have capacity for more challenging work".
+  2. The second candidate fixes that case and leaves the same defect for tasks: four open
+     tasks on the default day, two of them due today, and both are marked "longer than the
+     time you have" though nothing takes the time but the tasks. It also adds a second
+     formula that is almost the first, beside the one workload authority.
+  3. The share was charging an item for the time the schedule then offered it in: a task or a
+     habit once as an item of the score and again by not fitting; an event twice, by its real
+     minutes and as an item (two events of 120 minutes on a 480-minute day took 270). The cap
+     at the day's minutes hid it until the score was near 1.0, where it set the free time to 0.
+     That the day is full is already said, by the rest recommendation.
+- **The states, before and after, on the build.** The 41 states and four added for row 4b's
+  rule (a habit done today, which the score counts and no row offers), each with the old rule
+  kept in the instrument beside the real method. The free minutes rise in 23 states, are
+  equal in 22 and fall in none; 44 marks in 15 states turn from "longer than the time you
+  have" to "fits your time"; the rows of every card are the same rows in the same order; no
+  other answer moves.
+
+  | State | Score | Free minutes before | After | The card before | After |
+  |---|---|---|---|---|---|
+  | 60-minute day, four daily habits (the case that raised the row) | 1.0 | 0 | 60 | rest, then three habits "longer than the time you have" | rest, then the three habits "fits your time" |
+  | 60-minute day, four open tasks, two due today | 1.0 | 0 | 60 | rest, then the two tasks "longer" | rest, then the two tasks "fits" |
+  | 300-minute day, 12 open tasks (3 due today), events of 60 and 30 minutes, five habits | 0.95 | 0 | 300 | rest, then every task and habit offered "longer" | rest, then each of them "fits" |
+  | 300-minute day, six open tasks, one event of 60 minutes, four habits | 0.55 | 156 | 300 | five rows, all fitting | the same |
+  | 480-minute day, two events of 120 minutes | 0.0625 | 210 | 240 | empty | empty |
+  | 50-minute day, three open tasks, none due today | 1.0 | 0 | 50 | rest | rest |
+  | 10-minute day, one daily habit | 1.0 | 0 | 10 | rest, the habit "longer" | the same: the card reads every habit as 15 minutes |
+  | 0-minute day, one daily habit | 1.0 | 0 | 0 | rest, the habit "longer" | the same |
+  | 60-minute day, four daily habits, all done today | 1.0 | 0 | 60 | rest alone | rest alone |
+
+- **What moved in the 41 states between the two commits: nothing.** Run on `abb3d70f6` with the
+  clock stood where the first measurement ran, 0 of the 5,658 answers differ. Run at another
+  hour, 10 differ, all the order of one card in two states: the hour's slot ranks a task above
+  a habit in the morning and under it in the evening. That is the instrument's clock, so the
+  probe travels to one instant.
+- **The "overloaded" alert is deleted.** It was raised above a score of 1.5, and the score is
+  capped at 1.0: in no measured state did it fire, and handed 1.6 by hand its reader did. Gone
+  with it: the branch of the health view's recommendations that answered it, and the two keys
+  of `ContextAlert` it alone set (`workload_score`, `capacity`). The census found no page,
+  script, test or document naming the alert, its message or either key. A capped score cannot
+  know "by 50%"; the door that holds an uncapped count already says it (`GET
+  /api/context/next-action`: "Today's plan needs N minutes — more than the time available").
+- **The alert line reads "Workload at daily capacity".** `ResponseGenerator.build_llm_context`
+  says it when `is_overwhelmed` is true, which is a score of exactly 1.0, two lines under
+  "Current Workload: 100%" and "Capacity Available: 0%". At the cap the context knows the day
+  is full and cannot know it is more than full; the search banner already calls the same score
+  "at your daily capacity". The flag keeps its name and its rule. The string was in one source
+  line, four test sites in three files and this ledger: no template, script or other document.
+- **What each door answers.**
+
+  | Door | Before | After |
+  |---|---|---|
+  | `GET /insights/hub/right-now` | a task or habit marked against the horizon less the events less the score's share | marked against the horizon less the events; the same rows, order and rest recommendation |
+  | the Askesis ask routes, FULL tier, at a score of 1.0 | "Workload overwhelming" under `--- Alerts ---` | "Workload at daily capacity" |
+  | `GET /api/context/analysis`, `GET /api/context/health` | the three alerts a context can raise; the fourth unreachable | the same three; a `ContextAlert` holds `type`, `severity`, `message`, `item_count` |
+  | every other reader of the score (the search banner, the dashboard, the summary, the life-path momentum, Askesis' two workload lines and its "add challenge" action) | | unchanged |
+
+  Method 8 has a staged second door, Askesis' wrapper, which no route reaches.
+- **The three live users, read-only, before the change and after it** (01:43 and 01:57 UTC on
+  2026-12-23, the same hour of the evening before in `America/Vancouver`).
+
+  | User | Day, score | Free minutes | The card | Analysis alerts; health | Askesis' lines |
+  |---|---|---|---|---|---|
+  | the user with habits | 300 minutes, 0.25 (one open task, four daily habits) | 300, 300 | one overdue task and three habits to protect, each fitting | overdue tasks (1), at-risk habits (4); "fair", two recommendations | "Current Workload: 25%", "Capacity Available: 75%", no alert |
+  | the second, the third | 60 minutes, 0.0 | 60, 60 | empty | none; "fair", one recommendation | 0%, 100%, no alert |
+
+  Every answer read is equal before and after for the three: the free minutes, each row of the
+  card with its score, the alerts of the three context doors, the health view, the two lines
+  and the banner. The old rule and the new give the same minutes for each of them, computed
+  from one calendar read: no live user's score is near the cap. No page shows a new number.
+- **The tests.** The method over a stubbed calendar: the score takes no minutes at 0.0, 0.25,
+  0.9 and 1.0; what the events leave is capped at the day's minutes (the cap met, not met, a
+  10-minute and a 0-minute day); events that fill the horizon leave 0. A day finalized as the
+  builder finalizes it: four daily habits pending today, and four open tasks with two due
+  today, each offered row fitting and rest first; a 10-minute day's habit still too long;
+  events that leave 20 minutes fit a habit and not a task. Ten of those fourteen failed on
+  `abb3d70f6`. On the integration graph, through the real doors and the real build, at a
+  Wednesday noon in `America/Vancouver`: a learner with four open tasks (two due that day) has
+  the day's 60 minutes and both tasks fit; a learner with a task, a daily habit and an event
+  from 12:20 to 20:00 has 20 minutes, the habit fits and the task does not; the card over HTTP
+  says so for both; and row 3's learner with four daily habits has 60 minutes and three
+  fitting habits under the rest row. Four of those five failed on `abb3d70f6` (the fifth is
+  the premise). The summary's alerts and the health view's recommendations at 0.25, at 1.0 and
+  handed 1.6, and the alert's four keys: four of nine failed. The three tests of the alert
+  line were moved to the new words and failed until the source said them. The new module
+  makes `America/Vancouver` the app default zone whatever the run's environment names (run
+  under `SKUEL_TIMEZONE=Asia/Tokyo` it passes; with the pin removed, every test errors), and
+  travels by a number, checking that the process clock reads UTC. Each control failed once on
+  purpose. The source: the share taken again, half of it, or only at the cap; the events
+  ignored; no cap; the cap applied before the events; the day's minutes subtracted; the alert
+  back; its two keys back; the old words back; the capacity line said for a blocked learner.
+  The instrument: the habits not pending, three habits where the day wants four, no task due
+  today, the long event an hour long, the troubled context with nothing overdue, the clock
+  travelled by an aware datetime. Two of the source controls (the events ignored; the share
+  taken at the cap) and four of the instrument's (the event's length, the tasks' due day, the
+  zone pin, the aware datetime) were run against the real graph.
+
+Where the census differs from this ledger as it was written:
+
+1. The ledger put every Askesis read of the score behind the ask routes. Two are: the context
+   block's two workload lines and the "add challenge" suggested action. The others (the
+   "Increase challenge level" recommendation, the state score, the sustainability and overload
+   figures, the summary's workload, the "High workload detected" insight) sit behind four
+   facade methods that nothing calls. The table in
+   [§ Row 3, measured](#row-3-measured-2026-12-22-1899) is corrected.
+2. The cell gave two candidates. The rule built is a third, which the two measured states
+   where both are wrong admitted (four tasks on the default day; the heavy 300-minute day).
+3. [§ Row 3, measured](#row-3-measured-2026-12-22-1899), 6, read the free minutes going from
+   60 to 0 as a habit's cost. Four tasks did the same before row 3, and an event was charged
+   twice. The share was the defect, whatever the item.
+4. No test held the share. The class that pins the method is named for the calendar and ran
+   every case at a score of 0.0; with the third rule put in place of the method, every test
+   that touches the schedule passed.
+5. The score still counts a habit done today: four daily habits, all done, read 1.0, "Take a
+   Break" and "at your daily capacity", on a card that offers no habit. Whether it should is
+   not this row's. What it would take is measured in
+   [§ Row 4b, measured](#row-4b-measured-2026-12-22-1901) ("For row 4a, a measurement"), which
+   stands as written.
+6. Measured under every rule and not changed here, each filed: the score counts every open
+   task against one day, whatever its due date (a backlog of 19 tasks with none due today
+   reads "near your daily capacity"); a 0-minute day with nothing reads "Capacity Available:
+   100%"; the banner says "1 active items"; the card reads every habit as 15 minutes and
+   every task as 30; a completed event dated today still counts in the score; and the daily
+   plan warns "Very full schedule" to a user with nothing, whose plan is 60 minutes of
+   learning on a 60-minute day.
+
+**Lesson:** the question named the number, and the wrong answer came from one reader of it.
+Both given candidates changed what is counted or what is charged; measured through every
+reader, the first left the case that raised the row where it was by exact value and the second
+left it standing for tasks. Before changing what a number counts, run each of its readers
+under the change, on the state that raised the question and on its neighbour in another
+domain: the defect may be in what one reader does with the number.
 
 ## Left out, on purpose
 

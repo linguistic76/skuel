@@ -1,7 +1,7 @@
 ---
 related_skills:
 - user-context-intelligence
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 # UserContextIntelligence — the Hub Methods
 
@@ -95,7 +95,7 @@ constructors validate while the method raises `AttributeError`.
 | | `lp` | `LpService.relationships` (`UnifiedRelationshipService`) | no method yet (held for method 2's LP walk) |
 | | `exercises` | `ExerciseService` facade | method 5 (revisions, unsubmitted exercises) |
 | Processing (1) | `report` | `ReportRelationshipService` | method 5 — `get_pending_submissions(pipelines=Pipeline.awaiting_report())`, the plan's `awaiting_report` slot |
-| Temporal (1) | `calendar` | `CalendarService` | method 8 — `event_items_in_range` for the horizon's committed minutes; methods 5 and 8 — `habit_items_for_day`, the habits that recur today and are not done today |
+| Temporal (1) | `calendar` | `CalendarService` | method 8 — `event_items_in_range` for the minutes the user's events take of the horizon; methods 5 and 8 — `habit_items_for_day`, the habits that recur today and are not done today |
 
 Optional: `zpd_service` (`ZPDOperations`, FULL tier — method 1's first candidate source),
 `vector_search_service` (FULL tier — methods 1 and 5's semantic step: `learning_aware_search`
@@ -168,6 +168,15 @@ monthly habit is offered on its own day only, and a habit of a cadence the calen
 no occurrence for is not offered by either method. When that read fails the plan offers no
 habit, logs a warning and is still `Result.ok`; method 8 fails its answer, as it does when
 its events read fails.
+
+**Method 8's free minutes are what the events leave.** Each task and habit it offers is marked
+as fitting the time the user has, or not (`fits_available_time`; the card's "fits your time"
+and "longer than the time you have"). That time is the horizon (eight hours from now) less the
+minutes the user's events take of it, capped at `context.available_minutes_daily`
+(`_calculate_available_minutes`). The workload score takes none of it. The score is read
+twice, for what it is: at 0.9 or more the list leads with a rest recommendation, and above 0.7
+the energy guess is "low". A user whose score is at its cap is offered rest and, beside it,
+the work that fits the day.
 
 `prioritize_life_path` changes one clause of the rationale, not the selection. Warnings, the
 domain-health checks over `filtered_providers`, the momentum signals and the ADR-059 engagement

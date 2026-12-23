@@ -1035,16 +1035,12 @@ class ContextAlert(TypedDict, total=False):
         severity: Severity level ("high", "medium", "low")
         message: Human-readable alert message
         item_count: Number of items involved
-        workload_score: Workload score (for overloaded alerts)
-        capacity: Available capacity (for overloaded alerts)
     """
 
     type: str
     severity: str
     message: str
     item_count: int
-    workload_score: float
-    capacity: int
 
 
 class TopPriorities(TypedDict, total=False):

@@ -100,7 +100,7 @@ class ResponseGenerator:
             if user_context.is_blocked:
                 context_parts.append("Blocked by prerequisites")
             if user_context.is_overwhelmed:
-                context_parts.append("Workload overwhelming")
+                context_parts.append("Workload at daily capacity")
 
         # --- PS Bundle curriculum content ---
         if ps_bundle and ps_bundle.curriculum_context_text:

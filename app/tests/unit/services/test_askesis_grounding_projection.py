@@ -295,7 +295,7 @@ class TestFacetBranchInjection:
 
         assert "--- Alerts ---" in text
         assert "Blocked by prerequisites" in text
-        assert "Workload overwhelming" in text
+        assert "Workload at daily capacity" in text
 
     def test_skeleton_context_still_renders_workload_mechanics(self):
         text = ResponseGenerator().build_llm_context(UserContext(user_uid=_USER))
