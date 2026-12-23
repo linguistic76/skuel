@@ -569,8 +569,8 @@ def _row(entity: dict, graph_context: dict | None = None) -> dict:
 
 
 class TestCompletionsFromContext:
-    """The mapper's row contract: rows are ``{entity: <the model read from
-    properties(n)>, graph_context: {...}}``, the stored keys the persisted property
+    """The mapper's row contract: rows are ``{entity: <the model read from the
+    node's properties>, graph_context: {...}}``, the stored keys the persisted property
     names, the graph-context keys the query's aliases, and every headline counter is an in-period transition read off the
     entity's own stamp. Each assertion pins a non-zero value for one key."""
 

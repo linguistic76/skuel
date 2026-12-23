@@ -1607,7 +1607,7 @@ beside a name) then finds the rest in the same file.
   thing: in each one looked at, the driver refreshed its routing table, closed a connection
   and opened one (about 1.9 s). The mechanism was not looked for further in this row.
 - **The rich build's latency has three causes (measured on `43dbffbac`, after this row; #1909
-  removes the second).** Every figure is from one laptop about 300 ms from the live graph;
+  removes the second and #1910 the third).** Every figure is from one laptop about 300 ms from the live graph;
   walls are medians in ms, variants shuffled in one process.
   - *The slow mode is a segment lost on the measuring laptop's link.* The last segment of the
     burst of sixteen replies is lost on its way in, and the server sends it again 0.75 to
@@ -1636,19 +1636,20 @@ beside a name) then finds the rest in the same file.
     awake); with the link as it is, 3,855 → 1,868 (11 s), 3,844 → 1,984.5 (30 s) and
     3,590 → 1,508 (3 s); back to back 520 and 522, the unnamed driver's three refreshes at
     2,289 to 2,322 and the named one's at 765 to 794.
-  - *The replies carry vectors no model holds.* `properties(x)` returns each embedded entity's
-    vector, 9,219 bytes on the wire. For the one account that owns embedded entities a build
-    brings in 177,404 bytes, 119,847 of them thirteen vectors (`curriculum` alone 66,684),
-    against 21,071 and 20,754 for the other two. Each statement sent alone answers in one
-    round trip (243 to 262 ms), `curriculum` too: the cost is size on the wire, more flights
-    for a reply and more segments to lose. With the vectors left out of the replies (a
-    variant of the measuring tool, not built): 177,316 → 48,064 bytes a build, 3,112 →
-    2,359.5, and 1,495.5 → 762.5 with the link kept awake (one run of ten each). Its own PR.
+  - *The replies carry no vector (#1910).* A statement returns each node whole as every
+    property but its vector (`n {.*, embedding: null}`). An embedded entity's vector is 9,219
+    bytes on the wire, and the one account that owns embedded entities owns eleven: a build
+    brings it 47,860 bytes, where returning the vectors brought 177,134 (fourteen of them,
+    129,066 bytes: a learning path and two steps are returned twice). The other two accounts'
+    builds bring 20,867 and 20,574 bytes either way. Each statement sent alone answers in one
+    round trip, the largest too: the cost was size on the wire, more flights for a reply and
+    more segments to lose. The measurements are in the entry "The rich replies hold no
+    vector", below.
 
-  What remains after #1909: the route request after ten quiet seconds (one round trip, about
-  0.27 s here), the lost segment on the measuring laptop's link, and the vectors in the
-  replies. Not measured: the app's own server process, a signed-in page, several requests of
-  one page waiting on one refresh, and any path but this laptop's.
+  What remains after #1909 and #1910: the route request after ten quiet seconds (one round
+  trip, about 0.27 s here) and the lost segment on the measuring laptop's link. Not measured:
+  the app's own server process, a signed-in page, several requests of one page waiting on one
+  refresh, and any path but this laptop's.
 - **Tests.** `tests/unit/models/test_event_standing.py` (49 cases: every recurrence pattern,
   every status, the window's edges at 8, 7 and 1 days back and today),
   `tests/unit/test_event_and_choice_fields.py` (26 cases: the populator through both builds,
@@ -1686,6 +1687,138 @@ row's statements took 300 ms alone, old or new, and the server's own time for ea
 the cost was in the build of sixteen, and only on the live path. Time a change to a concurrent
 read as the whole build, against old source in the same process and the same minute, in a
 shuffled order, and keep the control that changes the text and not what it reads.
+
+**The rich replies hold no vector (between rows 6 and 7, 2026-12-23, #1910).** `main` was at
+`57c4c547f`. The third of the three causes above.
+
+- **What it does.** Nine places in five of the registry's ten statements return a node whole,
+  one for each kind `read_rich_context_nodes` reads (task, goal, habit, event, principle,
+  choice, Ku, learning path, path step). Each returned `properties(n)`; each returns
+  `n {.*, embedding: null}`. No statement is added, no `MATCH`, no key of any reply.
+- **Nothing reads the vector.** Each of the nine maps has one reader, `_read_items` in
+  `adapters/persistence/neo4j/rich_context_reader.py`: it reads `title` and `uid` by name and
+  hands the map to `from_neo4j_node`, which reads one stored value for each field of the model
+  and nothing else. None of the nine models declares a field named `embedding`, and no class
+  under `Entity` declares one whose name holds "embed" or "vector"; `embedding` is registered
+  node state on all nine (`EMBEDDING_OWNED_PROPERTIES`), written by
+  `EmbeddingsBackend.store_embedding_metadata` alone. `core/` receives the models, never a
+  map. It is the one vector property that writer stores, and a walk of the three live users'
+  replies finds a float list under no other key; chunks hold their own vectors, and no
+  user-context statement returns a chunk.
+- **Present with no value, or absent.** Cypher's manual does not state what a projection
+  holds when `.*` and a literal entry name the same key, and names no function that returns a
+  map without a key. Measured, on the live server for embedded nodes and on the integration
+  container for nodes with a vector and without: the literal wins, so each map holds
+  `embedding` with no value (`StoredValueCensusBackend` already reads by the same spelling). The
+  reader builds the same model from a map without the key, a map holding it with no value and
+  a map holding 1,024 floats (a unit test over twelve maps). One log line can differ: the
+  ERROR for a node with no uid lists the map's keys, and lists `embedding` for every such
+  node.
+- **The census by shape.** Beside the nine, no statement the rich build sends returns a node
+  whole: the six reads beside the registry return named properties, and so does the standard
+  build's `CONSOLIDATED_QUERY` (their text read for `properties(`, a `{.*` projection, a node as a map value, in a
+  `collect` or bare in a `RETURN`; the nodes collected inside the registry's statements are
+  unwound or reduced to uids before the `RETURN`). Walked on the driver's records for the
+  three live users: no graph object and no float list in any of the sixteen replies. The
+  build's seventeenth statement, the read of the `:User` node before the sixteen, returns
+  that node whole (1,350 bytes; none of the three holds a vector).
+- **Where the earlier figures were short.** The investigation counted thirteen vectors and
+  119,847 bytes. There are fourteen: the principles statement returns one, and its reply
+  (15,984 bytes) was under the size that tool broke down.
+- **The bytes, per live user** (one rich build, seventeen statements, read on the sockets):
+
+  | Account | Vectors returned | Before | After | The control |
+  |---|---|---|---|---|
+  | owns eleven embedded entities | 14 | 177,134 | 47,860 | 176,814 |
+  | owns none | 0 | 20,867 | 20,867 | |
+  | owns none | 0 | 20,574 | 20,574 | |
+
+  The control is the same respelling with a small unread key overridden in place of the
+  vector (`embedding_model`): the bytes barely move, and neither does the wall below. By
+  statement, for the first account, each sent alone: `tasks_and_goals` 33,879 → 6,159,
+  `habits_and_events` 42,657 → 5,719, `principles_and_choices` 15,984 → 6,744, `curriculum`
+  66,706 → 11,308; the other six are as they were. Every node map is equal to the old one key
+  by key, the vector aside, and so is everything beside the maps.
+- **The wall, every run** (medians of ten in ms, old registry against the build against the
+  control, shuffled in one process; "awake" is the run with the link kept awake):
+
+  | Account | Run | Before | After | Control | Before, awake | After, awake | Control, awake |
+  |---|---|---|---|---|---|---|---|
+  | eleven embedded | 1 | 3,594.5 | 2,378.5 | 3,063 | 1,510 | 766 | 1,499 |
+  | | 2 | 3,780.5 | 2,422.5 | 3,603.5 | 1,758 | 752 | 1,640 |
+  | | 3 | 3,356 | 2,440.5 | 3,596 | 1,503.5 | 750.5 | 1,696.5 |
+  | none | 1 | 1,416.5 | 1,380 | | 526 | 522 | |
+  | | 2 | 1,024 | 1,478.5 | | 514.5 | 518 | |
+  | | 3 | 1,340 | 683.5 | | 517 | 523 | |
+  | none | 1 | 1,504 | 1,087 | | 519 | 519 | |
+  | | 2 | 704 | 1,511.5 | | 523.5 | 520.5 | |
+  | | 3 | 1,487 | 1,420.5 | | 518.5 | 521 | |
+
+  For the two accounts whose replies are the same bytes, the build with the link awake is
+  the same within 6 ms in every run. With the link as it is their medians go both ways (the
+  build is slower in two of the six runs and faster in four): that is the lost segment, in
+  36 of 60 builds before and 37 of 60 after.
+- **The statements.**
+
+  | Statement | Characters before | After |
+  |---|---|---|
+  | `tasks_and_goals` | 12,309 | 12,327 |
+  | `habits_and_events` | 11,332 | 11,352 |
+  | `principles_and_choices` | 11,799 | 11,819 |
+  | `knowledge` | 4,730 | 4,740 |
+  | `curriculum` | 10,127 | 10,147 |
+  | the registry | 10 statements, 60,633 | 10 statements, 60,721 |
+
+  Ten characters a place; a comment inside `tasks_and_goals` that named `properties(goal)`
+  is two shorter. The plan-cache guard passes on each of the fourteen statements it runs. On
+  the live server each registry statement, old text and new, answers in 0 to 3 ms from its
+  second back-to-back run on.
+- **The built context.** Built from the old registry and from the new in one process with the
+  clock held, the three live users' contexts are equal in each of the 147 fields (57, 22 and
+  19 of them hold a value); so are the three seeded learners' below.
+- **Tests.** `tests/integration/test_rich_context_replies_hold_no_vector.py` (ten tests; three
+  learners seeded at the real doors: the six Activities at their create routes, a Ku, a step
+  and a path by the content-vault door, one given a vector on each of its nine nodes by the
+  embedding writer, one given none, one owning nothing): no reply holds a float list; each
+  returned node is its whole map but for the vector, against the same statements returning
+  `properties(n)`; the built context equals the one those statements build, field by field.
+  `tests/unit/test_rich_context_statement_merge.py` gains the guard: every node a `*_QUERY`
+  statement of the module returns whole is a `{.*, embedding: null}` projection, and there are
+  nine. `tests/unit/adapters/test_rich_context_reader.py` gains the three-shapes test. On
+  `57c4c547f`, 4 of the 10 integration tests and the guard failed; the ones that passed are
+  the premises. The 39 integration modules that name the rich build, its statements or its
+  executor pass, one at a time.
+- **Controls, each failed once on purpose.** Source, each restored after its run and compared
+  byte for byte: each of the nine places returning `properties(n)` again, one at a time (the
+  guard red nine times, and `test_no_reply_holds_a_vector` red nine times against the real
+  graph); a place that overrides a small unread key and keeps the vector; a place that leaves
+  out a read key beside the vector (the choice's description: the guard, the whole-map
+  comparison and the built context each red; a Ku's title: the built context red); a tenth
+  node returned whole. Instrument: the guard's shape matching nothing; the fixture storing no
+  vector; the whole-map statements being the registry's own; the float-list walk finding
+  nothing; the plain learner expected to hold vectors; the reader test's keyed maps losing
+  their titles, or expecting one refused node: each red. One control stayed green at first,
+  and the fault was the instrument's: the whole-map twin was derived by a pattern that knew
+  only the vector's override, so a place that left out a second key had no twin to differ
+  from in the built-context test. The twin now puts back any projection, and that control is
+  red. One observation, expected green: with the no-vector assertion changed to require the
+  key, every returned map holds `embedding`.
+- **Left as they are, with their bytes.** Each embedded node also returns the embedding
+  writer's four stamps, which no field reads (`embedding_text_hash`, `embedding_updated_at`,
+  `embedding_model`, `embedding_version`: 209 bytes a node), and a grounded task three more
+  (156 bytes): about 3 KB of the first account's 47,860. Overriding them is four to seven more
+  entries at each of nine places, about 100 more characters a place and 276 in the largest
+  statement, for 6% of the reply. The curriculum statement returns each enrolled path and each
+  step in progress twice (`entities` and `rich`), and the reader builds the `entities` lists
+  from the `rich` models: about 3,470 of that reply's 11,308 bytes for the first account.
+  Both are filed. So is the count beyond the user context: 108 statement texts in 30 files
+  under `adapters/persistence/neo4j/` return a node whole (a count by shape over string
+  literals, the generic backend's reads among them), and one that returns an embedded entity
+  returns its vector to a mapper that reads no such field.
+
+**Lesson:** a tool that breaks down only the large replies reports a floor: the fourteenth
+vector sat in a reply under its threshold, and the count was repeated as a total. Walk every
+reply for the shape, then print the largest.
 
 ## Left out, on purpose
 

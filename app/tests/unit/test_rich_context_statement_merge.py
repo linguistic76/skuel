@@ -13,10 +13,12 @@ loudly rather than merging what arrived as "this learner has none of that".
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
 
 import pytest
 
+from adapters.persistence.neo4j import user_context_queries
 from adapters.persistence.neo4j.user_context_queries import (
     RICH_CONTEXT_STATEMENTS,
     UserContextQueryExecutor,
@@ -231,6 +233,35 @@ def test_merge_folds_shared_sections_and_takes_owned_ones_whole() -> None:
     assert merged["life_path"] == {"uid": "lp.life", "alignment_score": 0.5, **STAMPS}
     assert merged["activity_report"] is None
     assert merged["active_insights_raw"] == []
+
+
+_STATEMENT_COMMENT = re.compile(r"//[^\n]*")
+# A node returned whole: ``properties(n)``, or a projection of every property.
+_WHOLE_NODE = re.compile(r"\bproperties\(\s*\w+\s*\)|\b\w+\s*\{\s*\.\*[^}]*\}")
+_WITHOUT_ITS_VECTOR = re.compile(r"\w+ \{\.\*, embedding: null\}")
+
+
+def test_a_statement_returns_a_node_whole_without_its_vector() -> None:
+    """A node a user-context statement returns whole is every property but ``embedding``.
+
+    An embedded node stores a vector of ``EmbeddingGeometry.DIMENSION`` floats that no
+    model holds (``core/models/node_state.py``); returned, it is most of the reply. The
+    whole nodes are the nine kinds ``read_rich_context_nodes`` reads, one projection each.
+    """
+    statements = {
+        name: text
+        for name, text in vars(user_context_queries).items()
+        if name.endswith("_QUERY") and isinstance(text, str)
+    }
+    assert set(statements.values()) >= {text for _, text in RICH_CONTEXT_STATEMENTS}
+    whole = [
+        (name, projection)
+        for name, text in statements.items()
+        for projection in _WHOLE_NODE.findall(_STATEMENT_COMMENT.sub("", text))
+    ]
+
+    assert [found for found in whole if not _WITHOUT_ITS_VECTOR.fullmatch(found[1])] == []
+    assert len(whole) == 9
 
 
 @pytest.mark.asyncio

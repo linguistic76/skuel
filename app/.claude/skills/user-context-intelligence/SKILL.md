@@ -174,6 +174,10 @@ statement.** The server serves a statement from its plan cache only up to a size
 execution re-plans. `tests/integration/test_user_context_plan_cache.py` derives its
 parametrization from the registry.
 
+**A statement returns a node whole without its vector** (`n {.*, embedding: null}`, never
+`properties(n)`): the vector is node state no model holds, about 9 KB a node on the wire.
+`tests/unit/test_rich_context_statement_merge.py` fails on a node returned with it.
+
 `window` is a report-period token — a trailing window (`"7d"`, `"14d"`, `"30d"`, `"90d"`) or a
 calendar period (`"2026-W37"`, `"2026-09"`), resolved by `core/utils/report_periods.py`. Open
 entities are always admitted; completed ones from the period's start on. An unknown token is a
