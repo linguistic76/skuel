@@ -401,6 +401,74 @@ def test_driver_session_returns_timed_session() -> None:
     assert sess._raw == "raw-session-sentinel"  # type: ignore[attr-defined]
 
 
+def test_driver_session_names_the_database_it_was_given() -> None:
+    """A session a caller opens without a database is opened on the driver's own."""
+    raw_driver = MagicMock()
+    driver = TimedDriver(raw_driver, default_timeout=120.0, database="graph")
+
+    driver.session()
+
+    raw_driver.session.assert_called_once_with(database="graph")
+
+
+def test_driver_session_keeps_the_callers_database() -> None:
+    """A caller that names a database gets that one, and its other settings pass through."""
+    raw_driver = MagicMock()
+    driver = TimedDriver(raw_driver, default_timeout=120.0, database="graph")
+
+    driver.session(database="system", fetch_size=50)
+
+    raw_driver.session.assert_called_once_with(database="system", fetch_size=50)
+
+
+def test_driver_without_a_database_adds_nothing_to_a_session() -> None:
+    """A driver wrapped with no database opens a session with what the caller passed."""
+    raw_driver = MagicMock()
+    driver = TimedDriver(raw_driver, default_timeout=120.0)
+
+    driver.session()
+    driver.session(fetch_size=50)
+
+    assert raw_driver.session.call_args_list[0] == ((), {})
+    assert raw_driver.session.call_args_list[1] == ((), {"fetch_size": 50})
+
+
+@pytest.mark.asyncio
+async def test_execute_query_names_the_database_it_was_given() -> None:
+    """`driver.execute_query` without a `database_` runs on the driver's own database."""
+    raw_driver = MagicMock()
+    raw_driver.execute_query = AsyncMock()
+    driver = TimedDriver(raw_driver, default_timeout=120.0, database="graph")
+
+    await driver.execute_query("MATCH (n) RETURN n", {"k": "v"})
+
+    assert raw_driver.execute_query.await_args.kwargs == {"database_": "graph"}
+
+
+@pytest.mark.asyncio
+async def test_execute_query_keeps_the_callers_database() -> None:
+    """A caller's own `database_` is the one sent, beside its other settings."""
+    raw_driver = MagicMock()
+    raw_driver.execute_query = AsyncMock()
+    driver = TimedDriver(raw_driver, default_timeout=120.0, database="graph")
+
+    await driver.execute_query("MATCH (n) RETURN n", database_="system", routing_="r")
+
+    assert raw_driver.execute_query.await_args.kwargs == {"database_": "system", "routing_": "r"}
+
+
+@pytest.mark.asyncio
+async def test_driver_without_a_database_adds_nothing_to_execute_query() -> None:
+    """A driver wrapped with no database sends `execute_query` what the caller passed."""
+    raw_driver = MagicMock()
+    raw_driver.execute_query = AsyncMock()
+    driver = TimedDriver(raw_driver, default_timeout=120.0)
+
+    await driver.execute_query("MATCH (n) RETURN n", routing_="r")
+
+    assert raw_driver.execute_query.await_args.kwargs == {"routing_": "r"}
+
+
 @pytest.mark.asyncio
 async def test_execute_query_wraps_str_with_default_timeout() -> None:
     """`driver.execute_query(str, ...)` wraps the string into a timed Query."""

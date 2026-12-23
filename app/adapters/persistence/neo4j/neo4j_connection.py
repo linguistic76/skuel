@@ -124,6 +124,9 @@ class Neo4jConnection:
         }
 
         self.driver: AsyncDriver | None = None
+        # The database this connection's sessions land on, as the server named it
+        # in answer to the connectivity probe; None until the graph is opened.
+        self.database: str | None = None
         self._requires = requires
         self._opened = False
 
@@ -172,6 +175,7 @@ class Neo4jConnection:
     async def close(self):
         """Close the connection."""
         self._opened = False
+        self.database = None
         if self.driver:
             await self.driver.close()
             self.driver = None
@@ -195,13 +199,21 @@ class Neo4jConnection:
         Propagates ``NEO4J_EXCEPTIONS`` (incl. ``ServiceUnavailable``) so callers
         — notably ``connect_with_retry``, which ``connect`` runs — can back off
         and retry.
+
+        The answer's summary names the database the session landed on — the
+        user's home database, resolved by the server. It is kept as
+        ``self.database``, which the composition root hands to ``TimedDriver`` so
+        the app's sessions name it (see ``timed_driver`` § The database a session
+        is opened on).
         """
         driver = self._build_driver()
         async with driver.session() as session:
             result = await session.run("RETURN 1 as test")
             data = await result.single()
+            summary = await result.consume()
         if data is None or data["test"] != 1:
             raise RuntimeError("Neo4j connectivity probe returned no result")
+        self.database = summary.database
 
     async def execute_query(
         self, query: str, params: dict[str, Any] | None = None
@@ -215,10 +227,14 @@ class Neo4jConnection:
 
         Returns:
             List of Neo4j Record objects, or None if error
+
+        The session is opened on the database connect read, like the wrapped
+        driver's (``timed_driver`` § The database a session is opened on).
         """
         try:
             driver = await self.connect()
-            async with driver.session() as session:
+            named = {"database": self.database} if self.database else {}
+            async with driver.session(**named) as session:
                 result = await session.run(query, params or {})
                 # Collect all records as Record objects
                 return [record async for record in result]

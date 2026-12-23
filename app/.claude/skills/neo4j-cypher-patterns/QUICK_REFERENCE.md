@@ -63,6 +63,8 @@ with neo4j_query_timeout(300.0):
 
 `TimedSession.run` sends an auto-commit statement the server ended with `DeadlockDetected` again (≤4 sends) and reads each result whole first; an explicit transaction is never sent again.
 
+Every session the wrapped driver opens names the database the server reported at connect (`Neo4jConnection.database`; no setting). Pass `database=` yourself only to reach another one.
+
 ### `RelationshipName` enum (SKUEL013)
 
 ```python
