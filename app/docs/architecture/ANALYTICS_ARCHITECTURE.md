@@ -1,6 +1,6 @@
 ---
 title: Analytics Architecture - Statistical Aggregation Meta-Service
-updated: 2026-12-22
+updated: 2026-12-23
 status: current
 category: architecture
 tags: [architecture, analytics]
@@ -99,7 +99,7 @@ def __init__(
 **Metrics by Domain:**
 - **Tasks:** completion_rate, overdue_count, priority_distribution, avg_completion_time_days
 - **Habits:** current_streaks, consistency_score, completion_rate
-- **Goals:** on_track_count, at_risk_count, progress_percentage, completion_rate
+- **Goals:** total_active, total_completed, on_track_count, at_risk_count, avg_progress_percentage, completion_rate — over the goals whose target date falls in the period and that are not completed or cancelled (a goal with no target date is in no period). Each figure reads the goal: `avg_progress_percentage` is the mean of `Goal.calculate_progress()` as a percent; `at_risk_count` is the one pace rule (`core/models/goal/pace.py::goal_at_risk`: behind the share of its time already used, or past its target date, as of today in the user's zone); `on_track_count` is every other goal still pursued, a paused one included. An archived or failed goal the read returns is counted and averaged and is in neither group, so the two can sum to less than `total_active`.
 - **Events:** total_count, completion_rate, time_distribution, total_hours_scheduled
 - **Choices:** total_count, domain_distribution, decision_quality_avg
 - **Principles:** total_principles, active_principles, avg_strength, alignment_score

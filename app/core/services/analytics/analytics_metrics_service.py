@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 from core.constants import QueryLimit
 from core.models.enums import EntityStatus, PrincipleStrength, SubstanceBand
 from core.models.enums.entity_enums import NO_CATEGORY_LABEL
+from core.models.goal.pace import goal_at_risk
 from core.models.type_hints import UserUID
 from core.ports.query_types import (
     CurriculumFocus,
@@ -55,6 +56,7 @@ from core.utils.timestamp_helpers import (
     as_stored_clock,
     day_of,
     local_day_bounds,
+    today_in,
     wall_clock_in,
 )
 from core.utils.zone_context import current_zone
@@ -311,10 +313,28 @@ class AnalyticsMetricsService:
         self, user_uid: UserUID, start_date: date, end_date: date
     ) -> Result[dict[str, Any]]:
         """
-        Calculate statistical metrics for goals.
+        Goal metrics for a period: how many goals, their progress, their pace.
 
-        Refactoring:
-        Uses unified query pattern with Cypher-level filtering.
+        The goals are the ones whose target date falls in the period and that are
+        not finished (``GoalsService.get_user_items_in_range``: completed and
+        cancelled goals are left out, and a goal with no target date is in no
+        period). ``total_active`` counts them, whatever their status. Each figure
+        about them reads the goal:
+
+        - ``avg_progress_percentage``: the mean of ``Goal.calculate_progress()``,
+          as a percent from 0 to 100.
+        - ``at_risk_count``: the goals still pursued that are behind the share of
+          their time already used, or past their target date, as of today in the
+          user's zone (``core.models.goal.pace.goal_at_risk``).
+        - ``on_track_count``: the goals still pursued that are not at risk.
+
+        A paused goal is still pursued. A goal set aside (archived or failed) is
+        counted and averaged and is neither on track nor at risk, so the two
+        counts can sum to less than ``total_active``.
+
+        ``total_completed`` counts the completed goals whose target date falls in
+        the period, and ``completion_rate`` is their percent of those and the
+        counted goals together.
         """
         if not self.goals:
             return Result.fail(
@@ -323,12 +343,11 @@ class AnalyticsMetricsService:
                 )
             )
 
-        # Use unified API - gets active goals by target_date
         goals_result = await self.goals.get_user_items_in_range(
             user_uid=user_uid,
             start_date=start_date,
             end_date=end_date,
-            include_completed=False,  # Exclude completed/abandoned
+            include_completed=False,
         )
 
         if goals_result.is_error:
@@ -336,29 +355,29 @@ class AnalyticsMetricsService:
 
         goals = goals_result.value or []
 
-        # Calculate metrics
+        today = today_in(current_zone())
         on_track = 0
         at_risk = 0
         progress_values = []
 
         for goal in goals:
-            progress = getattr(goal, "progress", 0.0)
+            progress = goal.calculate_progress()  # a fraction, 0 to 1
             progress_values.append(progress)
-
-            # Simple heuristic: < 30% is at risk, >= 30% is on track
-            if progress < 0.3:
+            if goal.is_set_aside:
+                continue
+            if goal_at_risk(progress, goal.start_date, goal.target_date, today):
                 at_risk += 1
             else:
                 on_track += 1
 
         avg_progress = sum(progress_values) / len(progress_values) if progress_values else 0.0
 
-        # Get completed goals in same period ( unified API)
+        # The same period with the finished goals in it, for the completed ones.
         completed_goals_result = await self.goals.get_user_items_in_range(
             user_uid=user_uid,
             start_date=start_date,
             end_date=end_date,
-            include_completed=True,  # Include all statuses
+            include_completed=True,
         )
 
         if completed_goals_result.is_error:
@@ -368,7 +387,6 @@ class AnalyticsMetricsService:
             1 for g in (completed_goals_result.value or []) if g.status == EntityStatus.COMPLETED
         )
 
-        # Calculate completion rate
         total_goals = len(goals) + completed_count
         completion_rate = (completed_count / total_goals) if total_goals > 0 else 0.0
 
