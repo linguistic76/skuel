@@ -13,8 +13,9 @@ Date: 2025-10-14
 """
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
@@ -27,6 +28,7 @@ from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit import Habit as Habit
 from core.services.habits.habits_completion_service import HabitsCompletionService
 from core.utils.result_simplified import Errors, Result
+from core.utils.zone_context import zone_scope
 
 
 @pytest.fixture
@@ -374,6 +376,65 @@ class TestCompletionQueries:
         assert result.is_ok
         assert len(result.value) == 1
         assert isinstance(result.value[0], HabitCompletion)
+
+    @pytest.mark.parametrize("zone_name", ["America/Vancouver", "UTC", "Asia/Tokyo"])
+    @pytest.mark.asyncio
+    async def test_completions_for_several_habits_are_one_read_of_the_zones_days(
+        self, completion_service, mock_completions_backend, sample_completion, zone_name
+    ):
+        """One backend read names every habit, bounded by the first instant of the
+        first day and the first instant after the last day in the current zone, on
+        the stored clock, and asks for the whole set."""
+        zone = ZoneInfo(zone_name)
+        first, last = date(2027, 1, 6), date(2027, 1, 8)
+        mock_completions_backend.find_by.return_value = Result.ok([sample_completion])
+
+        with zone_scope(zone):
+            result = await completion_service.get_completions_for_habits(
+                ("habit.a", "habit.b"), start_date=first, end_date=last
+            )
+
+        def stored(day: date) -> str:
+            local_midnight = datetime.combine(day, time.min, tzinfo=zone)
+            return local_midnight.astimezone(UTC).replace(tzinfo=None).isoformat()
+
+        assert result.is_ok
+        assert result.value == [sample_completion]
+        mock_completions_backend.find_by.assert_awaited_once_with(
+            limit=QueryLimit.MAXIMUM,
+            habit_uid__in=["habit.a", "habit.b"],
+            completed_at__gte=stored(first),
+            completed_at__lt=stored(last + timedelta(days=1)),
+        )
+        mock_completions_backend.find_by_date_range.assert_not_awaited()
+
+    @pytest.mark.parametrize("day", [date(2027, 1, 6), date.min, date.max])
+    @pytest.mark.asyncio
+    async def test_completions_for_no_habit_issue_no_read(
+        self, completion_service, mock_completions_backend, day
+    ):
+        """No habit named is no completion and no backend read, on any day."""
+        result = await completion_service.get_completions_for_habits(
+            [], start_date=day, end_date=day
+        )
+
+        assert result.is_ok
+        assert result.value == []
+        mock_completions_backend.find_by.assert_not_awaited()
+        mock_completions_backend.find_by_date_range.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_completions_for_several_habits_fail_when_the_read_fails(
+        self, completion_service, mock_completions_backend
+    ):
+        failure: Result[list[HabitCompletion]] = Result.fail(Errors.database("find_by", "boom"))
+        mock_completions_backend.find_by.return_value = failure
+
+        result = await completion_service.get_completions_for_habits(
+            ["habit.a"], start_date=date(2027, 1, 6), end_date=date(2027, 1, 6)
+        )
+
+        assert result is failure
 
     @pytest.mark.asyncio
     async def test_get_today_completions(

@@ -262,27 +262,34 @@ class CalendarService:
         """The user's habits that recur on ``day``, as day-stamped calendar items.
 
         Producer for the day view's Habits section: each item is scoped to the
-        day the same way the item-details modal scopes it
-        (``_stamp_habit_occurrence`` — re-dated block, ``occurrence_data`` with
-        the day and its completion state), so a chip, the modal it opens and the
-        per-day complete door agree about the day. Every priority renders: the
-        day lens shows the day's truth, not a view's floor. A failed completions
-        read propagates — a chip rendering a done day as pending would offer a
-        second "Mark Complete" for it.
+        day the same way the item-details modal scopes it (``_occurrence_item``
+        — re-dated block, ``occurrence_data`` with the day and its completion
+        state), so a chip, the modal it opens and the per-day complete door
+        agree about the day. Every priority renders: the day lens shows the
+        day's truth, not a view's floor.
+
+        The day's completions of all those habits are one read, whatever their
+        number, and a completion counts for the habit it names by the same day
+        test the modal's stamp applies (``_completion_day``). A failed
+        completions read propagates — a chip rendering a done day as pending
+        would offer a second "Mark Complete" for it.
         """
-        items: list[CalendarItem] = []
         habits_read = await self._fetch_habits(user_uid)
         if habits_read.is_error:
             return Result.fail(habits_read)
-        for habit in habits_read.value:
-            if not self._is_occurrence_day(habit, day):
-                continue
-            stamped = await self._stamp_habit_occurrence(
-                self._habit_to_calendar_item(habit), habit.uid, day
-            )
-            if stamped.is_error:
-                return Result.fail(stamped)
-            items.append(stamped.value)
+        recurring = [habit for habit in habits_read.value if self._is_occurrence_day(habit, day)]
+        completions = await self._read_completions_of([habit.uid for habit in recurring], day)
+        if completions.is_error:
+            return Result.fail(completions)
+        done = {
+            completion.habit_uid
+            for completion in completions.value
+            if self._completion_day(completion) == day
+        }
+        items = [
+            self._occurrence_item(self._habit_to_calendar_item(habit), day, done=habit.uid in done)
+            for habit in recurring
+        ]
         items.sort(key=_item_start)
         return Result.ok(items)
 
@@ -398,10 +405,11 @@ class CalendarService:
     ) -> Result[CalendarItem]:
         """Scope a habit calendar item to one occurrence day.
 
-        Re-dates the habit's block onto that day through ``habit_block_on`` —
-        the same re-dating the grid's occurrence expansion performs — and
-        records the day + its completion state in ``occurrence_data``, the
-        contract habit chips and the item-details modal share. Sharing the
+        Reads the habit's completions on that day and stamps the item with
+        ``_occurrence_item``: the block re-dated onto the day through
+        ``habit_block_on`` — the same re-dating the grid's occurrence expansion
+        performs — and the day + its completion state in ``occurrence_data``,
+        the contract habit chips and the item-details modal share. Sharing the
         re-dating is what keeps a chip and the modal it opens from disagreeing
         about when the block sits.
 
@@ -414,16 +422,19 @@ class CalendarService:
         if completions.is_error:
             return Result.fail(completions)
         done = any(self._completion_day(c) == on_date for c in completions.value)
+        return Result.ok(self._occurrence_item(item, on_date, done=done))
+
+    @staticmethod
+    def _occurrence_item(item: CalendarItem, on_date: date, *, done: bool) -> CalendarItem:
+        """A habit calendar item re-dated onto one occurrence day, carrying that day's state."""
         status = CompletionStatus.DONE if done else CompletionStatus.PENDING
         start_time, end_time = habit_block_on(item, on_date)
-        return Result.ok(
-            replace(
-                item,
-                all_day=False,
-                start_time=start_time,
-                end_time=end_time,
-                occurrence_data={"date": on_date.isoformat(), "status": status.value},
-            )
+        return replace(
+            item,
+            all_day=False,
+            start_time=start_time,
+            end_time=end_time,
+            occurrence_data={"date": on_date.isoformat(), "status": status.value},
         )
 
     @with_error_handling("reschedule_item", error_type="system", uid_param="item_uid")
@@ -725,6 +736,19 @@ class CalendarService:
         except NEO4J_EXCEPTIONS as e:
             return Result.fail(
                 Errors.database("calendar.read_completions", f"habit {habit_uid}: {e}")
+            )
+
+    async def _read_completions_of(
+        self, habit_uids: list[str], day: date
+    ) -> Result[list[HabitCompletion]]:
+        """The stored completions of any of the habits on ``day``, in one read (errors propagate)."""
+        try:
+            return await self.habits_service.completions.get_completions_for_habits(
+                habit_uids, start_date=day, end_date=day
+            )
+        except NEO4J_EXCEPTIONS as e:
+            return Result.fail(
+                Errors.database("calendar.read_completions", f"{len(habit_uids)} habits: {e}")
             )
 
     @staticmethod

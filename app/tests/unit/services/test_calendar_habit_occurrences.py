@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from neo4j.exceptions import ServiceUnavailable
 
 from core.constants import QueryLimit
 from core.models.enums import RecurrencePattern
@@ -31,7 +32,7 @@ from core.models.event.calendar_models import CalendarView
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit import Habit
 from core.services.calendar_service import CalendarService
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, Errors, Result
 from tests.helpers.laptop_clock import laptop_wall
 
 # The habits here start and complete at moments on the laptop's wall clock, stored
@@ -500,26 +501,39 @@ async def test_habit_items_for_day_fails_when_the_habit_read_fails() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_habit_items_for_day_stamps_each_habit_recurring_on_the_day() -> None:
-    """Every habit projecting an occurrence on the day comes back as the same
-    day-stamped item the modal uses (block re-dated, occurrence_data with the
-    day and its completion state); a habit not recurring that day is absent."""
+def _day_service(habits: list[Habit]) -> CalendarService:
+    """The service over mocked facades, its alive-habits read answering ``habits``."""
     svc = CalendarService(
         tasks_service=AsyncMock(),
         events_service=AsyncMock(),
         habits_service=AsyncMock(),
         goals_service=AsyncMock(),
     )
-    daily = _habit(RecurrencePattern.DAILY, created=laptop_wall(2026, 7, 1))
-    daily = Habit(**{**daily.__dict__, "uid": "habit.daily"})
-    ended = _habit(
-        RecurrencePattern.DAILY, created=laptop_wall(2026, 7, 1), recurrence_end=date(2026, 7, 10)
+    svc.habits_service.get_active = AsyncMock(return_value=Result.ok(habits))
+    return svc
+
+
+def _daily(uid: str, *, recurrence_end: date | None = None) -> Habit:
+    habit = _habit(
+        RecurrencePattern.DAILY, created=laptop_wall(2026, 7, 1), recurrence_end=recurrence_end
     )
-    ended = Habit(**{**ended.__dict__, "uid": "habit.ended"})
-    svc.habits_service.get_active = AsyncMock(return_value=Result.ok([daily, ended]))
-    svc.habits_service.completions.get_completions_for_habit = AsyncMock(
-        return_value=Result.ok([SimpleNamespace(completed_at=laptop_wall(2026, 7, 21, 8, 0))])
+    return Habit(**{**habit.__dict__, "uid": uid})
+
+
+def _completed(habit_uid: str, at: datetime) -> SimpleNamespace:
+    return SimpleNamespace(habit_uid=habit_uid, completed_at=at)
+
+
+@pytest.mark.asyncio
+async def test_habit_items_for_day_stamps_each_habit_recurring_on_the_day() -> None:
+    """Every habit projecting an occurrence on the day comes back as the same
+    day-stamped item the modal uses (block re-dated, occurrence_data with the
+    day and its completion state); a habit not recurring that day is absent."""
+    svc = _day_service(
+        [_daily("habit.daily"), _daily("habit.ended", recurrence_end=date(2026, 7, 10))]
+    )
+    svc.habits_service.completions.get_completions_for_habits = AsyncMock(
+        return_value=Result.ok([_completed("habit.daily", laptop_wall(2026, 7, 21, 8, 0))])
     )
 
     result = await svc.habit_items_for_day("user_test", date(2026, 7, 21))
@@ -532,24 +546,88 @@ async def test_habit_items_for_day_stamps_each_habit_recurring_on_the_day() -> N
 
 
 @pytest.mark.asyncio
+async def test_habit_items_for_day_reads_the_days_completions_once_for_all_its_habits() -> None:
+    """One completions read names every habit that recurs on the day and no
+    other, for that day alone; no habit is read by itself."""
+    recurring = [_daily(f"habit.daily-{n}") for n in range(5)]
+    svc = _day_service([*recurring, _daily("habit.ended", recurrence_end=date(2026, 7, 10))])
+    one_read = AsyncMock(return_value=Result.ok([]))
+    read_per_habit = AsyncMock(return_value=Result.ok([]))
+    svc.habits_service.completions.get_completions_for_habits = one_read
+    svc.habits_service.completions.get_completions_for_habit = read_per_habit
+
+    result = await svc.habit_items_for_day("user_test", date(2026, 7, 21))
+
+    assert result.is_ok, result.error
+    assert len(result.value) == 5
+    one_read.assert_awaited_once_with(
+        [habit.uid for habit in recurring], start_date=date(2026, 7, 21), end_date=date(2026, 7, 21)
+    )
+    read_per_habit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_habit_items_for_day_answers_each_habit_by_its_own_completions() -> None:
+    """A completion counts for the habit it names, on the day it falls on: one
+    on the day or two make the habit done; one the read returns from another
+    day, or one naming another habit, leaves a habit pending."""
+    day = date(2026, 7, 21)
+    habits = [_daily(f"habit.{name}") for name in ("once", "twice", "another-day", "never", "last")]
+    svc = _day_service(habits)
+    svc.habits_service.completions.get_completions_for_habits = AsyncMock(
+        return_value=Result.ok(
+            [
+                _completed("habit.last", laptop_wall(2026, 7, 21, 22, 0)),
+                _completed("habit.twice", laptop_wall(2026, 7, 21, 7, 0)),
+                _completed("habit.another-day", laptop_wall(2026, 7, 20, 8, 0)),
+                _completed("habit.once", laptop_wall(2026, 7, 21, 8, 0)),
+                _completed("habit.twice", laptop_wall(2026, 7, 21, 19, 0)),
+                _completed("habit.not-asked", laptop_wall(2026, 7, 21, 8, 0)),
+            ]
+        )
+    )
+
+    result = await svc.habit_items_for_day("user_test", day)
+
+    assert result.is_ok, result.error
+    done, pending = CompletionStatus.DONE.value, CompletionStatus.PENDING.value
+    assert [(item.source_uid, item.occurrence_data) for item in result.value] == [
+        ("habit.once", {"date": day.isoformat(), "status": done}),
+        ("habit.twice", {"date": day.isoformat(), "status": done}),
+        ("habit.another-day", {"date": day.isoformat(), "status": pending}),
+        ("habit.never", {"date": day.isoformat(), "status": pending}),
+        ("habit.last", {"date": day.isoformat(), "status": done}),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_habit_items_for_day_propagates_a_failed_completions_read() -> None:
     """A chip rendering a done day as pending would offer a second complete —
-    the read failure propagates rather than degrading."""
-    svc = CalendarService(
-        tasks_service=AsyncMock(),
-        events_service=AsyncMock(),
-        habits_service=AsyncMock(),
-        goals_service=AsyncMock(),
-    )
-    habit = _habit(RecurrencePattern.DAILY, created=laptop_wall(2026, 7, 1))
-    svc.habits_service.get_active = AsyncMock(return_value=Result.ok([habit]))
-    svc.habits_service.completions.get_completions_for_habit = AsyncMock(
-        return_value=Result.fail(Errors.database("get_completions_for_habit", "boom"))
+    the one read's failure fails the day read rather than degrading."""
+    svc = _day_service([_daily("habit.a"), _daily("habit.b")])
+    svc.habits_service.completions.get_completions_for_habits = AsyncMock(
+        return_value=Result.fail(Errors.database("get_completions_for_habits", "boom"))
     )
 
     result = await svc.habit_items_for_day("user_test", date(2026, 7, 21))
 
     assert result.is_error
+    assert result.expect_error().message == "boom"
+
+
+@pytest.mark.asyncio
+async def test_habit_items_for_day_fails_when_the_completions_read_raises() -> None:
+    """A driver error raised by the one read is a failed day read too, reported
+    as the database's."""
+    svc = _day_service([_daily("habit.a")])
+    svc.habits_service.completions.get_completions_for_habits = AsyncMock(
+        side_effect=ServiceUnavailable("down")
+    )
+
+    result = await svc.habit_items_for_day("user_test", date(2026, 7, 21))
+
+    assert result.is_error
+    assert result.expect_error().category is ErrorCategory.DATABASE
 
 
 # ---------------------------------------------------------------------------
@@ -588,7 +666,9 @@ async def test_habit_items_for_the_last_day_read_ok() -> None:
     svc = _service()
     daily = _habit(RecurrencePattern.DAILY, created=laptop_wall(2026, 7, 1))
     svc.habits_service.get_active = AsyncMock(return_value=Result.ok([daily]))
-    svc.habits_service.completions.get_completions_for_habit = AsyncMock(return_value=Result.ok([]))
+    svc.habits_service.completions.get_completions_for_habits = AsyncMock(
+        return_value=Result.ok([])
+    )
 
     result = await svc.habit_items_for_day("user_x", date.max)
 
