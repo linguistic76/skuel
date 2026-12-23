@@ -75,7 +75,18 @@ _PARTIALS: dict[str, dict[str, Any]] = {
         "progress_counts": {"tasks_completed": 0, "tasks_total": 1},
     },
     "habits_and_events": {
-        "uids": {"active_habit_uids": ["h1"], "upcoming_event_uids": []},
+        "uids": {
+            "active_habit_uids": ["h1"],
+            "upcoming_event_uids": [],
+            "event_standing": [
+                {
+                    "uid": "e1",
+                    "event_date": "2026-10-01",
+                    "status": "completed",
+                    "recurrence_pattern": "weekly",
+                }
+            ],
+        },
         "entities": {
             "habits": [
                 {
@@ -105,7 +116,11 @@ _PARTIALS: dict[str, dict[str, Any]] = {
         },
     },
     "principles_and_choices": {
-        "uids": {"core_principle_uids": [], "pending_choice_uids": []},
+        "uids": {
+            "core_principle_uids": [],
+            "pending_choice_uids": [],
+            "resolved_choice_uids": ["c1"],
+        },
         "entities": {"principles": [], "choices": []},
     },
     "principle_support": {
@@ -183,10 +198,12 @@ def test_merge_folds_shared_sections_and_takes_owned_ones_whole() -> None:
         "active_task_uids",
         "core_principle_uids",
         "enrolled_path_uids",
+        "event_standing",
         "habit_adherence",
         "knowledge_mastery",
         "ku_view_data",
         "pending_choice_uids",
+        "resolved_choice_uids",
         "upcoming_event_uids",
     ]
     assert sorted(merged["entities"]) == [

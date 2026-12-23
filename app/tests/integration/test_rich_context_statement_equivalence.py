@@ -306,6 +306,7 @@ async def test_the_merged_map_has_the_shape_the_populator_reads(
         "completed_task_uids",
         "core_principle_uids",
         "enrolled_path_uids",
+        "event_standing",
         "goal_progress",
         "habit_adherence",
         "habit_metadata",
@@ -316,6 +317,7 @@ async def test_the_merged_map_has_the_shape_the_populator_reads(
         "moc_metadata",
         "overdue_task_uids",
         "pending_choice_uids",
+        "resolved_choice_uids",
         "this_week_task_uids",
         "today_event_uids",
         "today_task_uids",
@@ -492,10 +494,23 @@ async def test_every_section_reads_what_the_one_statement_read(
     assert events["event.eq.next"]["conflicting_events"] == [
         {"uid": "event.eq.today", "title": "Today event"}
     ]
+    # every event the learner owns, the one outside the window too: its day, the status
+    # the node holds (none here) and its pattern, never a verdict
+    assert _canon(uids["event_standing"]) == _canon(
+        [
+            {"uid": uid, "event_date": day.isoformat(), "status": None, "recurrence_pattern": None}
+            for uid, day in (
+                ("event.eq.today", today),
+                ("event.eq.next", today + timedelta(days=1)),
+                ("event.eq.past", today - timedelta(days=60)),
+            )
+        ]
+    )
 
     # principles & choices
     assert uids["core_principle_uids"] == ["principle.eq.core"]
     assert uids["pending_choice_uids"] == ["choice.eq.pending"]
+    assert uids["resolved_choice_uids"] == ["choice.eq.old"]  # decided before the window
     principles = _by_uid(mega["entities"]["principles"])
     assert _canon(principles["principle.eq.core"]) == _canon(
         {
@@ -719,8 +734,14 @@ async def test_the_rich_context_carries_every_section(
     assert context.ku_bookmarked_uids == {"ku.eq.b"}
     assert context.enrolled_path_uids == ["lp.eq.path"]
     assert sorted(context.upcoming_event_uids) == ["event.eq.next", "event.eq.today"]
+    # none repeats, none is completed, and the past one is sixty days back
+    assert context.recurring_event_uids == []
+    assert context.completed_event_uids == set()
+    assert context.missed_event_uids == set()
     assert context.core_principle_uids == ["principle.eq.core"]
     assert context.pending_choice_uids == ["choice.eq.pending"]
+    assert context.resolved_choice_uids == {"choice.eq.old"}
+    assert context.decisions_aligned_with_principles == 1  # the pending choice
     assert context.active_moc_uids == ["moc.eq.one"]
     assert context.recently_viewed_moc_uids == ["moc.eq.one"]
     assert context.current_ps_uids == {"ps.eq.one"}

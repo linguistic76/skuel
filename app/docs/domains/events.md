@@ -1,7 +1,7 @@
 ---
 title: Events Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-23
 status: current
 category: domains
 tags: [events, scheduling-domain, integration-domain, domain]
@@ -170,6 +170,11 @@ On CREATE, `reinforces_habit_uid` is the edge's INPUT: it rides on the `Event`, 
 
 - `upcoming_event_uids` - Calendar coverage: every event dated today or later, whatever its status (a reader that needs "still to happen" checks the status)
 - `today_event_uids` - Events dated today, completed or not, without the cancelled (the Events list's Today tab)
+- `recurring_event_uids` - The upcoming events that repeat (a recurrence pattern other than `none`), in the order of `upcoming_event_uids`
+- `completed_event_uids` - Every event whose status is completed, whatever its date
+- `missed_event_uids` - Events dated in the seven days before today, in the user's zone, that are neither completed nor cancelled; an event dated today is not missed until tomorrow
+
+The last three are written at both depths from one row per owned event, by one rule: `core/models/event/standing.py` (`event_repeats`, `event_passed_unattended`, `event_missed`). `EventsProgressService.get_attendance_rate` and `get_weekly_summary` read `event_passed_unattended` for their own "missed" counts, over their own periods.
 - `entities_rich["events"]` - Full event data with graph context
 
 ## Scoring Weights

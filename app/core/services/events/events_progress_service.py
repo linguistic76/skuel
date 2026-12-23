@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from core.models.enums import EntityStatus
 from core.models.event.event import Event
+from core.models.event.standing import event_passed_unattended
 from core.models.type_hints import UserUID
 from core.services.base_service import BaseService
 from core.services.events._habit_links import enrich_events_with_habit_links
@@ -105,15 +106,7 @@ class EventsProgressService(BaseService["EventsOperations", Event]):
         # Calculate metrics
         total_scheduled = len([e for e in events if e.status != EntityStatus.CANCELLED.value])
         completed = len([e for e in events if e.status == EntityStatus.COMPLETED.value])
-        missed = len(
-            [
-                e
-                for e in events
-                if e.event_date
-                and e.event_date < today
-                and e.status not in (EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value)
-            ]
-        )
+        missed = len([e for e in events if event_passed_unattended(e.event_date, e.status, today)])
 
         attendance_rate = completed / total_scheduled if total_scheduled > 0 else 0.0
 
@@ -301,7 +294,7 @@ class EventsProgressService(BaseService["EventsOperations", Event]):
                 weeks[week_key]["completed"] += 1
             elif event.status == EntityStatus.CANCELLED.value:
                 weeks[week_key]["cancelled"] += 1
-            elif event.event_date < today:
+            elif event_passed_unattended(event.event_date, event.status, today):
                 weeks[week_key]["missed"] += 1
             else:
                 weeks[week_key]["scheduled"] += 1

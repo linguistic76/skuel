@@ -215,11 +215,18 @@ class UserContext:
     # =========================================================================
     # Calendar coverage: every event dated today or later, whatever its status.
     upcoming_event_uids: list[str] = field(default_factory=list)
+    # The upcoming events that repeat (a recurrence pattern other than "none"), in the
+    # order of upcoming_event_uids. An event is one node on one date: it leaves this
+    # list, with the upcoming one, the day after that date.
     recurring_event_uids: list[str] = field(default_factory=list)
     # Dated today, completed or not, without the cancelled: the Events list's Today tab.
     today_event_uids: list[str] = field(default_factory=list)
 
-    # Event participation
+    # Event participation, each over every event the user owns. Completed: the status
+    # is completed, whatever the date. Missed: dated in the seven days before today, in
+    # the user's zone, and neither completed nor cancelled; an event dated today is not
+    # missed until tomorrow (core/models/event/standing.py).
+    completed_event_uids: set[str] = field(default_factory=set)
     missed_event_uids: set[str] = field(default_factory=set)
 
     # Event-Habit relationships
@@ -424,6 +431,11 @@ class UserContext:
     # per-domain progress design — /docs/roadmap/per-domain-progress-design.md
     principle_alignment_by_domain: dict[Domain, float] = field(default_factory=dict)
 
+    # How many of the user's choices, decided or not, a principle they own informs,
+    # whatever that principle's status now: the numerator of principle_integration_score.
+    # Written by the rich build, from its principle-choice statement; the standard build
+    # leaves it 0. It and decisions_against_principles do not split the choices between
+    # them: one choice can be in both, and most are in neither.
     decisions_aligned_with_principles: int = 0
     decisions_against_principles: int = 0
 
@@ -457,7 +469,8 @@ class UserContext:
     # CHOICE AWARENESS - Decisions pending and resolved
     # =========================================================================
     pending_choice_uids: list[str] = field(default_factory=list)  # Choices awaiting decision
-    # Recently resolved choices. Nothing writes it.
+    # Every choice the user has decided (Choice.is_decided): a decision recorded, or
+    # the status completed. With no window, and whatever the status since.
     resolved_choice_uids: set[str] = field(default_factory=set)
 
     # =========================================================================
