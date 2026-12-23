@@ -730,7 +730,9 @@ record.
   row and the next (#1903) the day read asks once for the day's completions of every habit
   that recurs on it (`HabitsCompletionService.get_completions_for_habits`), so it is three
   statements whatever the number of habits: the alive habits, their adherence rows, the
-  day's completions. A user with no habit that recurs on the day costs no completions read.
+  day's completions. A user with no habit that recurs on the day costs no completions read,
+  and a day holding more than a thousand completions costs one more statement for each
+  further thousand: the read walks its pages, so no habit is left out of the answer.
   Measured on the integration graph, one active daily habit beside N paused daily ones,
   statements for the day read, the plan and the schedule:
 
@@ -741,13 +743,13 @@ record.
   | 500 | 503, 514 and 504 | 3, 14 and 4 |
 
   At N = 500 one run on a local container took 1.95 s, 2.41 s and 2.07 s before and 0.24 s,
-  0.48 s and 0.22 s now (the review's own run of the plan and the schedule: 1.05 s and
-  0.68 s). On the live graph (2026-12-22, read-only) the user with four habits costs 3
-  statements for the day read where it was 6, 15 for the plan where it was 18 and 4 for the
-  schedule where it was 7; each user with no habit 1, 10 and 1, as before. Every answer is
-  equal before and after for the three users: the day read for yesterday, today, tomorrow
-  and the three days around the one stored completion (its day reads done), the plan and
-  the schedule.
+  0.48 s and 0.24 s now (the review's own run of the plan and the schedule: 1.05 s and
+  0.68 s). On the live graph (read-only, 2026-12-22 before and 2026-12-23 after) the user
+  with four habits costs 3 statements for the day read where it was 6, 15 for the plan
+  where it was 18 and 4 for the schedule where it was 7; each user with no habit 1, 10 and
+  1, as before. Every answer is equal before and after for the three users: the day read
+  for yesterday, today, tomorrow and the three days around the one stored completion (the
+  habit reads done on its day and pending beside it), the plan and the schedule.
 - **The one read answers what the per-habit reads answered.** It is the calendar's own
   read asked for many habits at once: a completion counts for the habit it names, its
   instant compared with the zone's day on the stored clock, the node read by the same mapper
@@ -769,7 +771,8 @@ record.
   behind it able to disagree. No writer produces a completion the two rules read
   differently, and the live graph holds none (one completion, owned by its habit's owner).
   The week grid still reads once per habit (10, 106 and 506 statements for the same three
-  learners); the month grid reads no habit. Both differences are filed.
+  learners); the month grid reads no habit. The owner scope and the week grid's reads are
+  finds of that change and are not changed by it.
 
 - **Each state, measured.** One learner for each state on the integration graph, the habit
   created at the real door and dated by typed `SET`s, completions recorded by the habits' own

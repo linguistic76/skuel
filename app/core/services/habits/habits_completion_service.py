@@ -523,27 +523,45 @@ class HabitsCompletionService:
         The many-habit form of :meth:`get_completions_for_habit`: a completion
         belongs to the habit it names (``habit_uid``), and is inside the range
         when its instant falls on one of the days ``start_date`` … ``end_date``
-        in the current zone (``stored_day_bounds``). One backend read answers
-        for all the habits, in no particular order; the caller groups by
+        in the current zone (``stored_day_bounds``). The caller groups by
         ``habit_uid``. No habit named issues no read.
 
-        The read is of the whole set (``find_all_by``): a habit left out of it
-        would read as having no completion in the range, so a read that fills
-        the cap is logged.
+        The answer is the whole set, whatever its size: a habit left out of it
+        would read as having no completion in the range. A range holding fewer
+        completions than a page (``QueryLimit.BULK``) is one backend read; past
+        that the read walks the pages in the order of the completions' uids, a
+        total order, so consecutive pages neither overlap nor skip. A range the
+        stored clock cannot bound (one ending on the calendar's last day, or
+        starting on its first in a zone ahead of UTC) fails the read.
 
         Backend: UniversalNeo4jBackend.find_by
         """
         if not habit_uids:
             return Result.ok([])
-        start_bound, end_bound = stored_day_bounds(start_date, end_date, current_zone())
-        return await find_all_by(
-            self.completions_backend,
-            self.logger,
-            "Completions of several habits",
-            habit_uid__in=list(habit_uids),
-            completed_at__gte=start_bound.isoformat(),
-            completed_at__lt=end_bound.isoformat(),
-        )
+        try:
+            start_bound, end_bound = stored_day_bounds(start_date, end_date, current_zone())
+        except OverflowError as e:
+            return Result.fail(
+                Errors.system(
+                    f"The stored clock has no bounds for the days {start_date} to {end_date}",
+                    exception=e,
+                )
+            )
+        completions: list[HabitCompletion] = []
+        while True:
+            page = await self.completions_backend.find_by(
+                limit=QueryLimit.BULK,
+                offset=len(completions),
+                sort_by="uid",
+                habit_uid__in=list(habit_uids),
+                completed_at__gte=start_bound.isoformat(),
+                completed_at__lt=end_bound.isoformat(),
+            )
+            if page.is_error:
+                return Result.fail(page)
+            completions.extend(page.value)
+            if len(page.value) < QueryLimit.BULK:
+                return Result.ok(completions)
 
     async def _all_completions(
         self,

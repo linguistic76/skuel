@@ -41,6 +41,7 @@ import pytest_asyncio
 import time_machine
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
+from core.constants import QueryLimit
 from core.models.enums import RecurrencePattern
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.habit_enums import CompletionStatus
@@ -99,7 +100,13 @@ EXPECTED: dict[date, dict[str, str]] = {
     AFTER: {**dict.fromkeys(COMPLETED, PENDING), "the day after": DONE},
 }
 
-ALL_USERS = [*COUNTED.values(), *ZONED.values()]
+# The busy learner: two paused daily habits. On W the first is completed a page of times
+# and the second once, by the completion whose uid sorts after every other.
+BUSY = seed_user_uid(f"{MARK}_busy")
+BUSY_COMPLETIONS = [f"hc_{n:016x}" for n in range(QueryLimit.BULK)]
+LAST_COMPLETION = "hc_ffffffffffffffff"
+
+ALL_USERS = [*COUNTED.values(), *ZONED.values(), BUSY]
 
 
 def at(day: date, hour: int, minute: int = 0, zone: ZoneInfo = VANCOUVER) -> datetime:
@@ -128,11 +135,13 @@ class Env:
         active: dict[str, str],
         paused: dict[str, list[str]],
         zoned: dict[str, dict[str, str]],
+        busy: list[str],
     ) -> None:
         self.services = services
         self.active = active
         self.paused = paused
         self.zoned = zoned
+        self.busy = busy
 
     def done_on_w(self, name: str) -> set[str]:
         """Every fourth paused habit of a counted learner, the first among them."""
@@ -204,6 +213,26 @@ async def _paused_daily_habits(driver: AsyncDriver, user: str, name: str, count:
     return uids
 
 
+async def _completions_on_w(driver: AsyncDriver, user: str, habit: str, uids: list[str]) -> None:
+    """``user``'s completions of ``habit`` at 09:00 on W in Vancouver, stored as the writer stores one."""
+    stamp = at(W, 9).astimezone(UTC).replace(tzinfo=None).isoformat()
+    async with driver.session() as session:
+        await session.run(
+            """
+            MATCH (u:User {uid: $user})
+            UNWIND $uids AS uid
+            CREATE (c:HabitCompletion {uid: uid, habit_uid: $habit, user_uid: $user,
+                                       completed_at: $stamp, created_at: $stamp,
+                                       updated_at: $stamp})
+            CREATE (u)-[:OWNS]->(c)
+            """,
+            user=user,
+            habit=habit,
+            uids=uids,
+            stamp=stamp,
+        )
+
+
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
     services = skuel_app.state.services
@@ -240,7 +269,11 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
                     with zone_scope(zone), travelled(at(day, hour, minute, zone)):
                         kept = await record(zoned[name][title], user)
                         assert kept.is_ok, (name, title, kept)
-        yield Env(services, active, paused, zoned)
+
+        busy = await _paused_daily_habits(driver, BUSY, "busy", 2)
+        await _completions_on_w(driver, BUSY, busy[0], BUSY_COMPLETIONS)
+        await _completions_on_w(driver, BUSY, busy[1], [LAST_COMPLETION])
+        yield Env(services, active, paused, zoned, busy)
     await _wipe(driver)
 
 
@@ -320,6 +353,39 @@ async def test_the_day_read_sends_the_same_statements_for_few_habits_and_for_man
             **{habit: DONE if habit in done else PENDING for habit in env.paused[name]},
         }
     assert sent["many"] == sent["few"], sent
+
+
+async def test_a_day_holding_more_completions_than_a_page_answers_every_habit(env: Env) -> None:
+    """The busy learner's day holds one completion more than a page, and the second
+    habit's only completion is the last the read reaches. Both habits read done, for
+    one statement more than a day that fits a page."""
+    calendar = env.services.calendar
+    often, once = env.busy
+    driver: AsyncDriver = env.services.neo4j_driver
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (c:HabitCompletion {user_uid: $user})
+            WITH c ORDER BY c.uid
+            RETURN count(c) AS completions, last(collect(c.habit_uid)) AS last_names
+            """,
+            user=BUSY,
+        )
+        stored = await result.single()
+    assert stored is not None
+    assert stored["completions"] == QueryLimit.BULK + 1
+    assert stored["last_names"] == once
+
+    with zone_scope(VANCOUVER), travelled(at(W, 12)):
+        items, statements = await statements_sent_by(lambda: calendar.habit_items_for_day(BUSY, W))
+        _, a_page = await statements_sent_by(
+            lambda: calendar.habit_items_for_day(COUNTED["few"], W)
+        )
+        the_day_after = await calendar.habit_items_for_day(BUSY, AFTER)
+
+    assert _said(items) == {often: DONE, once: DONE}
+    assert len(statements) == len(a_page) + 1
+    assert _said(the_day_after) == {often: PENDING, once: PENDING}
 
 
 async def test_the_daily_plan_sends_the_same_statements_for_few_habits_and_for_many(

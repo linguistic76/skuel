@@ -27,7 +27,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit import Habit as Habit
 from core.services.habits.habits_completion_service import HabitsCompletionService
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, Errors, Result
 from core.utils.zone_context import zone_scope
 
 
@@ -384,7 +384,7 @@ class TestCompletionQueries:
     ):
         """One backend read names every habit, bounded by the first instant of the
         first day and the first instant after the last day in the current zone, on
-        the stored clock, and asks for the whole set."""
+        the stored clock; a page that is not full is the whole answer."""
         zone = ZoneInfo(zone_name)
         first, last = date(2027, 1, 6), date(2027, 1, 8)
         mock_completions_backend.find_by.return_value = Result.ok([sample_completion])
@@ -401,7 +401,9 @@ class TestCompletionQueries:
         assert result.is_ok
         assert result.value == [sample_completion]
         mock_completions_backend.find_by.assert_awaited_once_with(
-            limit=QueryLimit.MAXIMUM,
+            limit=QueryLimit.BULK,
+            offset=0,
+            sort_by="uid",
             habit_uid__in=["habit.a", "habit.b"],
             completed_at__gte=stored(first),
             completed_at__lt=stored(last + timedelta(days=1)),
@@ -423,18 +425,100 @@ class TestCompletionQueries:
         mock_completions_backend.find_by.assert_not_awaited()
         mock_completions_backend.find_by_date_range.assert_not_awaited()
 
+    @pytest.mark.parametrize("last_page", [1, 0])
     @pytest.mark.asyncio
-    async def test_completions_for_several_habits_fail_when_the_read_fails(
-        self, completion_service, mock_completions_backend
+    async def test_completions_for_several_habits_are_read_whole_past_a_page(
+        self, completion_service, mock_completions_backend, sample_completion, last_page
     ):
+        """A full page is followed by the next one, in the order of the uids, until a
+        page is not full; every completion of every page is answered."""
+        day = date(2027, 1, 6)
+        pages = [
+            Result.ok([sample_completion] * QueryLimit.BULK),
+            Result.ok([sample_completion] * QueryLimit.BULK),
+            Result.ok([sample_completion] * last_page),
+        ]
+        mock_completions_backend.find_by.side_effect = pages
+
+        result = await completion_service.get_completions_for_habits(
+            ["habit.a"], start_date=day, end_date=day
+        )
+
+        assert result.is_ok
+        assert len(result.value) == 2 * QueryLimit.BULK + last_page
+        asked = [
+            (call.kwargs["offset"], call.kwargs["limit"], call.kwargs["sort_by"])
+            for call in mock_completions_backend.find_by.await_args_list
+        ]
+        assert asked == [
+            (0, QueryLimit.BULK, "uid"),
+            (QueryLimit.BULK, QueryLimit.BULK, "uid"),
+            (2 * QueryLimit.BULK, QueryLimit.BULK, "uid"),
+        ]
+
+    @pytest.mark.parametrize("failing_page", [0, 1])
+    @pytest.mark.asyncio
+    async def test_completions_for_several_habits_fail_when_a_read_fails(
+        self, completion_service, mock_completions_backend, sample_completion, failing_page
+    ):
+        """A failed page fails the read: the pages before it are not an answer."""
         failure: Result[list[HabitCompletion]] = Result.fail(Errors.database("find_by", "boom"))
-        mock_completions_backend.find_by.return_value = failure
+        full_page = Result.ok([sample_completion] * QueryLimit.BULK)
+        mock_completions_backend.find_by.side_effect = [full_page] * failing_page + [failure]
 
         result = await completion_service.get_completions_for_habits(
             ["habit.a"], start_date=date(2027, 1, 6), end_date=date(2027, 1, 6)
         )
 
-        assert result is failure
+        assert result.is_error
+        assert result.error.category is ErrorCategory.DATABASE
+        assert "boom" in result.error.message
+
+    @pytest.mark.parametrize(
+        ("zone_name", "day"),
+        [
+            ("America/Vancouver", date.max),
+            ("UTC", date.max),
+            ("Asia/Tokyo", date.max),
+            ("Asia/Tokyo", date.min),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_completions_for_days_the_stored_clock_cannot_bound_fail(
+        self, completion_service, mock_completions_backend, zone_name, day
+    ):
+        """A day whose bounds fall off the stored clock fails the read, as a result
+        and not as an exception, and reaches no backend."""
+        with zone_scope(ZoneInfo(zone_name)):
+            result = await completion_service.get_completions_for_habits(
+                ["habit.a"], start_date=day, end_date=day
+            )
+
+        assert result.is_error
+        assert result.error.category is ErrorCategory.SYSTEM
+        mock_completions_backend.find_by.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("zone_name", "day"),
+        [
+            ("America/Vancouver", date.min),
+            ("UTC", date.min),
+            ("Asia/Tokyo", date.max - timedelta(days=1)),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_completions_for_the_edge_days_the_stored_clock_bounds_are_read(
+        self, completion_service, mock_completions_backend, zone_name, day
+    ):
+        mock_completions_backend.find_by.return_value = Result.ok([])
+
+        with zone_scope(ZoneInfo(zone_name)):
+            result = await completion_service.get_completions_for_habits(
+                ["habit.a"], start_date=day, end_date=day
+            )
+
+        assert result.is_ok
+        mock_completions_backend.find_by.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_get_today_completions(
