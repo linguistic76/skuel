@@ -484,7 +484,9 @@ class TestWeeklyLifeSummaryComposition:
         readers move, not the writer.
         """
         monthly = await aggregation.aggregate_monthly_life_review(USER, START_DATE, END_DATE)
-        assert monthly["goal_progress_analysis"]["on_track"] == 0
+        # The one active goal has no target date: it is never behind its pace.
+        assert monthly["goal_progress_analysis"]["on_track"] == 1
+        assert monthly["goal_progress_analysis"]["at_risk"] == 0
         assert monthly["monthly_trends"]["completion_trends"]["tasks"] == 50.0
 
         quarterly = await aggregation.aggregate_quarterly_progress(USER, START_DATE, END_DATE)
