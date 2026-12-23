@@ -186,7 +186,7 @@ def pending_habit_uids(items: Iterable[CalendarItem]) -> frozenset[str]:
     """The habits whose day-stamped occurrence among ``items`` is pending.
 
     Reads the completion state the calendar records on a habit item it scopes to
-    one day (``CalendarService._stamp_habit_occurrence``, the ``occurrence_data``
+    one day (``CalendarService._occurrence_item``, the ``occurrence_data``
     contract): a habit is named when its occurrence on that day is stamped pending. An
     item carrying no day stamp names no habit. Which habits recur on a day, and
     what counts as done on it, are the calendar's to decide; a reader that offers

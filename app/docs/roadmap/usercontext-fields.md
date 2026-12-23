@@ -1,6 +1,6 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
-updated: 2026-12-22
+updated: 2026-12-23
 status: "open — rows 0, 1, 2, 3, 4 and 4b done (#1896, #1897, #1898, #1899, #1900, #1901); row 4a next"
 registered: 2026-12-22
 ---
@@ -712,16 +712,67 @@ record.
 - **A failed read.** The plan offers no habit from either slot, logs one warning and still
   answers, as a slot whose read fails contributes nothing. The schedule fails its answer, as it
   does when its events read fails. Neither falls back to the unfiltered list.
-- **The reads added.** `habit_items_for_day` issues two statements and one more for each habit
-  that recurs on the day: the user's alive habits, their adherence rows, and one completions
-  read per occurrence. A method whose user has no candidate (no ranked habit and no daily habit
-  for the plan; no at-risk habit and no daily habit for the schedule) does not call it. Counted
-  on the live graph, read-only, after the context is built:
+- **The reads added.** When this row merged, `habit_items_for_day` issued two statements and
+  one more for each habit that recurs on the day: the user's alive habits, their adherence
+  rows, and one completions read per occurrence. A method whose user has no candidate (no
+  ranked habit and no daily habit for the plan; no at-risk habit and no daily habit for the
+  schedule) does not call it. Counted on the live graph, read-only, after the context is built:
 
   | Method | The live user with four habits | Each live user with no habit |
   |---|---|---|
   | the daily plan | 12 statements before, 18 after | 10 before, 10 after |
   | the schedule | 1 before, 7 after | 1 before, 1 after |
+
+- **What that read cost at scale, and what the day read costs now.** One completions read
+  for each habit that recurs on the day grows with the habits a user has, paused ones
+  included, and since this row the plan and the schedule both make it. The review of this
+  row found it in its third round, once the calendar read every alive habit. Between this
+  row and the next (#1903) the day read asks once for the day's completions of every habit
+  that recurs on it (`HabitsCompletionService.get_completions_for_habits`), so it is three
+  statements whatever the number of habits: the alive habits, their adherence rows, the
+  day's completions. A user with no habit that recurs on the day costs no completions read,
+  and a day holding more than a thousand completions costs one more statement for each
+  further thousand: the read walks its pages, so no habit is left out of the answer.
+  Measured on the integration graph, one active daily habit beside N paused daily ones,
+  statements for the day read, the plan and the schedule:
+
+  | N | When this row merged | Now |
+  |---|---|---|
+  | 4 | 7, 18 and 8 | 3, 14 and 4 |
+  | 100 | 103, 114 and 104 | 3, 14 and 4 |
+  | 500 | 503, 514 and 504 | 3, 14 and 4 |
+
+  At N = 500 one run on a local container took 1.95 s, 2.41 s and 2.07 s before and 0.24 s,
+  0.48 s and 0.24 s now (the review's own run of the plan and the schedule: 1.05 s and
+  0.68 s). On the live graph (read-only, 2026-12-22 before and 2026-12-23 after) the user
+  with four habits costs 3 statements for the day read where it was 6, 15 for the plan
+  where it was 18 and 4 for the schedule where it was 7; each user with no habit 1, 10 and
+  1, as before. Every answer is equal before and after for the three users: the day read
+  for yesterday, today, tomorrow and the three days around the one stored completion (the
+  habit reads done on its day and pending beside it), the plan and the schedule.
+- **The one read answers what the per-habit reads answered.** It is the calendar's own
+  read asked for many habits at once: a completion counts for the habit it names, its
+  instant compared with the zone's day on the stored clock, the node read by the same mapper
+  and its day decided by the same test in Python. Measured end to end on the integration
+  graph, old source against the new, in `America/Vancouver`, `UTC` and `Asia/Tokyo`, for
+  the day, the day before and the day after: a completion stored as a string with no
+  offset, with `+00:00`, with `Z` or with the local offset, as a native zoned or local
+  value, or as a bare-day string, made at 00:30 or 23:30 on the day, at 23:30 the day
+  before or at 00:30 the day after; a completion with no owner edge; another user's
+  completion naming the habit. Every item is equal. A completion a read refuses fails the
+  day read in both, and so does the calendar's last day for a user with a habit that recurs
+  on it. The habits' window read
+  (`HabitsBackend.get_habit_window_completions`, the one adherence is derived from) was
+  measured beside it and not used. It agrees on every stamp a writer stores, but it is
+  owner-scoped: a completion counts there when the habit's owner owns it. The calendar's
+  four readers of "done on the day" (the day read, the item-details modal's stamp, the
+  complete door's read of the day and the week grid) count a completion for the habit it
+  names, so moving one of them would have left a chip, the modal it opens and the door
+  behind it able to disagree. No writer produces a completion the two rules read
+  differently, and the live graph holds none (one completion, owned by its habit's owner).
+  The week grid still reads once per habit (10, 106 and 506 statements for the same three
+  learners); the month grid reads no habit. The owner scope and the week grid's reads are
+  finds of that change and are not changed by it.
 
 - **Each state, measured.** One learner for each state on the integration graph, the habit
   created at the real door and dated by typed `SET`s, completions recorded by the habits' own

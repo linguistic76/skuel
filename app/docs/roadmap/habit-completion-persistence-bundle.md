@@ -1,6 +1,6 @@
 ---
 title: "Habit-Completion Persistence Bundle — Orphans, UID Collisions, Non-Atomic Day Uniqueness"
-updated: 2026-12-22
+updated: 2026-12-23
 status: "ruled — build waits on the trigger"
 registered: 2026-08-28
 trigger: "lived habit-completion use, or the next touch of the completion write path"
@@ -137,7 +137,8 @@ two consideration notes. Re-verified against the code and the live graph 2026-08
    replace the three whole-record reads (`get_completions_for_habit`, `get_today_completions`,
    `export_completion_history`), which need whole `HabitCompletion` records, deliberately keep
    same-day duplicates, and go through `find_by_date_range`
-   ([done](done/find-by-datetime-string-binding.md)). It reuses that read's **normalized range
+   ([done](done/find-by-datetime-string-binding.md)), nor the many-habit read
+   (`get_completions_for_habits`, the same days' bounds through `find_by`). It reuses that read's **normalized range
    predicate** (the days' bounds in the current zone, `stored_day_bounds`), and a day it returns
    is the one the completion falls on in that zone.
 6. **Untrack cannot delete, says it did, and would not recompute if it could.** `untrack_habit`
