@@ -5,11 +5,13 @@ Timed Driver Proxy
 Wraps the shared ``AsyncDriver`` at the composition root, the one chokepoint every
 ``session.run(...)`` in ``adapters/persistence/neo4j/`` passes through (each opens its
 own ``self.driver.session()``; wrapping the **one** driver instance at
-``services_bootstrap/compose.py`` covers all of them). It does two things:
+``services_bootstrap/compose.py`` covers all of them). It does three things:
 
 - applies a server-side per-transaction timeout to every query;
 - sends an auto-commit statement again when the server ended it with
-  ``DeadlockDetected`` (see *A statement a deadlock ended* below).
+  ``DeadlockDetected`` (see *A statement a deadlock ended* below);
+- opens every session on the database the server named at connect (see *The
+  database a session is opened on* below).
 
 The neo4j 5.x driver has no global "default tx timeout" knob — per-query timeout
 is *only* via ``neo4j.Query(text, timeout=...)`` for ``session.run`` and
@@ -36,6 +38,27 @@ block inherit the value at creation time. ``reset()`` on the token does NOT
 reach into a still-running detached task, so callers must keep the awaited work
 inside the block — SKUEL's ingestion path does not spawn detached tasks
 mid-upsert, so this is not a hazard in practice.
+
+The database a session is opened on
+-----------------------------------
+
+The driver's documentation (API, *Session Configuration*, ``database``): "it is
+recommended to set one if the target database is known in advance", which
+"potentially simplifies driver logic as well as reduces network communication". A
+session that names none leaves the driver to resolve the home database, and under a
+routing scheme (``neo4j://``, ``neo4j+s://``) it then refreshes an expired routing
+table from the address it was built with, over a connection it opens for that and
+closes after it.
+
+No setting names the database. ``Neo4jConnection.connect`` reads the name from the
+summary of its own connectivity probe, the composition root hands it to
+``TimedDriver``, and ``session()`` and ``execute_query()`` pass it as the default
+``database`` / ``database_``. A caller that names a database gets the one it named. A
+driver wrapped with no name (the connection read none, a test double) adds nothing.
+
+The name is read once per connect. A session opened on it stays in that database: a
+home database changed on the server afterwards is not followed until the process
+connects again.
 
 A statement a deadlock ended
 ----------------------------
@@ -280,20 +303,32 @@ class TimedDriver:
     Constructed once at the composition root. ``session()`` mirrors the real
     driver's sync factory (returns an async-context-manager). ``execute_query``
     is the one-call path used by ``IngestionWriteBackend`` and is wrapped
-    likewise. Anything else (``verify_connectivity``, ``get_server_info``,
-    ``close``, ``encrypted``, etc.) forwards via ``__getattr__``.
+    likewise. Both run on ``database`` unless the caller names one. Anything
+    else (``verify_connectivity``, ``get_server_info``, ``close``,
+    ``encrypted``, etc.) forwards via ``__getattr__``.
     """
 
-    def __init__(self, raw_driver: AsyncDriver, default_timeout: float | None) -> None:
+    def __init__(
+        self,
+        raw_driver: AsyncDriver,
+        default_timeout: float | None,
+        database: str | None = None,
+    ) -> None:
         self._raw = raw_driver
         self._default_timeout = default_timeout
+        # What a session or execute_query that names no database is given; empty with no name.
+        self._session_database: dict[str, str] = {"database": database} if database else {}
+        self._query_database: dict[str, str] = {"database_": database} if database else {}
         logger.info(
-            "✅ Driver wrapped with %ss server-side query timeout",
+            "✅ Driver wrapped with %ss server-side query timeout, sessions on %s",
             default_timeout if default_timeout is not None else "unbounded",
+            f"database {database!r}" if database else "the server's choice of database",
         )
 
     def session(self, **session_config: Any) -> TimedSession:
-        return TimedSession(self._raw.session(**session_config), self._default_timeout)
+        return TimedSession(
+            self._raw.session(**(self._session_database | session_config)), self._default_timeout
+        )
 
     async def execute_query(
         self,
@@ -304,7 +339,7 @@ class TimedDriver:
         """Forward to ``driver.execute_query``, wrapping ``str`` queries with a timed ``Query``."""
         if isinstance(query_, str):
             query_ = _as_timed_query(query_, _resolve_timeout(self._default_timeout))
-        return await self._raw.execute_query(query_, parameters_, **kwargs)
+        return await self._raw.execute_query(query_, parameters_, **(self._query_database | kwargs))
 
     async def __aenter__(self) -> TimedDriver:
         await self._raw.__aenter__()

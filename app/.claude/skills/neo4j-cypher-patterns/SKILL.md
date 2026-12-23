@@ -558,7 +558,7 @@ spellings as a subquery.)
 
 - [reference.md](reference.md) - Curated relationship type catalog (the enum is the full list — `len(RelationshipName)`)
 - [examples.md](examples.md) - Full query examples for each domain
-- [docs/patterns/NEO4J_QUERY_TIMEOUT.md](/docs/patterns/NEO4J_QUERY_TIMEOUT.md) - The driver wrapper (TimedDriver): the per-query server-side timeout, its override, and the deadlock retry
+- [docs/patterns/NEO4J_QUERY_TIMEOUT.md](/docs/patterns/NEO4J_QUERY_TIMEOUT.md) - The driver wrapper (TimedDriver): the per-query server-side timeout, its override, the deadlock retry, and the database every session is opened on
 - [ADR-064](/docs/decisions/ADR-064-neo4j-per-query-timeout.md) - Why the chokepoint is a driver wrapper, not call-site edits
 - [ADR-080](/docs/decisions/ADR-080-auradb-three-horizon-strategy.md) - AuraDB three-horizon strategy: telemetry retention (batched deletes, BP 10), startup connect-retry (BP 6), and the temporal-storage split (BP 8)
 

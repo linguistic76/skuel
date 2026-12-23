@@ -152,11 +152,19 @@ async def compose_services(
         # injects neo4j.Query(timeout=) / begin_transaction(timeout=) — see
         # adapters/persistence/neo4j/timed_driver.py for the rationale (no global
         # "default tx timeout" knob exists on AsyncDriver). 0 = unbounded.
+        # Its sessions name the database the connection read from the server at
+        # connect; an adapter holding no connection, or one that read no name,
+        # leaves them unnamed.
         from adapters.persistence.neo4j.timed_driver import TimedDriver
 
         raw_driver = driver
         default_timeout = config.database.transaction_timeout or None  # 0 -> unbounded
-        driver = TimedDriver(raw_driver, default_timeout=default_timeout)
+        connection = neo4j_adapter.connection
+        driver = TimedDriver(
+            raw_driver,
+            default_timeout=default_timeout,
+            database=connection.database if connection is not None else None,
+        )
 
         # QueryExecutor adapter — the backends below the boundary run their Cypher on it
         from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor

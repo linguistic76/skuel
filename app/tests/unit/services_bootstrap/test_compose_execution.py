@@ -22,6 +22,7 @@ original traceback, not a Result failure.
 
 import dataclasses
 import functools
+from types import SimpleNamespace
 from typing import NoReturn
 
 import pytest
@@ -649,6 +650,59 @@ class TestComposeServicesExecution:
         _assert_subscriptions_wired(event_bus, full_tier=True)
         _assert_analytics_hears_no_event(services, event_bus)
         assert set(startup_calls) == EXPECTED_STARTUP_CALLS_FULL
+
+
+class _SessionRecordingDriver(_NoDatabaseDriver):
+    """Refuses a session during composition; once ``opened`` is a list, keeps each one's settings."""
+
+    def __init__(self) -> None:
+        self.opened: list[dict[str, object]] | None = None
+
+    def session(self, **session_config: object) -> object:  # type: ignore[override]
+        if self.opened is None:
+            return super().session(**session_config)
+        self.opened.append(session_config)
+        return object()
+
+
+class TestWrappedDriverNamesTheDatabase:
+    """The driver every service holds opens its sessions on the database connect read."""
+
+    @pytest.fixture(autouse=True)
+    def _core_tier(self, monkeypatch, startup_calls, hermetic_credentials) -> None:
+        monkeypatch.setenv("INTELLIGENCE_TIER", "core")
+
+    async def _sessions_opened_with(
+        self, config: UnifiedConfig, connection: object | None
+    ) -> list[dict[str, object]]:
+        raw = _SessionRecordingDriver()
+        adapter = _FakeNeo4jAdapter(raw)
+        adapter.connection = connection
+        result = await compose_services(
+            neo4j_adapter=adapter, event_bus=InMemoryEventBus(), config=config
+        )
+        assert result.is_ok, f"compose_services failed: {result.error}"
+        assert result.value.neo4j_driver is not None
+        raw.opened = []
+        result.value.neo4j_driver.session()
+        return raw.opened
+
+    async def test_the_name_the_connection_read_reaches_every_session(self, compose_config) -> None:
+        opened = await self._sessions_opened_with(
+            compose_config, SimpleNamespace(database="the_server_named_this")
+        )
+
+        assert opened == [{"database": "the_server_named_this"}]
+
+    async def test_a_connection_that_read_no_name_adds_nothing(self, compose_config) -> None:
+        opened = await self._sessions_opened_with(compose_config, SimpleNamespace(database=None))
+
+        assert opened == [{}]
+
+    async def test_an_adapter_with_no_connection_adds_nothing(self, compose_config) -> None:
+        opened = await self._sessions_opened_with(compose_config, None)
+
+        assert opened == [{}]
 
 
 async def _compose_result(config: UnifiedConfig) -> Result[Services]:

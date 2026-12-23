@@ -1573,8 +1573,8 @@ beside a name) then finds the rest in the same file.
   `principles_and_choices`). The plan-cache guard passes on each. On the live graph the
   standard build's wall time is unchanged (medians of six, old source then new: 1,561.5 and
   1,591 ms, 1,545.5 and 1,530.5, 1,558.5 and 1,574.5).
-- **Why the rich keys ride on two existing statements: a slow mode of the rich build, measured,
-  cause not known.** From the laptop to the live graph (a round trip is about 300 ms) a rich
+- **Why the rich keys ride on two existing statements: a slow mode of the rich build, measured
+  in this row, its cause found after it (the next entry).** From the laptop to the live graph (a round trip is about 300 ms) a rich
   build takes about 0.6 s, or about 1.4 s: in the slow mode one of its sixteen concurrent
   reads comes back two to three round trips late, while the server reports 0 to 2 ms for it.
   All figures are builds in the slow mode (1 s to 2 s) for one learner who owns nothing, old
@@ -1605,8 +1605,50 @@ beside a name) then finds the rest in the same file.
   event loop (the longest gap was 15 ms), or a connection opened or closed; the kernel's count
   of retransmitted segments rose by 6 over 34 builds. A build of 2 s and more is another
   thing: in each one looked at, the driver refreshed its routing table, closed a connection
-  and opened one (about 1.9 s). What the slow mode follows is not known, and the mechanism was
-  not looked for further in this row.
+  and opened one (about 1.9 s). The mechanism was not looked for further in this row.
+- **The rich build's latency has three causes (measured on `43dbffbac`, after this row; #1909
+  removes the second).** Every figure is from one laptop about 300 ms from the live graph;
+  walls are medians in ms, variants shuffled in one process.
+  - *The slow mode is a segment lost on the measuring laptop's link.* The last segment of the
+    burst of sixteen replies is lost on its way in, and the server sends it again 0.75 to
+    0.93 s later: the client retransmits nothing, the late socket counts out-of-order
+    arrivals, and the late read is the last one sent in 24 of 31 cases. With the laptop kept
+    sending on its link (a trickle of datagrams to its gateway), builds with a late read are
+    13 of 195 against 100 of 195 as built; the same datagrams sent to the laptop itself change
+    nothing (17 of 40). Three more `RETURN 1` in the burst make 19 of 20 builds late, and none
+    of 20 with the trickle. Ten of the trickle's 13 came in two runs (4 of 20, 6 of 15), and
+    the rate as built moved between 30% and 100% over one afternoon with nothing changed,
+    which is the drift this row's own runs show. Two requests longer by comments (538 and 181
+    characters, today's source) change nothing: 8 of 30 against 7 of 30. Not run again: the
+    one more key of `principle_choice_outcomes`, and the padded figure on old source. Nothing
+    in the repository causes the loss and nothing in it removes it.
+  - *A build after ten quiet seconds opens a connection.* The live instance's routing table
+    lives ten seconds. A session that names no database has the driver refresh it from the
+    address it was built with: name resolution, a new TLS connection, a sign-in, the route
+    request, and that connection closed again, 1.5 to 2.0 s before the first read goes. With
+    #1909 the app's sessions name the database the server reports at connect, and the refresh
+    is one round trip on a connection the pool keeps. The built tree against itself with the
+    name taken away, two drivers in one process, an 11 s pause between builds, the link kept
+    awake, four runs of seven: 2,357 → 828, 2,366 → 798, 2,355 → 809, 2,360 → 801. In each
+    run the named driver opened one connection, at its first refresh (2,371 to 2,424 ms), and
+    kept it.
+    Before it was built, with the name given by hand: 2,345 → 794 and 2,356 → 813 (11 s,
+    awake); with the link as it is, 3,855 → 1,868 (11 s), 3,844 → 1,984.5 (30 s) and
+    3,590 → 1,508 (3 s); back to back 520 and 522, the unnamed driver's three refreshes at
+    2,289 to 2,322 and the named one's at 765 to 794.
+  - *The replies carry vectors no model holds.* `properties(x)` returns each embedded entity's
+    vector, 9,219 bytes on the wire. For the one account that owns embedded entities a build
+    brings in 177,404 bytes, 119,847 of them thirteen vectors (`curriculum` alone 66,684),
+    against 21,071 and 20,754 for the other two. Each statement sent alone answers in one
+    round trip (243 to 262 ms), `curriculum` too: the cost is size on the wire, more flights
+    for a reply and more segments to lose. With the vectors left out of the replies (a
+    variant of the measuring tool, not built): 177,316 → 48,064 bytes a build, 3,112 →
+    2,359.5, and 1,495.5 → 762.5 with the link kept awake (one run of ten each). Its own PR.
+
+  What remains after #1909: the route request after ten quiet seconds (one round trip, about
+  0.27 s here), the lost segment on the measuring laptop's link, and the vectors in the
+  replies. Not measured: the app's own server process, a signed-in page, several requests of
+  one page waiting on one refresh, and any path but this laptop's.
 - **Tests.** `tests/unit/models/test_event_standing.py` (49 cases: every recurrence pattern,
   every status, the window's edges at 8, 7 and 1 days back and today),
   `tests/unit/test_event_and_choice_fields.py` (26 cases: the populator through both builds,
