@@ -1,7 +1,7 @@
 ---
 title: Goals Domain
 created: 2025-12-04
-updated: 2026-12-21
+updated: 2026-12-23
 status: current
 category: domains
 tags:
@@ -199,7 +199,7 @@ and lists the choices that affect it (`AFFECTS_GOAL`, written at the choice —
 
 - `active_goal_uids` - Active goal UIDs
 - `completed_goal_uids` - Completed goal UIDs
-- `goal_progress` - Progress per goal `{uid, progress}`
+- `goal_progress` - One row per goal `{uid, progress, start_date, target_date}` (`GoalPaceRow`): the progress map, and the inputs of `goal_deadlines` and `at_risk_goals` (`core/models/goal/pace.py`)
 - `entities_rich["goals"]` - Full goal data with graph context
 
 ## Goal Types

@@ -365,25 +365,27 @@ class ActionRecommendationEngine:
                         {"uid": habit_uid, "risk_day": risk_days, "current_streak": streak}
                     )
 
-        # Predict goal completion
+        # Predict goal completion: of the active goals with a deadline, the context's
+        # at-risk goals and the rest. Progress is a fraction; the daily figure is in
+        # percent points, a date already passed counted as one day.
+        at_risk_goals = set(user_context.at_risk_goals)
+        today = today_in(current_zone())
         for goal_uid in user_context.active_goal_uids:
-            progress = user_context.goal_progress.get(goal_uid, 0)
             deadline = user_context.goal_deadlines.get(goal_uid)
-
-            if deadline:
-                days_remaining = (deadline - today_in(current_zone())).days
-                required_daily_progress = (100 - progress) / max(days_remaining, 1)
-
-                if required_daily_progress > 5:  # More than 5% per day needed
-                    predictions["goals_at_risk"].append(
-                        {
-                            "uid": goal_uid,
-                            "current_progress": progress,
-                            "required_daily_progress": required_daily_progress,
-                        }
-                    )
-                else:
-                    predictions["goals_on_track"].append(goal_uid)
+            if deadline is None:
+                continue
+            if goal_uid not in at_risk_goals:
+                predictions["goals_on_track"].append(goal_uid)
+                continue
+            progress = user_context.goal_progress.get(goal_uid, 0.0)
+            days_remaining = (deadline - today).days
+            predictions["goals_at_risk"].append(
+                {
+                    "uid": goal_uid,
+                    "current_progress": progress,
+                    "required_daily_progress": (1.0 - progress) * 100 / max(days_remaining, 1),
+                }
+            )
 
         # Predict knowledge readiness
         ready_soon = []

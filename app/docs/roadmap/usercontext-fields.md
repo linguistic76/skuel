@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-23
-status: "open — rows 0, 1, 2, 3, 4, 4a and 4b done (#1896, #1897, #1898, #1899, #1900, #1904, #1901); row 5 next"
+status: "open — rows 0, 1, 2, 3, 4, 4a, 4b and 5 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906); row 6 next"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Rows 0 to 4b are done; row 5 is next. One pull request per row
+**Status:** open. Rows 0 to 5 are done; row 6 is next. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -141,8 +141,8 @@ finds a meaning cannot be built as written stops and asks.
 | `is_overwhelmed` | 3 | 4 | true when the workload score is 1.0 or more |
 | `goal_deadlines` | 2 | 5 | each active goal's target date |
 | `at_risk_goals` | 4 | 5 | an active goal with a target date whose progress is behind the share of its time already used, or whose date has passed |
-| `task_priorities` | 1 | 5 | each open task's priority as a number from 0 to 1 |
-| `this_week_task_uids` | 1 | 5 | tasks due from Monday to Sunday of the current week, the user's zone |
+| `task_priorities` | 1 | 5 | each open task's priority as a number from 0 to 1 (rich depth: the standard build leaves it empty) |
+| `this_week_task_uids` | 1 | 5 | tasks due from Monday to Sunday of the current week, the user's zone, whatever their status |
 | `recurring_event_uids` | 1 | 6 | upcoming events that repeat |
 | `missed_event_uids` | 2 | 6 | an event dated before today (the user's zone) and within the last 7 days, not completed and not cancelled |
 | `resolved_choice_uids` | 2 | 6 | the user's choices that have been decided |
@@ -229,7 +229,7 @@ Each is marked `# STAGED:` too, naming
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. Since #1905, blocked leaves out a Ku the learner has mastered ([§ Row 4, measured](#row-4-measured-2026-12-22-1900)). | row 3 | done #1900 |
 | 4a | The workload score with habits in it | The row measured two candidates for what the workload score counts (a daily habit weighs its own duration; the schedule's committed share leaves habits out) and built neither: the score stays as row 3 left it, and the schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes, with no share taken for the score (`ScheduleIntelligenceMixin._calculate_available_minutes`). A score at its cap still recommends rest; the tasks and habits offered beside it are marked against the time the day has. The summary's "overloaded" alert, tested above 1.5 on a score capped at 1.0, is deleted with the two `ContextAlert` keys it alone set. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". [§ Row 4a, measured](#row-4a-measured-2026-12-23-1904). | the design | done #1904 |
 | 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #1901 |
-| 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
+| 5 | Goals and tasks | `goal_deadlines` and `at_risk_goals` are written at both depths, `this_week_task_uids` at both, `task_priorities` at the rich depth. One rule says whether a goal is behind its pace and whether it is at risk (`core/models/goal/pace.py`); its readers are the populator, `Goal.is_on_track()` and `Goal.expected_progress_percentage()`, the "Behind schedule" line of `_PredictiveMixin._identify_risk_factors` (the list `assess_goal_risk` and `predict_goal_success` answer with), the "Slow progress rate" line of `GoalsProgressService.identify_risk_factors` (the completion forecast's list), and `predict_future_state` through the field. The "right now" card offers, of the tasks due today, the open ones, highest priority first, then three. `this_week_task_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). [§ Row 5, measured](#row-5-measured-2026-12-23-1906). | nothing | done #1906 |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
 | 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
@@ -1157,6 +1157,215 @@ reader, the first left the case that raised the row where it was by exact value 
 left it standing for tasks. Before changing what a number counts, run each of its readers
 under the change, on the state that raised the question and on its neighbour in another
 domain: the defect may be in what one reader does with the number.
+
+## Row 5, measured (2026-12-23, #1906)
+
+`main` was at `3b5359004`.
+
+- **The type probe, for the four at once:** 15 errors in ten files: the eight production
+  reads the census counted (`at_risk_goals` four, `goal_deadlines` two, `task_priorities` one,
+  `this_week_task_uids` one), one read in the class's own method (`get_goals_nearing_deadline`,
+  of `goal_deadlines`), five accesses in tests (two keyword arguments in contexts built by
+  hand, three attribute reads) and one error that follows from another on its line. No write.
+  A control, `today_task_uids` stripped beside the four, showed 17
+  errors of its own. A scan of the tracked Python for the four names as string constants found
+  none. This row adds a fifth read of `at_risk_goals` (`predict_future_state`).
+- **The class holds 146 fields.** The `# STAGED:` marks cover the same 47. Of the comments row 0
+  marked "Nothing writes", two remain, on `recently_mastered_uids` and `resolved_choice_uids`.
+- **The rule and the carrier, per field.**
+
+  | Field | Rule | Carrier | Depth |
+  |---|---|---|---|
+  | `goal_deadlines` | each active goal's target date; a goal with none is absent | two keys, `start_date` and `target_date`, on the row both statements already return per goal (`GoalPaceRow`), read by `populate_goal_pace` | both |
+  | `at_risk_goals` | the active goals with a target date whose progress is under the share of their time already used, or whose date has passed | the same row and method; the verdict is `core/models/goal/pace.py::goal_at_risk`, as of today in the user's zone | both |
+  | `this_week_task_uids` | tasks due from Monday to Sunday of the week today is in, the user's zone, whatever their status | one `collect` beside today's in each statement; `$week_start` and `$week_end` from `today_and_week_params` | both |
+  | `task_priorities` | each open task's priority as a number: HIGH 1.0, MEDIUM 0.5, LOW 0.25, none 0.5 (`score_priority_level`) | the rich build's task rows (`populate_entities_rich`); no statement change | rich |
+
+  "Active" for a goal is status `active`: a paused, cancelled or achieved goal joins neither goal
+  field. "Open" for a task is status draft, scheduled, active or blocked, the set
+  `active_task_uids` carries; every open task has a rich row. A unit test names every member of
+  `Priority` and a task with none, so a member added later fails it; `score_priority_level`
+  itself raises on one.
+- **The pace rule** (`core/models/goal/pace.py`, beside the Goal model as the habit's adherence
+  is beside the Habit's). The share of a goal's time used is 0 with no start date, 1 when the
+  span from start to target is no day long, else elapsed days over total days, held between 0
+  and 1. A goal is behind when its progress, as a fraction, is under that share: by any amount,
+  with no band. It is at risk when it has a target date and is behind, or the date has passed;
+  on the target day the date has not passed and the share is 1, so anything short of done is
+  behind. Progress and share are compared as fractions: seven days of fifty is 0.14, and the
+  percent made from it is 14.000000000000002, which before this row put a goal exactly on its
+  pace behind it on the Goals page. Eleven (elapsed, total) pairs under 92 days have that edge;
+  a unit test runs every whole percent a span of up to 92 days can be exactly on pace at.
+- **One rule, and who reads it.** Eleven places answered "is this goal in trouble" before this
+  row, and `predict_future_state` a twelfth. The rule's readers are now: the populator (the two
+  fields); `Goal.is_on_track()` and `Goal.expected_progress_percentage()`, and through them the
+  Goals page (`/goals`); the "Behind schedule" line of `_PredictiveMixin._identify_risk_factors`,
+  the list `GET /goals/risk-assessment` (`assess_goal_risk`) and `GET /goals/predict-success`
+  answer with; the "Slow progress rate" line of `GoalsProgressService.identify_risk_factors`,
+  the completion forecast's list (no door); and `predict_future_state` (no door), which splits
+  the dated active goals by `at_risk_goals` and states the daily progress an at-risk goal needs
+  in percent points (it took a fraction from a hundred, so a goal 99% done would have read as
+  needing a hundred points). "identify_risk_factors" in this row's first wording
+  named both functions. `risk_level`, `success_probability`, `trend` and `recommended_actions`
+  are the prediction's and are not touched. Six places are left as they were, and are open:
+  1. `assess_goal_risk`'s `risk_level`, from the success probability: "high" for 19 of the 20
+     seeded goals, the achieved goal and the goals on their pace among them.
+  2. The completion forecast's `on_track` (`_analytics_mixin.py`, three sites): active and at
+     10% or more. For a goal three points behind it says on track beside the list's "Slow
+     progress rate".
+  3. `UserStateAnalyzer._assess_risks`: `progress < 25` on a fraction, so every active goal
+     counts and `goal_risk` is 1.0 (no route).
+  4. `assess_goal_achievability`'s "Goal is overdue", at days remaining of 0 or less: a goal
+     with no target date gets it, and a goal on its target day (facade only).
+  5. The profile-hub goal stats: at risk under 30%, on track from 50% (no route).
+  6. `AnalyticsMetricsService.calculate_goal_metrics`: it reads a `progress` attribute `Goal`
+     does not have, so every goal reads 0. Measured at its door,
+     `GET /ui/analytics/view?analytics_domain=goals` over a five-month range: "Active Goals 15,
+     On Track 0, At Risk 15, Avg Progress 0.0%" for the learner whose fifteen active goals run
+     from 0% to 99%.
+
+  `UserContext.get_stalled_goals` (active and under 10%) is a different question and stays.
+- **Status, where each reader has it.** The two fields hold active goals. The two risk reads'
+  line is status-free: a cancelled and a paused goal behind their pace say "Behind schedule",
+  as they did. The Goals page reads open goals, a paused one included. Neither is changed.
+- **Each reader, its depth and its door, before and after** (the seeded learners below):
+
+  | Reader | Depth | Door | Before | After |
+  |---|---|---|---|---|
+  | the sidebar's Goals dot (`goals_status_args`) | rich | `GET /api/sidebar/badges` | at-risk count 0: "warning" when a goal is under 10%, else "healthy" | "critical" for any goal at risk. One goal ten points behind: healthy to critical. The twenty goals: warning to critical. One goal ahead, and no goal: healthy |
+  | `ContextualGoal`, by `get_advancing_goals_for_user` | rich | `GET /api/goals/advancing`; the daily plan's goal slot, so `GET /api/context/next-action` | `days_to_deadline` null, `is_at_risk` false, urgency 0 | both filled. The plan's two goals go from the nearly done goal due tomorrow and the goal ten points ahead, to the nearly done goal and a half done goal a day past its date |
+  | the same, by `get_stalled_goals_for_user` | standard | `GET /api/goals/stalled` | null, false | the untouched goal: 40 days, at risk; the goal that starts today: 40 days, not at risk |
+  | the same, by `get_achievable_goals_for_user` | standard | `GET /api/goals/achievable` | null | the nearly done goal: 1 day, not at risk |
+  | the schedule's tasks due today | rich | `GET /insights/hub/right-now` | every task 0.5; the first three of the list, a finished task among them | each open task its own number; the open ones, ranked, then three |
+  | `Goal.is_on_track()` | the page's own read | `/goals` | the goal exactly on pace at seven days of fifty: wobbly, "Behind" | on track |
+  | `_identify_risk_factors` | by uid | `GET /goals/risk-assessment`, `GET /goals/predict-success` | "Behind schedule" from more than 4.05 points behind an uncapped expected figure, and always on a span no day long | from any amount behind; never for a goal that is not behind |
+  | `identify_risk_factors` (the forecast) | by uid | none (facade and tests) | "Slow progress rate" under 8% whatever the dates | when behind |
+  | `assess_goal_achievability`, `get_schedule_aware_next_goal` | their caller's | none (facade only) | never flagged | the first adds "Flagged as at-risk in user context" for a goal in the field, the second adds 0.1 to its score |
+  | `predict_future_state` | its caller's | none (Askesis facade) | both lists empty | the dated active goals, split by the field |
+  | `get_goals_nearing_deadline` | its caller's | none (`AskesisService.analyze_user_state`, which no route calls) | `[]` | active goals due within 30 days, a passed date included |
+  | the profile-hub stats' `completed_this_week` | standard | none | 0 | the tasks due this week that are completed |
+
+  No page calls the three `/api/goals/*` reads, the two risk reads or
+  `/api/context/next-action`: what a page shows of this row is the sidebar dot, the "right now"
+  card and the Goals page's edge.
+- **The sidebar dot, said plainly.** A goal at risk turns the Goals dot red, and the rule has no
+  band: a dated goal one day old with no progress is at risk. Measured: the learner whose one
+  goal is ten points behind at half its time reads "critical" where it read "healthy". No
+  threshold was added and the dot's three levels are as they were (ruled 2026-12-23).
+- **The goal states, on one Wednesday at noon** (`America/Vancouver`; each goal created at the
+  real door forty days earlier and running to forty days later unless its row says otherwise, so
+  half its time is used; progress written through the progress door). The risk reads' line is
+  the same at both doors.
+
+  | Goal | Status | At risk | "Behind schedule" before | After |
+  |---|---|---|---|---|
+  | 60% | active | no | no | no |
+  | 50%, exactly on pace | active | no | no | no |
+  | 47%, three points behind | active | yes | no | yes |
+  | 40% | active | yes | yes | yes |
+  | untouched | active | yes | yes | yes |
+  | 14% at seven days of fifty | active | no | no | no |
+  | no target date, 50% | active | no | no | no |
+  | no start date, 20% | active | no | no | no |
+  | no start date, a day past its date, 50% | active | yes | no | no |
+  | starts today, 0% | active | no | no | no |
+  | due today, 50% | active | yes | yes | yes |
+  | due tomorrow, 50% | active | yes | yes | yes |
+  | due tomorrow, 99% | active | no | no | no |
+  | a day past its date, 50% | active | yes | yes | yes |
+  | starts and ends today, 50% | active | yes | yes | yes |
+  | starts and ends today, 100% | achieved by the progress door | not active | yes | no |
+  | twenty days past a twenty-day span, 100% | achieved by the progress door | not active | yes | no |
+  | achieved a day past its date | achieved | not active | no | no |
+  | cancelled, 40% | cancelled | not active | yes | yes |
+  | paused, 40% | paused | not active | yes | yes |
+
+  The two doors gain the line for the goal three points behind and lose it for the two done
+  goals: both seeded and measured on the old source and on the build.
+- **The "right now" card's loop.** It took the first three of `today_task_uids`, which holds a
+  task by its due date alone, and scored each 0.5. Two defects, both fixed at the loop
+  (`ScheduleIntelligenceMixin._get_task_schedule_recommendations`); the statement behind
+  `today_task_uids` is unchanged. Of the tasks due today the loop keeps the open ones (in
+  `active_task_uids`: draft, scheduled, active or blocked), ranks them by `task_priorities`
+  (a task the map does not hold ranks as 0.5), keeps tasks of one priority in the list's
+  order, then takes three. Measured through the real build:
+
+  | Learner | Before | After |
+  |---|---|---|
+  | three tasks due today, one of each priority | three rows at 0.5, overall 0.69 each | high 1.0, medium 0.5, low 0.25, in that order |
+  | three low-priority tasks, then one high-priority | the three low; the high-priority task never offered | the high-priority task first, then two of the low |
+  | one open task with no priority, one completed, one cancelled, all due today | all three offered as "Scheduled for today" | the open one |
+
+  The other readers of `today_task_uids`, and what each does with a finished task: the
+  principles planner and the journal's grounding projection keep the open ones; the profile-hub
+  stats count the completed ones on purpose; `GET /api/context/dashboard`'s `today_count` counts
+  them all (3 for the learner above, who has one open) and `UserStateAnalyzer`'s `due_today`
+  does the same by its code (no route, not run). The last two are filed, not changed.
+- **The week.** Monday to Sunday of the week today is in, in the user's zone, by due date,
+  whatever the status. Seeded: tasks due Monday, Sunday, the Sunday before and the Monday after,
+  one with a scheduled date in the week and no due date, one with no dates, and completed and
+  cancelled ones. On the Wednesday the field holds the four due Monday or Sunday (two of them
+  finished) at both depths. On the Sunday at 23:30 there, when the UTC day is already Monday, it
+  holds the same four; at 00:30 on the Monday it holds the one due that Monday.
+- **The statements and the plan cache.** No statement and no section was added.
+
+  | Statement | Depth | Before | After | Five runs on the build, ms |
+  |---|---|---|---|---|
+  | the registry's `tasks_and_goals` | rich | 11,783 characters | 12,309 | 2240, 5, 5, 8, 3 |
+  | `CONSOLIDATED_QUERY` | standard | 8,885 characters | 9,419 | 1176, 3, 3, 2, 2 |
+
+  `tasks_and_goals` is still the registry's largest; the next is `principles_and_choices` at
+  11,662. The plan-cache guard passed on the old source and on the new (15 of 15). The first
+  run of a session is the slowest whichever statement it is (control: the order reversed).
+- **The three live users** (read-only, before on `3b5359004` and after on the build).
+  All three are in `America/Vancouver`. One has two active goals, neither with a target date,
+  and 75 tasks, of which one is open (medium priority, not due this week); the other two have no
+  goal and no task. On the build `goal_deadlines`, `at_risk_goals` and `this_week_task_uids` are
+  empty for all three at both depths, and `task_priorities` holds the one open task at 0.5, the
+  number the card's loop took for it already. Every answer read is equal before and after: the
+  sidebar dot and its counts, the advancing, stalled and achievable goals, the plan's goals, the
+  card's rows and every task it would offer, the future-state prediction, the profile-hub task
+  stats, and each goal's risk read, pace verdict and Goals-page group. No live door moves.
+- **Tests.** `tests/unit/models/test_goal_pace.py` (the three functions and the Goal's two
+  methods), `tests/unit/test_goal_and_task_fields.py` (the populator, each goal test through
+  both builds), `tests/unit/services/goals/test_risk_factors_read_the_pace.py` (the two lists,
+  eleven states each), the future-state tests in
+  `tests/unit/test_askesis_action_recommendation_engine.py`, the card's loop in
+  `tests/unit/test_schedule_time_slot.py`, and
+  `tests/integration/test_goal_and_task_fields_reach_their_readers.py`: eight learners seeded at
+  the real doors, the clock travelled by its timestamp, the zone pinned by the module, each
+  field read through both builds, each door through a signed-in client, and the plan through
+  the hub's method. On `3b5359004`,
+  395 unit cases and 28 of the 38 integration tests failed; the ten that passed are the premises
+  and the cases whose answer is the default. The premises have tests of their own (each goal is stored as the
+  module says; the day is the Wednesday; the high-priority task is fourth of the four).
+- **Controls, each failed once on purpose.** Source: 18 mutations at the unit tier
+  and 17 against the real graph, each restored after its run, each red: exactly on pace counts
+  as behind; the target day counts as passed; a passed date alone is not at risk; no start date
+  reads as all time used; a span no day long as none; the Goal compares percents; either build
+  writes no goal pace; a goal that is not active is judged; a finished task gets a number; the
+  standard build reads no week; the week ends on the Saturday, is the UTC day's, or holds open
+  tasks only; the card cuts before it ranks, keeps a finished task, or ranks lowest first;
+  "Behind schedule" for active goals only, or from four points behind; "Slow progress rate"
+  from the rate; the prediction in its old unit, or split by its own figure. Instrument: with
+  the module's zone pin removed under `SKUEL_TIMEZONE=Asia/Tokyo`, with the clock travelled by
+  a naive local time, and with the goals read on the seeding day, every test errors at the
+  module's own check of the day; with no progress written 14 fail, the goal premise among
+  them; with the high-priority task seeded first the task premise fails. That last control was
+  silent on its first run: the premise compared the listed order with the seed table, which the
+  mutation had reordered too. It names the order now. Zone: the unit files pass under
+  `SKUEL_TIMEZONE` of `Asia/Tokyo` and `Pacific/Kiritimati`, the integration file under
+  `Asia/Tokyo` with its pin.
+- **Where the census differs.** The row's first wording had one rule read by `assess_goal_risk` and `identify_risk_factors`: the name
+  is two functions in two services, and `assess_goal_risk` computes nothing of its own (its
+  list is the prediction's). The card's loop was listed as a reader that needed a writer; it
+  also cut before it ranked and offered finished tasks, which no writer fixes.
+
+**Lesson:** a field with no writer hides the defects of its reader. The card's loop read a map
+that was always empty, so nobody could see that it took three before it ranked, or that the
+list it cut held finished tasks: both were invisible while every task scored the same 0.5.
+Before writing a field, run its reader on a state the default could not show: more candidates
+than the reader keeps, and one the reader should refuse.
 
 ## Left out, on purpose
 

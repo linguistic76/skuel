@@ -266,7 +266,7 @@ class _AnalyticsMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
         required_velocity = timeline_analysis["required_velocity"]
         confidence_level = timeline_analysis["confidence_level"]
 
-        risk_factors = self.progress.identify_risk_factors(velocity_metrics, context)
+        risk_factors = self.progress.identify_risk_factors(goal, velocity_metrics, context)
         acceleration_opportunities = self.progress.identify_acceleration_opportunities(
             velocity_metrics, context, required_velocity
         )

@@ -191,7 +191,10 @@ class UserContext:
     # =========================================================================
     active_task_uids: list[str] = field(default_factory=list)
     current_task_focus: str | None = None
-    task_priorities: dict[str, float] = field(default_factory=dict)  # uid -> priority (0-1)
+    # Each open task's priority as a number: HIGH 1.0, MEDIUM 0.5, LOW 0.25, and 0.5
+    # for a task that states none. Written by the rich build, from its task rows; the
+    # standard build leaves it empty.
+    task_priorities: dict[str, float] = field(default_factory=dict)
     completed_task_uids: set[str] = field(default_factory=set)
     blocked_task_uids: set[str] | None = field(
         default=None
@@ -202,6 +205,8 @@ class UserContext:
 
     # Task scheduling
     overdue_task_uids: list[str] = field(default_factory=list)
+    # Due today, and due from Monday to Sunday of the week today is in, in the
+    # user's zone: by due date alone, a completed or cancelled task included.
     today_task_uids: list[str] = field(default_factory=list)
     this_week_task_uids: list[str] = field(default_factory=list)
 
@@ -225,7 +230,8 @@ class UserContext:
     # =========================================================================
     active_goal_uids: list[str] = field(default_factory=list)
     primary_goal_focus: str | None = None
-    goal_progress: dict[str, float] = field(default_factory=dict)  # uid -> progress %
+    goal_progress: dict[str, float] = field(default_factory=dict)  # uid -> fraction, 0-1
+    # Each active goal's target date; a goal with none is absent.
     goal_deadlines: dict[str, date] = field(default_factory=dict)
     completed_goal_uids: set[str] = field(default_factory=set)
 
@@ -236,7 +242,8 @@ class UserContext:
     outcome_goals: list[str] = field(default_factory=list)
     process_goals: list[str] = field(default_factory=list)
 
-    # Goal risk tracking: goals needing attention. Nothing writes it.
+    # The active goals with a target date whose progress is under the share of their
+    # time already used, or whose date has passed (core/models/goal/pace.py).
     at_risk_goals: list[str] = field(default_factory=list)
 
     # =========================================================================

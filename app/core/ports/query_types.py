@@ -1365,6 +1365,27 @@ class HabitAdherenceRow(TypedDict):
     is_identity_habit: bool | None
 
 
+class GoalPaceRow(TypedDict):
+    """One goal's pace inputs, as both user-context statements project them.
+
+    The populator writes ``goal_deadlines`` and ``at_risk_goals`` from the rows of the
+    active goals (``core.models.goal.pace.goal_at_risk``); the statements carry the
+    dates and the progress, never a verdict, because the verdict changes with the day
+    it is asked on.
+
+    Fields:
+        uid: The goal
+        progress: Its progress as a fraction, 0.0-1.0 (0.0 when the node holds none)
+        start_date: The stored start day, in whatever shape the node holds it, or None
+        target_date: The stored target day, any shape, or None (no deadline)
+    """
+
+    uid: str
+    progress: float
+    start_date: object
+    target_date: object
+
+
 class MomentumSignals(TypedDict):
     """Return shape for TemporalMomentumMixin.compute_momentum_signals().
 

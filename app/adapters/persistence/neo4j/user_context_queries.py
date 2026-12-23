@@ -68,6 +68,7 @@ from core.models.type_hints import UserUID
 from core.ports.query_types import (
     CurrentPathStepItem,
     EntryKnowledgeAppliedRow,
+    GoalPaceRow,
     GroupSummary,
     HabitAdherenceRow,
     MasteredPathStepItem,
@@ -76,7 +77,13 @@ from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import get_updated_timestamp
-from core.utils.timestamp_helpers import EARLIEST_INSTANT, day_of, instant_of, today_in
+from core.utils.timestamp_helpers import (
+    EARLIEST_INSTANT,
+    day_of,
+    instant_of,
+    today_in,
+    week_bounds,
+)
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -113,6 +120,32 @@ def _habit_adherence_row(
     }
 
 
+def _goal_pace_row(
+    item: Mapping[str, Any],  # boundary: one projected map from a Neo4j record
+) -> GoalPaceRow:
+    """A consolidated ``goal_data`` item's pace inputs — the goal type stays behind."""
+    return {
+        "uid": item["uid"],
+        "progress": item["progress"],
+        "start_date": item["start_date"],
+        "target_date": item["target_date"],
+    }
+
+
+def today_and_week_params() -> dict[str, str]:
+    """``$today``, and ``$week_start`` / ``$week_end``: the Monday and the Sunday of its week.
+
+    Today in the current zone — the context user's (``zone_scope``).
+    """
+    today = today_in(current_zone())
+    monday, sunday = week_bounds(today)
+    return {
+        "today": today.isoformat(),
+        "week_start": monday.isoformat(),
+        "week_end": sunday.isoformat(),
+    }
+
+
 def habit_window_params() -> dict[str, str]:
     """``$habit_window_start`` / ``$habit_window_end``: the adherence window as of today.
 
@@ -128,10 +161,11 @@ def build_consolidated_query_params(
     user_uid: UserUID,
 ) -> dict[str, Any]:  # boundary: Cypher parameters — strings, lists and numbers by name
     """The parameter map CONSOLIDATED_QUERY runs with — one builder for the
-    executor and the plan-cache guard. ``$today`` is today in the current zone."""
+    executor and the plan-cache guard. ``$today`` and the week it is in are days in
+    the current zone."""
     return {
         "user_uid": user_uid,
-        "today": today_in(current_zone()).isoformat(),
+        **today_and_week_params(),
         **habit_window_params(),
         **STATUS_PARAMS,
     }
@@ -265,6 +299,7 @@ WITH user,
      collect(CASE WHEN task.status = $status_completed THEN task.uid END) as completed_task_uids,
      collect(CASE WHEN task.status IN $overdue_eligible_task_statuses AND task.due_date IS NOT NULL AND date(left(toString(task.due_date), 10)) < date($today) THEN task.uid END) as overdue_task_uids,
      collect(CASE WHEN task.due_date IS NOT NULL AND date(left(toString(task.due_date), 10)) = date($today) THEN task.uid END) as today_task_uids,
+     collect(CASE WHEN task.due_date IS NOT NULL AND date($week_start) <= date(left(toString(task.due_date), 10)) <= date($week_end) THEN task.uid END) as this_week_task_uids,
      collect(task) as all_tasks_nodes
 
 // Filter tasks for rich data — the predicate is on the ROW itself (a predicate on the
@@ -275,17 +310,17 @@ WITH user,
 // datetime() coercion (a bare string >= datetime comparison is null, admitting nothing).
 // The comprehension keeps the null-row guard: a user whose tasks are all untouched still
 // yields one row, not zero.
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      [t IN all_tasks_nodes WHERE t.status IN $open_task_statuses OR datetime(t.updated_at) >= datetime($window_start)] as window_task_nodes
 UNWIND CASE WHEN size(window_task_nodes) > 0 THEN window_task_nodes ELSE [null] END as task
 OPTIONAL MATCH (task)-[:HAS_SUBTASK]->(subtask:Task)
 WHERE task IS NOT NULL AND __FAR(subtask)__
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      task, collect(DISTINCT CASE WHEN subtask IS NOT NULL THEN {uid: subtask.uid, title: subtask.title, status: subtask.status} END) as task_subtasks
 
 OPTIONAL MATCH (task)-[dep_rel:DEPENDS_ON]->(dependency:Task)
 WHERE task IS NOT NULL AND coalesce(dep_rel.confidence, 1.0) >= $min_confidence AND __FAR(dependency)__
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      task, task_subtasks,
      collect(DISTINCT CASE WHEN dependency IS NOT NULL THEN {uid: dependency.uid, title: dependency.title, confidence: dep_rel.confidence} END) as task_dependencies
 
@@ -302,10 +337,10 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 // flat zero for them however much they had applied it.
 OPTIONAL MATCH (task)-[app_rel:APPLIES_KNOWLEDGE]->(applied:Entity)
 WHERE task IS NOT NULL AND coalesce(app_rel.confidence, 1.0) >= $min_confidence AND __FAR(applied)__
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      task, task_subtasks, task_dependencies,
      collect(DISTINCT applied) as applied_nodes
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      task, task_subtasks, task_dependencies,
      [n IN applied_nodes WHERE n:Ku | {uid: n.uid, title: n.title}] +
      reduce(acc = [], p IN applied_nodes | acc + [(p)-[:__COMPOSITION_EDGES__]->(k:Ku) WHERE __FAR(k)__ | {uid: k.uid, title: k.title}])
@@ -315,10 +350,10 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 // goals is one row carrying both.
 OPTIONAL MATCH (task)-[:CONTRIBUTES_TO_GOAL]->(goal:Goal)
 WHERE task IS NOT NULL AND __FAR(goal)__
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      task, task_subtasks, task_dependencies, task_knowledge,
      collect(DISTINCT CASE WHEN goal IS NOT NULL THEN {uid: goal.uid, title: goal.title, progress: coalesce(goal.progress_percentage, 0.0) / 100.0} END) as task_goals
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      collect(CASE WHEN task IS NOT NULL THEN {
          entity: properties(task),
          graph_context: {
@@ -335,33 +370,33 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 // progress_percentage (0-100) is the Goal's only progress field; every
 // progress emitted below is scaled to the 0-1 fraction context.goal_progress speaks.
 OPTIONAL MATCH (user)-[:OWNS]->(goal:Goal)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids, tasks_rich,
      collect(CASE WHEN goal.status = $status_active THEN goal.uid END) as active_goal_uids,
      collect(CASE WHEN goal.status = $status_completed THEN goal.uid END) as completed_goal_uids,
-     collect(CASE WHEN goal IS NOT NULL THEN {uid: goal.uid, progress: coalesce(goal.progress_percentage, 0.0) / 100.0} END) as goal_progress_data,
+     collect(CASE WHEN goal IS NOT NULL THEN {uid: goal.uid, progress: coalesce(goal.progress_percentage, 0.0) / 100.0, start_date: goal.start_date, target_date: goal.target_date} END) as goal_progress_data,
      collect(goal) as all_goals_nodes
 
 // Filter goals for rich data — on the row, as the tasks above: active always included;
 // otherwise touched since $window_start (coerced, no upper bound).
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids, tasks_rich,
      active_goal_uids, completed_goal_uids, goal_progress_data,
      [g IN all_goals_nodes WHERE g.status = $status_active OR datetime(g.updated_at) >= datetime($window_start)] as window_goal_nodes
 UNWIND CASE WHEN size(window_goal_nodes) > 0 THEN window_goal_nodes ELSE [null] END as goal
 OPTIONAL MATCH (goal)-[:HAS_SUBGOAL]->(subgoal:Goal)
 WHERE goal IS NOT NULL AND __FAR(subgoal)__
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids, tasks_rich,
      active_goal_uids, completed_goal_uids, goal_progress_data,
      goal,
      collect(DISTINCT CASE WHEN subgoal IS NOT NULL THEN {uid: subgoal.uid, title: subgoal.title, progress: coalesce(subgoal.progress_percentage, 0.0) / 100.0} END) as goal_subgoals
 
 OPTIONAL MATCH (goal)-[req_rel:REQUIRES_KNOWLEDGE]->(req_ku:Entity)
 WHERE goal IS NOT NULL AND coalesce(req_rel.confidence, 1.0) >= $min_confidence AND __FAR(req_ku)__
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids, tasks_rich,
      active_goal_uids, completed_goal_uids, goal_progress_data,
      goal, goal_subgoals,
      collect(DISTINCT CASE WHEN req_ku IS NOT NULL THEN {uid: req_ku.uid, title: req_ku.title, confidence: req_rel.confidence} END) as goal_required_knowledge
 
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, tasks_rich,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids, tasks_rich,
      active_goal_uids, completed_goal_uids, goal_progress_data,
      // No milestone_progress: Goal.milestones is stored as a JSON string
      // (neo4j_mapper serializes a list of maps), which Cypher can neither
@@ -381,9 +416,10 @@ RETURN {
         completed_task_uids: [uid IN completed_task_uids WHERE uid IS NOT NULL],
         overdue_task_uids: [uid IN overdue_task_uids WHERE uid IS NOT NULL],
         today_task_uids: [uid IN today_task_uids WHERE uid IS NOT NULL],
+        this_week_task_uids: [uid IN this_week_task_uids WHERE uid IS NOT NULL],
         active_goal_uids: [uid IN active_goal_uids WHERE uid IS NOT NULL],
         completed_goal_uids: [uid IN completed_goal_uids WHERE uid IS NOT NULL],
-        goal_progress: [item IN goal_progress_data WHERE item.uid IS NOT NULL | {uid: item.uid, progress: item.progress}]
+        goal_progress: [item IN goal_progress_data WHERE item.uid IS NOT NULL]
     },
     entities: {
         tasks: [item IN tasks_rich WHERE item.entity IS NOT NULL],
@@ -1300,41 +1336,42 @@ WITH user,
      collect(CASE WHEN task.status IN $open_task_statuses THEN task.uid END) as active_task_uids,
      collect(CASE WHEN task.status = $status_completed THEN task.uid END) as completed_task_uids,
      collect(CASE WHEN task.status IN $overdue_eligible_task_statuses AND task.due_date IS NOT NULL AND date(left(toString(task.due_date), 10)) < date($today) THEN task.uid END) as overdue_task_uids,
-     collect(CASE WHEN task.due_date IS NOT NULL AND date(left(toString(task.due_date), 10)) = date($today) THEN task.uid END) as today_task_uids
+     collect(CASE WHEN task.due_date IS NOT NULL AND date(left(toString(task.due_date), 10)) = date($today) THEN task.uid END) as today_task_uids,
+     collect(CASE WHEN task.due_date IS NOT NULL AND date($week_start) <= date(left(toString(task.due_date), 10)) <= date($week_end) THEN task.uid END) as this_week_task_uids
 
 // Habits - parallel collection with metrics
 OPTIONAL MATCH (user)-[:OWNS]->(habit:Habit)
 WHERE habit.status = $status_active
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      collect(habit.uid) as active_habit_uids,
      collect(CASE WHEN habit IS NOT NULL THEN {uid: habit.uid, streak: coalesce(habit.current_streak, 0), __HABIT_ADHERENCE_FIELDS__} END) as habit_data
 
 // Goals - parallel collection with status and progress
 OPTIONAL MATCH (user)-[:OWNS]->(goal:Goal)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      collect(CASE WHEN goal.status = $status_active THEN goal.uid END) as active_goal_uids,
      collect(CASE WHEN goal.status = $status_completed THEN goal.uid END) as completed_goal_uids,
-     collect(CASE WHEN goal IS NOT NULL THEN {uid: goal.uid, progress: coalesce(goal.progress_percentage, 0.0) / 100.0, goal_type: goal.goal_type} END) as goal_data
+     collect(CASE WHEN goal IS NOT NULL THEN {uid: goal.uid, progress: coalesce(goal.progress_percentage, 0.0) / 100.0, start_date: goal.start_date, target_date: goal.target_date, goal_type: goal.goal_type} END) as goal_data
 
 // Knowledge - parallel collection with mastery scores (:Ku — a mastered
 // PathStep carries the same edge and is not a knowledge unit)
 OPTIONAL MATCH (user)-[mastered:MASTERED]->(ku:Entity:Ku)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      collect(CASE WHEN ku IS NOT NULL THEN {uid: ku.uid, score: coalesce(mastered.mastery_score, 1.0)} END) as knowledge_data
 
 // KU Tracking - view counts, time spent, marked as read, bookmarked (Phase B)
 OPTIONAL MATCH (user)-[viewed:VIEWED]->(viewed_ku:Entity)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
      collect(CASE WHEN viewed_ku IS NOT NULL THEN {uid: viewed_ku.uid, view_count: coalesce(viewed.view_count, 1), time_spent_seconds: coalesce(viewed.time_spent_seconds, 0), last_viewed_at: viewed.last_viewed_at} END) as ku_view_data
 
 OPTIONAL MATCH (user)-[:MARKED_AS_READ]->(read_ku:Entity)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1342,7 +1379,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      collect(read_ku.uid) as ku_marked_as_read_uids
 
 OPTIONAL MATCH (user)-[:BOOKMARKED]->(bookmarked_ku:Entity)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1351,7 +1388,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 
 // Learning Paths - parallel collection
 OPTIONAL MATCH (user)-[:ENROLLED_IN]->(lp:LearningPath)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1360,7 +1397,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 
 // MOCs - emergent identity (any Entity with ORGANIZES relationships)
 OPTIONAL MATCH (user)-[:OWNS]->(moc:Entity)-[:ORGANIZES]->(:Entity)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1372,7 +1409,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 // Events - parallel collection with date filtering
 OPTIONAL MATCH (user)-[:OWNS]->(event:Event)
 WHERE date(left(toString(event.event_date), 10)) >= date($today)
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1386,7 +1423,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 // Principles - active principles guide daily decisions
 OPTIONAL MATCH (user)-[:OWNS]->(principle:Principle)
 WHERE principle.status = $status_active
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1399,7 +1436,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 // Choices - pending decisions block forward motion
 OPTIONAL MATCH (user)-[:OWNS]->(choice:Choice)
 WHERE __CHOICE_PENDING__
-WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1414,7 +1451,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 // the user owns is a review, not their generation — same rule as LEARNER_STATE)
 OPTIONAL MATCH (user)-[:OWNS]->(ar:ActivityReport)
 WHERE coalesce(ar.processor_type, '') <> $human_report_source
-WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1425,7 +1462,7 @@ WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
      core_principle_uids, pending_choice_uids,
      ar
 ORDER BY datetime(ar.period_end) DESC
-WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids,
+WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1442,6 +1479,7 @@ RETURN
     completed_task_uids,
     overdue_task_uids,
     today_task_uids,
+    this_week_task_uids,
     active_habit_uids,
     habit_data,
     active_goal_uids,
@@ -1483,6 +1521,7 @@ def empty_context_data() -> dict[str, Any]:
             "completed_uids": set(),
             "overdue_uids": [],
             "today_uids": [],
+            "this_week_uids": [],
         },
         "habits": {"active_uids": [], "habit_streaks": {}, "adherence": []},
         "goals": {
@@ -1490,6 +1529,7 @@ def empty_context_data() -> dict[str, Any]:
             "completed_uids": set(),
             "goal_progress": {},
             "goal_types": {},
+            "pace": [],
         },
         "knowledge": {
             "mastered_uids": set(),
@@ -1555,13 +1595,14 @@ def build_mega_query_params(
 
     Always carries ``$window_start`` / ``$window_end`` (default: the trailing
     30 days), ``$window_start_day`` (the day the window starts on, which an
-    event's calendar ``event_date`` is compared with), ``$today``, the
+    event's calendar ``event_date`` is compared with), ``$today`` and its week
+    (``today_and_week_params``), the
     adherence window (``habit_window_params``) and the status vocabulary; one
     map for every
     statement (a parameter a statement does not read is fine in Cypher, a
     missing one is a ``ParameterMissing`` error), and one builder so the
     executor and the plan-cache guard run the statements the same way.
-    ``$today`` and ``$window_start_day`` are days in the current zone: the
+    ``$today``, its week and ``$window_start_day`` are days in the current zone: the
     context user's, since every context build runs in that user's zone
     (``zone_scope``).
     """
@@ -1570,7 +1611,7 @@ def build_mega_query_params(
     effective_start = window_start or (effective_end - timedelta(days=30))
     return {
         "user_uid": user_uid,
-        "today": today_in(zone).isoformat(),
+        **today_and_week_params(),
         "min_confidence": min_confidence,
         "window_start": effective_start.isoformat(),
         "window_start_day": day_of(effective_start, zone).isoformat(),
@@ -1902,6 +1943,7 @@ class UserContextQueryExecutor:
                     "completed_uids": {uid for uid in (record["completed_task_uids"] or []) if uid},
                     "overdue_uids": [uid for uid in (record["overdue_task_uids"] or []) if uid],
                     "today_uids": [uid for uid in (record["today_task_uids"] or []) if uid],
+                    "this_week_uids": [uid for uid in (record["this_week_task_uids"] or []) if uid],
                 },
                 "habits": {
                     "active_uids": [uid for uid in (record["active_habit_uids"] or []) if uid],
@@ -1929,6 +1971,11 @@ class UserContextQueryExecutor:
                         for item in (record["goal_data"] or [])
                         if item and item.get("uid") is not None
                     },
+                    "pace": [
+                        _goal_pace_row(item)
+                        for item in (record["goal_data"] or [])
+                        if item and item.get("uid") is not None
+                    ],
                 },
                 "knowledge": {
                     "mastered_uids": {

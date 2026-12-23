@@ -167,9 +167,7 @@ class _PredictiveMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
         )
 
         # Identify risk and success factors
-        risk_factors = self._identify_risk_factors(
-            goal, habits, progress_factor, consistency_factor
-        )
+        risk_factors = self._identify_risk_factors(goal, habits, consistency_factor)
 
         success_factors = self._identify_success_factors(
             goal, habits, progress_factor, consistency_factor
@@ -589,12 +587,16 @@ class _PredictiveMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
             return "low"
 
     def _identify_risk_factors(
-        self, goal: Goal, habits: list[Habit], progress_factor: float, consistency_factor: float
+        self, goal: Goal, habits: list[Habit], consistency_factor: float
     ) -> list[str]:
-        """Identify factors that might prevent goal achievement."""
+        """Identify factors that might prevent goal achievement.
+
+        "Behind schedule" is the goal's own verdict: its progress is under the share
+        of its time already used (``Goal.is_on_track``).
+        """
         risks = []
 
-        if progress_factor < 0.4:
+        if not goal.is_on_track():
             risks.append("Behind schedule - need to accelerate progress")
 
         if consistency_factor < 0.5:

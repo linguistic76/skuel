@@ -1,7 +1,7 @@
 ---
 title: Tasks Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-23
 status: current
 category: domains
 tags:
@@ -225,7 +225,9 @@ The MEGA-QUERY in `/adapters/persistence/neo4j/user_context_queries.py` fetches:
 - `active_task_uids` - Active task UIDs
 - `completed_task_uids` - Completed task UIDs
 - `overdue_task_uids` - Overdue task UIDs
-- `today_task_uids` - Tasks due today
+- `today_task_uids` - Tasks due today, by due date alone (a completed or cancelled task included)
+- `this_week_task_uids` - Tasks due from Monday to Sunday of the user's week, by due date alone
+- `task_priorities` - Each open task's priority as a number, read off the rich task rows (rich build)
 - `entities_rich["tasks"]` - Full task data with graph context
 
 ## Usage Examples

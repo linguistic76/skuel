@@ -11,6 +11,7 @@ Tests the askesis action recommendation engine:
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import Mock
 
 import pytest
@@ -20,6 +21,8 @@ from core.models.goal.goal import Goal
 from core.services.askesis.action_recommendation_engine import ActionRecommendationEngine
 from core.services.askesis.types import AskesisRecommendation
 from core.services.user.unified_user_context import RichUserContext
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import current_zone
 
 # ============================================================================
 # CONTEXT FACTORIES
@@ -280,6 +283,53 @@ class TestFutureStatePrediction:
         prediction = result.value
         # Overloaded context should predict declining metrics
         assert isinstance(prediction, dict)
+
+    @pytest.mark.asyncio
+    async def test_a_dated_goal_is_at_risk_when_the_context_says_so(self, engine):
+        """The split is the context's ``at_risk_goals``; a goal with no deadline joins
+        neither list."""
+        today = today_in(current_zone())
+        context = RichUserContext(
+            user_uid="test_user",
+            active_goal_uids=["behind", "nearly_done", "open_ended"],
+            goal_progress={"behind": 0.4, "nearly_done": 0.99, "open_ended": 0.0},
+            goal_deadlines={
+                "behind": today + timedelta(days=40),
+                "nearly_done": today + timedelta(days=1),
+            },
+            at_risk_goals=["behind"],
+        )
+
+        result = await engine.predict_future_state(context, days_ahead=7)
+
+        assert result.is_ok
+        assert [row["uid"] for row in result.value["goals_at_risk"]] == ["behind"]
+        assert result.value["goals_on_track"] == ["nearly_done"]
+        assert "Increase focus on at-risk goals" in result.value["recommendations"]
+
+    @pytest.mark.asyncio
+    async def test_the_daily_progress_an_at_risk_goal_needs_is_in_percent_points(self, engine):
+        """40% done with 40 days left needs 1.5 points a day; a date already passed is
+        counted as one day."""
+        today = today_in(current_zone())
+        context = RichUserContext(
+            user_uid="test_user",
+            active_goal_uids=["behind", "late"],
+            goal_progress={"behind": 0.4, "late": 0.5},
+            goal_deadlines={
+                "behind": today + timedelta(days=40),
+                "late": today - timedelta(days=3),
+            },
+            at_risk_goals=["behind", "late"],
+        )
+
+        result = await engine.predict_future_state(context, days_ahead=7)
+
+        assert result.is_ok
+        assert result.value["goals_at_risk"] == [
+            {"uid": "behind", "current_progress": 0.4, "required_daily_progress": 1.5},
+            {"uid": "late", "current_progress": 0.5, "required_daily_progress": 50.0},
+        ]
 
 
 if __name__ == "__main__":

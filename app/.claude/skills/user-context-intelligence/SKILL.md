@@ -65,6 +65,10 @@ only learning goals), `consider_capacity` keeps the steps that fit the day toget
 Every hub method returns `Result[T]`. Method 8 degrades to fewer recommendations when a
 candidate source is thin; only a failed calendar read fails it.
 `AskesisService.get_schedule_aware_recommendations` passes the `Result` through unchanged.
+Its tasks are the first three overdue ones, then three of the tasks due today: of
+`context.today_task_uids` (by due date alone, a finished task included) the ones in
+`context.active_task_uids`, ranked by `context.task_priorities` (HIGH 1.0, MEDIUM 0.5, LOW 0.25,
+absent 0.5), then cut. A stub context that sets `today_task_uids` sets `active_task_uids` too.
 
 `PathStep` here is `core.models.context_types.PathStep` — a frozen recommendation record keyed
 by `ku_uid`. It shares its name with the curriculum entity
