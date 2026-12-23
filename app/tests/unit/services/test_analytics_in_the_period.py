@@ -53,8 +53,12 @@ BEFORE = date(2026, 12, 1)  # a day before the week
 LAST_WEEK = date(2026, 12, 30)  # another day before the week, after BEFORE
 AFTER = date(2027, 1, 20)  # a day after the week
 
-IN = PeriodStanding(in_period=True, finished_in_period=False)
-FINISHED_IN = PeriodStanding(in_period=True, finished_in_period=True)
+IN = PeriodStanding(in_period=True, begun_in_period=False, finished_in_period=False)
+BEGUN_IN = PeriodStanding(in_period=True, begun_in_period=True, finished_in_period=False)
+FINISHED_IN = PeriodStanding(in_period=True, begun_in_period=False, finished_in_period=True)
+BEGUN_AND_FINISHED_IN = PeriodStanding(
+    in_period=True, begun_in_period=True, finished_in_period=True
+)
 
 
 @pytest.fixture(autouse=True)
@@ -95,18 +99,20 @@ class TestWhereALifeBegins:
     def test_started_before_the_period_and_ongoing_is_in_it(self) -> None:
         assert _standing(start=BEFORE) == IN
 
-    def test_started_in_the_period_is_in_it(self) -> None:
-        assert _standing(start=WEDNESDAY) == IN
+    def test_started_in_the_period_is_in_it_and_begun_there(self) -> None:
+        assert _standing(start=WEDNESDAY) == BEGUN_IN
+        assert _standing(start=MONDAY) == BEGUN_IN
+        assert _standing(start=MONDAY - DAY) == IN
 
     def test_started_after_the_period_is_not_in_it(self) -> None:
         assert _standing(start=AFTER) == NOT_IN_PERIOD
 
     def test_the_period_s_last_day_is_in_and_the_day_after_is_not(self) -> None:
-        assert _standing(start=SUNDAY) == IN
+        assert _standing(start=SUNDAY) == BEGUN_IN
         assert _standing(start=SUNDAY + DAY) == NOT_IN_PERIOD
 
     def test_with_no_start_the_life_begins_at_the_planned_end(self) -> None:
-        assert _standing(planned_end=WEDNESDAY) == IN
+        assert _standing(planned_end=WEDNESDAY) == BEGUN_IN
         assert _standing(planned_end=AFTER) == NOT_IN_PERIOD
 
     def test_the_start_is_read_before_the_planned_end(self) -> None:
@@ -173,10 +179,21 @@ class TestFinished:
     def test_finished_before_its_life_would_begin_it_is_in_the_period_it_was_finished_in(
         self,
     ) -> None:
-        assert _standing(planned_end=AFTER, finished=True, finished_on=WEDNESDAY) == FINISHED_IN
+        # and it began the day it was finished: in no period after that one
+        assert (
+            _standing(planned_end=AFTER, finished=True, finished_on=WEDNESDAY)
+            == BEGUN_AND_FINISHED_IN
+        )
         assert _standing(planned_end=WEDNESDAY, finished=True, finished_on=LAST_WEEK) == (
             NOT_IN_PERIOD
         )
+
+    def test_begun_and_finished_in_the_period_is_both(self) -> None:
+        assert (
+            _standing(start=MONDAY, finished=True, finished_on=WEDNESDAY) == BEGUN_AND_FINISHED_IN
+        )
+        # begun in the week, finished after it: begun here, finished there
+        assert _standing(start=MONDAY, finished=True, finished_on=AFTER) == BEGUN_IN
 
     def test_finished_with_no_day_on_record_is_read_at_its_planned_end(self) -> None:
         assert _standing(start=BEFORE, planned_end=WEDNESDAY, finished=True) == FINISHED_IN
@@ -202,22 +219,22 @@ class TestFinished:
 
 class TestDropped:
     @pytest.mark.parametrize(
-        "dates",
+        ("dates", "in_play"),
         [
-            {"start": BEFORE},
-            {"start": WEDNESDAY},
-            {"planned_end": WEDNESDAY},
-            {"start": BEFORE, "planned_end": AFTER},
+            ({"start": BEFORE}, IN),
+            ({"start": WEDNESDAY}, BEGUN_IN),
+            ({"planned_end": WEDNESDAY}, BEGUN_IN),
+            ({"start": BEFORE, "planned_end": AFTER}, IN),
         ],
     )
     def test_a_thing_neither_finished_nor_in_play_is_in_no_period(
-        self, dates: dict[str, date]
+        self, dates: dict[str, date], in_play: PeriodStanding
     ) -> None:
         assert _standing(in_play=False, **dates) == NOT_IN_PERIOD
-        assert _standing(in_play=True, **dates) == IN  # the same dates, in play
+        assert _standing(in_play=True, **dates) == in_play  # the same dates, in play
 
 
-def test_finished_in_the_period_implies_in_the_period() -> None:
+def test_begun_or_finished_in_the_period_implies_in_the_period() -> None:
     days = [None, BEFORE, LAST_WEEK, MONDAY, WEDNESDAY, SUNDAY, AFTER]
     checked = 0
     for start, planned_end, finished_on, finished, in_play in product(
@@ -234,6 +251,7 @@ def test_finished_in_the_period_implies_in_the_period() -> None:
         )
         checked += 1
         assert standing.in_period or not standing.finished_in_period
+        assert standing.in_period or not standing.begun_in_period
         if not finished:
             assert not standing.finished_in_period
     assert checked == 7 * 7 * 7 * 4
@@ -310,7 +328,7 @@ async def _week(
 
 def _task(
     name: str, status: EntityStatus = EntityStatus.ACTIVE, **dates: Any
-) -> Task:  # boundary: the model\'s own keyword fields
+) -> Task:  # boundary: the model's own keyword fields
     dates.setdefault("created_at", _noon(BEFORE))
     return Task(uid=f"task_{name}", title=name, user_uid=USER, status=status, **dates)
 
@@ -422,7 +440,7 @@ class TestTasks:
 
 def _habit(
     name: str, status: EntityStatus = EntityStatus.ACTIVE, **fields: Any
-) -> Habit:  # boundary: the model\'s own keyword fields
+) -> Habit:  # boundary: the model's own keyword fields
     fields.setdefault("created_at", _noon(BEFORE))
     return Habit(uid=f"habit_{name}", title=name, user_uid=USER, status=status, **fields)
 
@@ -432,6 +450,22 @@ class TestHabits:
         metrics = await _week("habit", [_habit("old"), _habit("new", created_at=_noon(WEDNESDAY))])
 
         assert metrics["total_active"] == 2
+
+    async def test_started_counts_the_habits_that_began_in_the_period(self) -> None:
+        metrics = await _week(
+            "habit",
+            [
+                _habit("old"),
+                _habit("older"),
+                _habit("new", created_at=_noon(WEDNESDAY)),
+                _habit("new_and_paused", EntityStatus.PAUSED, created_at=_noon(MONDAY)),
+                _habit("new_and_archived", EntityStatus.ARCHIVED, created_at=_noon(WEDNESDAY)),
+                _habit("made_later", created_at=_noon(AFTER)),
+            ],
+        )
+
+        assert metrics["total_active"] == 3
+        assert metrics["started_count"] == 2
 
     async def test_a_habit_begins_on_its_started_at_when_it_has_one(self) -> None:
         metrics = await _week(
@@ -482,6 +516,7 @@ class TestHabits:
 
         assert metrics == {
             "total_active": 0,
+            "started_count": 0,
             "completion_rate": 0.0,
             "current_streaks": {},
             "best_streaks": {},
@@ -492,7 +527,7 @@ class TestHabits:
 
 def _goal(
     name: str, status: EntityStatus = EntityStatus.ACTIVE, **dates: Any
-) -> Goal:  # boundary: the model\'s own keyword fields
+) -> Goal:  # boundary: the model's own keyword fields
     return Goal(uid=f"goal_{name}", title=name, user_uid=USER, status=status, **dates)
 
 
@@ -576,7 +611,7 @@ class TestGoals:
 
 def _event(
     name: str, day: date | None, **fields: Any
-) -> Event:  # boundary: the model\'s own keyword fields
+) -> Event:  # boundary: the model's own keyword fields
     return Event(uid=f"event_{name}", title=name, user_uid=USER, event_date=day, **fields)
 
 
@@ -651,7 +686,7 @@ class TestEvents:
 
 def _choice(
     name: str, status: EntityStatus = EntityStatus.ACTIVE, **fields: Any
-) -> Choice:  # boundary: the model\'s own keyword fields
+) -> Choice:  # boundary: the model's own keyword fields
     fields.setdefault("created_at", _noon(BEFORE))
     return Choice(uid=f"choice_{name}", title=name, user_uid=USER, status=status, **fields)
 
@@ -726,17 +761,20 @@ class TestChoices:
         )
 
         assert metrics["total_choices"] == 4
+        assert metrics["decided_count"] == 2
         assert metrics["decision_quality_avg"] == 0.65
 
     async def test_with_no_choice_decided_in_the_period_there_is_no_quality_figure(self) -> None:
         metrics = await _week("choice", [_choice("pending")])
 
         assert metrics["total_choices"] == 1
+        assert metrics["decided_count"] == 0
         assert metrics["decision_quality_avg"] is None
 
     async def test_no_choices_is_no_quality_figure_either(self) -> None:
         assert await _week("choice", []) == {
             "total_choices": 0,
+            "decided_count": 0,
             "choices_by_domain": {},
             "decision_quality_avg": None,
         }
@@ -774,6 +812,21 @@ class TestChoices:
         assert metrics["total_choices"] == 1
         assert metrics["decision_quality_avg"] == 0.3
 
+    async def test_a_deadline_is_read_only_for_the_choice_it_places(self) -> None:
+        """The first instant of year 1 has no local day west of UTC. A pending choice and
+        a choice with its decision day on record are placed without their deadline."""
+        no_local_day = datetime.min.replace(tzinfo=UTC)
+        choices = [
+            _choice("pending", decision_deadline=no_local_day),
+            _choice("decided", decided_at=_noon(WEDNESDAY), decision_deadline=no_local_day),
+        ]
+
+        with zone_scope(ZoneInfo("America/Vancouver")):
+            metrics = await _week("choice", choices)
+
+        assert metrics["total_choices"] == 2
+        assert metrics["decided_count"] == 1
+
     async def test_the_day_a_choice_was_made_is_a_day_in_the_user_s_zone(self) -> None:
         """23:30 UTC on the Sunday is already Monday in Kiritimati: next week there."""
         late_sunday = datetime(2027, 1, 10, 23, 30, tzinfo=UTC)
@@ -789,7 +842,7 @@ class TestChoices:
 
 def _principle(
     name: str, status: EntityStatus = EntityStatus.ACTIVE, **fields: Any
-) -> Principle:  # boundary: the model\'s own keyword fields
+) -> Principle:  # boundary: the model's own keyword fields
     fields.setdefault("created_at", _noon(BEFORE))
     return Principle(uid=f"principle_{name}", title=name, user_uid=USER, status=status, **fields)
 
@@ -815,6 +868,29 @@ class TestPrinciples:
 
         assert (await _week("principle", [adopted_later]))["total_principles"] == 0
         assert (await _week("principle", [adopted_earlier]))["total_principles"] == 1
+
+    async def test_adopted_counts_the_principles_whose_life_begins_in_the_period(self) -> None:
+        metrics = await _week(
+            "principle",
+            [
+                _principle("made_earlier"),
+                _principle("made_this_week", created_at=_noon(WEDNESDAY)),
+                _principle("made_earlier_adopted_this_week", adopted_date=MONDAY),
+                _principle(
+                    "made_this_week_adopted_earlier",
+                    created_at=_noon(WEDNESDAY),
+                    adopted_date=BEFORE,
+                ),
+                _principle(
+                    "made_this_week_and_archived",
+                    EntityStatus.ARCHIVED,
+                    created_at=_noon(WEDNESDAY),
+                ),
+            ],
+        )
+
+        assert metrics["total_principles"] == 4
+        assert metrics["adopted_count"] == 2
 
     async def test_an_archived_principle_is_in_no_period(self) -> None:
         metrics = await _week(

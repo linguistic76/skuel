@@ -20,6 +20,9 @@ is in every later period until it is finished or dropped. A habit and a
 principle are kept or set aside, not finished: one in play is in every period
 from its beginning on, and one that is not is in none.
 
+**Begun.** A figure about what began (habits started, principles adopted)
+counts a thing only in the period its life begins in.
+
 **Finished.** A finished thing is in the periods its life overlapped, up to and
 including the one it was finished in. A figure about what happened (tasks
 completed, goals achieved, decisions made) counts it only in the period the
@@ -50,14 +53,15 @@ from datetime import date
 class PeriodStanding:
     """How one thing stands in one period.
 
-    ``finished_in_period`` implies ``in_period``.
+    ``begun_in_period`` and ``finished_in_period`` each imply ``in_period``.
     """
 
     in_period: bool
+    begun_in_period: bool
     finished_in_period: bool
 
 
-NOT_IN_PERIOD = PeriodStanding(in_period=False, finished_in_period=False)
+NOT_IN_PERIOD = PeriodStanding(in_period=False, begun_in_period=False, finished_in_period=False)
 
 
 def on_a_day_in(day: date | None, period_start: date, period_end: date) -> bool:
@@ -75,7 +79,7 @@ def standing_in_period(
     period_start: date,
     period_end: date,
 ) -> PeriodStanding:
-    """Whether a thing's life overlaps the period, and whether it was finished in it.
+    """Whether a thing's life overlaps the period, and whether it began or was finished in it.
 
     Args:
         start: The day the life begins, when the thing has one.
@@ -94,8 +98,12 @@ def standing_in_period(
         ended = finished_on or planned_end
         if ended is None:
             return NOT_IN_PERIOD
+        # Finished before the day its life would have begun, it began the day it was finished.
+        begins = min(begins, ended)
+        in_period = begins <= period_end and ended >= period_start
         return PeriodStanding(
-            in_period=min(begins, ended) <= period_end and ended >= period_start,
+            in_period=in_period,
+            begun_in_period=in_period and on_a_day_in(begins, period_start, period_end),
             finished_in_period=on_a_day_in(ended, period_start, period_end),
         )
 
@@ -104,7 +112,9 @@ def standing_in_period(
 
     # An unfinished thing in play has no last day: ``planned_end`` is not read here.
     last_day: date | None = None
+    in_period = begins <= period_end and (last_day is None or last_day >= period_start)
     return PeriodStanding(
-        in_period=begins <= period_end and (last_day is None or last_day >= period_start),
+        in_period=in_period,
+        begun_in_period=in_period and on_a_day_in(begins, period_start, period_end),
         finished_in_period=False,
     )

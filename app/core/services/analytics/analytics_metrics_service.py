@@ -69,6 +69,7 @@ if TYPE_CHECKING:
     from core.models.habit.habit import Habit
     from core.models.pathways.learning_path import LearningPath
     from core.models.pathways.path_step import PathStep
+    from core.models.principle.principle import Principle
     from core.models.task.task import Task
     from core.ports.cross_domain_protocols import CrossDomainBackendOperations
     from core.ports.query_types import JournalEntryRow
@@ -251,6 +252,7 @@ class AnalyticsMetricsService:
         or set aside is in none. ``total_active`` counts the ones
         whose status is active (``Habit.is_active``): a paused habit has its
         streaks and its adherence here and is not counted as active.
+        ``started_count`` counts the ones that began in the period.
 
         ``completion_rate`` and ``consistency_rate`` are the mean adherence of the
         habits that have a rate, in percent, each derived now from its completions
@@ -270,6 +272,7 @@ class AnalyticsMetricsService:
 
         zone = current_zone()
         habits: list[Habit] = []
+        started_here = 0
         for habit in habits_result.value:
             standing = standing_in_period(
                 start=inception_day(habit.started_at, habit.created_at, zone),
@@ -282,6 +285,8 @@ class AnalyticsMetricsService:
             )
             if standing.in_period:
                 habits.append(habit)
+            if standing.begun_in_period:
+                started_here += 1
 
         completion_rates: list[float] = []
         if habits:
@@ -301,6 +306,7 @@ class AnalyticsMetricsService:
         return Result.ok(
             {
                 "total_active": sum(1 for habit in habits if habit.is_active),
+                "started_count": started_here,
                 "completion_rate": round(avg_completion * 100, 1),
                 "current_streaks": current_streaks,
                 "best_streaks": best_streaks,
@@ -461,10 +467,13 @@ class AnalyticsMetricsService:
         choice closed without a recorded decision). ``total_choices`` and
         ``choices_by_domain`` count the choices in the period.
 
+        ``decided_count`` counts the choices decided in the period.
         ``decision_quality_avg`` is the mean of
-        ``Choice.get_decision_quality_score()`` over the choices decided in the
-        period, and ``None`` when none was: no decision is no measurement, not a
-        quality of 0.0.
+        ``Choice.get_decision_quality_score()`` over them, and ``None`` when
+        there is none: no decision is no measurement, not a quality of 0.0.
+
+        A deadline is read for one kind of choice only: one closed with no day on
+        record for it, which is read at its deadline.
         """
         if not self.choices:
             return Result.fail(
@@ -482,13 +491,13 @@ class AnalyticsMetricsService:
         choices_by_domain: dict[str, int] = {}
         quality_scores: list[float] = []
         for choice in choices_result.value:
+            decided = choice.is_decided()
             decided_stamp = choice.decided_at or choice.completed_at
+            deadline = choice.decision_deadline if decided and decided_stamp is None else None
             standing = standing_in_period(
                 start=day_of(choice.created_at, zone),
-                planned_end=(
-                    day_of(choice.decision_deadline, zone) if choice.decision_deadline else None
-                ),
-                finished=choice.is_decided(),
+                planned_end=day_of(deadline, zone) if deadline else None,
+                finished=decided,
                 finished_on=day_of(decided_stamp, zone) if decided_stamp else None,
                 in_play=not choice.status.is_terminal(),
                 period_start=start_date,
@@ -505,6 +514,7 @@ class AnalyticsMetricsService:
         return Result.ok(
             {
                 "total_choices": total,
+                "decided_count": len(quality_scores),
                 "choices_by_domain": choices_by_domain,
                 "decision_quality_avg": (
                     round(sum(quality_scores) / len(quality_scores), 2) if quality_scores else None
@@ -522,7 +532,8 @@ class AnalyticsMetricsService:
         made, and has no end: it is not a thing that gets finished. Every figure
         is about the principles in the period, and an archived one is in none.
         ``active_principles`` counts the ones in play, a paused principle among
-        them, so it equals ``total_principles``.
+        them, so it equals ``total_principles``. ``adopted_count`` counts the ones
+        whose life begins in the period.
         """
         if not self.principles:
             return Result.fail(
@@ -537,10 +548,10 @@ class AnalyticsMetricsService:
             return Result.fail(principles_result)
 
         zone = current_zone()
-        principles = [
-            principle
-            for principle in principles_result.value
-            if standing_in_period(
+        principles: list[Principle] = []
+        adopted_here = 0
+        for principle in principles_result.value:
+            standing = standing_in_period(
                 start=principle.adopted_date or day_of(principle.created_at, zone),
                 planned_end=None,
                 finished=False,
@@ -548,8 +559,11 @@ class AnalyticsMetricsService:
                 in_play=not principle.status.is_terminal(),
                 period_start=start_date,
                 period_end=end_date,
-            ).in_period
-        ]
+            )
+            if standing.in_period:
+                principles.append(principle)
+            if standing.begun_in_period:
+                adopted_here += 1
 
         total = len(principles)
         active = sum(1 for p in principles if not p.status.is_terminal())
@@ -576,6 +590,7 @@ class AnalyticsMetricsService:
             {
                 "total_principles": total,
                 "active_principles": active,
+                "adopted_count": adopted_here,
                 "avg_strength": round(avg_strength, 2),
                 "principles_by_category": by_category,
                 "alignment_score": round(alignment_score * 100, 1),

@@ -1929,7 +1929,9 @@ added to the choice, ie notes associated to the choice in the form of a log."
      in, and every figure that counts finishing (Completed, the completion rate, the average
      completion time, the decision quality) counts it only in the period its finishing day
      falls in: `completion_date`, `achieved_date`, `decided_at` else `completed_at`. Finished
-     with no such day on record, it is read at its planned end; with neither, nowhere.
+     with no such day on record, it is read at its planned end; with neither, nowhere. The
+     same holds for beginning: a figure about what began (habits started, principles adopted)
+     counts a thing only in the period its life begins in.
   4. *In play* is `not status.is_terminal()`: a paused or a draft thing is in the period. A
      thing set aside without being finished (cancelled, archived, failed) is in no period.
      Status is read as of now.
@@ -1961,6 +1963,18 @@ added to the choice, ie notes associated to the choice in the form of a log."
   nothing replaces them: `Choice` holds no review log, and a figure waits for one. An event
   with no stored duration adds the minutes from its start to its end. No context field is
   touched: 147 fields, 47 `# STAGED:` marks.
+- **Three counts of what happened.** The yearly review (`GET /api/analytics/yearly-review`)
+  names four achievements, and three of them read counts that were "made in the year" under
+  the range reads and are "in the year" under the rule: a habit begun in 2025 would be
+  "established" again in every later year, and an open choice would be a "key decision".
+  The habit dict has `started_count` and the principle dict `adopted_count` (the ones whose
+  life begins in the period), the choice dict `decided_count` (the choices the quality mean
+  is over), and the three achievement lines read those. The view's markdown report prints
+  every key, so it shows the three as lines, and the principles table as a row.
+- **A deadline is read where it places a choice.** A choice's deadline places one kind of
+  choice only, one closed with no day on record for it, and is converted to a local day only
+  for that one. A deadline no local day can hold (the first instant of year 1, in a zone
+  west of UTC) on a pending or a dated choice does not fail the learner's choices view.
 - **Where the same dicts go, unchanged in shape:** the view door, the report's markdown,
   `/api/analytics/weekly-life-summary`, the monthly, quarterly and yearly reviews, the
   cross-domain patterns, and the three milestone handlers' files.
@@ -1985,16 +1999,16 @@ added to the choice, ie notes associated to the choice in the form of a log."
   of the period it was closed in; five events are the same events, and Hours Scheduled reads
   their start to end where it read 0.0. For the two who hold nothing, every figure is 0 as it
   was and the decision quality line reads "—" where it read 0.0.
-- **Tests.** `tests/unit/services/test_analytics_in_the_period.py` (75 cases: the rule on its
+- **Tests.** `tests/unit/services/test_analytics_in_the_period.py` (79 cases: the rule on its
   own, the carried-forward reading in a class of its own, each type's dates over a stub facade
   that owns everything whatever its dates, the report and the page) and
-  `tests/integration/test_analytics_in_the_period.py` (21 tests at the real route on the
+  `tests/integration/test_analytics_in_the_period.py` (23 tests at the real routes on the
   container graph: one learner with 41 things made and moved at the real doors on held days,
   read on a held Wednesday for this week and last week; one learner with a single undecided
-  choice; one who owns 101 of each type and 1,001 principles). On `beb14e531`, in a detached
-  worktree, the unit file does not import (the module is new), 94 of the 118 cases of the
-  three re-pointed unit files fail, the whole-set test fails, and 18 of the 21 integration
-  tests fail; the three that pass are premises.
+  choice; one who owns 101 of each type and 1,001 principles; the yearly review for 2026 and
+  2027). On `beb14e531`, in a detached worktree, the unit file does not import (the module
+  is new), 94 of the 118 cases of the three re-pointed unit files fail, the whole-set test
+  fails, and 18 of the first 21 integration tests fail; the three that pass are premises.
 - **Re-pointed tests whose assertions changed meaning,** not only value.
   `tests/unit/services/test_analytics_goal_metrics_read_the_goal.py` and its integration twin:
   `total_active` was "goals in the range read, not completed or cancelled" and is "goals in
@@ -2010,25 +2024,30 @@ added to the choice, ie notes associated to the choice in the form of a log."
   `tests/integration/test_habit_adherence_derived.py`'s facade stub answers under the
   whole-set name.
 - **Controls, each failed once on purpose,** each file restored and compared byte for byte.
-  Source, against the four unit files: 40 one-line changes to the rule and to the six calls
+  Source, against the four unit files: 51 one-line changes to the rule, to the six calls and
+  to the yearly review's three reads
   (the carried-forward reading reversed, an undated thing let in, a finished thing kept in
   later periods, a dropped thing let in, each type's start or finishing day swapped for
   another, Active counted as in play, the hours read from the stored duration only, no
-  decision read as 0.0, the tile put back, and the rest), each red. On the first pass five
-  stayed green. Four were holes in the tests, closed by a seed that tells "finished" from
+  decision read as 0.0, the tile put back, "begun" read as "in the period", the deadline
+  converted for every choice, and the rest): 50 red. The one that stays green takes the
+  "in the period" guard off "begun in the period", which changes nothing while the planned
+  end ends no life; the guard is what keeps the reversal of reading 2 to one line. On the
+  first pass five more stayed green. Four were holes in the tests, closed by a seed that tells "finished" from
   "finished in the period" (a task completed and a choice decided after the week) and by
   splitting the two principles of the adopted-date test. The fifth was the source: the habit
   call filtered on in play twice, so its argument could be changed with no effect, and the
-  second filter is gone. Source, against the route tests: 13 of the same changes, one run
+  second filter is gone. Source, against the route tests: 16 of the same changes, one run
   each, each red (1 to 6 tests), a range read put back in the task metric among them (the
   101st task, both task views). Instrument, unit: the stub facade owning nothing (33 red),
   the metric read for the week before (18), the rule's helper read for the week before (26),
   the clock held a year back (2); the clock held a year on stayed green, because no
   assertion of that file turns on a later day (an overdue task stays overdue), and the route
-  tests hold that side: read a week on, 12 of them are red. Instrument, routes: "this week"
+  tests hold that side. Instrument, routes: "this week"
   asking for last week (13 red), every view asked as the learner who owns one choice (15),
-  one copy short of 101 (6, at the premise). The whole-set test: red with a range read put
-  back, and red when it parses another file.
+  one copy short of 101 (6, at the premise), the reads made a week on (12), the yearly
+  review asked for another year (2). The whole-set test: red with a range read put back,
+  and red when it parses another file.
 - **The integration tier's report directory.** The `skuel_app` fixture gives the composed
   analytics service a directory under the run's temp path, so a milestone a test reaches
   saves there and not into the working tree's `data/reports/`: 11,075 files before this
@@ -2036,6 +2055,10 @@ added to the choice, ie notes associated to the choice in the form of a log."
   holds the fixture to a directory outside the tree, and is red with the fixture's line
   taken out.
 - **Filed, not built.** The choice review log, and with it a true "Reviewed" figure. A
+  whole-set read answers at most 10,000 rows and logs a warning when it fills, so an account
+  with more of one type than that would lose its oldest from the periods they fall in; the
+  cap is `core/services/whole_set_read.py`'s, shared by every such reader, and the largest
+  live set is 75. A
   `Principle.is_active` (reading 7). `get_user_items_in_range` is a page of 100 with no
   warning when it fills, outside the whole-set census, at each caller named above.
   `AnalyticsDomain.get_metrics()` has no reader and lists keys no metric writes. No door

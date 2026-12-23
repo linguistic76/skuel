@@ -528,8 +528,65 @@ class TestWeeklyLifeSummaryComposition:
         assert quarterly["strategic_insights"]["principle_alignment"] == 80.0
 
         yearly = await aggregation.aggregate_yearly_review(USER, START_DATE, END_DATE)
-        assert yearly["year_achievements"]["goals_completed"] == 1
-        assert yearly["year_achievements"]["key_decisions"] == 1
+        # One goal achieved in the window; the three habits and two principles made in
+        # it; the one choice not decided.
+        assert yearly["year_achievements"] == {
+            "goals_completed": 1,
+            "habits_established": 3,
+            "principles_defined": 2,
+            "key_decisions": 0,
+        }
+
+    async def test_the_year_s_achievements_count_what_happened_in_the_year(
+        self, metrics: AnalyticsMetricsService
+    ) -> None:
+        """A habit or a principle from an earlier year is in the year and was not
+        established in it; a choice still open is in the year and is not a decision."""
+        earlier = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
+        in_the_window = datetime(2026, 8, 4, 9, 0, tzinfo=UTC)
+        metrics.habits = _StubHabitsService(
+            [
+                Habit(uid="h1", title="Morning pages", user_uid=USER, created_at=earlier),
+                Habit(uid="h2", title="Evening walk", user_uid=USER, created_at=earlier),
+                Habit(uid="h3", title="Reading", user_uid=USER),
+            ]
+        )
+        metrics.principles = _StubDomainService(
+            [
+                Principle(uid="p1", title="Honesty", user_uid=USER, created_at=earlier),
+                Principle(uid="p2", title="Curiosity", user_uid=USER),
+                Principle(uid="p3", title="Rest", user_uid=USER),
+            ]
+        )
+        metrics.choices = _StubDomainService(
+            [
+                Choice(uid="c1", title="Pick a thesis topic", user_uid=USER, created_at=earlier),
+                Choice(uid="c2", title="Pick a supervisor", user_uid=USER),
+                Choice(
+                    uid="c3",
+                    title="Pick a method",
+                    user_uid=USER,
+                    created_at=earlier,
+                    decided_at=in_the_window,
+                ),
+            ]
+        )
+
+        yearly = await AnalyticsAggregationService(metrics_service=metrics).aggregate_yearly_review(
+            USER, START_DATE, END_DATE
+        )
+
+        layer_1 = yearly["layer_1_activities"]
+        assert layer_1["habits"]["total_active"] == 3
+        assert layer_1["principles"]["total_principles"] == 3
+        assert layer_1["choices"]["total_choices"] == 3
+        assert yearly["year_achievements"] == {
+            "goals_completed": 1,
+            "habits_established": 1,
+            "principles_defined": 2,
+            "key_decisions": 1,
+        }
+        assert "Habits established: 1." in yearly["year_summary"]
 
     async def test_cross_domain_patterns_unwraps_the_same_way(
         self, aggregation: AnalyticsAggregationService

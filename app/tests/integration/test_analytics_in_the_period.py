@@ -586,6 +586,9 @@ async def test_habits_are_in_from_the_day_they_began(env: Env) -> None:
     assert f"{mark} made_this_week_started_earlier" in last_week
     assert f"{mark} made_this_week<" in this_week
     assert f"{mark} made_this_week<" not in last_week
+    # started this week: the one made on Tuesday with no earlier start of its own
+    assert (await _report_lines(env, "life", "habits", THIS_WEEK))["Started Count"] == "1"
+    assert (await _report_lines(env, "life", "habits", THE_WEEK_BEFORE))["Started Count"] == "0"
 
 
 async def test_principles_are_in_from_the_day_they_were_made(env: Env) -> None:
@@ -598,6 +601,9 @@ async def test_principles_are_in_from_the_day_they_were_made(env: Env) -> None:
     assert "Active Principles 3" in this_week
     assert "Total Principles 2" in last_week
     assert "Active Principles 2" in last_week
+    # the one made on Tuesday
+    assert "Adopted Count 1" in this_week
+    assert "Adopted Count 0" in last_week
 
 
 async def test_choices_are_in_from_the_day_they_were_made(env: Env) -> None:
@@ -615,7 +621,9 @@ async def test_decision_quality_is_over_the_choices_decided_in_the_period(env: E
     last_week = await _report_lines(env, "life", "choices", THE_WEEK_BEFORE)
 
     assert this_week["Decision Quality Avg"] == "0.65"
+    assert this_week["Decided Count"] == "2"
     assert last_week["Decision Quality Avg"] == "0.3"
+    assert last_week["Decided Count"] == "1"
 
 
 async def test_with_no_decided_choice_the_figure_shows_no_number(env: Env) -> None:
@@ -623,6 +631,7 @@ async def test_with_no_decided_choice_the_figure_shows_no_number(env: Env) -> No
 
     assert await _tiles(env, "pending", "choices", THIS_WEEK) == {"Total Choices": "1"}
     assert report["Decision Quality Avg"] == NO_FIGURE
+    assert report["Decided Count"] == "0"
 
 
 async def test_the_choices_view_holds_no_reviewed_figure(env: Env) -> None:
@@ -705,3 +714,42 @@ async def test_the_weekly_life_summary_answers_the_same_figures(env: Env) -> Non
     assert layer["choices"]["decision_quality_avg"] == 0.65
     assert "choices_reviewed_count" not in layer["choices"]
     assert layer["principles"]["total_principles"] == 3
+
+
+@pytest.mark.parametrize(
+    ("year", "achievements"),
+    [
+        # 2026: the goal achieved on Dec 30; the habits begun in it and still in play
+        # (made_earlier, paused, the one a file dates back); the principles made in it
+        # and in play (made_earlier, paused); the choice decided on Dec 30.
+        (
+            2026,
+            {
+                "goals_completed": 1,
+                "habits_established": 3,
+                "principles_defined": 2,
+                "key_decisions": 1,
+            },
+        ),
+        # 2027: the goal achieved on Jan 5; the habit made that day; the principle made
+        # that day and the one a file adopts in February; Tuesday's two decisions. The
+        # habits, principles and open choices carried in from 2026 are in the year and
+        # are not its achievements.
+        (
+            2027,
+            {
+                "goals_completed": 1,
+                "habits_established": 1,
+                "principles_defined": 2,
+                "key_decisions": 2,
+            },
+        ),
+    ],
+)
+async def test_the_yearly_review_counts_what_happened_in_the_year(
+    env: Env, year: int, achievements: dict[str, int]
+) -> None:
+    answered = await env.clients["life"].get(f"/api/analytics/yearly-review?year={year}")
+
+    assert answered.status_code == 200, answered.text[:300]
+    assert answered.json()["year_achievements"] == achievements
