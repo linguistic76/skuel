@@ -2802,10 +2802,38 @@ class PrivacySummary(TypedDict, total=False):
 
 
 class CurrentPathStepItem(TypedDict):
-    """Shape for UserContext.current_path_steps items."""
+    """A ``UserContext.current_path_steps`` item: a step the learner holds in progress.
+
+    Fields:
+        uid: The step
+        title: Its title
+        started_at: When the learner put it in progress, in whatever shape the edge
+            holds it, or None
+        path_uids: The learning paths that hold the step, whoever is enrolled in them
+    """
 
     uid: str
     title: str
+    started_at: object
+    path_uids: list[str]
+
+
+class EnrollmentRow(TypedDict):
+    """One learning path the user is enrolled in, as both user-context statements project it.
+
+    The populator writes ``completed_path_uids`` and ``current_learning_path_uid`` from
+    the rows (``core.models.pathways.enrollment``). A path the user owns without being
+    enrolled in it has no row.
+
+    Fields:
+        uid: The learning path
+        status: The enrollment's stored status, or None (read as active)
+        enrolled_at: When the learner enrolled, in whatever shape the edge holds it, or None
+    """
+
+    uid: str
+    status: str | None
+    enrolled_at: object
 
 
 class MasteredPathStepItem(TypedDict):

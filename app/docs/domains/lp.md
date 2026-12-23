@@ -1,7 +1,7 @@
 ---
 title: LP (Learning Path) Domain
 created: 2025-12-04
-updated: 2026-12-21
+updated: 2026-12-23
 status: current
 category: domains
 tags:
@@ -232,6 +232,10 @@ weight is a constant default today. See [LP Adaptive Reads Await an Edge-Weight 
 
 - `enrolled_path_uids` - Paths user is enrolled in
 - `enrolled_paths_rich` - Full path data with graph context
+- `completed_path_uids` - The enrolled paths whose enrollment holds the status `completed` (the progress recount writes it when every Ku of the path is mastered)
+- `current_learning_path_uid` - The enrolled, uncompleted path holding the step the learner most recently put in progress and still holds; with no held step in such a path, the most recently enrolled; `None` with no such path
+
+The last two are written at both depths from one row per enrollment (`EnrollmentRow`: the path, the edge's status and `enrolled_at`) and the held steps (`current_path_steps`, each with `started_at` and the paths holding it), by one rule: `core/models/pathways/enrollment.py` (`enrollment_completed`, `current_learning_path`). A path the user owns without being enrolled in it has no row.
 
 ## Life Path Connection
 

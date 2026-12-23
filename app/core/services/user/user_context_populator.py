@@ -32,6 +32,7 @@ from core.models.habit.adherence import (
     last_kept_day,
     stamp_day,
 )
+from core.models.pathways.enrollment import current_learning_path, enrollment_completed
 from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
 from core.models.search.scoring import score_priority_level
 from core.models.user import UserPreferences
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
     from core.models.principle.principle import Principle
     from core.models.task.task import Task
     from core.ports.query_types import (
+        EnrollmentRow,
         EntitiesRich,
         EntryKnowledgeAppliedRow,
         EventStandingRow,
@@ -443,6 +445,50 @@ class UserContextPopulator:
             for uid in context.upcoming_event_uids
             if uid in row_by_uid and event_repeats(row_by_uid[uid]["recurrence_pattern"])
         ]
+
+    def populate_path_standing(
+        self, context: UserContext, enrollments: Iterable[EnrollmentRow]
+    ) -> None:
+        """
+        Write ``completed_path_uids`` and ``current_learning_path_uid``.
+
+        Completed is every enrollment whose status is completed
+        (``core.models.pathways.enrollment.enrollment_completed``). The current path is
+        the enrolled, uncompleted path holding the step most recently put in progress;
+        with none, the most recently enrolled (``current_learning_path``).
+
+        Args:
+            context: UserContext whose ``current_path_steps`` are already populated
+            enrollments: One row per path the user is enrolled in, as both builds read them
+        """
+        rows = list(enrollments)
+        context.completed_path_uids = {
+            row["uid"] for row in rows if enrollment_completed(row["status"])
+        }
+        context.current_learning_path_uid = current_learning_path(
+            rows, context.current_path_steps, current_zone()
+        )
+
+    def populate_recently_mastered(self, context: UserContext, window_start: datetime) -> None:
+        """
+        Write ``recently_mastered_uids``: the knowledge mastered inside the window.
+
+        A member of ``mastered_knowledge_uids``, as the context holds it, whose
+        ``mastery_timestamps`` entry is at or after ``window_start``. Mastered knowledge
+        with no stamp is not in it.
+
+        Args:
+            context: UserContext whose mastered knowledge and mastery stamps are populated
+            window_start: The instant the rich build's window opens
+        """
+        zone = current_zone()
+        window_opens = as_utc(window_start)
+        recently_mastered: set[str] = set()
+        for uid in context.mastered_knowledge_uids:
+            mastered = instant_of(context.mastery_timestamps.get(uid), zone)
+            if mastered is not None and mastered >= window_opens:
+                recently_mastered.add(uid)
+        context.recently_mastered_uids = recently_mastered
 
     def populate_curriculum_rich(self, context: UserContext, rich_data: dict[str, Any]) -> None:
         """

@@ -1,7 +1,7 @@
 ---
 title: KU (Knowledge Unit) Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-23
 status: current
 category: domains
 tags:
@@ -189,7 +189,8 @@ Per-user substance for a Ku has no JSON door of its own; the PathStep analogue i
 The knowledge statement of the MEGA-QUERY (`RICH_CONTEXT_STATEMENTS`) fills these on `UserContext`:
 
 - `knowledge_mastery` — `dict[str, float]`, uid → mastery score (`mastery_confidence_scores` carries the confidence beside it)
-- `mastered_knowledge_uids` — `set[str]`, the uids the user has `MASTERED`
+- `mastered_knowledge_uids` — `set[str]`: in the rich build, the Kus whose score (a `MASTERED` edge's `mastery_score`, or an `IN_PROGRESS` edge's `progress`) is 0.8 or more; in the standard build, every Ku the user holds a `MASTERED` edge to, whatever its score (the two readings, measured: [UserContext fields § Row 7](../roadmap/usercontext-fields.md))
+- `recently_mastered_uids` — `set[str]`, the Kus of `mastered_knowledge_uids` whose `mastered_at` is at or after the start of the rich build's window (RICH build only; the standard build has no window and leaves it empty)
 - `knowledge_units_rich` — `dict[str, RichKnowledgeUnitItem]`, full KU data with graph context (RICH build only)
 
 ## Substance Philosophy

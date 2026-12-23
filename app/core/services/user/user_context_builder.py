@@ -314,6 +314,10 @@ class UserContextBuilder:
         if ps_result.is_ok:
             context.current_path_steps = ps_result.value
             context.current_ps_uids = {item["uid"] for item in ps_result.value}
+        # The completed paths and the current one: the enrollments against the held steps
+        self._populator.populate_path_standing(
+            context, query_result.value.get("knowledge", {}).get("enrollments", [])
+        )
         mastered_ps_result = await self._query_executor.fetch_mastered_path_steps(user_uid)
         if mastered_ps_result.is_ok:
             context.mastered_path_steps = mastered_ps_result.value
@@ -522,6 +526,8 @@ class UserContextBuilder:
         if ps_result.is_ok:
             context.current_path_steps = ps_result.value
             context.current_ps_uids = {item["uid"] for item in ps_result.value}
+        # The completed paths and the current one: the enrollments against the held steps
+        self._populator.populate_path_standing(context, uids_data.get("enrollments", []))
         if mastered_ps_result.is_ok:
             context.mastered_path_steps = mastered_ps_result.value
             context.mastered_ps_uids = {item["uid"] for item in mastered_ps_result.value}
@@ -557,6 +563,7 @@ class UserContextBuilder:
 
         # Derive window-engaged KU entities (Python-side, no extra query)
         self._populator.populate_ku_window_entities(context, uids_data, rich_data, window_start)
+        self._populator.populate_recently_mastered(context, window_start)
 
         # Populate MOC fields from uids section (Priority 3)
         self._populator.populate_moc_fields(context, uids_data)
