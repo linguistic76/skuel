@@ -153,7 +153,7 @@ async def env(
     services = skuel_app.state.services
     uids: dict[str, dict[str, str]] = {name: {} for name in USERS}
     seeds = (("goals", GOALS), ("undated", UNDATED))
-    # Each view of the page saves its report as a file: under the run's own directory.
+    # The goal moved to completed below saves a report file: under the run's own directory.
     reports: Path = tmp_path_factory.mktemp("analytics_reports")
     async with AsyncExitStack() as stack:
         environment = stack.enter_context(pytest.MonkeyPatch.context())
