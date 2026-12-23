@@ -17,7 +17,7 @@ read on that Wednesday at noon:
     behind   one goal, ten points behind         ok      one goal, ten points ahead
     empty    nothing
     prio     three tasks due the Wednesday, one of each priority
-    four     three low-priority tasks due the Wednesday, then one high-priority
+    many     seven tasks due the Wednesday: four low-priority, then three high-priority
     edge     three tasks due the Wednesday: one that states no priority, one completed,
              one cancelled
     week     tasks due around the edges of the week, open and finished
@@ -92,6 +92,9 @@ GOALS: dict[str, dict[str, Any]] = {  # boundary: a seed's dates, percent and st
         "target": WEDNESDAY + 43 * DAY,
         "progress": 14,
     },
+    # Forty days of sixty, with the percent a tally of two in three is written as: read
+    # back as a fraction it is a hair under two thirds, by float rounding alone.
+    "two_thirds_by_tally": {"target": WEDNESDAY + 20 * DAY, "progress": 2 / 3 * 100},
     "no_target": {"target": None, "progress": 50},
     "no_start": {"start": None, "progress": 20},
     "no_start_date_passed": {"start": None, "target": WEDNESDAY - DAY, "progress": 50},
@@ -103,9 +106,9 @@ GOALS: dict[str, dict[str, Any]] = {  # boundary: a seed's dates, percent and st
     "one_day_long_half_done": {"start": WEDNESDAY, "target": WEDNESDAY, "progress": 50},
     "one_day_long_done": {"start": WEDNESDAY, "target": WEDNESDAY, "progress": 100},
     "date_long_passed_done": {"target": SEEDED + 20 * DAY, "progress": 100},
-    "achieved": {"target": WEDNESDAY - DAY, "progress": 80, "move": "completed"},
-    "cancelled": {"progress": 40, "move": "cancelled"},
-    "paused": {"progress": 40, "move": "paused"},
+    "achieved": {"target": WEDNESDAY - DAY, "progress": 80, "move": EntityStatus.COMPLETED.value},
+    "cancelled": {"progress": 40, "move": EntityStatus.CANCELLED.value},
+    "paused": {"progress": 40, "move": EntityStatus.PAUSED.value},
 }
 # The goals no longer active once seeded: a goal written to 100 percent is achieved by
 # the progress door itself.
@@ -140,16 +143,19 @@ TASKS: dict[str, dict[str, dict[str, Any]]] = {  # boundary: a seed's dates and 
         "medium": {"due": WEDNESDAY, "priority": "medium"},
         "low": {"due": WEDNESDAY, "priority": "low"},
     },
-    "four": {
+    "many": {
         "low_1": {"due": WEDNESDAY, "priority": "low"},
         "low_2": {"due": WEDNESDAY, "priority": "low"},
         "low_3": {"due": WEDNESDAY, "priority": "low"},
-        "high_last": {"due": WEDNESDAY, "priority": "high"},
+        "low_4": {"due": WEDNESDAY, "priority": "low"},
+        "high_1": {"due": WEDNESDAY, "priority": "high"},
+        "high_2": {"due": WEDNESDAY, "priority": "high"},
+        "high_3": {"due": WEDNESDAY, "priority": "high"},
     },
     "edge": {
         "no_priority": {"due": WEDNESDAY, "strip": "priority"},
-        "completed": {"due": WEDNESDAY, "priority": "high", "move": "completed"},
-        "cancelled": {"due": WEDNESDAY, "priority": "high", "move": "cancelled"},
+        "completed": {"due": WEDNESDAY, "priority": "high", "move": EntityStatus.COMPLETED.value},
+        "cancelled": {"due": WEDNESDAY, "priority": "high", "move": EntityStatus.CANCELLED.value},
     },
     "week": {
         "monday": {"due": MONDAY},
@@ -158,14 +164,16 @@ TASKS: dict[str, dict[str, dict[str, Any]]] = {  # boundary: a seed's dates and 
         "next_monday": {"due": SUNDAY + DAY},
         "scheduled_in_the_week_no_due_date": {"scheduled": WEDNESDAY + 2 * DAY},
         "no_dates": {},
-        "completed_monday": {"due": MONDAY, "move": "completed"},
-        "completed_last_sunday": {"due": MONDAY - DAY, "move": "completed"},
-        "cancelled_sunday": {"due": SUNDAY, "move": "cancelled"},
+        "completed_monday": {"due": MONDAY, "move": EntityStatus.COMPLETED.value},
+        "completed_last_sunday": {"due": MONDAY - DAY, "move": EntityStatus.COMPLETED.value},
+        "cancelled_sunday": {"due": SUNDAY, "move": EntityStatus.CANCELLED.value},
     },
 }
 THIS_WEEK = {"monday", "sunday", "completed_monday", "cancelled_sunday"}
+LOW_OF_MANY = {"low_1", "low_2", "low_3", "low_4"}
+HIGH_OF_MANY = {"high_1", "high_2", "high_3"}
 
-USERS = ["goals", "behind", "ok", "empty", "prio", "four", "edge", "week"]
+USERS = ["goals", "behind", "ok", "empty", "prio", "many", "edge", "week"]
 MARKS = {name: f"zzzgtf{name}" for name in USERS}
 UIDS = {name: seed_user_uid(MARKS[name]) for name in USERS}
 
@@ -255,7 +263,7 @@ async def env(skuel_app: FastHTMLApp, in_the_default_zone: None) -> AsyncIterato
                             uid, float(spec["progress"])
                         )
                         assert moved.is_ok, (name, moved)
-                    if spec.get("move") == "paused":
+                    if spec.get("move") == EntityStatus.PAUSED.value:
                         moved = await services.goals.pause_goal(uid)
                         assert moved.is_ok, (name, moved)
                     elif "move" in spec:
@@ -507,7 +515,7 @@ async def test_a_learner_with_no_task_due_this_week_has_none(env: Env, build: Bu
 
 
 async def test_each_open_task_carries_its_priority_as_a_number(env: Env) -> None:
-    prio, edge, four = await _rich(env, "prio"), await _rich(env, "edge"), await _rich(env, "four")
+    prio, edge, many = await _rich(env, "prio"), await _rich(env, "edge"), await _rich(env, "many")
 
     def by_name(context: RichUserContext) -> dict[str, float]:
         return {env.names[uid]: number for uid, number in context.task_priorities.items()}
@@ -519,7 +527,10 @@ async def test_each_open_task_carries_its_priority_as_a_number(env: Env) -> None
     }
     assert by_name(prio) == {"high": 1.0, "medium": 0.5, "low": 0.25}
     assert by_name(edge) == {"no_priority": 0.5}
-    assert by_name(four) == {"low_1": 0.25, "low_2": 0.25, "low_3": 0.25, "high_last": 1.0}
+    assert by_name(many) == {
+        **dict.fromkeys(LOW_OF_MANY, 0.25),
+        **dict.fromkeys(HIGH_OF_MANY, 1.0),
+    }
 
 
 async def test_the_standard_build_writes_no_priority_numbers(env: Env) -> None:
@@ -563,28 +574,23 @@ async def test_the_card_ranks_todays_tasks_by_their_priority(env: Env) -> None:
     assert places == sorted(places)
 
 
-async def test_the_premise_the_high_priority_task_is_fourth_of_the_four_due_today(
-    env: Env,
-) -> None:
-    """The build lists the four in the order they were created: a cut to three taken
-    before the ranking loses the fourth."""
-    context = await _rich(env, "four")
+async def test_the_card_offers_the_three_high_priority_tasks_of_seven_due_today(env: Env) -> None:
+    """Four low-priority tasks and three high-priority ones are due today, and the card
+    offers three: the three high-priority ones, in whatever order the build lists the
+    seven. Three taken before the ranking are those three in one listing of 35."""
+    context = await _rich(env, "many")
+    assert env.named(context.today_task_uids) == LOW_OF_MANY | HIGH_OF_MANY
 
-    listed = [env.names[uid] for uid in context.today_task_uids]
-    assert listed == ["low_1", "low_2", "low_3", "high_last"]
-
-
-async def test_the_card_offers_the_high_priority_task_of_four_due_today(env: Env) -> None:
-    offered = await _offered_tasks(env, "four")
+    offered = await _offered_tasks(env, "many")
 
     assert len(offered) == 3
-    assert offered[0] == ("high_last", 1.0)
-    assert {name for name, _ in offered[1:]} < {"low_1", "low_2", "low_3"}
+    assert {name for name, _ in offered} == HIGH_OF_MANY
+    assert {score for _, score in offered} == {1.0}
 
-    card = await _card(env, "four")
+    card = await _card(env, "many")
 
-    assert _title("four", "high_last") in card
-    assert sum(_title("four", name) in card for name in ("low_1", "low_2", "low_3")) == 2
+    assert all(_title("many", name) in card for name in HIGH_OF_MANY)
+    assert not any(_title("many", name) in card for name in LOW_OF_MANY)
 
 
 async def test_the_card_offers_no_finished_task_due_today(env: Env) -> None:

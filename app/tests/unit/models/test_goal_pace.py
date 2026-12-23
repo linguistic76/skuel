@@ -9,8 +9,9 @@ One rule (``core/models/goal/pace.py``), three questions:
     at risk   the goal has a target date, and it is behind or the date has passed. On
               the target day the date has not passed, and the share is 1.
 
-Progress and share are compared as fractions: a goal exactly on pace is never behind,
-whatever the span divides to.
+Progress and share are compared as fractions, and two figures that float rounding
+alone parts are one figure: a goal exactly on pace is never behind, whatever the span
+divides to and whichever writer stored its progress. A goal a day short of its pace is.
 
 The Goal model answers ``is_on_track()`` and ``expected_progress_percentage()`` from the
 same functions.
@@ -23,7 +24,8 @@ from datetime import date, timedelta
 import pytest
 
 from core.models.goal.goal import Goal
-from core.models.goal.pace import behind_pace, goal_at_risk, share_of_time_used
+from core.models.goal.pace import SAME_FIGURE, behind_pace, goal_at_risk, share_of_time_used
+from core.services.goals.goals_progress_service import contribution_progress
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
@@ -97,6 +99,42 @@ class TestBehindPace:
         )
 
         assert behind is False
+
+    def test_a_tally_exactly_on_pace_is_not_behind_and_a_day_later_it_is(self) -> None:
+        """Every tally of up to 40 contributions, on every span of up to 366 days it can
+        be exactly on pace in, with the percent the tally writer stores.
+
+        The percent read back as a fraction is under the share in some of these by
+        float rounding alone (one of three done on day ten of thirty). The next day
+        the same goal is a day behind, and the rule says so."""
+        on_pace = rounded_under = 0
+        for total_contributions in range(1, 41):
+            for completed in range(1, total_contributions):
+                stored = contribution_progress(
+                    {
+                        "total_contributions": total_contributions,
+                        "completed_contributions": completed,
+                    }
+                )
+                for total_days in range(1, 367):
+                    if (completed * total_days) % total_contributions:
+                        continue
+                    elapsed = completed * total_days // total_contributions
+                    target, today = START + total_days * DAY, START + elapsed * DAY
+                    on_pace += 1
+                    rounded_under += stored / 100.0 < elapsed / total_days
+
+                    assert behind_pace(stored / 100.0, START, target, today) is False
+                    assert behind_pace(stored / 100.0, START, target, today + DAY) is True
+
+        assert on_pace > 20_000
+        assert rounded_under > 1_000, "no state here needs the rule: the test proves nothing"
+
+    def test_what_counts_as_the_same_figure_is_far_under_a_day_or_a_task(self) -> None:
+        """A day of a hundred years, or a task of a hundred thousand, moves a figure by
+        thousands of times more than rounding does."""
+        assert SAME_FIGURE * 1_000 < 1 / 36_525
+        assert SAME_FIGURE * 1_000 < 1 / 100_000
 
 
 class TestGoalAtRisk:
@@ -179,6 +217,30 @@ class TestTheGoalReadsTheRule:
         goal = _goal(progress=0.0, started_days_ago=started_days_ago, target_in_days=target_in_days)
 
         assert goal.expected_progress_percentage() == expected
+
+    def test_a_third_of_the_tasks_done_a_third_of_the_way_is_on_track(self) -> None:
+        stored = contribution_progress({"total_contributions": 3, "completed_contributions": 1})
+        goal = _goal(progress=stored, started_days_ago=10, target_in_days=20)
+
+        assert goal.is_on_track() is True
+
+    @pytest.mark.parametrize(
+        ("stored", "on_track"),
+        [(float("nan"), False), (float("inf"), False), ("40", False), ("60", True)],
+        ids=["not a number", "infinite", "a string under the share", "a string over it"],
+    )
+    def test_progress_is_read_as_the_model_reads_it(self, stored: object, on_track: bool) -> None:
+        """A stored value that is not a finite number is no progress, and a number
+        stored as text is that number: ``Goal.calculate_progress`` decides."""
+        goal = _goal(progress=stored, started_days_ago=20, target_in_days=20)
+
+        assert goal.is_on_track() is on_track
+
+    @pytest.mark.parametrize("stored", [float("nan"), "forty"], ids=["not a number", "a word"])
+    def test_unreadable_progress_with_no_target_date_is_on_track(self, stored: object) -> None:
+        goal = _goal(progress=stored, started_days_ago=20, target_in_days=None)
+
+        assert goal.is_on_track() is True
 
     def test_a_goal_with_no_target_date_expects_nothing_and_is_on_track(self) -> None:
         goal = _goal(progress=0.0, started_days_ago=300, target_in_days=None)

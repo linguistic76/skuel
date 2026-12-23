@@ -1192,10 +1192,24 @@ domain: the defect may be in what one reader does with the number.
   and 1. A goal is behind when its progress, as a fraction, is under that share: by any amount,
   with no band. It is at risk when it has a target date and is behind, or the date has passed;
   on the target day the date has not passed and the share is 1, so anything short of done is
-  behind. Progress and share are compared as fractions: seven days of fifty is 0.14, and the
-  percent made from it is 14.000000000000002, which before this row put a goal exactly on its
-  pace behind it on the Goals page. Eleven (elapsed, total) pairs under 92 days have that edge;
-  a unit test runs every whole percent a span of up to 92 days can be exactly on pace at.
+  behind. A progress that is not a finite number is no progress, as `Goal.calculate_progress`
+  reads it, in the model's verdict and in the populator's.
+- **Exactly on pace is not behind, whichever writer stored the progress.** Progress and share
+  are compared as fractions, and two fractions within a billionth of each other, relative to
+  their size, are one figure (`SAME_FIGURE` in the module). That is float rounding and not a
+  band: one day of a hundred-year span, or one task of a tally of a hundred thousand, moves a
+  figure by thousands of times more. Two edges make it necessary, one in each direction.
+  Seven days of fifty is 0.14, and the percent made from it is 14.000000000000002, which on
+  `3b5359004` put a goal exactly on its pace behind it on the Goals page: that comparison
+  misjudged 68 of the 13.6 million states of a percent typed by the half point on spans of up
+  to 366 days. A tally writes
+  `completed / total * 100`, and one of three, read back over a hundred, is
+  0.33333333333333326, under a third: a strict comparison of fractions, which this row's
+  first head had, put 4,797 of the 54,462 exactly-on-pace states of a tally of up to 40 behind,
+  where `3b5359004` had none (the review found it). With `SAME_FIGURE` the rule agrees with
+  exact integer arithmetic on all 58 million tally states and all 13.6 million typed ones. A
+  unit test runs every tally of up to 40 on every span of up to 366 days it can be exactly on
+  pace in, and the day after, when the goal is behind.
 - **One rule, and who reads it.** Eleven places answered "is this goal in trouble" before this
   row, and `predict_future_state` a twelfth. The rule's readers are now: the populator (the two
   fields); `Goal.is_on_track()` and `Goal.expected_progress_percentage()`, and through them the
@@ -1265,6 +1279,7 @@ domain: the defect may be in what one reader does with the number.
   | 40% | active | yes | yes | yes |
   | untouched | active | yes | yes | yes |
   | 14% at seven days of fifty | active | no | no | no |
+  | two of three by a tally (66.66666666666666%), forty days of sixty | active | no | not run | no |
   | no target date, 50% | active | no | no | no |
   | no start date, 20% | active | no | no | no |
   | no start date, a day past its date, 50% | active | yes | no | no |
@@ -1294,6 +1309,7 @@ domain: the defect may be in what one reader does with the number.
   |---|---|---|
   | three tasks due today, one of each priority | three rows at 0.5, overall 0.69 each | high 1.0, medium 0.5, low 0.25, in that order |
   | three low-priority tasks, then one high-priority | the three low; the high-priority task never offered | the high-priority task first, then two of the low |
+  | four low-priority tasks and three high-priority (the test's learner now) | not run | the three high-priority |
   | one open task with no priority, one completed, one cancelled, all due today | all three offered as "Scheduled for today" | the open one |
 
   The other readers of `today_task_uids`, and what each does with a finished task: the
@@ -1335,10 +1351,13 @@ domain: the defect may be in what one reader does with the number.
   `tests/integration/test_goal_and_task_fields_reach_their_readers.py`: eight learners seeded at
   the real doors, the clock travelled by its timestamp, the zone pinned by the module, each
   field read through both builds, each door through a signed-in client, and the plan through
-  the hub's method. On `3b5359004`,
-  395 unit cases and 28 of the 38 integration tests failed; the ten that passed are the premises
-  and the cases whose answer is the default. The premises have tests of their own (each goal is stored as the
-  module says; the day is the Wednesday; the high-priority task is fourth of the four).
+  the hub's method. On `3b5359004`, 395 unit cases and 28 of the 38 integration tests of the
+  first head failed; the ten that passed are the premises and the cases whose answer is the
+  default. The premises have tests of their own (each goal is stored as the module says; the
+  day is the Wednesday). The card's learner with more tasks than the card keeps has four
+  low-priority tasks and three high-priority ones, and the test asks for the three
+  high-priority: no statement orders its tasks, and with three low and one high the test
+  stood on the order the build happened to list them in.
 - **Controls, each failed once on purpose.** Source: 18 mutations at the unit tier
   and 17 against the real graph, each restored after its run, each red: exactly on pace counts
   as behind; the target day counts as passed; a passed date alone is not at risk; no start date
@@ -1351,11 +1370,25 @@ domain: the defect may be in what one reader does with the number.
   the module's zone pin removed under `SKUEL_TIMEZONE=Asia/Tokyo`, with the clock travelled by
   a naive local time, and with the goals read on the seeding day, every test errors at the
   module's own check of the day; with no progress written 14 fail, the goal premise among
-  them; with the high-priority task seeded first the task premise fails. That last control was
-  silent on its first run: the premise compared the listed order with the seed table, which the
-  mutation had reordered too. It names the order now. Zone: the unit files pass under
-  `SKUEL_TIMEZONE` of `Asia/Tokyo` and `Pacific/Kiritimati`, the integration file under
-  `Asia/Tokyo` with its pin.
+  them. Zone: the unit files pass under `SKUEL_TIMEZONE` of `Asia/Tokyo` and
+  `Pacific/Kiritimati`, the integration file under `Asia/Tokyo` with its pin. After the review:
+  six more at the unit tier and seven against the real graph (exactly on pace counts as
+  behind; float rounding alone puts a goal behind; the same figure is a band of a tenth; the
+  Goal divides its raw percent, or compares percents; the populator takes the row's progress
+  raw; the card's three, and the rich build writing no number, on the reseeded learner). One
+  was silent against the real graph on its first run: no seeded goal held a tally's percent.
+  The goal two thirds done by a tally was seeded for it, and the control is red.
+- **The review** (Codex, one round on the first head, five findings). The strict comparison
+  of fractions put a tally exactly on its pace behind: a regression against `3b5359004`,
+  fixed as above. The model's verdict divided the raw stored percent, so a percent stored as
+  not-a-number read as on track and one stored as text raised: it reads
+  `calculate_progress` now, and the populator applies the same rule to its rows. The card's
+  integration test stood on listing order and a seed branch compared a raw status word: both
+  changed. One finding is left open: the populator reads a stored start or target date with
+  `day_named` (a moment is its day in the user's zone) and the node mapper reads a
+  moment-shaped date by its digits, so the two would name different days for a date stored as
+  a moment near midnight. No door stores a goal date in that shape (read off the graph: ISO
+  day strings); which reading is right is the UTC Instants arc's question.
 - **Where the census differs.** The row's first wording had one rule read by `assess_goal_risk` and `identify_risk_factors`: the name
   is two functions in two services, and `assess_goal_risk` computes nothing of its own (its
   list is the prediction's). The card's loop was listed as a reader that needed a writer; it

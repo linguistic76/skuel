@@ -7,14 +7,22 @@ A goal with a start date and a target date has used a **share** of its time
 date has passed (:func:`goal_at_risk`). A reader that asks one of the three calls the
 function and does not restate it.
 
-Progress and share are both fractions from 0 to 1 and are compared as fractions. A
-percent made from the share is for display: seven days of fifty is 0.14, and 0.14 times
-a hundred is a hair over 14, which would put a goal exactly on its pace behind it.
+Progress and share are both fractions from 0 to 1 and are compared as fractions. The
+arithmetic that makes either one rounds in its last places: seven days of fifty times a
+hundred is a hair over 14, and a third of the tasks done, written as a percent and read
+back, is a hair under a third. Two figures that close are one figure
+(:data:`SAME_FIGURE`), so a goal exactly on its pace is not behind it.
 
 The functions take the day they are asked on; the caller names it in the user's zone.
 """
 
+import math
 from datetime import date
+
+SAME_FIGURE = 1e-9
+"""How near two fractions are, relative to their size, when float rounding is all that
+parts them. It is not a margin on "behind": one day of a goal's span, or one task of
+its tally, moves a figure by far more than this."""
 
 
 def share_of_time_used(start_date: date | None, target_date: date, today: date) -> float:
@@ -37,11 +45,13 @@ def behind_pace(
 ) -> bool:
     """Whether ``progress`` (a fraction, 0 to 1) is under the share of the goal's time used.
 
-    By any amount. A goal with no target date is never behind.
+    By any amount float rounding does not account for (:data:`SAME_FIGURE`). A goal
+    with no target date is never behind.
     """
     if target_date is None:
         return False
-    return progress < share_of_time_used(start_date, target_date, today)
+    share = share_of_time_used(start_date, target_date, today)
+    return progress < share and not math.isclose(progress, share, rel_tol=SAME_FIGURE)
 
 
 def goal_at_risk(

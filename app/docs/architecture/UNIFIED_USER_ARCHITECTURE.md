@@ -333,9 +333,11 @@ their time already used, or whose date has passed, as of today in the user's zon
 `core/models/goal/pace.py` (`share_of_time_used`, `behind_pace`, `goal_at_risk`): a goal with no
 start date has used none of its time, a goal whose two dates are the same day has used all of
 it, and on the target day the date has not passed. Progress and share are compared as
-fractions. `Goal.is_on_track()` and `Goal.expected_progress_percentage()` read the same
-functions, so the Goals page, the sidebar's Goals dot and the daily plan's goal slot cannot
-disagree about a goal's pace; the two goal risk lists (`GET /goals/risk-assessment`,
+fractions, and two figures that float rounding alone parts are one figure (`SAME_FIGURE`), so a
+goal exactly on its pace is not behind it; a progress that is not a finite number is no
+progress. `Goal.is_on_track()` and `Goal.expected_progress_percentage()` read the same
+functions, so the Goals page, the sidebar's Goals dot and the daily plan's goal slot answer by
+one rule; the two goal risk lists (`GET /goals/risk-assessment`,
 `GET /goals/predict-success`, and the completion forecast) name a goal behind by the same
 verdict. Both lists keep the order of `active_goal_uids`.
 

@@ -170,9 +170,13 @@ class Goal(UserOwnedEntity, entity_type=EntityType.GOAL):
         return share * 100.0
 
     def is_on_track(self) -> bool:
-        """Not behind the share of its time already used (:func:`~core.models.goal.pace.behind_pace`)."""
+        """Not behind the share of its time already used (:func:`~core.models.goal.pace.behind_pace`).
+
+        Progress is read as :meth:`calculate_progress` reads it: a stored value that is
+        not a finite number is no progress.
+        """
         return not behind_pace(
-            self.progress_percentage / 100.0,
+            self.calculate_progress(),
             self.start_date,
             self.target_date,
             today_in(current_zone()),

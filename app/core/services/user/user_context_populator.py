@@ -37,6 +37,7 @@ from core.utils.logging import get_logger
 from core.utils.neo4j_props import coerce_int
 from core.utils.sort_functions import get_updated_timestamp
 from core.utils.timestamp_helpers import EARLIEST_INSTANT, as_utc, day_named, instant_of, today_in
+from core.utils.type_converters import finite_float
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -318,7 +319,8 @@ class UserContextPopulator:
         An active goal with a target date has a deadline. It is at risk when its
         progress is under the share of its time already used, or the date has
         passed (``core.models.goal.pace.goal_at_risk``), as of today in the current
-        zone. Both keep the order of ``active_goal_uids``.
+        zone. A progress that is not a finite number is no progress, as the Goal
+        model reads it. Both keep the order of ``active_goal_uids``.
 
         Args:
             context: UserContext whose ``active_goal_uids`` are already populated
@@ -339,7 +341,8 @@ class UserContextPopulator:
                 continue
             deadlines[goal_uid] = target_date
             start_date = day_named(row["start_date"], zone)
-            if goal_at_risk(row["progress"], start_date, target_date, today):
+            progress = finite_float(row["progress"]) or 0.0
+            if goal_at_risk(progress, start_date, target_date, today):
                 at_risk.append(goal_uid)
         context.goal_deadlines = deadlines
         context.at_risk_goals = at_risk

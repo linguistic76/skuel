@@ -105,6 +105,26 @@ def test_a_goal_behind_the_share_of_its_time_used_is_at_risk(
 
 
 @BOTH_BUILDS
+def test_a_tally_exactly_on_pace_is_not_at_risk(build: Build) -> None:
+    """One of three done, a third of the way: the statement divides the stored percent
+    by a hundred, which lands a hair under a third."""
+    stored = 1 / 3 * 100
+    assert stored / 100.0 < 10 / 30
+
+    context = build(["g"], [_row("g", stored / 100.0, started_days_ago=10, target_in_days=20)])
+
+    assert context.at_risk_goals == []
+
+
+@BOTH_BUILDS
+def test_a_progress_that_is_not_a_number_is_no_progress(build: Build) -> None:
+    """As the Goal model reads it: halfway through its time, such a goal is behind."""
+    context = build(["g"], [_row("g", float("nan"))])
+
+    assert context.at_risk_goals == ["g"]
+
+
+@BOTH_BUILDS
 @pytest.mark.parametrize(
     ("target_in_days", "progress", "at_risk"),
     [(-1, 1.0, True), (0, 1.0, False), (0, 0.5, True), (1, 0.99, False)],

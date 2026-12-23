@@ -428,7 +428,8 @@ prediction.risk_level  # "high" (<0.5), "medium" (<0.75), "low" (>=0.75)
 ```
 
 `risk_factors`' "Behind schedule" line is the goal's pace verdict, not the progress factor: the
-goal's progress is under the share of its time already used, by any amount (`Goal.is_on_track()`,
+goal's progress is under the share of its time already used, by any amount float rounding does
+not account for (`Goal.is_on_track()`,
 `core/models/goal/pace.py`), whatever the goal's status. A goal with no target date or no start
 date is never behind. `risk_level` comes from the success probability and can read "high" for a
 goal that is on its pace.
