@@ -126,7 +126,10 @@ def create_analytics_ui_routes(rt: RouteDecorator, analytics_service: AnalyticsS
     @rt("/ui/analytics/view", methods=["GET"])
     @ui_boundary_handler("Error generating analytics")
     async def view_analytics(request: Request) -> FT | Response:
-        """The report for the picked domain and period, into the dashboard's result slot."""
+        """The report for the picked domain and period, into the dashboard's result slot.
+
+        A read: the report is computed for this answer and saved nowhere.
+        """
         user_uid = require_authenticated_user(request)
         domain = _read_domain(request)
         if domain.is_error:

@@ -46,7 +46,7 @@ Statistical Metrics (NOT graph entities)
 ❌ **Not a Domain** — Not in `EntityType` or `NonEntityDomain` enum
 ❌ **Not a Graph Entity** — No `Analytics` nodes stored in Neo4j
 ❌ **Not Relational** — No analytics relationship service
-❌ **Not Write-Heavy** — Only generates and optionally stores markdown files
+❌ **Not Write-Heavy** — A report is computed and returned; the only files written are the milestone handlers' ([What Analytics Stores](#what-analytics-stores))
 ❌ **Not Prescriptive** — Contains ONLY metrics, no AI recommendations
 
 ---
@@ -60,7 +60,7 @@ Statistical Metrics (NOT graph entities)
 **Responsibilities:**
 1. Orchestrate analytics generation across all domains
 2. Delegate to specialized sub-services
-3. Handle markdown rendering and file storage
+3. Render a report's markdown, and write a report file where a milestone handler asks (`_save_report`)
 4. Handle event-driven analytics generation
 5. Maintain the single external entry point
 
@@ -192,8 +192,8 @@ AnalyticsMetricsService
 Statistical Metrics Dict
     ↓ format
 AnalyticsSummary (frozen domain model)
-    ↓ render (optional)
-Markdown File (stored in /data/analytics/)
+    ↓ render
+AnalyticsSummary.markdown_content, returned to the caller
 ```
 
 **Critical:** Analytics NEVER writes to domain services — strictly read-only.
@@ -235,15 +235,17 @@ Analytics queries graph relationships to calculate metrics:
 
 ### What Analytics Stores
 
-**Option 1:** Nothing (ephemeral)
-- Analytics generated on-demand
-- Returned to client
-- No persistence
+**A read stores nothing.** `AnalyticsService.generate_report` and its three period wrappers
+(`generate_weekly_report`, `generate_monthly_report`, `generate_yearly_report`) compute an
+`AnalyticsSummary` and return it. The Analytics page's view door (`GET /ui/analytics/view`)
+answers with that report and writes no file.
 
-**Option 2:** Markdown files (optional)
-- Stored in `/data/analytics/`
-- File-based, NOT in Neo4j
-- Used for historical reference
+**An analytics report file is written by `AnalyticsService._save_report` and nothing else.** Its callers
+are the three milestone handlers (`handle_goal_achieved`, `handle_learning_path_completed`,
+`handle_habit_streak_milestone`), each of which saves the report it generates under
+`{report_dir}/{domain}/` (`report_dir` defaults to `data/reports/`, gitignored). The file is
+markdown, on disk and not in Neo4j; the path names the domain, the period's first day and the
+report's uid, and no user. No route, service or script reads a saved file back.
 
 **Analytics are NEVER stored as nodes in Neo4j.**
 
@@ -387,10 +389,10 @@ Analytics and `ActivityReport` are often confused — both aggregate activity da
 
 | | `AnalyticsService` | `ActivityReport` |
 |---|---|---|
-| **Output** | Ephemeral metrics dict / markdown file | `ACTIVITY_REPORT` entity stored in Neo4j |
-| **Trigger** | On-demand query | Scheduled or user-initiated |
+| **Output** | Ephemeral metrics dict and its markdown | `ACTIVITY_REPORT` entity stored in Neo4j |
+| **Trigger** | On-demand query; three milestone events | Scheduled or user-initiated |
 | **Scope** | Statistical aggregation (counts, rates) | Qualitative synthesis (LLM or human) |
-| **Storage** | Optional file, never Neo4j | Always Neo4j |
+| **Storage** | A file from a milestone handler only, never Neo4j | Always Neo4j |
 | **Feedback loop** | None | Yes — user annotation feeds next LLM prompt |
 
 **See:** [REPORT_ARCHITECTURE.md](REPORT_ARCHITECTURE.md) for the `ActivityReport` pattern.

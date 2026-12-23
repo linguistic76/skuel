@@ -49,6 +49,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | The second, by the same answer: the daily plan and the schedule offer a habit only when it is due today and not already done today, by the calendar's own rule (row 4b). |
 | 2026-12-22 | To row 4a's one recommendation: "Yes build it as recommended." The workload score stays as row 3 left it. The schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes: the score takes no share of them. The summary's "overloaded" alert is deleted. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". |
 | 2026-12-22 | To "Should 'blocked' leave out knowledge the learner has already mastered? I recommend yes, as a small PR of its own.": "Go with your recommendation." A learner is blocked by what stands between them and something they are still learning, so a Ku they have mastered is not blocked, whatever its prerequisites. Built between rows 4a and 5 (#1905): `UserContext.unmet_prerequisites_by_ku` leaves a mastered Ku out, and the blocked set, `is_blocked` and each reader of the three follow it ([§ Row 4, measured](#row-4-measured-2026-12-22-1900), "Blocked leaves out mastered knowledge"). |
+| 2026-12-23 | To "Should opening an Analytics view save a report file?": "As per your recommendation." A page view writes nothing; a report is saved when the learner asks for one. Built between rows 6 and 7 (#1911): the view door reads and saves nothing ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "An Analytics page view writes no report file"). Not ruled: the door by which a learner asks, the three milestone handlers' files, the files already on disk. |
 
 ### Three readings of his answers, confirmed
 
@@ -1427,7 +1428,8 @@ was at `d5e342f90`. The sixth of the places row 5 left open.
   `goal_progress_analysis`, `monthly_trends.completion_trends.goals` and the summary's "Goal
   progress" sentence; the quarterly and yearly reviews carry the same block), the weekly life
   summary's JSON (`layer_1_activities.goals`, the whole dictionary), and the report file each
-  view of the page and the goal-achieved handler save. No reader computes from the three
+  view of the page and the goal-achieved handler save (since #1911 a view saves none). No
+  reader computes from the three
   figures: each shows them or passes them on. The weekly life summary's page shows none of
   them, and the cross-domain patterns read the count alone.
 - **The seeded learner** (fourteen goals created at the real door forty days before one
@@ -1819,6 +1821,82 @@ shuffled order, and keep the control that changes the text and not what it reads
 **Lesson:** a tool that breaks down only the large replies reports a floor: the fourteenth
 vector sat in a reply under its threshold, and the count was repeated as a total. Walk every
 reply for the shape, then print the largest.
+
+**An Analytics page view writes no report file (between rows 6 and 7, 2026-12-23, #1911).**
+`main` was at `85b54cfbc`. Mike's ruling of the same day: a page view writes nothing; a report
+is saved when the learner asks for one.
+
+- **What it did.** `AnalyticsService.generate_report` ended by handing its report to
+  `_save_report`, which writes `{report_dir}/{domain}/{first day of the period}_{report uid}.md`
+  (`report_dir` is `data/reports/` unless the constructor is given another, and the composed
+  app gives none). The Analytics page's view door (`GET /ui/analytics/view`) calls
+  `generate_report` for a custom range and one of its three period wrappers for the five closed
+  periods, so each press of **Generate Analytics** left one file.
+- **What it does.** `generate_report` computes the report and returns it. `_save_report` is the
+  one writer of an analytics report file, and its callers are the three milestone handlers, each of which
+  saves the report it generates: their files are as they were (below). The view door is
+  unchanged in what it answers. No context field is touched.
+- **The census.** Callers of `generate_report` and its wrappers in production code: the view
+  door (six call sites, one per period) and the three handlers in the same class
+  (`handle_goal_achieved`, `handle_learning_path_completed`, `handle_habit_streak_milestone`,
+  subscribed in `services_bootstrap/_event_wiring.py`). No other route, no script, and neither
+  the progress report nor Askesis calls one (the progress report reads the cross-domain
+  patterns and the life-path alignment). Readers of a saved file: none. No route serves one,
+  no service or script opens one, and no doc tells a person to. The one other writer under
+  `data/reports/` is the teacher's feedback file (`adapters/inbound/teaching_api.py`,
+  `{teacher uid}/{entry uid}/feedback-<token>.md`), which its own download door serves and
+  which this change does not touch.
+- **No door asks.** The page has the two pickers, **Generate Analytics**, and **View as
+  Markdown**, which shows the report's markdown on the page. Nothing on it saves or downloads,
+  and no API route does. So the ruling's second half has no door to wire, and none is built
+  here: what the door would be is Mike's to rule.
+- **The three handlers are not page views, and are as they were.** A goal achieved saves a
+  goals report, a learning path completed a tasks report (no `AnalyticsDomain` member names
+  learning), a habit streak of 7, 30, 100 or 365 days a habits report, each for the thirty
+  days to today. A handler does nothing else: it logs, generates and saves. Whether they keep
+  saving is not ruled.
+- **The files on this laptop** (read, none changed): 11,075 under `data/reports/`, 44 MB:
+  `goals/` 7,994, `tasks/` 2,002, `habits/` 1,078, and one teacher feedback file. A saved
+  report's path names no user. The habit reports list each habit by title, and all fourteen
+  titles that appear in the 1,078 are test seeds (`ha2…`, the seeds of
+  `tests/integration/test_habit_success_rate_hydrated.py`, and titles carrying a `zzz` mark):
+  the bootstrapped app the integration tier runs is composed with the default directory, so
+  that tier's milestones save into the working tree's `data/reports/` (gitignored). `goals/`
+  took 364 files on 2026-12-21 alone. The count is the same before and after this change's
+  own runs: its tests give the service a directory of their own.
+- **Tests.** `tests/unit/services/test_analytics_report_file_writers.py` (23 cases over a
+  service whose six domain reads find nothing: `generate_report` and each period wrapper, for
+  each of the six domains, leave the directory empty, and the writer called by hand then puts
+  its file in that same directory; a report that fails writes nothing; each handler saves one
+  file in its domain's folder, four streak lengths among them; a streak of 15 days and a
+  handler whose report fails save nothing) and
+  `tests/integration/test_analytics_view_writes_no_file.py` (one learner with a task, a habit
+  and a goal made at the real create doors; the real route for each of the 36 pairs of domain
+  and period leaves the composed service's directory empty; the tasks view counts the seeded
+  task; the goal achieved at the status door saves one file under `goals/`, and six views
+  after it add none). On `85b54cfbc`, in a detached worktree, 12 of the 23 unit cases and all
+  3 integration tests fail; the 11 that pass are the handlers' cases, which hold what is kept.
+- **Controls, each failed once on purpose,** each file restored after its run and compared
+  byte for byte. Source: the report saved again inside `generate_report` (12 unit cases and
+  all 3 integration tests red); each handler saving nothing, one at a time (1, 1 and 4 unit
+  cases red; the goal handler's also red against the real graph); every streak length saving;
+  the writer naming another folder (18 unit cases and the achieved-goal test red). Instrument:
+  the unit service given another directory than the one read (all 23 red, at the premise);
+  its reads failing (18 red); the composed service given another directory than the one read
+  (3 errors, at the premise); the view asked for a domain that does not exist (3 red); the
+  goal paused where it is achieved (1 red). None stayed green.
+- **Filed, not built.** The integration tier's default report directory (above). The
+  `AnalyticsService` constructor makes `data/reports/` when it is given no directory, as
+  three unit tests of the knowledge-health facade build it. `tests/integration/test_analytics_generation_flow.py`
+  builds the service with no domain reads, so each of its handler calls generates nothing and
+  saves nothing, and each of its 15 tests ends in `assert True`. A handler's log line says
+  "saved to" whether or not the write succeeded, since the writer logs a failed write and
+  does not raise.
+
+**Lesson:** a test that says "no file was written" is only as good as its directory. Read the
+directory the service holds, not the one the test made, and then make the writer write there
+once: the same test that proves the view saves nothing proves the place it looked is where a
+file would be.
 
 ## Left out, on purpose
 

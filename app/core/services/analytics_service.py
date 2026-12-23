@@ -3,14 +3,16 @@ Analytics Service - Facade Pattern (4-Service Architecture)
 ============================================================
 
 Analytics is a meta-service (statistical aggregator) that sits above all domains.
-READ-ONLY aggregation across all domain services — no graph entities, no writes.
+READ-ONLY aggregation across all domain services — no graph entities, no graph writes.
+A report is computed and returned; ``AnalyticsService._save_report`` is the service's
+one file writer, and no read calls it.
 
 Sub-Services:
 - AnalyticsMetricsService: Layer 0, 1, 2 metrics
 - AnalyticsAggregationService: Cross-domain synthesis
 - AnalyticsLifePathService: Life Path alignment tracking
 
-See: /docs/architecture/REPORTS_ARCHITECTURE.md
+See: /docs/architecture/ANALYTICS_ARCHITECTURE.md
 """
 
 from calendar import monthrange
@@ -55,7 +57,8 @@ class AnalyticsService:
     1. Delegates to AnalyticsMetricsService for domain-specific statistics
     2. Delegates to AnalyticsAggregationService for cross-domain Life Analytics
     3. Delegates to AnalyticsLifePathService for Life Path alignment tracking (NEW!)
-    4. Orchestrates analytics generation, rendering, and storage
+    4. Generates and renders a report; saves one as a file only where a caller
+       hands it to ``_save_report`` (the three milestone handlers)
     5. Maintains backward compatibility with existing code
 
     Life Path Alignment (Layer 3 Cross-Layer Metric):
@@ -105,7 +108,7 @@ class AnalyticsService:
             user_progress: UserProgressService — the learner's mastered set
                 (Layer 0 curriculum progress)
             lifepath_service: LifePathService for designation + alignment history
-            report_dir: Directory for storing generated analytics
+            report_dir: Directory ``_save_report`` writes report files under
             event_bus: Event bus for automatic analytics generation
             cross_domain_backend: CrossDomainBackend for cross-domain queries
             knowledge_health_backend: KnowledgeHealthBackend for the ADR-080
@@ -177,20 +180,14 @@ class AnalyticsService:
 
     async def handle_goal_achieved(self, event: Any) -> None:
         """
-        Generate achievement report when a goal is completed.
-
-        Event-driven handler that triggers automatic report generation
-        for goal completion milestones.
+        Generate and save a goals report when a goal is achieved.
 
         Args:
             event: GoalAchieved event containing goal completion details
 
         - Subscribes to: GoalAchieved
-        - Generates: Goal achievement summary report
-
-        :
-        - Actually generates markdown report file
-        - Stores in /data/reports/goals/
+        - Generates: the goals report for the thirty days to today
+        - Saves it under ``{report_dir}/goals/``
         """
         try:
             self.logger.info(
@@ -202,7 +199,6 @@ class AnalyticsService:
             period_end = today_in(current_zone())
             period_start = period_end - timedelta(days=30)
 
-            # Generate and save report file
             result = await self.generate_report(
                 user_uid=event.user_uid,
                 analytics_domain=AnalyticsDomain.GOALS,
@@ -212,6 +208,7 @@ class AnalyticsService:
 
             if result.is_ok:
                 report = result.value
+                self._save_report(report)
                 self.logger.info(
                     f"✅ Goal achievement report generated: {report.uid} "
                     f"(saved to {self.report_dir}/goals/)"
@@ -231,21 +228,15 @@ class AnalyticsService:
 
     async def handle_learning_path_completed(self, event: Any) -> None:
         """
-        Generate learning progress report when a path is completed.
-
-        Event-driven handler that triggers automatic learning summary
-        when users complete learning paths.
+        Generate and save a report when a learning path is completed.
 
         Args:
             event: LearningPathCompleted event
 
         - Subscribes to: LearningPathCompleted
-        - Generates: Learning progress summary
-
-        :
-        - Actually generates markdown report file
-        - Stores in /data/reports/learning/
-        - Includes mastery metrics and duration analysis
+        - Generates: the tasks report for the thirty days to today (no
+          ``AnalyticsDomain`` member names learning)
+        - Saves it under ``{report_dir}/tasks/``
         """
         try:
             self.logger.info(
@@ -257,7 +248,6 @@ class AnalyticsService:
             period_end = today_in(current_zone())
             period_start = period_end - timedelta(days=30)
 
-            # Generate and save report file
             # NOTE: Using TASKS as placeholder until AnalyticsDomain.LEARNING is added
             result = await self.generate_report(
                 user_uid=event.user_uid,
@@ -268,6 +258,7 @@ class AnalyticsService:
 
             if result.is_ok:
                 report = result.value
+                self._save_report(report)
                 self.logger.info(
                     f"✅ Learning progress report generated: {report.uid} "
                     f"(saved to {self.report_dir}/tasks/) - "
@@ -289,21 +280,15 @@ class AnalyticsService:
 
     async def handle_habit_streak_milestone(self, event: Any) -> None:
         """
-        Generate habit consistency report on streak milestones.
-
-        Event-driven handler that triggers habit performance summaries
-        when significant streaks are achieved.
+        Generate and save a habits report on a major streak milestone.
 
         Args:
             event: HabitStreakMilestone event
 
         - Subscribes to: HabitStreakMilestone
-        - Generates: Habit consistency report
-
-        :
-        - Actually generates markdown report file
-        - Stores in /data/reports/habits/
-        - Only generates for major milestones (7, 30, 100, 365 days)
+        - Generates: the habits report for the thirty days to today, for a
+          streak of 7, 30, 100 or 365 days and no other
+        - Saves it under ``{report_dir}/habits/``
         """
         try:
             # Only generate reports for major milestones (7, 30, 100, 365 days)
@@ -320,7 +305,6 @@ class AnalyticsService:
             period_end = today_in(current_zone())
             period_start = period_end - timedelta(days=30)
 
-            # Generate and save report file
             result = await self.generate_report(
                 user_uid=event.user_uid,
                 analytics_domain=AnalyticsDomain.HABITS,
@@ -330,6 +314,7 @@ class AnalyticsService:
 
             if result.is_ok:
                 report = result.value
+                self._save_report(report)
                 self.logger.info(
                     f"✅ Habit consistency report generated: {report.uid} "
                     f"(saved to {self.report_dir}/habits/) - "
@@ -362,6 +347,10 @@ class AnalyticsService:
     ) -> Result[AnalyticsSummary]:
         """
         Generate statistical report for any domain and period.
+
+        A read: it computes the report and returns it, and writes no file. The
+        Analytics page's view door answers with what this returns. A caller that
+        keeps the report as a file hands it to ``_save_report``.
 
         Args:
             user_uid: User requesting the report,
@@ -402,9 +391,6 @@ class AnalyticsService:
             markdown_content=markdown_content,
             metadata={"source": "AnalyticsService"},
         )
-
-        # Save to file
-        self._save_report(report)
 
         self.logger.info(f"✅ Report generated: {report.uid}")
         return Result.ok(report)
@@ -668,7 +654,12 @@ class AnalyticsService:
     # ========================================================================
 
     def _save_report(self, report: AnalyticsSummary) -> None:
-        """Save report markdown to file"""
+        """Write the report's markdown to ``{report_dir}/{domain}/{start}_{uid}.md``.
+
+        The service's one file writer. Its callers are the three milestone
+        handlers; no read of a report calls it. A write that fails is logged
+        and not raised.
+        """
         try:
             # Create domain-specific subdirectory
             domain_dir = self.report_dir / report.analytics_domain.value
