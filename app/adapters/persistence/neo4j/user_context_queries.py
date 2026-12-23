@@ -27,6 +27,12 @@ it owns; ``tests/integration/test_user_context_plan_cache.py`` pins every one
 of them under the edge, and ``test_rich_context_statement_equivalence.py`` pins
 what the merged map contains. A new read is a new entry in the registry.
 
+A node a statement returns whole is every property but its vector
+(``n {.*, embedding: null}``): an embedded node stores ``EmbeddingGeometry.DIMENSION``
+floats that no model holds (``core/models/node_state.py``), which returned would be
+most of a reply. The override lands on every node, so the key is in each map, with no
+value; ``read_rich_context_nodes`` reads the map as the node's model either way.
+
 Architecture:
 - Pure query logic, no context population
 - Used by UserContextBuilder for orchestration
@@ -390,7 +396,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      collect(DISTINCT CASE WHEN goal IS NOT NULL THEN {uid: goal.uid, title: goal.title, progress: coalesce(goal.progress_percentage, 0.0) / 100.0} END) as task_goals
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      collect(CASE WHEN task IS NOT NULL THEN {
-         entity: properties(task),
+         entity: task {.*, embedding: null},
          graph_context: {
              subtasks: task_subtasks,
              dependencies: task_dependencies,
@@ -436,9 +442,9 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      // No milestone_progress: Goal.milestones is stored as a JSON string
      // (neo4j_mapper serializes a list of maps), which Cypher can neither
      // iterate nor count; it is derived from the parsed Goal when needed
-     // (GOALS_CONFIG), and properties(goal) carries the string for that.
+     // (GOALS_CONFIG), and the goal's map carries the string for that.
      collect(CASE WHEN goal IS NOT NULL THEN {
-         entity: properties(goal),
+         entity: goal {.*, embedding: null},
          graph_context: {
              sub_goals: goal_subgoals,
              required_knowledge: goal_required_knowledge
@@ -528,7 +534,7 @@ WITH user, active_habit_uids, habit_metadata,
 
 WITH user, active_habit_uids, habit_metadata,
      collect(CASE WHEN habit IS NOT NULL THEN {
-         entity: properties(habit),
+         entity: habit {.*, embedding: null},
          graph_context: {
              linked_goals: habit_linked_goals,
              applied_knowledge: habit_applied_knowledge,
@@ -592,7 +598,7 @@ WITH user, active_habit_uids, habit_metadata, habits_rich,
 WITH user, active_habit_uids, habit_metadata, habits_rich,
      upcoming_event_uids, today_event_uids, event_standing,
      collect(CASE WHEN event IS NOT NULL THEN {
-         entity: properties(event),
+         entity: event {.*, embedding: null},
          graph_context: {
              applied_knowledge: event_applied_knowledge,
              linked_goals: event_linked_goals,
@@ -669,7 +675,7 @@ WITH user, core_principle_uids,
 // Aggregate principles into rich format
 WITH user, core_principle_uids,
      collect(CASE WHEN principle IS NOT NULL THEN {
-         entity: properties(principle),
+         entity: principle {.*, embedding: null},
          graph_context: {
              grounded_knowledge: principle_grounded_knowledge,
              guided_choices: principle_guided_choices,
@@ -735,7 +741,7 @@ WITH user, core_principle_uids, principles_rich,
 WITH user, core_principle_uids, principles_rich,
      pending_choice_uids, resolved_choice_uids,
      collect(CASE WHEN choice IS NOT NULL THEN {
-         entity: properties(choice),
+         entity: choice {.*, embedding: null},
          graph_context: {
              informing_knowledge: choice_informing_knowledge,
              guiding_principles: choice_guiding_principles,
@@ -800,7 +806,7 @@ WITH user, knowledge_mastery_data,
 WITH user, knowledge_mastery_data,
      collect(CASE WHEN ku IS NOT NULL THEN {
          uid: ku.uid,
-         ku: properties(ku),
+         ku: ku {.*, embedding: null},
          graph_context: {
              prerequisites: ku_prerequisites,
              dependents: ku_dependents
@@ -898,7 +904,7 @@ WITH user, enrolled_path_uids,
 
 WITH user, enrolled_path_uids,
      collect(CASE WHEN lp IS NOT NULL THEN {
-         path: properties(lp),
+         path: lp {.*, embedding: null},
          graph_context: {
              steps: lp_steps,
              prerequisite_knowledge: lp_prereqs,
@@ -966,7 +972,7 @@ OPTIONAL MATCH (lp_parent:LearningPath)-[:HAS_STEP]->(ps)
 WHERE ps IS NOT NULL
 WITH user, enrolled_path_uids, paths_rich,
      collect(CASE WHEN ps IS NOT NULL THEN {
-         step: properties(ps),
+         step: ps {.*, embedding: null},
          graph_context: {
              prerequisite_steps: ps_prereq_steps,
              practice_habits: ps_habits,

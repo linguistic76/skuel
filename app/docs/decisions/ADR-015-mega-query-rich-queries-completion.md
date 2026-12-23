@@ -1,6 +1,6 @@
 ---
 title: "ADR-015: MEGA-QUERY Rich Queries Completion for All Activity Domains"
-updated: 2026-10-08
+updated: 2026-12-23
 status: current
 category: decisions
 tags: [adr, decisions, query, mega-query, user-context]
@@ -185,7 +185,7 @@ UnifiedRelationshipService operates at a different semantic level (per-entity qu
 **Each domain returns:**
 ```python
 {
-    entity: properties(entity),
+    entity: entity {.*, embedding: null},  # every property but the vector, which no model holds
     graph_context: {
         relationship1: [{uid, title, ...}],  # LIMIT 10
         relationship2: [{uid, title, status}],
@@ -282,7 +282,7 @@ WITH user, ..., entity,
 
 WITH user, ...,
      collect(CASE WHEN entity IS NOT NULL THEN {
-         entity: properties(entity),
+         entity: entity {.*, embedding: null},
          graph_context: {
              related1: entity_related1,
              related2: entity_related2

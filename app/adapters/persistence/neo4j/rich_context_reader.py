@@ -2,11 +2,11 @@
 Rich context reader — every node the rich context carries, read once as its model
 ================================================================================
 
-``RICH_CONTEXT_STATEMENTS`` return each node they select as its property map
-(``properties(n)``) beside the neighbourhood columns the statement chose for it.
-``read_rich_context_nodes`` reads each of those maps through the persistence
-mapper (``from_neo4j_node``) as the node's model, in place in the merged
-``mega_data`` map, so ``core/`` never receives a node's property map (ADR-092).
+``RICH_CONTEXT_STATEMENTS`` return each node they select as its property map, the
+vector aside (``n {.*, embedding: null}``), beside the neighbourhood columns the
+statement chose for it. ``read_rich_context_nodes`` reads each of those maps through
+the persistence mapper (``from_neo4j_node``) as the node's model, in place in the
+merged ``mega_data`` map, so ``core/`` never receives a node's property map (ADR-092).
 
 A node the mapper refuses is left out of its list and named once in
 ``mega_data["unread_rich_nodes"]`` (its kind, uid, title, the refusal and its place
@@ -71,7 +71,7 @@ _CURRICULUM_ENTITY_KEYS: tuple[tuple[str, str], ...] = (
 
 
 def _read_items(
-    items: list[dict[str, Any]],  # boundary: the statement's {<node key>: properties(n), …} rows
+    items: list[dict[str, Any]],  # boundary: the statement's {<node key>: <node map>, …} rows
     node_key: str,
     kind: EntityType,
     model_class: type[Entity],

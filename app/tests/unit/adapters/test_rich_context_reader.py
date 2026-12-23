@@ -19,6 +19,7 @@ from neo4j.time import DateTime as DriverDateTime
 from neo4j.time import Time as DriverTime
 
 from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
+from core.constants import EmbeddingGeometry
 from core.models.enums import Priority
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.event.event import Event
@@ -201,6 +202,39 @@ def test_a_refused_node_is_in_no_list_and_named_once_at_its_place() -> None:
     assert [item["entity"].uid for item in merged["entities"]["path_steps"]] == [
         "ps.t.noticing",
         "ps.t.labelling",
+    ]
+
+
+def _node_maps(merged: _Merged) -> list[_Props]:
+    """Every node map of a merged map that has not been read yet."""
+    rich, entities = merged["rich"], merged["entities"]
+    return [
+        *(item["entity"] for key in entities for item in entities[key]),
+        *(item["ku"] for item in rich["knowledge"]),
+        *(item["path"] for item in rich["learning_paths"]),
+        *(item["step"] for item in rich["path_steps"]),
+    ]
+
+
+def test_the_vector_key_with_no_value_reads_as_the_map_without_it() -> None:
+    # A statement returns a node as every property but its vector: ``embedding`` is in
+    # each map, with no value. The reader builds the model the map without the key
+    # builds, and the one a map carrying the vector builds: no model holds a vector.
+    absent, keyed, carried = _merged(), _merged(), _merged()
+    for props in _node_maps(keyed):
+        props["embedding"] = None
+    for props in _node_maps(carried):
+        props["embedding"] = [0.25] * EmbeddingGeometry.DIMENSION
+    assert len(_node_maps(keyed)) == 12
+
+    for merged in (absent, keyed, carried):
+        read_rich_context_nodes(merged)
+
+    assert keyed == absent
+    assert carried == absent
+    assert [node.uid for node in keyed["unread_rich_nodes"]] == [
+        "task_0000000000000002",
+        "ps.t.naming",
     ]
 
 
