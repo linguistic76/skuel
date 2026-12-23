@@ -46,7 +46,9 @@ and the docs point at this module.
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, tzinfo
+
+from core.utils.timestamp_helpers import day_of
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,21 @@ class PeriodStanding:
 
 
 NOT_IN_PERIOD = PeriodStanding(in_period=False, begun_in_period=False, finished_in_period=False)
+
+
+def local_day(instant: datetime | None, zone: tzinfo) -> date | None:
+    """The day ``instant`` falls on in ``zone``, for the rule's dates.
+
+    ``None`` for no instant, and for an instant no local day can hold (the first
+    hours of year 1 west of UTC, the last of year 9999 east of it): the thing is
+    placed as it would be with that date not set.
+    """
+    if instant is None:
+        return None
+    try:
+        return day_of(instant, zone)
+    except OverflowError:
+        return None
 
 
 def on_a_day_in(day: date | None, period_start: date, period_end: date) -> bool:

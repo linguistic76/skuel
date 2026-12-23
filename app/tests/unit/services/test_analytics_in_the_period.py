@@ -31,6 +31,7 @@ from core.services.analytics.analytics_metrics_service import AnalyticsMetricsSe
 from core.services.analytics.period import (
     NOT_IN_PERIOD,
     PeriodStanding,
+    local_day,
     on_a_day_in,
     standing_in_period,
 )
@@ -52,6 +53,10 @@ WEDNESDAY = date(2027, 1, 6)
 BEFORE = date(2026, 12, 1)  # a day before the week
 LAST_WEEK = date(2026, 12, 30)  # another day before the week, after BEFORE
 AFTER = date(2027, 1, 20)  # a day after the week
+
+# The first instant of year 1 falls on no local day west of UTC.
+NO_LOCAL_DAY = datetime.min.replace(tzinfo=UTC)
+WEST_OF_UTC = ZoneInfo("America/Vancouver")
 
 IN = PeriodStanding(in_period=True, begun_in_period=False, finished_in_period=False)
 BEGUN_IN = PeriodStanding(in_period=True, begun_in_period=True, finished_in_period=False)
@@ -272,6 +277,17 @@ def test_on_a_day_in(day: date | None, inside: bool) -> None:
     assert on_a_day_in(day, MONDAY, SUNDAY) is inside
 
 
+def test_local_day() -> None:
+    late_sunday = datetime(2027, 1, 10, 23, 30, tzinfo=UTC)
+
+    assert local_day(None, WEST_OF_UTC) is None
+    assert local_day(late_sunday, ZoneInfo("UTC")) == SUNDAY
+    assert local_day(late_sunday, ZoneInfo("Pacific/Kiritimati")) == SUNDAY + DAY
+    assert local_day(NO_LOCAL_DAY, ZoneInfo("UTC")) == date.min
+    assert local_day(NO_LOCAL_DAY, WEST_OF_UTC) is None
+    assert local_day(datetime.max.replace(tzinfo=UTC), ZoneInfo("Pacific/Kiritimati")) is None
+
+
 # --------------------------------------------------------------------------------------
 # Each metric's reading of the rule
 # --------------------------------------------------------------------------------------
@@ -423,6 +439,21 @@ class TestTasks:
         assert metrics["total_count"] == 3
         assert metrics["completed_count"] == 2
         assert metrics["completion_rate"] == 66.7
+        assert metrics["avg_completion_time_days"] == 36.0
+
+    async def test_a_task_made_at_an_instant_no_local_day_can_hold_has_no_span(self) -> None:
+        done = EntityStatus.COMPLETED
+        tasks = [
+            _task("here", done, due_date=BEFORE, completion_date=WEDNESDAY),
+            _task(
+                "made", done, due_date=BEFORE, completion_date=WEDNESDAY, created_at=NO_LOCAL_DAY
+            ),
+        ]
+
+        with zone_scope(WEST_OF_UTC):
+            metrics = await _week("task", tasks)
+
+        assert metrics["completed_count"] == 2
         assert metrics["avg_completion_time_days"] == 36.0
 
     async def test_no_tasks_is_all_zeros(self) -> None:
@@ -812,16 +843,20 @@ class TestChoices:
         assert metrics["total_choices"] == 1
         assert metrics["decision_quality_avg"] == 0.3
 
-    async def test_a_deadline_is_read_only_for_the_choice_it_places(self) -> None:
-        """The first instant of year 1 has no local day west of UTC. A pending choice and
-        a choice with its decision day on record are placed without their deadline."""
-        no_local_day = datetime.min.replace(tzinfo=UTC)
+    async def test_an_instant_no_local_day_can_hold_is_read_as_a_date_not_set(self) -> None:
+        """Each choice is placed as it would be with that one date not set."""
         choices = [
-            _choice("pending", decision_deadline=no_local_day),
-            _choice("decided", decided_at=_noon(WEDNESDAY), decision_deadline=no_local_day),
+            # in from the day it was made
+            _choice("pending", decision_deadline=NO_LOCAL_DAY),
+            # decided on the Wednesday
+            _choice("decided", decided_at=_noon(WEDNESDAY), decision_deadline=NO_LOCAL_DAY),
+            # closed, with no day on record and no deadline: counted nowhere
+            _choice("closed", EntityStatus.COMPLETED, completed_at=NO_LOCAL_DAY),
+            # no day it was made, and no deadline: undated
+            _choice("made", created_at=NO_LOCAL_DAY),
         ]
 
-        with zone_scope(ZoneInfo("America/Vancouver")):
+        with zone_scope(WEST_OF_UTC):
             metrics = await _week("choice", choices)
 
         assert metrics["total_choices"] == 2
@@ -891,6 +926,14 @@ class TestPrinciples:
 
         assert metrics["total_principles"] == 4
         assert metrics["adopted_count"] == 2
+
+    async def test_a_principle_made_at_an_instant_no_local_day_can_hold_is_undated(self) -> None:
+        principles = [_principle("kept"), _principle("made", created_at=NO_LOCAL_DAY)]
+
+        with zone_scope(WEST_OF_UTC):
+            metrics = await _week("principle", principles)
+
+        assert metrics["total_principles"] == 1
 
     async def test_an_archived_principle_is_in_no_period(self) -> None:
         metrics = await _week(

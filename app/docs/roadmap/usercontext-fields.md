@@ -1971,10 +1971,14 @@ added to the choice, ie notes associated to the choice in the form of a log."
   life begins in the period), the choice dict `decided_count` (the choices the quality mean
   is over), and the three achievement lines read those. The view's markdown report prints
   every key, so it shows the three as lines, and the principles table as a row.
-- **A deadline is read where it places a choice.** A choice's deadline places one kind of
-  choice only, one closed with no day on record for it, and is converted to a local day only
-  for that one. A deadline no local day can hold (the first instant of year 1, in a zone
-  west of UTC) on a pending or a dated choice does not fail the learner's choices view.
+- **An instant no local day can hold is a date not set.** The six functions read every
+  instant through `period.local_day`, which answers no day for one that falls outside the
+  calendar in the learner's zone (a choice's `decision_deadline` or `completed_at` at the
+  first instant of year 1, which the choice update request accepts, in a zone west of UTC). The
+  thing is placed as it would be with that date not set, and the learner's other things are
+  counted; converted bare, one such instant raised and failed the whole view. A habit's
+  start is the model's own `inception_day`, shared with every adherence read, and is not
+  guarded here.
 - **Where the same dicts go, unchanged in shape:** the view door, the report's markdown,
   `/api/analytics/weekly-life-summary`, the monthly, quarterly and yearly reviews, the
   cross-domain patterns, and the three milestone handlers' files.
@@ -1999,7 +2003,7 @@ added to the choice, ie notes associated to the choice in the form of a log."
   of the period it was closed in; five events are the same events, and Hours Scheduled reads
   their start to end where it read 0.0. For the two who hold nothing, every figure is 0 as it
   was and the decision quality line reads "—" where it read 0.0.
-- **Tests.** `tests/unit/services/test_analytics_in_the_period.py` (79 cases: the rule on its
+- **Tests.** `tests/unit/services/test_analytics_in_the_period.py` (82 cases: the rule on its
   own, the carried-forward reading in a class of its own, each type's dates over a stub facade
   that owns everything whatever its dates, the report and the page) and
   `tests/integration/test_analytics_in_the_period.py` (23 tests at the real routes on the
@@ -2024,13 +2028,13 @@ added to the choice, ie notes associated to the choice in the form of a log."
   `tests/integration/test_habit_adherence_derived.py`'s facade stub answers under the
   whole-set name.
 - **Controls, each failed once on purpose,** each file restored and compared byte for byte.
-  Source, against the four unit files: 51 one-line changes to the rule, to the six calls and
+  Source, against the four unit files: 56 one-line changes to the rule, to the six calls and
   to the yearly review's three reads
   (the carried-forward reading reversed, an undated thing let in, a finished thing kept in
   later periods, a dropped thing let in, each type's start or finishing day swapped for
   another, Active counted as in play, the hours read from the stored duration only, no
-  decision read as 0.0, the tile put back, "begun" read as "in the period", the deadline
-  converted for every choice, and the rest): 50 red. The one that stays green takes the
+  decision read as 0.0, the tile put back, "begun" read as "in the period", each instant
+  converted without its guard, and the rest): 55 red. The one that stays green takes the
   "in the period" guard off "begun in the period", which changes nothing while the planned
   end ends no life; the guard is what keeps the reversal of reading 2 to one line. On the
   first pass five more stayed green. Four were holes in the tests, closed by a seed that tells "finished" from
@@ -2055,6 +2059,9 @@ added to the choice, ie notes associated to the choice in the form of a log."
   holds the fixture to a directory outside the tree, and is red with the fixture's line
   taken out.
 - **Filed, not built.** The choice review log, and with it a true "Reviewed" figure. A
+  task recorded as completed before the day it was made adds a negative span to the average
+  completion time, as it did under the range read. No door refuses an instant no calendar
+  day holds in the learner's zone. A
   whole-set read answers at most 10,000 rows and logs a warning when it fills, so an account
   with more of one type than that would lose its oldest from the periods they fall in; the
   cap is `core/services/whole_set_read.py`'s, shared by every such reader, and the largest

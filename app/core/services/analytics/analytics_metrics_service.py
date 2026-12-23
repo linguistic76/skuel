@@ -44,7 +44,7 @@ from core.ports.query_types import (
     CurriculumProgressMetrics,
     PsEngagementCountsRow,
 )
-from core.services.analytics.period import on_a_day_in, standing_in_period
+from core.services.analytics.period import local_day, on_a_day_in, standing_in_period
 from core.services.knowledge.user_substance import (
     SUBSTANCE_ACTIVITY_TYPES,
     channel_maps_from_rows,
@@ -56,7 +56,6 @@ from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import get_current_substance, get_theme_count
 from core.utils.timestamp_helpers import (
     as_stored_clock,
-    day_of,
     local_day_bounds,
     today_in,
     wall_clock_in,
@@ -219,9 +218,9 @@ class AnalyticsMetricsService:
         # counted from the day the task was created on in the user's zone.
         zone = current_zone()
         completion_times = [
-            (task.completion_date - day_of(task.created_at, zone)).days
+            (task.completion_date - created_on).days
             for task in completed_here
-            if task.completion_date
+            if task.completion_date and (created_on := local_day(task.created_at, zone))
         ]
         avg_completion_time = (
             sum(completion_times) / len(completion_times) if completion_times else 0
@@ -471,9 +470,6 @@ class AnalyticsMetricsService:
         ``decision_quality_avg`` is the mean of
         ``Choice.get_decision_quality_score()`` over them, and ``None`` when
         there is none: no decision is no measurement, not a quality of 0.0.
-
-        A deadline is read for one kind of choice only: one closed with no day on
-        record for it, which is read at its deadline.
         """
         if not self.choices:
             return Result.fail(
@@ -491,14 +487,11 @@ class AnalyticsMetricsService:
         choices_by_domain: dict[str, int] = {}
         quality_scores: list[float] = []
         for choice in choices_result.value:
-            decided = choice.is_decided()
-            decided_stamp = choice.decided_at or choice.completed_at
-            deadline = choice.decision_deadline if decided and decided_stamp is None else None
             standing = standing_in_period(
-                start=day_of(choice.created_at, zone),
-                planned_end=day_of(deadline, zone) if deadline else None,
-                finished=decided,
-                finished_on=day_of(decided_stamp, zone) if decided_stamp else None,
+                start=local_day(choice.created_at, zone),
+                planned_end=local_day(choice.decision_deadline, zone),
+                finished=choice.is_decided(),
+                finished_on=local_day(choice.decided_at or choice.completed_at, zone),
                 in_play=not choice.status.is_terminal(),
                 period_start=start_date,
                 period_end=end_date,
@@ -552,7 +545,7 @@ class AnalyticsMetricsService:
         adopted_here = 0
         for principle in principles_result.value:
             standing = standing_in_period(
-                start=principle.adopted_date or day_of(principle.created_at, zone),
+                start=principle.adopted_date or local_day(principle.created_at, zone),
                 planned_end=None,
                 finished=False,
                 finished_on=None,
