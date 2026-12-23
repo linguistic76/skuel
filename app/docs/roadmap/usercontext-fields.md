@@ -1606,7 +1606,7 @@ beside a name) then finds the rest in the same file.
   of retransmitted segments rose by 6 over 34 builds. A build of 2 s and more is another
   thing: in each one looked at, the driver refreshed its routing table, closed a connection
   and opened one (about 1.9 s). The mechanism was not looked for further in this row.
-- **The rich build's latency has three causes (measured on `43dbffbac`, after this row; #NNNN
+- **The rich build's latency has three causes (measured on `43dbffbac`, after this row; #1909
   removes the second).** Every figure is from one laptop about 300 ms from the live graph;
   walls are medians in ms, variants shuffled in one process.
   - *The slow mode is a segment lost on the measuring laptop's link.* The last segment of the
@@ -1626,7 +1626,7 @@ beside a name) then finds the rest in the same file.
     lives ten seconds. A session that names no database has the driver refresh it from the
     address it was built with: name resolution, a new TLS connection, a sign-in, the route
     request, and that connection closed again, 1.5 to 2.0 s before the first read goes. With
-    #NNNN the app's sessions name the database the server reports at connect, and the refresh
+    #1909 the app's sessions name the database the server reports at connect, and the refresh
     is one round trip on a connection the pool keeps. The built tree against itself with the
     name taken away, two drivers in one process, an 11 s pause between builds, the link kept
     awake, four runs of seven: 2,357 → 828, 2,366 → 798, 2,355 → 809, 2,360 → 801. In each
@@ -1645,7 +1645,7 @@ beside a name) then finds the rest in the same file.
     variant of the measuring tool, not built): 177,316 → 48,064 bytes a build, 3,112 →
     2,359.5, and 1,495.5 → 762.5 with the link kept awake (one run of ten each). Its own PR.
 
-  What remains after #NNNN: the route request after ten quiet seconds (one round trip, about
+  What remains after #1909: the route request after ten quiet seconds (one round trip, about
   0.27 s here), the lost segment on the measuring laptop's link, and the vectors in the
   replies. Not measured: the app's own server process, a signed-in page, several requests of
   one page waiting on one refresh, and any path but this laptop's.
