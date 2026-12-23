@@ -43,7 +43,12 @@ from core.models.enums import EntityType
 from core.models.type_hints import UserUID
 from core.models.user.user import User
 from core.services.user.user_context_builder import UserContextBuilder
-from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
+from core.utils.timestamp_helpers import (
+    as_stored_clock,
+    local_day_bounds,
+    today_in,
+    week_bounds,
+)
 from core.utils.zone_context import current_zone
 from tests.helpers.run_clock import RUN_TODAY
 from tests.helpers.seed_uids import seed_user_uid
@@ -103,7 +108,8 @@ CREATE (t_open)-[:APPLIES_KNOWLEDGE {confidence: 0.3}]->(ku_b)
 CREATE (t_open)-[:APPLIES_KNOWLEDGE]->(ps1)
 // goals
 CREATE (g_active:Entity:Goal {uid: 'goal.eq.active', entity_type: 'goal', title: 'Active goal', status: 'active',
-                              progress_percentage: 40.0, updated_at: $iso, user_uid: $user_uid, created_at: $old})
+                              progress_percentage: 40.0, start_date: $old_date, target_date: $tomorrow,
+                              updated_at: $iso, user_uid: $user_uid, created_at: $old})
 CREATE (g_done:Entity:Goal {uid: 'goal.eq.done', entity_type: 'goal', title: 'Done goal', status: 'completed',
                             progress_percentage: 100.0, updated_at: $old, user_uid: $user_uid, created_at: $old})
 CREATE (u)-[:OWNS]->(g_active) CREATE (u)-[:OWNS]->(g_done)
@@ -310,6 +316,7 @@ async def test_the_merged_map_has_the_shape_the_populator_reads(
         "moc_metadata",
         "overdue_task_uids",
         "pending_choice_uids",
+        "this_week_task_uids",
         "today_event_uids",
         "today_task_uids",
         "upcoming_event_uids",
@@ -355,10 +362,25 @@ async def test_every_section_reads_what_the_one_statement_read(
     assert uids["completed_task_uids"] == ["task.eq.sub"]
     assert uids["overdue_task_uids"] == ["task.eq.dep"]  # scheduled → overdue-eligible
     assert uids["today_task_uids"] == ["task.eq.open"]
+    # due yesterday is in today's week unless today is its Monday
+    today = today_in(current_zone())
+    monday, _ = week_bounds(today)
+    assert sorted(uids["this_week_task_uids"]) == (
+        ["task.eq.open"] if today == monday else ["task.eq.dep", "task.eq.open"]
+    )
     assert uids["active_goal_uids"] == ["goal.eq.active"]
     assert uids["completed_goal_uids"] == ["goal.eq.done"]
+    # each goal's pace row: its dates as the node holds them
     assert _canon(uids["goal_progress"]) == _canon(
-        [{"uid": "goal.eq.active", "progress": 0.4}, {"uid": "goal.eq.done", "progress": 1.0}]
+        [
+            {
+                "uid": "goal.eq.active",
+                "progress": 0.4,
+                "start_date": (today - timedelta(days=60)).isoformat(),
+                "target_date": (today + timedelta(days=1)).isoformat(),
+            },
+            {"uid": "goal.eq.done", "progress": 1.0, "start_date": None, "target_date": None},
+        ]
     )
     assert mega["progress_counts"] == {
         "tasks_completed": 1,

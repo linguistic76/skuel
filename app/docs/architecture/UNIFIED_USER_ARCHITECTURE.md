@@ -324,6 +324,31 @@ beside the active tasks and today's events. The daily plan and the schedule-awar
 recommendations read the list as candidates and offer the habits in it that are pending today
 ([USER_CONTEXT_INTELLIGENCE.md](../intelligence/USER_CONTEXT_INTELLIGENCE.md)).
 
+Goal pace is derived the same way, at both depths (`populate_goal_pace`). Both statements return
+one row per goal the user owns (`GoalPaceRow`: its progress as a fraction, its stored start date
+and target date), never a verdict, because the verdict changes with the day it is asked on.
+`goal_deadlines` holds each active goal's target date; a goal with none is absent.
+`at_risk_goals` holds the active goals with a target date whose progress is under the share of
+their time already used, or whose date has passed, as of today in the user's zone. The rule is
+`core/models/goal/pace.py` (`share_of_time_used`, `behind_pace`, `goal_at_risk`): a goal with no
+start date has used none of its time, a goal whose two dates are the same day has used all of
+it, and on the target day the date has not passed. Progress and share are compared as
+fractions, and two figures that float rounding alone parts are one figure (`SAME_FIGURE`), so a
+goal exactly on its pace is not behind it; a progress that is not a finite number is no
+progress. `Goal.is_on_track()` and `Goal.expected_progress_percentage()` read the same
+functions, so the Goals page, the sidebar's Goals dot and the daily plan's goal slot answer by
+one rule; the two goal risk lists (`GET /goals/risk-assessment`,
+`GET /goals/predict-success`, and the completion forecast) name a goal behind by the same
+verdict. Both lists keep the order of `active_goal_uids`.
+
+Two task fields are read beside them. `this_week_task_uids` is collected by both statements:
+the tasks due from Monday to Sunday of the week today is in, in the user's zone
+(`today_and_week_params`), by due date alone, as `today_task_uids` is: a completed or cancelled
+task is in both lists, and a reader that wants open work checks `active_task_uids`.
+`task_priorities` is the rich build's (`populate_entities_rich`): each open task's `priority` as
+a number, through `score_priority_level` (HIGH 1.0, MEDIUM 0.5, LOW 0.25, and 0.5 for a task that
+states none). It is empty on a standard context.
+
 The builder's last step (`UserContextBuilder._finalize_context`, called by both builds) derives
 the workload score and, beside it, two flags. `is_overwhelmed` is true when the score is at its
 cap, 1.0, at both depths. `is_blocked` is true when `blocked_knowledge_uids` is not empty: a Ku
@@ -339,7 +364,8 @@ of the day
 | Method | What it populates | Path |
 |--------|-------------------|------|
 | `populate_standard_fields()` | `active_task_uids`, `active_goal_uids`, `habit_streaks`, `habit_completion_rates`, `in_progress_knowledge_uids`, etc. | Both |
-| `populate_entities_rich()` | `entities_rich` dict (9 keys) | Rich only |
+| `populate_entities_rich()` | `entities_rich` dict (9 keys), the goal kinds, `principle_priorities`, `task_priorities` | Rich only |
+| `populate_goal_pace()` | `goal_deadlines`, `at_risk_goals` | Both |
 | `populate_user_preferences()` | `learning_level`, `preferred_time`, `available_minutes_daily` — from the parsed `User.preferences` model (the :User node stores a JSON-string blob, not flat preference properties) | Both |
 | `populate_life_path()` | `life_path_uid`, `life_path_alignment_score` | Both |
 | `populate_life_path_knowledge()` | `life_path_knowledge_uids`, `life_path_prerequisites`, `life_path_goal_uids` | Rich only |

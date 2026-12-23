@@ -67,6 +67,12 @@ def _minutes_taken(items: Iterable[CalendarItem], start: datetime, end: datetime
     return int(taken.total_seconds() // 60)
 
 
+def _priority_first(scored_task: tuple[float, str]) -> float:
+    """Sort key over ``(priority, uid)``: the highest priority first; a stable sort
+    keeps tasks of one priority in the order the context lists them."""
+    return -scored_task[0]
+
+
 class ScheduleIntelligenceMixin(IntelligenceMixinBase):
     """
     Mixin providing schedule-aware recommendation methods.
@@ -291,34 +297,42 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
                 )
             )
 
-        # Add today's tasks
-        for task_uid in self.context.today_task_uids[:3]:
-            if task_uid not in self.context.overdue_task_uids:
-                priority = self.context.task_priorities.get(task_uid, 0.5)
-                score = self._calculate_schedule_score(
+        # Add today's tasks: of the tasks due today the open ones (``today_task_uids``
+        # holds a finished task too), highest priority first, then three of them.
+        open_task_uids = set(self.context.active_task_uids)
+        overdue_task_uids = set(self.context.overdue_task_uids)
+        priorities = self.context.task_priorities
+        due_today = [
+            (priorities.get(task_uid, 0.5), task_uid)
+            for task_uid in self.context.today_task_uids
+            if task_uid in open_task_uids and task_uid not in overdue_task_uids
+        ]
+        due_today.sort(key=_priority_first)
+        for priority, task_uid in due_today[:3]:
+            score = self._calculate_schedule_score(
+                entity_type="task",
+                priority=priority,
+                energy_required="medium",
+                current_energy=current_energy,
+                time_slot=current_time_slot,
+                respect_energy=respect_energy,
+            )
+            recommendations.append(
+                ScheduleAwareRecommendation(
+                    uid=task_uid,
                     entity_type="task",
-                    priority=priority,
-                    energy_required="medium",
-                    current_energy=current_energy,
-                    time_slot=current_time_slot,
-                    respect_energy=respect_energy,
+                    recommendation_type="task",
+                    title=titles.get(task_uid, task_uid),
+                    rationale="Scheduled for today",
+                    suggested_time_slot=current_time_slot.value,
+                    estimated_duration_minutes=30,
+                    fits_available_time=available_minutes >= 30,
+                    schedule_fit_score=score["schedule_fit"],
+                    energy_match_score=score["energy_match"],
+                    priority_score=score["priority"],
+                    overall_score=score["overall"],
                 )
-                recommendations.append(
-                    ScheduleAwareRecommendation(
-                        uid=task_uid,
-                        entity_type="task",
-                        recommendation_type="task",
-                        title=titles.get(task_uid, task_uid),
-                        rationale="Scheduled for today",
-                        suggested_time_slot=current_time_slot.value,
-                        estimated_duration_minutes=30,
-                        fits_available_time=available_minutes >= 30,
-                        schedule_fit_score=score["schedule_fit"],
-                        energy_match_score=score["energy_match"],
-                        priority_score=score["priority"],
-                        overall_score=score["overall"],
-                    )
-                )
+            )
 
         return recommendations
 

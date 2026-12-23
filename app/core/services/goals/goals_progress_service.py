@@ -1118,12 +1118,16 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
         }
 
     def identify_risk_factors(
-        self, velocity_metrics: dict[str, float], context: GoalCrossContext
+        self, goal: Goal, velocity_metrics: dict[str, float], context: GoalCrossContext
     ) -> list[str]:
         """
         Identify risk factors that may prevent goal completion.
 
+        "Slow progress rate" is the goal's own verdict: its progress is under the
+        share of its time already used (``Goal.is_on_track``).
+
         Args:
+            goal: The goal,
             velocity_metrics: Velocity metrics from calculate_velocity_metrics(),
             context: The goal's path-aware context — its supporting habits
 
@@ -1132,7 +1136,6 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
         """
         total_tasks = velocity_metrics["total_tasks"]
         habit_consistency_score = velocity_metrics["habit_consistency_score"]
-        current_progress_rate = velocity_metrics["current_progress_rate"]
 
         supporting_habits = context.habits
 
@@ -1141,7 +1144,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
             risk_factors.append("Too few tasks defined - goal may lack concrete action plan")
         if habit_consistency_score < 0.5:
             risk_factors.append("Low habit consistency - supporting routines are inconsistent")
-        if current_progress_rate < 2.0:
+        if not goal.is_on_track():
             risk_factors.append("Slow progress rate - may not complete on time")
         if len(supporting_habits) == 0:
             risk_factors.append("No supporting habits - progress relies entirely on ad-hoc tasks")

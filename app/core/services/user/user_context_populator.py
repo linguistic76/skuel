@@ -15,12 +15,13 @@ Architecture:
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final
 
 from core.models.enums.goal_enums import GoalType
 from core.models.enums.principle_enums import PrincipleStrength
 from core.models.enums.scheduling_enums import RecurrencePattern
+from core.models.goal.pace import goal_at_risk
 from core.models.habit.adherence import (
     completion_days,
     habit_adherence,
@@ -30,11 +31,13 @@ from core.models.habit.adherence import (
     stamp_day,
 )
 from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
+from core.models.search.scoring import score_priority_level
 from core.models.user import UserPreferences
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import coerce_int
 from core.utils.sort_functions import get_updated_timestamp
 from core.utils.timestamp_helpers import EARLIEST_INSTANT, as_utc, day_named, instant_of, today_in
+from core.utils.type_converters import finite_float
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -47,6 +50,7 @@ if TYPE_CHECKING:
     from core.ports.query_types import (
         EntitiesRich,
         EntryKnowledgeAppliedRow,
+        GoalPaceRow,
         HabitAdherenceRow,
         RichEntityItem,
     )
@@ -154,18 +158,20 @@ class UserContextPopulator:
         context.completed_task_uids = set(uids_data.get("completed_task_uids", []))
         context.overdue_task_uids = uids_data.get("overdue_task_uids", [])
         context.today_task_uids = uids_data.get("today_task_uids", [])
+        context.this_week_task_uids = uids_data.get("this_week_task_uids", [])
 
         # Goals
         context.active_goal_uids = [uid for uid in uids_data.get("active_goal_uids", []) if uid]
         context.completed_goal_uids = set(
             uid for uid in uids_data.get("completed_goal_uids", []) if uid
         )
-        goal_progress_list = uids_data.get("goal_progress", [])
-        context.goal_progress = {
-            item["uid"]: item["progress"]
-            for item in goal_progress_list
+        goal_rows: list[GoalPaceRow] = [
+            item
+            for item in uids_data.get("goal_progress", [])
             if item and item.get("uid") is not None
-        }
+        ]
+        context.goal_progress = {row["uid"]: row["progress"] for row in goal_rows}
+        self.populate_goal_pace(context, goal_rows)
 
         # Habits
         context.active_habit_uids = [uid for uid in uids_data.get("active_habit_uids", []) if uid]
@@ -274,9 +280,13 @@ class UserContextPopulator:
         executor read each node (``read_rich_context_nodes``). Status is on every
         entity — consumers filter as needed.
 
-        Two fields are read off the entities here: the goal kinds (``goal_type``)
-        and ``principle_priorities`` (each principle's ``strength`` as
-        ``PrincipleStrength.importance()``; an unset strength reads as MODERATE).
+        Three fields are read off the entities here: the goal kinds (``goal_type``),
+        ``principle_priorities`` (each principle's ``strength`` as
+        ``PrincipleStrength.importance()``; an unset strength reads as MODERATE) and
+        ``task_priorities`` (each open task's ``priority`` as
+        ``score_priority_level`` numbers it; a task that states none reads as MEDIUM).
+        The rich build's task rows hold the open tasks whatever their dates, so
+        a uid in ``active_task_uids`` has a number.
 
         Args:
             context: UserContext to populate
@@ -295,6 +305,47 @@ class UserContextPopulator:
             item["entity"].uid: PrincipleStrength.from_value(item["entity"].strength).importance()
             for item in entities.get("principles", [])
         }
+        open_task_uids = set(context.active_task_uids)
+        context.task_priorities = {
+            item["entity"].uid: score_priority_level(item["entity"].priority).normalized
+            for item in entities.get("tasks", [])
+            if item["entity"].uid in open_task_uids
+        }
+
+    def populate_goal_pace(self, context: UserContext, rows: Iterable[GoalPaceRow]) -> None:
+        """
+        Write ``goal_deadlines`` and ``at_risk_goals`` for the active goals.
+
+        An active goal with a target date has a deadline. It is at risk when its
+        progress is under the share of its time already used, or the date has
+        passed (``core.models.goal.pace.goal_at_risk``), as of today in the current
+        zone. A progress that is not a finite number is no progress, as the Goal
+        model reads it. Both keep the order of ``active_goal_uids``.
+
+        Args:
+            context: UserContext whose ``active_goal_uids`` are already populated
+            rows: One row per goal the user owns, as both builds read them (an
+                active goal with no row joins neither field)
+        """
+        zone = current_zone()
+        today = today_in(zone)
+        row_by_uid = {row["uid"]: row for row in rows}
+        deadlines: dict[str, date] = {}
+        at_risk: list[str] = []
+        for goal_uid in context.active_goal_uids:
+            row = row_by_uid.get(goal_uid)
+            if row is None:
+                continue
+            target_date = day_named(row["target_date"], zone)
+            if target_date is None:
+                continue
+            deadlines[goal_uid] = target_date
+            start_date = day_named(row["start_date"], zone)
+            progress = finite_float(row["progress"]) or 0.0
+            if goal_at_risk(progress, start_date, target_date, today):
+                at_risk.append(goal_uid)
+        context.goal_deadlines = deadlines
+        context.at_risk_goals = at_risk
 
     def populate_goal_kinds(
         self, context: UserContext, goal_types: dict[str, GoalType | None]
@@ -533,6 +584,7 @@ class UserContextPopulator:
         context.completed_task_uids = tasks_data.get("completed_uids", set())
         context.overdue_task_uids = tasks_data.get("overdue_uids", [])
         context.today_task_uids = tasks_data.get("today_uids", [])
+        context.this_week_task_uids = tasks_data.get("this_week_uids", [])
 
         # Habits
         habits_data = data.get("habits", {})
@@ -547,6 +599,7 @@ class UserContextPopulator:
         context.completed_goal_uids = goals_data.get("completed_uids", set())
         context.goal_progress = goals_data.get("goal_progress", {})
         self.populate_goal_kinds(context, goals_data.get("goal_types", {}))
+        self.populate_goal_pace(context, goals_data.get("pace", []))
 
         # Knowledge
         knowledge_data = data.get("knowledge", {})

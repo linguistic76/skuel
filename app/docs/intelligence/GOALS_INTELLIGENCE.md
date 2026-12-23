@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29
+updated: 2026-12-23
 ---
 
 # GoalsIntelligenceService - Progress Forecasting & Predictive Analytics
@@ -215,6 +215,7 @@ if result.is_ok:
 - `total_tasks` / `completed_tasks` / `task_completion_velocity` — the goal's progress tally (`GoalsBackend.get_contribution_tally`: the contributions that count toward it, the dashboard's `total_contributions` / `completed_contributions`), not the path-aware neighbourhood, whose task entries carry no status.
 - `habit_consistency_score` — the supporting habits' essentiality-weighted adherence as a 0-1 rate (`dashboard_figures.habit_support_adherence`, the dashboard's `habit_contribution` before it is scaled to a percentage); 0.5, neutral, when no supporting habit has a rate yet.
 - `risk_factors` / `acceleration_opportunities` count the supporting habits the path-aware context (`GoalCrossContext.habits`) reaches.
+- `risk_factors`' "Slow progress rate" line is the goal's pace verdict: its progress is under the share of its time already used (`Goal.is_on_track()`, `core/models/goal/pace.py`). The forecast's `on_track` is a separate figure (active and at 10% or more).
 
 **Signature:**
 ```python
@@ -408,16 +409,16 @@ GoalPrediction(
     predicted_completion_date=date(2026, 2, 28),
     confidence_level="high",
     risk_factors=[
-        "⏰ Less than 30 days remaining - time pressure high"
+        "Less than 30 days remaining - time pressure high"
     ],
     success_factors=[
-        "✅ Ahead of schedule",
-        "💪 Strong habit consistency",
-        "📊 Over halfway to goal"
+        "Ahead of schedule",
+        "Strong habit consistency",
+        "Over halfway to goal"
     ],
     recommended_actions=[
-        "👍 Maintain current momentum",
-        "⏱️ Consider optimizing long habit sessions"
+        "Maintain current momentum",
+        "Consider optimizing long habit sessions"
     ],
     trend="improving"
 )
@@ -425,6 +426,13 @@ GoalPrediction(
 # risk_level is a derived property on GoalPrediction:
 prediction.risk_level  # "high" (<0.5), "medium" (<0.75), "low" (>=0.75)
 ```
+
+`risk_factors`' "Behind schedule" line is the goal's pace verdict, not the progress factor: the
+goal's progress is under the share of its time already used, by any amount float rounding does
+not account for (`Goal.is_on_track()`,
+`core/models/goal/pace.py`), whatever the goal's status. A goal with no target date or no start
+date is never behind. `risk_level` comes from the success probability and can read "high" for a
+goal that is on its pace.
 
 **Example:**
 ```python

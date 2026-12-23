@@ -359,7 +359,7 @@ test needs the fields listed against the mixin it exercises.
 | `active_habit_uids` | `list[str]` | learning, life path, synergy, daily plan |
 | `active_path_steps_rich` | `list[RichPathStepItem]` | daily plan, learning (learning through `estimated_minutes()`) |
 | `active_ps_engagements` | `dict[str, Engagement]` or `None` | daily plan, synergy |
-| `active_task_uids` | `list[str]` | learning, life path, synergy |
+| `active_task_uids` | `list[str]` | learning, life path, schedule, synergy |
 | `available_minutes_daily` | `int` | daily plan, learning, schedule |
 | `choice_knowledge_informed` | `dict[str, list[str]]` | learning |
 | `completed_goal_uids` | `set[str]` | synergy |

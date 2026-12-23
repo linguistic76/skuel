@@ -219,25 +219,6 @@ class TestProgressFactor:
         assert factor > 0.7
         assert "Ahead of schedule" in _MIXIN._identify_success_factors(goal, [], factor, 0.9)
 
-    def test_ahead_of_schedule_goal_is_not_flagged_behind_schedule(self):
-        """The mirror of the above — the risk factor must not fire for a leader."""
-        goal = _goal(progress=90.0, started_days_ago=25, target_in_days=25)
-
-        factor = _MIXIN._calculate_progress_factor(goal)
-        risks = _MIXIN._identify_risk_factors(goal, [], factor, 0.9)
-
-        assert not any("Behind schedule" in risk for risk in risks)
-
-    def test_behind_schedule_goal_is_still_flagged(self):
-        """Negative control: the risk factor must remain reachable."""
-        goal = _goal(progress=10.0, started_days_ago=25, target_in_days=25)
-
-        factor = _MIXIN._calculate_progress_factor(goal)
-        risks = _MIXIN._identify_risk_factors(goal, [], factor, 0.9)
-
-        assert factor < 0.4
-        assert any("Behind schedule" in risk for risk in risks)
-
 
 class TestMomentumFactor:
     def test_momentum_uses_percent_per_day(self):

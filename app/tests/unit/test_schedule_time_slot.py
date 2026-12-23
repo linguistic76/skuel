@@ -190,6 +190,7 @@ class TestTheRecommendationCarriesTheSlot:
     @pytest.mark.asyncio
     async def test_a_task_at_nine_with_no_preference_fits_the_morning(self) -> None:
         schedule = _schedule()
+        schedule.context.active_task_uids = ["task.test.today"]
         schedule.context.today_task_uids = ["task.test.today"]
 
         with _at(9):
@@ -382,3 +383,61 @@ class TestAFullDayStillOffersWhatFits:
 
         assert _fits(offered, EntityType.HABIT) == [True]
         assert _fits(offered, EntityType.TASK) == [False]
+
+
+def _due_today(
+    priorities: dict[str, float], *, finished: tuple[str, ...] = (), unscored: tuple[str, ...] = ()
+) -> _Schedule:
+    """Tasks due today in the order given: each open with its number from the priority
+    map, then the ``unscored`` (open, absent from the map), then the ``finished``."""
+    open_uids = [*priorities, *unscored]
+    context = RichUserContext(
+        user_uid="user_test",
+        active_task_uids=open_uids,
+        today_task_uids=[*open_uids, *finished],
+        task_priorities=dict(priorities),
+        available_minutes_daily=480,
+    )
+    return _Schedule(context)
+
+
+def _tasks(recommendations: list[ScheduleAwareRecommendation]) -> list[str]:
+    return [rec.uid for rec in recommendations if rec.entity_type == EntityType.TASK.value]
+
+
+class TestTodaysTasksAreTheOpenOnesRankedThenCut:
+    """Of the tasks due today the card offers three: the open ones, highest priority first."""
+
+    @pytest.mark.asyncio
+    async def test_a_high_priority_task_fourth_in_the_list_is_offered(self) -> None:
+        schedule = _due_today({"low.1": 0.25, "low.2": 0.25, "low.3": 0.25, "high": 1.0})
+
+        offered = _tasks(await _offered(schedule))
+
+        assert offered == ["high", "low.1", "low.2"]
+
+    @pytest.mark.asyncio
+    async def test_tasks_of_one_priority_keep_the_order_of_the_list(self) -> None:
+        schedule = _due_today({"a": 0.5, "b": 0.5, "c": 0.5, "d": 0.5})
+
+        assert _tasks(await _offered(schedule)) == ["a", "b", "c"]
+
+    @pytest.mark.asyncio
+    async def test_a_task_the_map_does_not_hold_ranks_as_medium(self) -> None:
+        schedule = _due_today({"low": 0.25, "high": 1.0}, unscored=("plain",))
+
+        assert _tasks(await _offered(schedule)) == ["high", "plain", "low"]
+
+    @pytest.mark.asyncio
+    async def test_a_finished_task_due_today_is_not_offered(self) -> None:
+        schedule = _due_today({"open": 0.5}, finished=("completed", "cancelled"))
+
+        assert _tasks(await _offered(schedule)) == ["open"]
+
+    @pytest.mark.asyncio
+    async def test_finished_tasks_ahead_in_the_list_take_no_place_from_an_open_one(self) -> None:
+        schedule = _due_today({}, finished=("done.1", "done.2", "done.3"))
+        schedule.context.today_task_uids.append("open")
+        schedule.context.active_task_uids.append("open")
+
+        assert _tasks(await _offered(schedule)) == ["open"]

@@ -28,6 +28,7 @@ from core.models.enums.activity_enums import EngagementState
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.goal_enums import GoalTimeframe, GoalType, MeasurementType
 from core.models.goal.milestone import Milestone
+from core.models.goal.pace import behind_pace, share_of_time_used
 from core.models.user_owned_entity import UserOwnedEntity
 from core.utils.timestamp_helpers import today_in
 from core.utils.type_converters import finite_float
@@ -159,19 +160,27 @@ class Goal(UserOwnedEntity, entity_type=EntityType.GOAL):
         return max(0, result) if result is not None else 0
 
     def expected_progress_percentage(self) -> float:
-        """Expected progress based on elapsed time vs total timeline."""
-        if not self.start_date or not self.target_date:
+        """The share of the goal's time already used, as a percent for display.
+
+        0 for a goal with no target date. See :mod:`core.models.goal.pace`.
+        """
+        if self.target_date is None:
             return 0.0
-        total = (self.target_date - self.start_date).days
-        if total <= 0:
-            return 100.0
-        elapsed = (today_in(current_zone()) - self.start_date).days
-        return min(100.0, max(0.0, (elapsed / total) * 100.0))
+        share = share_of_time_used(self.start_date, self.target_date, today_in(current_zone()))
+        return share * 100.0
 
     def is_on_track(self) -> bool:
-        """Check if progress >= expected progress."""
-        expected = self.expected_progress_percentage()
-        return self.progress_percentage >= expected if expected > 0 else True
+        """Not behind the share of its time already used (:func:`~core.models.goal.pace.behind_pace`).
+
+        Progress is read as :meth:`calculate_progress` reads it: a stored value that is
+        not a finite number is no progress.
+        """
+        return not behind_pace(
+            self.calculate_progress(),
+            self.start_date,
+            self.target_date,
+            today_in(current_zone()),
+        )
 
     @property
     def is_set_aside(self) -> bool:

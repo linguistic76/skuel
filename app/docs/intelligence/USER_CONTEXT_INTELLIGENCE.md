@@ -178,6 +178,20 @@ twice, for what it is: at 0.9 or more the list leads with a rest recommendation,
 the energy guess is "low". A user whose score is at its cap is offered rest and, beside it,
 the work that fits the day.
 
+**Method 8's tasks due today are the open ones, highest priority first.** After the first
+three overdue tasks, the method offers three of the tasks due today: of
+`context.today_task_uids` (due today by due date alone, a completed or cancelled task included)
+it keeps the ones in `context.active_task_uids`, ranks them by `context.task_priorities`
+(HIGH 1.0, MEDIUM 0.5, LOW 0.25; a task the map does not hold ranks as MEDIUM), keeps tasks of
+one priority in the context's order, and then takes three. The number is the task's
+`priority_score` and 40% of its overall score.
+
+**The goal slot reads each goal's deadline and risk.** `get_advancing_goals_for_user` builds a
+`ContextualGoal` per active goal: its `days_to_deadline` from `context.goal_deadlines`, its
+`is_at_risk` from `context.at_risk_goals` (behind the share of its time used, or past its date:
+`core/models/goal/pace.py`), and its urgency from both. A goal past its date ranks as most
+urgent.
+
 `prioritize_life_path` changes one clause of the rationale, not the selection. Warnings, the
 domain-health checks over `filtered_providers`, the momentum signals and the ADR-059 engagement
 buckets: skill § The Flagship.
