@@ -464,5 +464,7 @@ A strict method raises `RichContextRequiredError` on a standard context.
 | Method | Returns |
 |--------|---------|
 | `get_ready_to_learn()` | `ready_to_learn_uids` sorted — unmastered knowledge whose prerequisites are all mastered, derived by the rich build; `[]` at standard depth |
+| `unmet_prerequisites_by_ku()` | the blocked knowledge: each Ku of `ku_prerequisites` the user has not mastered that has a prerequisite outside `mastered_knowledge_uids`, with those prerequisites. A mastered Ku is absent whatever its prerequisites. `{}` at standard depth. `blocked_knowledge_uids` is its keys and `is_blocked` says whether it holds any. |
+| `unmet_prerequisites(ku_uid)` | the prerequisites of the one Ku asked about that are outside `mastered_knowledge_uids`, whether or not the user has mastered that Ku |
 | `get_life_path_gaps()` | the UIDs in `life_path_knowledge_uids` outside `mastered_knowledge_uids`: the ZPD assessment's `blocking_gaps` among them first, in its order, then the rest by uid. `[]` on a standard context. |
 | `get_life_path_goal_uids()` | the active goals in `life_path_goal_uids`; while that set is empty, the active goals whose `goal_knowledge_required` meets `life_path_knowledge_uids`. |

@@ -543,8 +543,9 @@ class UserContext:
     # Current state, derived by the builder's last step beside the workload score.
     # The workload score is at its cap (1.0), at both depths.
     is_overwhelmed: bool = False
-    # ``blocked_knowledge_uids`` is not empty. That reads ``ku_prerequisites``, which
-    # the rich build alone writes: False on a standard context, whatever the graph holds.
+    # ``blocked_knowledge_uids`` is not empty: a Ku the user has not mastered has an
+    # unmastered prerequisite. That reads ``ku_prerequisites``, which the rich build
+    # alone writes: False on a standard context, whatever the graph holds.
     is_blocked: bool = False
 
     # =========================================================================
@@ -779,13 +780,24 @@ class UserContext:
         return sorted(self.ready_to_learn_uids)
 
     def unmet_prerequisites(self, ku_uid: str) -> set[str]:
-        """The prerequisites of ``ku_uid`` the user has not mastered (empty if none known)."""
+        """The prerequisites of ``ku_uid`` the user has not mastered (empty if none known).
+
+        Answers for the Ku it is asked about, mastered or not.
+        """
         return self.ku_prerequisites.get(ku_uid, set()) - self.mastered_knowledge_uids
 
     def unmet_prerequisites_by_ku(self) -> dict[str, set[str]]:
-        """Each blocked Ku -> its unmastered prerequisites; a Ku with none is absent."""
+        """Each blocked Ku -> its unmastered prerequisites.
+
+        A Ku is blocked when the user has not mastered it and has not mastered one of
+        its prerequisites. A mastered Ku is absent whatever its prerequisites: the
+        user is not held back on what they already have. A Ku with no unmastered
+        prerequisite is absent too.
+        """
         unmet_by_ku: dict[str, set[str]] = {}
         for ku_uid in self.ku_prerequisites:
+            if ku_uid in self.mastered_knowledge_uids:
+                continue
             unmet = self.unmet_prerequisites(ku_uid)
             if unmet:
                 unmet_by_ku[ku_uid] = unmet
@@ -1010,7 +1022,10 @@ class UserContext:
 
     @property
     def blocked_knowledge_uids(self) -> set[str]:
-        """Knowledge units with at least one unmastered prerequisite."""
+        """The Kus the user has not mastered that have an unmastered prerequisite.
+
+        The keys of ``unmet_prerequisites_by_ku``, which holds the rule.
+        """
         return set(self.unmet_prerequisites_by_ku())
 
     def calculate_learning_velocity(self) -> float:
