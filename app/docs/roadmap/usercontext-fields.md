@@ -1,7 +1,7 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-23
-status: "open — rows 0, 1, 2, 3, 4, 4a and 4b done (#1896, #1897, #1898, #1899, #1900, #PRNUMBER, #1901); row 5 next"
+status: "open — rows 0, 1, 2, 3, 4, 4a and 4b done (#1896, #1897, #1898, #1899, #1900, #1904, #1901); row 5 next"
 registered: 2026-12-22
 ---
 
@@ -226,7 +226,7 @@ Each is marked `# STAGED:` too, naming
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | done #1898 |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
 | 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. | row 3 | done #1900 |
-| 4a | The workload score with habits in it | The row measured two candidates for what the workload score counts (a daily habit weighs its own duration; the schedule's committed share leaves habits out) and built neither: the score stays as row 3 left it, and the schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes, with no share taken for the score (`ScheduleIntelligenceMixin._calculate_available_minutes`). A score at its cap still recommends rest; the tasks and habits offered beside it are marked against the time the day has. The summary's "overloaded" alert, tested above 1.5 on a score capped at 1.0, is deleted with the two `ContextAlert` keys it alone set. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". [§ Row 4a, measured](#row-4a-measured-2026-12-23-PRNUMBER). | the design | done #PRNUMBER |
+| 4a | The workload score with habits in it | The row measured two candidates for what the workload score counts (a daily habit weighs its own duration; the schedule's committed share leaves habits out) and built neither: the score stays as row 3 left it, and the schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes, with no share taken for the score (`ScheduleIntelligenceMixin._calculate_available_minutes`). A score at its cap still recommends rest; the tasks and habits offered beside it are marked against the time the day has. The summary's "overloaded" alert, tested above 1.5 on a score capped at 1.0, is deleted with the two `ContextAlert` keys it alone set. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". [§ Row 4a, measured](#row-4a-measured-2026-12-23-1904). | the design | done #1904 |
 | 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #1901 |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
@@ -476,7 +476,7 @@ that already reads those nodes.
 
   | Reader | Depth | Door | What it does with the score |
   |---|---|---|---|
-  | the schedule: a rest recommendation, the free minutes, the energy guess | rich | `GET /insights/hub/right-now` | rest at 0.9 or more; free minutes less the score's share (row 4a took the share out: [§ Row 4a, measured](#row-4a-measured-2026-12-23-PRNUMBER)); "low" above 0.7 |
+  | the schedule: a rest recommendation, the free minutes, the energy guess | rich | `GET /insights/hub/right-now` | rest at 0.9 or more; free minutes less the score's share (row 4a took the share out: [§ Row 4a, measured](#row-4a-measured-2026-12-23-1904)); "low" above 0.7 |
   | the life-path momentum factor | rich | `GET /insights/hub/alignment`, for a user with a life path | `(1 - score) * 0.5 + 0.25` |
   | the capacity warning | rich (the cached context) | the `/search` banner | a warning at 0.8 or more, "at capacity" at 1.0 |
   | the dashboard's `capacity.current_workload` | rich | `GET /api/context/dashboard` | the number |
@@ -911,7 +911,7 @@ among them. Before a filter is put on a list, read
 what the list holds in each state, through the real services: the name of its source is a
 claim.
 
-## Row 4a, measured (2026-12-23, #PRNUMBER)
+## Row 4a, measured (2026-12-23, #1904)
 
 `main` was at `5274e6882` when the two candidates were measured and at `abb3d70f6` when the
 ruled rule was built: rows 4b, #1902 and #1903 merged between.
