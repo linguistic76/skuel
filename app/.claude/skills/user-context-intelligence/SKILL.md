@@ -204,7 +204,7 @@ that is `None`.
 | `exercises` | `ExerciseService` facade | DailyPlanning |
 | `lp` | `LpService.relationships` (`UnifiedRelationshipService`) | no mixin — held for method 2's LP walk (`_HUB_CRITICAL_PATH`) |
 | `report` | `ReportRelationshipService` | DailyPlanning (`get_pending_submissions` → `DailyWorkPlan.awaiting_report`, Priority 2.7) |
-| `calendar` | `CalendarService` | Schedule (`event_items_in_range` — the horizon's committed minutes); DailyPlanning and Schedule (`habit_items_for_day` — the habits that recur today and are not done today) |
+| `calendar` | `CalendarService` | Schedule (`event_items_in_range` — the minutes the user's events take of the horizon); DailyPlanning and Schedule (`habit_items_for_day` — the habits that recur today and are not done today) |
 
 `lp` is required at construction and stored, and no mixin method reads it yet. Life-path
 alignment (method 7) is computed from context fields alone. Document a service as read by a

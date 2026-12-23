@@ -1,6 +1,6 @@
 ---
 title: User Architecture — User Model, Auth, Roles, and UserContext
-updated: 2026-12-22
+updated: 2026-12-23
 status: current
 category: architecture
 tags:
@@ -329,7 +329,9 @@ the workload score and, beside it, two flags. `is_overwhelmed` is true when the 
 cap, 1.0, at both depths. `is_blocked` is true when `blocked_knowledge_uids` is not empty; that
 property reads `ku_prerequisites`, which the rich build alone writes, so the flag is `False` on a
 standard context whatever the graph holds. A flag set by hand on a context is overwritten by the
-build.
+build. The score counts items against the day; it takes no minutes from the time the
+schedule-aware recommendations offer, which is what the calendar's events leave of the day
+([USER_CONTEXT_INTELLIGENCE.md](../intelligence/USER_CONTEXT_INTELLIGENCE.md)).
 
 | Method | What it populates | Path |
 |--------|-------------------|------|

@@ -8,7 +8,9 @@ preference", so it falls through to the clock — through ``TimeOfDay.from_hour`
 hour↔slot mapping. The scorer then has a verdict for every slot ``TimeOfDay`` has.
 
 The free time the recommendations are ranked against comes from the calendar: the
-user's events in the horizon take the minutes they overlap it, an overlap counted once.
+user's events in the horizon take the minutes they overlap it, an overlap counted once,
+and what is left is capped at the day's minutes. The workload score takes none of it: a
+user whose score is at its cap is still offered the task and the habit that fit.
 
 The energy a candidate is matched against is a guess from the user's workload score:
 "low" above 0.7, "medium" otherwise.
@@ -19,7 +21,9 @@ from datetime import date, datetime, time, timedelta
 import pytest
 import time_machine
 
-from core.models.enums.entity_enums import EntityStatus
+from core.models.context_types import ScheduleAwareRecommendation
+from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.models.enums.habit_enums import CompletionStatus
 from core.models.enums.scheduling_enums import TimeOfDay
 from core.models.event.calendar_models import CalendarItem, CalendarItemType
 from core.services.user.intelligence.schedule_intelligence import ScheduleIntelligenceMixin
@@ -31,11 +35,18 @@ DAY = date(2026, 10, 8)
 
 
 class _Calendar:
-    """The one calendar read the schedule mixin makes, answering with fixed events."""
+    """The calendar reads the schedule mixin makes: fixed events, and the habits ``pending``
+    today (each recurs on the day and is not done on it)."""
 
-    def __init__(self, events: list[CalendarItem] | None = None, fails: bool = False) -> None:
+    def __init__(
+        self,
+        events: list[CalendarItem] | None = None,
+        fails: bool = False,
+        pending: tuple[str, ...] = (),
+    ) -> None:
         self.events = events or []
         self.fails = fails
+        self.pending = pending
         self.asked: list[tuple[str, date, date]] = []
 
     async def event_items_in_range(
@@ -45,6 +56,26 @@ class _Calendar:
         if self.fails:
             return Result.fail(Errors.database("read", "the calendar is down"))
         return Result.ok(self.events)
+
+    async def habit_items_for_day(self, _user_uid: str, day: date) -> Result[list[CalendarItem]]:
+        start = datetime.combine(day, time(9))
+        return Result.ok(
+            [
+                CalendarItem(
+                    uid=f"habit-{uid}",
+                    source_uid=uid,
+                    item_type=CalendarItemType.HABIT,
+                    title=uid,
+                    start_time=start,
+                    end_time=start + timedelta(minutes=15),
+                    occurrence_data={
+                        "date": day.isoformat(),
+                        "status": CompletionStatus.PENDING.value,
+                    },
+                )
+                for uid in self.pending
+            ]
+        )
 
 
 class _Schedule(ScheduleIntelligenceMixin):
@@ -173,9 +204,12 @@ class TestTheRecommendationCarriesTheSlot:
 class TestTheFreeTimeComesFromTheCalendar:
     """The horizon is 9:00-13:00; the daily budget is set high so it never caps."""
 
-    async def _available(self, calendar: _Calendar) -> Result[int]:
+    async def _available(
+        self, calendar: _Calendar, workload: float = 0.0, daily_minutes: int = 1000
+    ) -> Result[int]:
         context = RichUserContext(user_uid="user_test")
-        context.available_minutes_daily = 1000
+        context.available_minutes_daily = daily_minutes
+        context.current_workload_score = workload
         with _at(9):
             return await _Schedule(context, calendar)._calculate_available_minutes(4)
 
@@ -231,3 +265,120 @@ class TestTheFreeTimeComesFromTheCalendar:
             recommendations = await schedule.get_schedule_aware_recommendations()
 
         assert recommendations.is_error
+
+    @pytest.mark.parametrize("workload", [0.0, 0.25, 0.9, 1.0])
+    @pytest.mark.asyncio
+    async def test_the_workload_score_takes_no_minutes(self, workload: float) -> None:
+        available = await self._available(_Calendar([_event(10, 90)]), workload=workload)
+
+        assert available.value == 240 - 90
+
+    @pytest.mark.parametrize(
+        ("daily_minutes", "events", "free"),
+        [
+            (60, [], 60),  # the day's minutes cap the horizon
+            (60, [_event(9.5, 180)], 60),  # 60 of the horizon are left: the cap is met
+            (60, [_event(9.5, 190)], 50),  # the events leave less than the day's minutes
+            (10, [], 10),
+            (0, [], 0),
+        ],
+        ids=["capped", "exactly-the-cap", "under-the-cap", "ten-minute-day", "no-minutes"],
+    )
+    @pytest.mark.asyncio
+    async def test_what_the_events_leave_is_capped_at_the_days_minutes(
+        self, daily_minutes: int, events: list[CalendarItem], free: int
+    ) -> None:
+        available = await self._available(
+            _Calendar(events), workload=1.0, daily_minutes=daily_minutes
+        )
+
+        assert available.value == free
+
+    @pytest.mark.asyncio
+    async def test_events_filling_the_horizon_leave_nothing(self) -> None:
+        # 8:00-14:00 covers 9:00-13:00 and more: the answer is never below zero.
+        assert (await self._available(_Calendar([_event(8, 360)]))).value == 0
+
+
+def _full_day(
+    *,
+    daily_minutes: int = 60,
+    tasks: int = 0,
+    due_today: int = 0,
+    habits: int = 0,
+    events: list[CalendarItem] | None = None,
+) -> _Schedule:
+    """A user's day, the score and the flag derived as the builder's last step derives them.
+
+    Every habit is daily and pending today; an event counts in the score as one of today's.
+    """
+    task_uids = [f"task.test.{n}" for n in range(tasks)]
+    habit_uids = [f"habit.test.{n}" for n in range(habits)]
+    context = RichUserContext(
+        user_uid="user_test",
+        active_task_uids=task_uids,
+        today_task_uids=task_uids[:due_today],
+        today_event_uids=[event.source_uid for event in events or []],
+        active_habit_uids=list(habit_uids),
+        daily_habits=list(habit_uids),
+        available_minutes_daily=daily_minutes,
+    )
+    context.current_workload_score = context.calculate_current_workload()
+    context.is_overwhelmed = context.current_workload_score >= 1.0
+    return _Schedule(context, _Calendar(events, pending=tuple(habit_uids)))
+
+
+async def _offered(schedule: _Schedule) -> list[ScheduleAwareRecommendation]:
+    """Every recommendation at nine, the horizon running to five."""
+    with _at(9):
+        answered = await schedule.get_schedule_aware_recommendations(max_recommendations=50)
+    assert answered.is_ok, answered
+    return answered.value
+
+
+def _fits(recommendations: list[ScheduleAwareRecommendation], kind: EntityType) -> list[bool]:
+    return [rec.fits_available_time for rec in recommendations if rec.entity_type == kind.value]
+
+
+class TestAFullDayStillOffersWhatFits:
+    """A score at its cap recommends rest; it does not take the time the day has."""
+
+    @pytest.mark.asyncio
+    async def test_four_daily_habits_on_a_sixty_minute_day_fit(self) -> None:
+        schedule = _full_day(habits=4)
+        assert schedule.context.current_workload_score == 1.0
+
+        offered = await _offered(schedule)
+
+        assert _fits(offered, EntityType.HABIT) == [True, True, True]
+        assert offered[0].recommendation_type == "rest"
+
+    @pytest.mark.asyncio
+    async def test_four_open_tasks_on_a_sixty_minute_day_leave_the_two_due_today_fitting(
+        self,
+    ) -> None:
+        schedule = _full_day(tasks=4, due_today=2)
+        assert schedule.context.current_workload_score == 1.0
+
+        offered = await _offered(schedule)
+
+        assert _fits(offered, EntityType.TASK) == [True, True]
+        assert offered[0].recommendation_type == "rest"
+
+    @pytest.mark.asyncio
+    async def test_a_day_shorter_than_a_habit_still_says_the_habit_is_too_long(self) -> None:
+        schedule = _full_day(daily_minutes=10, habits=1)
+        assert schedule.context.current_workload_score == 1.0
+
+        assert _fits(await _offered(schedule), EntityType.HABIT) == [False]
+
+    @pytest.mark.asyncio
+    async def test_events_that_leave_twenty_minutes_fit_a_habit_and_not_a_task(self) -> None:
+        # 9:20-17:00 leaves 9:00-9:20 of the horizon, under the day's 60 minutes.
+        schedule = _full_day(tasks=1, due_today=1, habits=1, events=[_event(9 + 1 / 3, 460)])
+        assert schedule.context.current_workload_score == 0.75
+
+        offered = await _offered(schedule)
+
+        assert _fits(offered, EntityType.HABIT) == [True]
+        assert _fits(offered, EntityType.TASK) == [False]

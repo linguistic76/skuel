@@ -241,7 +241,7 @@ async def test_the_model_is_handed_an_alert_line_for_each_flag(env: Env, name: s
     if name in BLOCKED:
         expected.append("Blocked by prerequisites")
     if name in OVERWHELMED:
-        expected.append("Workload overwhelming")
+        expected.append("Workload at daily capacity")
     assert f"Current Workload: {SCORE[name]:.0%}" in block
     assert _alert_lines(block) == expected
 

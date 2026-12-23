@@ -181,6 +181,10 @@ entity's title from the rich context (`rich_entity_titles`), or its uid when the
   first three of their candidates that are pending, and a user with no at-risk and no daily
   habit costs no habit read. A failed calendar read, either one, is the one error it answers
   with. Habits take no time in the horizon: they are candidates it recommends.
+- The free minutes (`_calculate_available_minutes`) are the horizon less the events' minutes,
+  capped at `context.available_minutes_daily`; each task and habit carries whether it fits them
+  (`fits_available_time`). The workload score takes no minutes: at 0.9 or more it adds the
+  `rest` recommendation, and above 0.7 the energy guess is "low".
 - It always reaches a strict accessor, so it needs a rich context.
 - The time slot is a `TimeOfDay`: `context.preferred_time` when it is a stated slot, else the
   clock's hour through `TimeOfDay.from_hour` (`ANYTIME`, the default, means no preference). The

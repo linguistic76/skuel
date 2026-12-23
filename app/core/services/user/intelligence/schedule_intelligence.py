@@ -177,11 +177,11 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
 
         The horizon starts now on the wall clock. The user's events in it — every
         priority, none cancelled, completed or failed, read from the calendar — take the
-        minutes they overlap it, overlapping events counted once; the workload score takes its share of the
-        horizon. The score counts the user's daily habits beside their active tasks and
-        today's events, so a daily habit takes its share here, although the habits this
-        method recommends are drawn from the same list. A failed calendar read fails the
-        answer.
+        minutes they overlap it, overlapping events counted once. What they leave is
+        capped at the day's minutes (``available_minutes_daily``). The workload score
+        takes none: it counts items, the tasks and habits this method offers among
+        them, and its part here is the rest recommendation and the energy guess. A
+        failed calendar read fails the answer.
         """
         total_minutes = time_horizon_hours * 60
         start = wall_clock_in(current_zone())
@@ -194,9 +194,7 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
             return Result.fail(events)
         event_minutes = _minutes_taken(events.value, start, end)
 
-        committed_minutes = int(total_minutes * self.context.current_workload_score)
-
-        available = total_minutes - event_minutes - committed_minutes
+        available = total_minutes - event_minutes
         return Result.ok(max(0, min(available, self.context.available_minutes_daily)))
 
     async def _pending_habits_for_schedule(self) -> Result[frozenset[str]]:

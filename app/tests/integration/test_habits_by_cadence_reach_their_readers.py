@@ -7,8 +7,8 @@ daily, weekdays or weekends), ``weekly_habits`` (weekly or every two weeks) and
 ``keystone_habits`` (marked as an identity habit). Each test reads a context the builder
 made, at the standard depth and at the rich one, over habits created at the real door, or
 a reader of the lists: the workload score and the capacity warning's count, the dashboard's
-counts, a prioritised habit's keystone mark, the daily plan's fourth slot and the schedule's
-daily items.
+counts, a prioritised habit's keystone mark, the daily plan's fourth slot, the schedule's
+daily items and the minutes the schedule has for them.
 
 The module stands on one Wednesday at noon, on which the habits are created: the two
 readers that offer a habit for today offer it only when it recurs on the day and is not
@@ -29,7 +29,7 @@ The learner's habits (every one active unless it says otherwise):
     another user's   (daily, marked)   -> nothing: it is not this learner's
 
 The learner's day is the default 60 minutes, so its four daily habits fill it:
-4 / (60 // 15).
+4 / (60 // 15). The score at its cap takes none of those minutes from the schedule.
 
 The app runs bootstrapped over its own graph (``tests/integration/_activity_link_rig.py``).
 """
@@ -337,3 +337,25 @@ async def test_the_schedule_recommends_the_first_three_daily_habits(env: Env) ->
         uid for uid in context.daily_habits if uid != env.uids["weekends"]
     ]
     assert {rec.rationale for rec in habits} == {"Maintain your 0-day streak"}
+
+
+async def test_the_day_the_habits_fill_still_has_its_minutes_for_them(env: Env) -> None:
+    """Four daily habits put the score at its cap, and the schedule recommends rest; the
+    score takes none of the day's 60 minutes, so each habit it offers fits them."""
+    context = await _rich(env)
+    assert context.current_workload_score == 1.0
+    intelligence = env.services.context_intelligence.create(context)
+
+    free = await intelligence._calculate_available_minutes(8)
+    recommendations = await intelligence.get_schedule_aware_recommendations(max_recommendations=50)
+    card = await env.client.get("/insights/hub/right-now")
+
+    assert free.is_ok and free.value == 60
+    assert recommendations.is_ok, recommendations
+    assert recommendations.value[0].recommendation_type == "rest"
+    habits = [rec for rec in recommendations.value if rec.entity_type == EntityType.HABIT.value]
+    assert [rec.fits_available_time for rec in habits] == [True, True, True]
+    assert card.status_code == 200, card.text
+    assert "Take a Break" in card.text
+    assert card.text.count("fits your time") == 3
+    assert "longer than the time you have" not in card.text
