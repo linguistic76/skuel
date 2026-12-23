@@ -37,12 +37,14 @@ from core.constants import QueryLimit
 from core.models.enums import EntityStatus, PrincipleStrength, SubstanceBand
 from core.models.enums.entity_enums import NO_CATEGORY_LABEL
 from core.models.goal.pace import goal_at_risk
+from core.models.habit.adherence import inception_day
 from core.models.type_hints import UserUID
 from core.ports.query_types import (
     CurriculumFocus,
     CurriculumProgressMetrics,
     PsEngagementCountsRow,
 )
+from core.services.analytics.period import local_day, on_a_day_in, standing_in_period
 from core.services.knowledge.user_substance import (
     SUBSTANCE_ACTIVITY_TYPES,
     channel_maps_from_rows,
@@ -54,7 +56,6 @@ from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import get_current_substance, get_theme_count
 from core.utils.timestamp_helpers import (
     as_stored_clock,
-    day_of,
     local_day_bounds,
     today_in,
     wall_clock_in,
@@ -62,8 +63,12 @@ from core.utils.timestamp_helpers import (
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
+    from core.models.event.event import Event
+    from core.models.goal.goal import Goal
+    from core.models.habit.habit import Habit
     from core.models.pathways.learning_path import LearningPath
     from core.models.pathways.path_step import PathStep
+    from core.models.principle.principle import Principle
     from core.models.task.task import Task
     from core.ports.cross_domain_protocols import CrossDomainBackendOperations
     from core.ports.query_types import JournalEntryRow
@@ -150,17 +155,26 @@ class AnalyticsMetricsService:
         self.cross_domain_backend = cross_domain_backend
 
     # ========================================================================
-    # TASKS METRICS
+    # LAYER 1: THE SIX ACTIVITY TYPES, IN A PERIOD
     # ========================================================================
+    #
+    # Each function reads every thing of its type the user owns (the facade's
+    # whole-set read) and keeps the ones in the period. What "in the period"
+    # means is ``core.services.analytics.period``; a function names its type's
+    # dates and predicates where it calls ``standing_in_period``.
 
     async def calculate_task_metrics(
         self, user_uid: UserUID, start_date: date, end_date: date
     ) -> Result[dict[str, Any]]:
         """
-        Calculate statistical metrics for tasks.
+        Task metrics for a period.
 
-        Refactoring:
-        Uses unified query pattern with Cypher-level filtering.
+        A task's life runs from its ``scheduled_date`` (else its ``due_date``) to
+        its ``completion_date``. ``total_count`` counts the tasks in the period.
+        ``completed_count``, ``completion_rate`` (its percent of the total) and
+        ``avg_completion_time_days`` are about the tasks completed in the period.
+        ``in_progress_count``, ``pending_count`` and ``overdue_count`` read each
+        counted task's status as it stands now.
         """
         if not self.tasks:
             return Result.fail(
@@ -169,56 +183,45 @@ class AnalyticsMetricsService:
                 )
             )
 
-        # Use unified API for Cypher-level filtering
-        tasks_result = await self.tasks.get_user_items_in_range(
-            user_uid=user_uid,
-            start_date=start_date,
-            end_date=end_date,
-            include_completed=True,  # Include all statuses for reporting
-        )
-
+        tasks_result = await self.tasks.get_user_tasks(user_uid)
         if tasks_result.is_error:
             return Result.fail(tasks_result)
 
-        if not tasks_result.value:
-            return Result.ok(
-                {
-                    "total_count": 0,
-                    "completed_count": 0,
-                    "in_progress_count": 0,
-                    "pending_count": 0,
-                    "overdue_count": 0,
-                    "completion_rate": 0.0,
-                    "priority_distribution": {},
-                }
+        tasks: list[Task] = []
+        completed_here: list[Task] = []
+        for task in tasks_result.value:
+            standing = standing_in_period(
+                start=task.scheduled_date,
+                planned_end=task.due_date,
+                finished=task.is_completed,
+                finished_on=task.completion_date,
+                in_play=not task.status.is_terminal(),
+                period_start=start_date,
+                period_end=end_date,
             )
+            if standing.in_period:
+                tasks.append(task)
+            if standing.finished_in_period:
+                completed_here.append(task)
 
-        tasks = tasks_result.value
-
-        # Calculate metrics
         total = len(tasks)
-        completed = sum(1 for t in tasks if t.status == EntityStatus.COMPLETED)
+        completed = len(completed_here)
         in_progress = sum(1 for t in tasks if t.status == EntityStatus.ACTIVE)
         pending = sum(1 for t in tasks if t.status.is_pending())
         overdue = sum(1 for t in tasks if self._is_overdue(t))
 
         completion_rate = (completed / total * 100) if total > 0 else 0.0
 
-        # Priority distribution
         priority_dist: dict[str, int] = dict(Counter(task.priority or "medium" for task in tasks))
 
-        # Average completion time (for completed tasks with dates). The field is
-        # ``completion_date`` — ``task.completed_at`` is a name no model has ever
-        # carried, so this raised AttributeError for every user holding a completed
-        # task. It is a ``date`` against a ``datetime`` ``created_at``: the day
-        # the task was created on, in the current zone.
+        # ``completion_date`` is a day and ``created_at`` an instant: the span is
+        # counted from the day the task was created on in the user's zone.
         zone = current_zone()
-        completion_times = []
-        for task in tasks:
-            if task.status == EntityStatus.COMPLETED and task.created_at and task.completion_date:
-                delta = (task.completion_date - day_of(task.created_at, zone)).days
-                completion_times.append(delta)
-
+        completion_times = [
+            (task.completion_date - created_on).days
+            for task in completed_here
+            if task.completion_date and (created_on := local_day(task.created_at, zone))
+        ]
         avg_completion_time = (
             sum(completion_times) / len(completion_times) if completion_times else 0
         )
@@ -236,21 +239,24 @@ class AnalyticsMetricsService:
             }
         )
 
-    # ========================================================================
-    # HABITS METRICS
-    # ========================================================================
-
     async def calculate_habit_metrics(
         self, user_uid: UserUID, start_date: date, end_date: date
     ) -> Result[dict[str, Any]]:
         """
-        Calculate statistical metrics for habits.
+        Habit metrics for a period.
 
-        Habits don't use date filtering (ongoing practices). ``completion_rate``
-        and ``consistency_rate`` are the mean adherence of the active habits that
-        have a rate, in percent — each derived now from its completions in the
-        trailing window (``HabitsService.get_adherence_rates``), never read off
-        the node; 0.0 when none has one yet, as for a user with no habits.
+        A habit begins the day ``core.models.habit.adherence.inception_day`` says:
+        its ``started_at``, else the day it was made. Every figure is about the
+        habits in play that have begun by the period's last day; a habit completed
+        or set aside is in none. ``total_active`` counts the ones
+        whose status is active (``Habit.is_active``): a paused habit has its
+        streaks and its adherence here and is not counted as active.
+        ``started_count`` counts the ones that began in the period.
+
+        ``completion_rate`` and ``consistency_rate`` are the mean adherence of the
+        habits that have a rate, in percent, each derived now from its completions
+        in the trailing window (``HabitsService.get_adherence_rates``); 0.0 when
+        none has one yet, as for a user with no habits.
         """
         if not self.habits:
             return Result.fail(
@@ -258,34 +264,35 @@ class AnalyticsMetricsService:
                     message="Habits service not available", operation="calculate_habit_metrics"
                 )
             )
-        # Use unified API - dates ignored for habits
-        habits_result = await self.habits.get_user_items_in_range(
-            user_uid=user_uid,
-            start_date=start_date,
-            end_date=end_date,
-            include_completed=False,  # Exclude archived habits
-        )
 
+        habits_result = await self.habits.get_user_habits(user_uid)
         if habits_result.is_error:
             return Result.fail(habits_result)
 
-        if not habits_result.value:
-            return Result.ok(
-                {
-                    "total_active": 0,
-                    "completion_rate": 0.0,
-                    "current_streaks": {},
-                    "best_streaks": {},
-                    "consistency_rate": 0.0,
-                }
+        zone = current_zone()
+        habits: list[Habit] = []
+        started_here = 0
+        for habit in habits_result.value:
+            standing = standing_in_period(
+                start=inception_day(habit.started_at, habit.created_at, zone),
+                planned_end=None,
+                finished=False,
+                finished_on=None,
+                in_play=not habit.status.is_terminal(),
+                period_start=start_date,
+                period_end=end_date,
             )
+            if standing.in_period:
+                habits.append(habit)
+            if standing.begun_in_period:
+                started_here += 1
 
-        habits = habits_result.value
-
-        rates_result = await self.habits.get_adherence_rates(habits)
-        if rates_result.is_error:
-            return Result.fail(rates_result)
-        completion_rates = list(rates_result.value.values())
+        completion_rates: list[float] = []
+        if habits:
+            rates_result = await self.habits.get_adherence_rates(habits)
+            if rates_result.is_error:
+                return Result.fail(rates_result)
+            completion_rates = list(rates_result.value.values())
 
         current_streaks = {}
         best_streaks = {}
@@ -297,7 +304,8 @@ class AnalyticsMetricsService:
 
         return Result.ok(
             {
-                "total_active": len(habits),
+                "total_active": sum(1 for habit in habits if habit.is_active),
+                "started_count": started_here,
                 "completion_rate": round(avg_completion * 100, 1),
                 "current_streaks": current_streaks,
                 "best_streaks": best_streaks,
@@ -305,36 +313,28 @@ class AnalyticsMetricsService:
             }
         )
 
-    # ========================================================================
-    # GOALS METRICS
-    # ========================================================================
-
     async def calculate_goal_metrics(
         self, user_uid: UserUID, start_date: date, end_date: date
     ) -> Result[dict[str, Any]]:
         """
         Goal metrics for a period: how many goals, their progress, their pace.
 
-        The goals are the ones whose target date falls in the period and that are
-        not finished (``GoalsService.get_user_items_in_range``: completed and
-        cancelled goals are left out, and a goal with no target date is in no
-        period). ``total_active`` counts them, whatever their status. Each figure
-        about them reads the goal:
+        A goal's life runs from its ``start_date`` (else its ``target_date``) to
+        its ``achieved_date``. The figures about the goals in the period that are
+        in play read each goal as it stands now:
 
+        - ``total_active``: the ones whose status is active (``Goal.is_active``).
+          A paused or draft goal is in the three figures below and is not counted
+          as active.
         - ``avg_progress_percentage``: the mean of ``Goal.calculate_progress()``,
           as a percent from 0 to 100.
-        - ``at_risk_count``: the goals still pursued that are behind the share of
-          their time already used, or past their target date, as of today in the
-          user's zone (``core.models.goal.pace.goal_at_risk``).
-        - ``on_track_count``: the goals still pursued that are not at risk.
+        - ``at_risk_count``: the goals behind the share of their time already
+          used, or past their target date, as of today in the user's zone
+          (``core.models.goal.pace.goal_at_risk``).
+        - ``on_track_count``: the goals that are not at risk.
 
-        A paused goal is still pursued. A goal set aside (archived or failed) is
-        counted and averaged and is neither on track nor at risk, so the two
-        counts can sum to less than ``total_active``.
-
-        ``total_completed`` counts the completed goals whose target date falls in
-        the period, and ``completion_rate`` is their percent of those and the
-        counted goals together.
+        ``total_completed`` counts the goals achieved in the period, and
+        ``completion_rate`` is their percent of every goal in the period.
         """
         if not self.goals:
             return Result.fail(
@@ -343,17 +343,30 @@ class AnalyticsMetricsService:
                 )
             )
 
-        goals_result = await self.goals.get_user_items_in_range(
-            user_uid=user_uid,
-            start_date=start_date,
-            end_date=end_date,
-            include_completed=False,
-        )
-
+        goals_result = await self.goals.get_user_goals(user_uid)
         if goals_result.is_error:
             return Result.fail(goals_result)
 
-        goals = goals_result.value or []
+        in_period = 0
+        achieved_here = 0
+        goals: list[Goal] = []
+        for goal in goals_result.value:
+            standing = standing_in_period(
+                start=goal.start_date,
+                planned_end=goal.target_date,
+                finished=goal.is_completed,
+                finished_on=goal.achieved_date,
+                in_play=not goal.status.is_terminal(),
+                period_start=start_date,
+                period_end=end_date,
+            )
+            if not standing.in_period:
+                continue
+            in_period += 1
+            if standing.finished_in_period:
+                achieved_here += 1
+            if not goal.status.is_terminal():
+                goals.append(goal)
 
         today = today_in(current_zone())
         on_track = 0
@@ -363,37 +376,18 @@ class AnalyticsMetricsService:
         for goal in goals:
             progress = goal.calculate_progress()  # a fraction, 0 to 1
             progress_values.append(progress)
-            if goal.is_set_aside:
-                continue
             if goal_at_risk(progress, goal.start_date, goal.target_date, today):
                 at_risk += 1
             else:
                 on_track += 1
 
         avg_progress = sum(progress_values) / len(progress_values) if progress_values else 0.0
-
-        # The same period with the finished goals in it, for the completed ones.
-        completed_goals_result = await self.goals.get_user_items_in_range(
-            user_uid=user_uid,
-            start_date=start_date,
-            end_date=end_date,
-            include_completed=True,
-        )
-
-        if completed_goals_result.is_error:
-            return Result.fail(completed_goals_result)
-
-        completed_count = sum(
-            1 for g in (completed_goals_result.value or []) if g.status == EntityStatus.COMPLETED
-        )
-
-        total_goals = len(goals) + completed_count
-        completion_rate = (completed_count / total_goals) if total_goals > 0 else 0.0
+        completion_rate = (achieved_here / in_period) if in_period > 0 else 0.0
 
         return Result.ok(
             {
-                "total_active": len(goals),
-                "total_completed": completed_count,
+                "total_active": sum(1 for goal in goals if goal.is_active),
+                "total_completed": achieved_here,
                 "on_track_count": on_track,
                 "at_risk_count": at_risk,
                 "avg_progress_percentage": round(avg_progress * 100, 1),
@@ -401,18 +395,16 @@ class AnalyticsMetricsService:
             }
         )
 
-    # ========================================================================
-    # EVENTS METRICS
-    # ========================================================================
-
     async def calculate_event_metrics(
         self, user_uid: UserUID, start_date: date, end_date: date
     ) -> Result[dict[str, Any]]:
         """
-        Calculate statistical metrics for events.
+        Event metrics for a period: the events dated in it, whatever their status.
 
-        Refactoring:
-        Uses unified query pattern with Cypher-level filtering.
+        ``upcoming_count`` counts the ones still to happen: starting after now on
+        the user's clock, and neither completed nor cancelled.
+        ``total_hours_scheduled`` adds each event's ``duration_minutes``, or the
+        time between its start and its end when it stores no duration.
         """
         if not self.events:
             return Result.fail(
@@ -421,62 +413,33 @@ class AnalyticsMetricsService:
                 )
             )
 
-        # Use unified API for Cypher-level filtering
-        events_result = await self.events.get_user_items_in_range(
-            user_uid=user_uid,
-            start_date=start_date,
-            end_date=end_date,
-            include_completed=True,  # Include all statuses for reporting
-        )
-
+        events_result = await self.events.get_user_events(user_uid)
         if events_result.is_error:
             return Result.fail(events_result)
 
-        if not events_result.value:
-            return Result.ok(
-                {
-                    "total_count": 0,
-                    "upcoming_count": 0,
-                    "completed_count": 0,
-                    "cancelled_count": 0,
-                    "total_hours_scheduled": 0.0,
-                    "events_by_type": {},
-                }
-            )
-
-        events = events_result.value
-
-        # Calculate metrics
+        events = [
+            event
+            for event in events_result.value
+            if on_a_day_in(event.event_date, start_date, end_date)
+        ]
 
         total = len(events)
         completed = sum(1 for e in events if e.status == EntityStatus.COMPLETED)
         cancelled = sum(1 for e in events if e.status == EntityStatus.CANCELLED)
 
-        # ``start_time`` is a ``time``, so the ``e.start_time > datetime.now()`` this
-        # replaces raised TypeError for every user holding at least one event.
-        # ``start_datetime()`` is the model's own combiner and returns None when the
-        # event carries no date/time; ``duration_minutes`` is likewise optional, and
-        # dividing None raised in the same loop.
-        #
-        # The terminal-status guard mirrors ``Event.is_upcoming()`` ("still to happen:
-        # not completed, not cancelled") — without it a future-dated completed or
-        # cancelled event counts in BOTH `upcoming` and its own figure, and analytics
-        # disagrees with the event views. Only the status half is borrowed:
-        # ``is_upcoming()`` delegates to ``is_past()``, which compares whole dates and
-        # treats an undated event as not-past, so calling it here would count this
-        # morning's event and every unscheduled one as upcoming.
-        # An event's start is a wall time on the user's calendar, so "upcoming" is
-        # measured against the wall clock in the user's zone.
+        # The status half of ``Event.is_upcoming()`` only: its date half compares
+        # whole days, which would count an event that started this morning. An
+        # event's start is a wall time on the user's calendar, so it is measured
+        # against the wall clock in the user's zone.
         now = wall_clock_in(current_zone())
         upcoming = 0
-        total_hours = 0.0
+        total_minutes = 0.0
         for event in events:
             start = event.start_datetime()
             if start is not None and start > now and not event.status.is_terminal():
                 upcoming += 1
-            total_hours += (event.duration_minutes or 0) / 60.0
+            total_minutes += self._scheduled_minutes(event)
 
-        # Events by type
         events_by_type: dict[str, int] = dict(
             Counter(event.event_type or "unknown" for event in events)
         )
@@ -487,24 +450,26 @@ class AnalyticsMetricsService:
                 "upcoming_count": upcoming,
                 "completed_count": completed,
                 "cancelled_count": cancelled,
-                "total_hours_scheduled": round(total_hours, 1),
+                "total_hours_scheduled": round(total_minutes / 60.0, 1),
                 "events_by_type": events_by_type,
             }
         )
-
-    # ========================================================================
-    # CHOICES METRICS
-    # ========================================================================
 
     async def calculate_choice_metrics(
         self, user_uid: UserUID, start_date: date, end_date: date
     ) -> Result[dict[str, Any]]:
         """
-        Calculate statistical metrics for choices.
+        Choice metrics for a period.
 
-        Refactoring:
-        Uses unified query pattern with Cypher-level filtering.
-        Note: Choices don't use date filtering (decision points in time).
+        A choice's life runs from the day it was made to the day it was decided
+        (``Choice.is_decided``: its ``decided_at``, else the ``completed_at`` of a
+        choice closed without a recorded decision). ``total_choices`` and
+        ``choices_by_domain`` count the choices in the period.
+
+        ``decided_count`` counts the choices decided in the period.
+        ``decision_quality_avg`` is the mean of
+        ``Choice.get_decision_quality_score()`` over them, and ``None`` when
+        there is none: no decision is no measurement, not a quality of 0.0.
         """
         if not self.choices:
             return Result.fail(
@@ -513,72 +478,55 @@ class AnalyticsMetricsService:
                 )
             )
 
-        # Use unified API - dates ignored for choices
-        choices_result = await self.choices.get_user_items_in_range(
-            user_uid=user_uid,
-            start_date=start_date,
-            end_date=end_date,
-            include_completed=True,  # Include all statuses for reporting
-        )
-
+        choices_result = await self.choices.get_user_choices(user_uid)
         if choices_result.is_error:
             return Result.fail(choices_result)
 
-        if not choices_result.value:
-            return Result.ok(
-                {
-                    "total_choices": 0,
-                    "choices_by_domain": {},
-                    "decision_quality_avg": 0.0,
-                    "choices_reviewed_count": 0,
-                }
-            )
-
-        choices = choices_result.value  # Extract list from Result
-
-        # Calculate metrics
+        zone = current_zone()
+        total = 0
         choices_by_domain: dict[str, int] = {}
         quality_scores: list[float] = []
-        reviewed_count = 0
-
-        for choice in choices:
-            # Group by domain
+        for choice in choices_result.value:
+            standing = standing_in_period(
+                start=local_day(choice.created_at, zone),
+                planned_end=local_day(choice.decision_deadline, zone),
+                finished=choice.is_decided(),
+                finished_on=local_day(choice.decided_at or choice.completed_at, zone),
+                in_play=not choice.status.is_terminal(),
+                period_start=start_date,
+                period_end=end_date,
+            )
+            if not standing.in_period:
+                continue
+            total += 1
             domain = choice.domain.value if choice.domain else NO_CATEGORY_LABEL
             choices_by_domain[domain] = choices_by_domain.get(domain, 0) + 1
-
-            # Track quality if available
-            quality = getattr(choice, "quality_score", None)
-            if quality is not None:
-                quality_scores.append(quality)
-
-            # Count reviewed
-            if getattr(choice, "reviewed", False):
-                reviewed_count += 1
-
-        avg_quality = sum(quality_scores) / len(quality_scores) if quality_scores else 0.0
+            if standing.finished_in_period:
+                quality_scores.append(choice.get_decision_quality_score())
 
         return Result.ok(
             {
-                "total_choices": len(choices),
+                "total_choices": total,
+                "decided_count": len(quality_scores),
                 "choices_by_domain": choices_by_domain,
-                "decision_quality_avg": round(avg_quality, 2),
-                "choices_reviewed_count": reviewed_count,
+                "decision_quality_avg": (
+                    round(sum(quality_scores) / len(quality_scores), 2) if quality_scores else None
+                ),
             }
         )
-
-    # ========================================================================
-    # PRINCIPLES METRICS (NEW!)
-    # ========================================================================
 
     async def calculate_principle_metrics(
         self, user_uid: UserUID, start_date: date, end_date: date
     ) -> Result[dict[str, Any]]:
         """
-        Calculate statistical metrics for principles.
+        Principle metrics for a period.
 
-        Refactoring:
-        Uses unified query pattern with Cypher-level filtering.
-        Note: Principles are timeless values (no date filtering).
+        A principle's life begins on its ``adopted_date``, else the day it was
+        made, and has no end: it is not a thing that gets finished. Every figure
+        is about the principles in the period, and an archived one is in none.
+        ``active_principles`` counts the ones in play, a paused principle among
+        them, so it equals ``total_principles``. ``adopted_count`` counts the ones
+        whose life begins in the period.
         """
         if not self.principles:
             return Result.fail(
@@ -588,61 +536,54 @@ class AnalyticsMetricsService:
                 )
             )
 
-        # Use unified API - dates ignored for principles
-        principles_result = await self.principles.get_user_items_in_range(
-            user_uid=user_uid,
-            start_date=start_date,
-            end_date=end_date,
-            include_completed=True,  # No status filtering for principles
-        )
-
+        principles_result = await self.principles.get_user_principles(user_uid)
         if principles_result.is_error:
             return Result.fail(principles_result)
 
-        if not principles_result.value:
-            return Result.ok(
-                {
-                    "total_principles": 0,
-                    "active_principles": 0,
-                    "avg_strength": 0.0,
-                    "principles_by_category": {},
-                    "alignment_score": 0.0,
-                }
+        zone = current_zone()
+        principles: list[Principle] = []
+        adopted_here = 0
+        for principle in principles_result.value:
+            standing = standing_in_period(
+                start=principle.adopted_date or local_day(principle.created_at, zone),
+                planned_end=None,
+                finished=False,
+                finished_on=None,
+                in_play=not principle.status.is_terminal(),
+                period_start=start_date,
+                period_end=end_date,
             )
+            if standing.in_period:
+                principles.append(principle)
+            if standing.begun_in_period:
+                adopted_here += 1
 
-        principles = principles_result.value
-
-        # Calculate metrics
         total = len(principles)
         active = sum(1 for p in principles if not p.status.is_terminal())
 
-        # Strength analysis. ``strength`` is a PrincipleStrength (or None), never a
-        # number — the ``getattr(p, "strength", 0.5)`` this replaces returned the enum
-        # itself, so ``sum()`` raised TypeError for every user holding at least one
-        # principle. ``rank()`` is the enum's own aggregate-stats accessor (CORE=5 …
-        # EXPLORING=1); dividing by CORE's rank puts avg_strength on the 0-1 scale that
-        # alignment_score's ``* 100`` and its ``< 70`` readers already assume.
-        # ``from_value`` maps a missing/unknown strength to MODERATE.
+        # ``strength`` is a PrincipleStrength or None. ``rank()`` runs from 1
+        # (EXPLORING) to CORE's 5; dividing by CORE's rank puts ``avg_strength`` on
+        # the 0-1 scale ``alignment_score`` multiplies into a percent.
+        # ``from_value`` reads a missing strength as MODERATE.
         strongest_rank = PrincipleStrength.CORE.rank()
         strengths = [
-            PrincipleStrength.from_value(getattr(p, "strength", None)).rank() / strongest_rank
-            for p in principles
+            PrincipleStrength.from_value(p.strength).rank() / strongest_rank for p in principles
         ]
         avg_strength = sum(strengths) / len(strengths) if strengths else 0.0
 
-        # Category distribution
         by_category: dict[str, int] = dict(
             Counter(principle.category or NO_CATEGORY_LABEL for principle in principles)
         )
 
-        # Overall alignment (would need goals/habits to calculate properly)
-        # For now, use average strength as proxy
+        # Average strength stands in for alignment: nothing here reads the goals
+        # and habits a principle guides.
         alignment_score = avg_strength
 
         return Result.ok(
             {
                 "total_principles": total,
                 "active_principles": active,
+                "adopted_count": adopted_here,
                 "avg_strength": round(avg_strength, 2),
                 "principles_by_category": by_category,
                 "alignment_score": round(alignment_score * 100, 1),
@@ -1186,6 +1127,15 @@ class AnalyticsMetricsService:
     # ========================================================================
     # HELPERS
     # ========================================================================
+
+    def _scheduled_minutes(self, event: Event) -> float:
+        """The minutes an event takes: its ``duration_minutes``, else its start to its end."""
+        if event.duration_minutes:
+            return float(event.duration_minutes)
+        start, end = event.start_datetime(), event.end_datetime()
+        if start is None or end is None or end <= start:
+            return 0.0
+        return (end - start).total_seconds() / 60.0
 
     def _is_overdue(self, task: Task) -> bool:
         """Overdue as the task list counts it: past due and not in a terminal status."""

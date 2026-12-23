@@ -37,36 +37,37 @@ START = date(2027, 1, 4)
 END = date(2027, 1, 10)
 
 
-class _NothingInRange:
-    """A domain facade whose range read finds nothing: each metric answers its zeros."""
+class _NothingOwned:
+    """A domain facade whose user owns nothing: each metric answers its zeros. It
+    stands for any of the six facades, so it answers under each one's read."""
 
-    async def get_user_items_in_range(
-        self,
-        user_uid: str,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-        date_field: str | list[str] | None = None,
-    ) -> Result[list[Any]]:  # boundary: any Activity model
+    async def _everything(self, user_uid: str) -> Result[list[Any]]:  # boundary: any Activity model
         return Result.ok([])
 
+    get_user_tasks = _everything
+    get_user_habits = _everything
+    get_user_goals = _everything
+    get_user_events = _everything
+    get_user_choices = _everything
+    get_user_principles = _everything
 
-class _UnreadableRange:
-    """A domain facade whose range read fails."""
 
-    async def get_user_items_in_range(
-        self,
-        user_uid: str,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-        date_field: str | list[str] | None = None,
-    ) -> Result[list[Any]]:  # boundary: any Activity model
-        return Result.fail(Errors.database("get_user_items_in_range", "unreadable"))
+class _Unreadable:
+    """A domain facade whose read fails, under each of the six facades' names."""
+
+    async def _everything(self, user_uid: str) -> Result[list[Any]]:  # boundary: any Activity model
+        return Result.fail(Errors.database("find_all_by", "unreadable"))
+
+    get_user_tasks = _everything
+    get_user_habits = _everything
+    get_user_goals = _everything
+    get_user_events = _everything
+    get_user_choices = _everything
+    get_user_principles = _everything
 
 
 def _service(reports: Path, *, read: object | None = None) -> AnalyticsService:
-    read = read or _NothingInRange()
+    read = read or _NothingOwned()
     service = AnalyticsService(
         tasks_service=read,
         habits_service=read,
@@ -142,7 +143,7 @@ async def test_each_period_wrapper_writes_no_file(domain: AnalyticsDomain, tmp_p
 
 
 async def test_a_report_that_fails_writes_no_file(tmp_path: Path) -> None:
-    service = _service(tmp_path, read=_UnreadableRange())
+    service = _service(tmp_path, read=_Unreadable())
 
     result = await service.generate_report(USER, AnalyticsDomain.TASKS, START, END)
 
@@ -212,7 +213,7 @@ async def test_a_streak_that_is_no_major_milestone_saves_nothing(tmp_path: Path)
 
 @pytest.mark.parametrize("event", [_goal_achieved(), _path_completed(), _streak(7)])
 async def test_a_milestone_whose_report_fails_saves_nothing(event: object, tmp_path: Path) -> None:
-    service = _service(tmp_path, read=_UnreadableRange())
+    service = _service(tmp_path, read=_Unreadable())
 
     await _handle(service, event)
 

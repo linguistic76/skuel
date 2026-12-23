@@ -15,8 +15,15 @@ first-party trees and holds the set of such calls to ``PAGE_READS``: a new bare 
 (``find_all_by`` for a whole set) or listed here with what bounds it, and an entry
 whose call is gone fails until it is removed.
 
+The Analytics page's figures — a service's dated range read
+(``get_user_items_in_range``) is a page of 100 through a door of its own, which this
+census does not walk. The six Analytics metric functions count a period's things, so
+they read each facade's whole set and keep the ones in the period; the last test holds
+them off the range read.
+
 See: core/services/whole_set_read.py
      tests/integration/test_whole_set_reads.py (the same reads over 130 real rows)
+     tests/integration/test_analytics_in_the_period.py (the 101st of each type, at the page)
 """
 
 import ast
@@ -193,3 +200,31 @@ class TestBarePageReadCensus:
         gone = set(PAGE_READS) - _bare_page_reads()
 
         assert not gone, f"PAGE_READS lists calls that are not bare page reads: {sorted(gone)}"
+
+
+# ============================================================================
+# The Analytics figures read whole sets
+# ============================================================================
+
+ANALYTICS_METRICS = "core/services/analytics/analytics_metrics_service.py"
+WHOLE_SET_READS = {
+    "get_user_tasks",
+    "get_user_habits",
+    "get_user_goals",
+    "get_user_events",
+    "get_user_choices",
+    "get_user_principles",
+}
+
+
+class TestAnalyticsMetricsReadWholeSets:
+    def test_each_activity_figure_is_counted_from_a_whole_set_and_none_from_a_range_page(self):
+        module = ast.parse((APP / ANALYTICS_METRICS).read_text())
+        called = {
+            node.func.attr
+            for node in ast.walk(module)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+
+        assert called >= WHOLE_SET_READS
+        assert "get_user_items_in_range" not in called

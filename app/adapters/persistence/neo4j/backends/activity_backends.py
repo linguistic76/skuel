@@ -2000,55 +2000,6 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
             return Result.fail(result)
         return Result.ok(cast("PrincipleStats", result.value))
 
-    @safe_backend_operation("get_user_items_in_range")
-    async def get_user_items_in_range(
-        self,
-        user_uid: UserUID,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-    ) -> Result[list[Principle]]:
-        """Get principles adopted within a date range.
-
-        A principle's status lifecycle (ACTIVE / PAUSED / ARCHIVED) has no completed
-        state: here "completed" means a principle no longer held — an archived one.
-
-        Args:
-            user_uid: Owner of the principles.
-            start_date: Lower bound on adopted_date (inclusive).
-            end_date: Upper bound on adopted_date (inclusive).
-            include_completed: When True, archived principles are included.
-
-        Returns:
-            Result containing principles adopted in the given range.
-        """
-        query = """
-        MATCH (n:Principle)
-        WHERE n.user_uid = $user_uid
-          AND date(left(toString(n.adopted_date), 10)) >= date($start_date)
-          AND date(left(toString(n.adopted_date), 10)) <= date($end_date)
-        """
-        if not include_completed:
-            query += "  AND NOT coalesce(n.status, '') IN $terminal_statuses\n"
-        query += """
-        RETURN n
-        ORDER BY datetime(n.created_at) DESC
-        LIMIT $limit
-        """
-        params: dict[str, object] = {
-            "user_uid": user_uid,
-            "start_date": start_date.isoformat(),
-            "end_date": end_date.isoformat(),
-            "limit": 1000,
-            "terminal_statuses": _TERMINAL_STATUSES,
-        }
-        result = await self.execute_query(query, params)
-        if result.is_error:
-            return Result.fail(result)
-        return Result.ok(
-            [from_neo4j_node(dict(row["n"]), self.entity_class) for row in (result.value or [])]
-        )
-
     @safe_backend_operation("get_principles_needing_review")
     async def get_principles_needing_review(
         self,

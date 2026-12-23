@@ -1,19 +1,19 @@
 """The analytics goal metrics read the goal.
 
 ``AnalyticsMetricsService.calculate_goal_metrics`` answers four figures about the goals
-its range read returns (the goals not completed or cancelled whose target date falls
-in the period):
+in the period that are in play (``core/services/analytics/period.py`` says which goals
+a period holds; the period here spans every date a test uses):
 
-    total_active               how many there are
+    total_active               the ones whose status is active (``Goal.is_active``)
     avg_progress_percentage    the mean of each goal's own progress
                                (``Goal.calculate_progress``), as a percent from 0 to 100
-    at_risk_count              the goals still pursued that the pace rule calls at risk
+    at_risk_count              the goals the pace rule calls at risk
                                (``core/models/goal/pace.py``): behind the share of their
                                time used, or past their target date
-    on_track_count             the goals still pursued that are not at risk
+    on_track_count             the goals that are not at risk
 
-A goal set aside (archived or failed) that the read returns is counted and averaged,
-and is neither on track nor at risk.
+A paused or draft goal is in the last three and is not counted as active. A goal set
+aside (archived, failed or cancelled) is in no figure.
 
 Each test freezes the clock and names its days from the day that instant is in the
 current zone, so the answers hold whatever zone the run is in.
@@ -42,8 +42,17 @@ pytestmark = pytest.mark.asyncio
 
 USER = "user_goal_metrics"
 DAY = timedelta(days=1)
-FINISHED = (EntityStatus.COMPLETED, EntityStatus.CANCELLED)
 NOON_UTC_ON_6_JANUARY_2027 = 1799236800.0
+
+
+NO_GOALS = {
+    "total_active": 0,
+    "total_completed": 0,
+    "on_track_count": 0,
+    "at_risk_count": 0,
+    "avg_progress_percentage": 0.0,
+    "completion_rate": 0.0,
+}
 
 
 @pytest.fixture
@@ -54,23 +63,13 @@ def today() -> Iterator[date]:
 
 
 class _GoalsRead:
-    """The one read the metric makes, with the goals domain's rule for finished goals:
-    completed and cancelled goals are left out unless asked for."""
+    """The one read the metric makes: every goal the user owns, whatever its status."""
 
     def __init__(self, goals: list[Goal]) -> None:
         self._goals = goals
 
-    async def get_user_items_in_range(
-        self,
-        user_uid: str,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-        date_field: str | list[str] | None = None,
-    ) -> Result[list[Goal]]:
-        if include_completed:
-            return Result.ok(list(self._goals))
-        return Result.ok([goal for goal in self._goals if goal.status not in FINISHED])
+    async def get_user_goals(self, user_uid: str) -> Result[list[Goal]]:
+        return Result.ok(list(self._goals))
 
 
 def _goal(
@@ -199,6 +198,10 @@ STATES: dict[str, tuple[dict[str, Any], bool]] = {  # boundary: keyword argument
 }
 
 
+def _is_active(fields: dict[str, Any]) -> bool:  # boundary: keyword arguments of ``_goal``
+    return fields.get("status", EntityStatus.ACTIVE) == EntityStatus.ACTIVE
+
+
 @pytest.mark.parametrize("name", list(STATES))
 async def test_a_goal_is_at_risk_when_the_pace_rule_says_so_and_on_track_otherwise(
     today: date, name: str
@@ -207,7 +210,7 @@ async def test_a_goal_is_at_risk_when_the_pace_rule_says_so_and_on_track_otherwi
 
     metrics = await _metrics([_goal("only", today, **fields)])
 
-    assert metrics["total_active"] == 1
+    assert metrics["total_active"] == (1 if _is_active(fields) else 0)
     assert (metrics["on_track_count"], metrics["at_risk_count"]) == ((0, 1) if at_risk else (1, 0))
 
 
@@ -217,43 +220,43 @@ async def test_every_state_at_once(today: date) -> None:
 
     metrics = await _metrics(goals)
 
-    assert metrics["total_active"] == len(STATES)
+    assert metrics["total_active"] == sum(1 for fields, _ in STATES.values() if _is_active(fields))
+    assert metrics["total_active"] == len(STATES) - 3  # two paused goals and a draft
     assert metrics["at_risk_count"] == at_risk
     assert metrics["on_track_count"] == len(STATES) - at_risk
 
 
-@pytest.mark.parametrize("status", [EntityStatus.ARCHIVED, EntityStatus.FAILED])
+@pytest.mark.parametrize(
+    "status", [EntityStatus.ARCHIVED, EntityStatus.FAILED, EntityStatus.CANCELLED]
+)
 @pytest.mark.parametrize("percent", [0.0, 80.0])
-async def test_a_goal_set_aside_is_counted_and_is_neither_on_track_nor_at_risk(
+async def test_a_goal_set_aside_is_in_no_figure(
     today: date, status: EntityStatus, percent: float
 ) -> None:
     goals = [_goal("set_aside", today, percent=percent, status=status)]
 
-    metrics = await _metrics(goals)
-
-    assert metrics["total_active"] == 1
-    assert metrics["avg_progress_percentage"] == percent
-    assert (metrics["on_track_count"], metrics["at_risk_count"]) == (0, 0)
+    assert await _metrics(goals) == NO_GOALS
 
 
-async def test_one_goal_of_each_kind_and_the_two_counts_sum_to_less_than_the_total(
-    today: date,
-) -> None:
+async def test_one_goal_of_each_kind(today: date) -> None:
+    """The paused goals are paced and averaged and are not active; the two set aside
+    are in no figure (their progress would move the average to 56.7)."""
     goals = [
         _goal("active_ahead", today, percent=60.0),
         _goal("active_behind", today, percent=10.0),
         _goal("paused_ahead", today, percent=70.0, status=EntityStatus.PAUSED),
         _goal("paused_behind", today, percent=20.0, status=EntityStatus.PAUSED),
-        _goal("archived", today, percent=30.0, status=EntityStatus.ARCHIVED),
-        _goal("failed", today, percent=50.0, status=EntityStatus.FAILED),
+        _goal("archived", today, percent=90.0, status=EntityStatus.ARCHIVED),
+        _goal("failed", today, percent=90.0, status=EntityStatus.FAILED),
     ]
 
     metrics = await _metrics(goals)
 
-    assert metrics["total_active"] == 6
+    assert metrics["total_active"] == 2
     assert metrics["on_track_count"] == 2
     assert metrics["at_risk_count"] == 2
     assert metrics["avg_progress_percentage"] == 40.0
+    assert metrics["completion_rate"] == 0.0
 
 
 async def test_today_is_the_day_in_the_users_zone() -> None:
@@ -285,6 +288,7 @@ async def test_finished_goals_join_the_completion_figures_and_no_other(today: da
     goals = [
         _goal("ahead", today, percent=60.0),
         _goal("behind", today, percent=10.0),
+        # no achieved_date on record: it is read at its target date, which the period holds
         _goal("achieved", today, percent=100.0, status=EntityStatus.COMPLETED),
         _goal("cancelled", today, percent=5.0, status=EntityStatus.CANCELLED),
     ]
@@ -302,11 +306,4 @@ async def test_finished_goals_join_the_completion_figures_and_no_other(today: da
 
 
 async def test_no_goals_is_all_zeros(today: date) -> None:
-    assert await _metrics([]) == {
-        "total_active": 0,
-        "total_completed": 0,
-        "on_track_count": 0,
-        "at_risk_count": 0,
-        "avg_progress_percentage": 0.0,
-        "completion_rate": 0.0,
-    }
+    assert await _metrics([]) == NO_GOALS

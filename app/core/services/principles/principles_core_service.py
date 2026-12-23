@@ -14,7 +14,7 @@ Part of the PrinciplesService decomposition.
 """
 
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
 from core.events import publish_event
@@ -518,51 +518,6 @@ class PrinciplesCoreService(
         principles.sort(key=get_principle_priority, reverse=True)
 
         return Result.ok(principles)
-
-    @with_error_handling("get_user_items_in_range", error_type="database", uid_param="user_uid")
-    async def get_user_items_in_range(
-        self,
-        user_uid: UserUID,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-        date_field: str | list[str] | None = None,
-    ) -> Result[list[Principle]]:
-        """Get user's principles adopted within a date range.
-
-        Unified interface for meta-services (Calendar, Reports) that query across
-        all activity domains. Delegates Cypher to PrinciplesBackend: a principle
-        has no completed state, so "completed" here is an archived one.
-
-        Args:
-            user_uid: User UID
-            start_date: Filter principles adopted on or after this date
-            end_date: Filter principles adopted on or before this date
-            include_completed: Include archived principles
-            date_field: Unsupported here — Principles always range on adoption
-                date (fails fast if provided)
-
-        Returns:
-            Result containing list of Principles
-        """
-        if date_field is not None:
-            return Result.fail(
-                Errors.validation(
-                    message="PrinciplesService does not support a date_field override; "
-                    "principles always range on their adoption date",
-                    field="date_field",
-                )
-            )
-        result = await self.backend.get_user_items_in_range(
-            user_uid=user_uid,
-            start_date=start_date,
-            end_date=end_date,
-            include_completed=include_completed,
-        )
-        if result.is_error:
-            return Result.fail(result)
-        self.logger.debug(f"Found {len(result.value)} principles for user {user_uid}")
-        return result
 
     async def delete(self, uid: str, cascade: bool = False) -> Result[bool]:
         """

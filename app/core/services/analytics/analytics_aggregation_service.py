@@ -419,12 +419,14 @@ class AnalyticsAggregationService:
         }
 
     def _analyze_year_achievements(self, domains: dict[str, dict]) -> dict[str, Any]:
-        """Analyze year achievements"""
+        """What happened in the year: goals achieved, habits started, principles
+        adopted, choices decided. Each counts the year it happened in, not the
+        things in play through the year."""
         return {
             "goals_completed": domains["goals"].get("total_completed", 0),
-            "habits_established": domains["habits"].get("total_active", 0),
-            "principles_defined": domains["principles"].get("total_principles", 0),
-            "key_decisions": domains["choices"].get("total_choices", 0),
+            "habits_established": domains["habits"].get("started_count", 0),
+            "principles_defined": domains["principles"].get("adopted_count", 0),
+            "key_decisions": domains["choices"].get("decided_count", 0),
         }
 
     def _identify_growth_opportunities(self, domains: dict[str, dict]) -> list[str]:

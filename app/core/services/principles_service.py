@@ -23,7 +23,6 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums.principle_enums import AlignmentLevel, PrincipleCategory
@@ -148,18 +147,6 @@ class PrinciplesService(
 
     async def get_user_principles(self, user_uid: UserUID) -> Result[list[Principle]]:
         return await self.core.get_user_principles(user_uid)
-
-    async def get_user_items_in_range(
-        self,
-        user_uid: UserUID,
-        start_date: date,
-        end_date: date,
-        include_completed: bool = False,
-        date_field: str | list[str] | None = None,
-    ) -> Result[list[Principle]]:
-        return await self.core.get_user_items_in_range(
-            user_uid, start_date, end_date, include_completed, date_field
-        )
 
     # Alignment delegations
     async def assess_goal_alignment(

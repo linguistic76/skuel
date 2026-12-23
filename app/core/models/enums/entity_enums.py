@@ -1447,7 +1447,6 @@ class AnalyticsDomain(StrEnum):
                 "total_choices",
                 "choices_by_domain",
                 "decision_quality_avg",
-                "choices_reviewed_count",
             ],
             AnalyticsDomain.PRINCIPLES: [
                 "total_principles",
