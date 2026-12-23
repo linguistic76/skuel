@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-03
+updated: 2026-12-23
 ---
 
 # Sub-Service Responsibility Catalog
@@ -434,9 +434,11 @@ result = await service.get_submissions_for_path_step(user_uid, ps_uid)
 **Responsibility:** Habit completion tracking and streak management
 
 **Key Methods:**
-- `record_completion()` - Log habit completion
-- `get_completion_history()` - Historical completions
-- `calculate_streak()` - Current streak length
+- `record_completion()` - Log habit completion (the habit's streak is recomputed in the same call)
+- `get_completions_for_habit()` - One habit's completions within a date range
+- `get_completions_for_habits()` - Several habits' completions within a date range, in one read (the calendar's day read)
+- `get_all_completions_for_habit()` - One habit's whole completion history
+- `get_completion_stats()` - Counts and rate over a window of days
 - `export_completion_history()` - Export as CSV/JSON (delegates formatting to `core/utils/completion_exporter.py`)
 
 **When to use:**
