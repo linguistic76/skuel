@@ -1221,7 +1221,9 @@ domain: the defect may be in what one reader does with the number.
   in percent points (it took a fraction from a hundred, so a goal 99% done would have read as
   needing a hundred points). "identify_risk_factors" in this row's first wording
   named both functions. `risk_level`, `success_probability`, `trend` and `recommended_actions`
-  are the prediction's and are not touched. Six places are left as they were, and are open:
+  are the prediction's and are not touched. Six places were left as they were. Five are open;
+  the sixth reads the goal since #1907 ("The analytics goal numbers read the goal", at the
+  foot of this section):
   1. `assess_goal_risk`'s `risk_level`, from the success probability: "high" for 19 of the 20
      seeded goals, the achieved goal and the goals on their pace among them.
   2. The completion forecast's `on_track` (`_analytics_mixin.py`, three sites): active and at
@@ -1236,7 +1238,7 @@ domain: the defect may be in what one reader does with the number.
      does not have, so every goal reads 0. Measured at its door,
      `GET /ui/analytics/view?analytics_domain=goals` over a five-month range: "Active Goals 15,
      On Track 0, At Risk 15, Avg Progress 0.0%" for the learner whose fifteen active goals run
-     from 0% to 99%.
+     from 0% to 99%. Built in #1907: each number reads the goal.
 
   `UserContext.get_stalled_goals` (active and under 10%) is a different question and stays.
 - **Status, where each reader has it.** The two fields hold active goals. The two risk reads'
@@ -1399,6 +1401,90 @@ that was always empty, so nobody could see that it took three before it ranked, 
 list it cut held finished tasks: both were invisible while every task scored the same 0.5.
 Before writing a field, run its reader on a state the default could not show: more candidates
 than the reader keeps, and one the reader should refuse.
+
+**The analytics goal numbers read the goal (between rows 5 and 6, 2026-12-23, #1907).** `main`
+was at `d5e342f90`. The sixth of the places row 5 left open.
+
+- **What it did.** `AnalyticsMetricsService.calculate_goal_metrics` read
+  `getattr(goal, "progress", 0.0)`. `Goal` has no `progress`, so every goal read 0, and the
+  function's own rule (under 30% is at risk) put every goal at risk.
+- **What each number is.** The function counts the goals its range read returns and reads each
+  one: `avg_progress_percentage` is the mean of `Goal.calculate_progress()` as a percent (a
+  stored value that is not a finite number is no progress); `at_risk_count` is
+  `pace.goal_at_risk` as of today in the user's zone (behind the share of its time used, or past
+  its target date); `on_track_count` is every other goal still pursued. The 30% rule is gone.
+  A paused goal is judged like an active one, as the Goals page groups it. A goal set aside
+  (archived or failed) is counted and averaged and is in neither group, as
+  `Goal.is_set_aside` says of it, so the two can sum to less than the count.
+- **Which goals are counted is unchanged, and open.** The range read
+  (`GoalsService.get_user_items_in_range`) returns the goals whose target date falls in the
+  period and whose status is neither completed nor cancelled, the newest hundred. So a goal
+  with no target date is in no period, and "Active Goals" on the page holds paused, draft,
+  archived and failed goals. The label is as it was.
+- **Where the numbers leave.** The Analytics page's goals view
+  (`GET /ui/analytics/view?analytics_domain=goals`: four stat cards and the report's
+  markdown), the monthly life review (`GET /api/analytics/monthly-life-review`:
+  `goal_progress_analysis`, `monthly_trends.completion_trends.goals` and the summary's "Goal
+  progress" sentence; the quarterly and yearly reviews carry the same block), the weekly life
+  summary's JSON (`layer_1_activities.goals`, the whole dictionary), and the report file each
+  view of the page and the goal-achieved handler save. No reader computes from the three
+  figures: each shows them or passes them on. The weekly life summary's page shows none of
+  them, and the cross-domain patterns read the count alone.
+- **The seeded learner** (fourteen goals created at the real door forty days before one
+  Wednesday, read that Wednesday at noon, `America/Vancouver`):
+
+  | Period | Before | After |
+  |---|---|---|
+  | every seeded date | Active Goals 11, On Track 0, At Risk 11, Avg Progress 0.0% | 11, 4, 6, 50.2% |
+  | the month | 4, 0, 4, 0.0% | 4, 1, 3, 54.2% |
+
+  The eleven are five active goals on or ahead of their pace or behind it, one two thirds
+  done by a tally, three due today or past their date (one with no start date), a paused goal
+  and an archived one; the goal with no target date, the achieved goal and the cancelled goal
+  are not counted. The archived goal is why 4 and 6 sum to 10. A learner whose two active
+  goals have no target date reads 0, 0, 0, 0.0% before and after. At 375px the four cards
+  stack, the page does not scroll sideways, and each value fits its card.
+- **The three live users** (read-only; the old file loaded from git beside the build, in one
+  process). One has two active goals, neither with a target date; the other two have none.
+  Over the page's five closed periods and one range holding every date, each answer is
+  equal before and after: every figure 0. No live door moves. The probe's control: one
+  hand-built goal, 60% done at half its time, reads at risk and 0.0% by the old file and on
+  track and 60.0% by the build.
+- **Tests.** `tests/unit/services/test_analytics_goal_metrics_read_the_goal.py` (44 cases over
+  hand-built goals: each percent, a stored progress that is no number, 22 states of the rule,
+  one goal of each kind, the zone's day) and
+  `tests/integration/test_analytics_goal_metrics_read_the_goal.py` (three learners at the real
+  doors, the clock travelled by its timestamp, the zone pinned by the module; the page, its
+  markdown and the monthly review). On `d5e342f90`, 29 of the first 42 unit cases and 4 of the
+  8 integration tests failed; the ones that passed are the premises and the states whose
+  answer is the old default. One assertion in `tests/unit/test_weekly_life_summary_composition.py`
+  held the old answer (`on_track == 0` for an active goal with no target date) and now holds 1.
+- **Controls, each failed once on purpose.** Source, ten at the unit tier and seven against
+  the real graph, each restored after its run, each red: the absent attribute is read again;
+  under 30% is at risk; the verdict is `is_on_track()` alone, so a passed date is not at risk;
+  a goal set aside is judged; a paused goal is set aside; the stored percent is averaged raw;
+  the average leaves as a fraction; the average is over the goals still pursued; today is the
+  UTC day; the target day counts as passed. Instrument: the unit stub hands back the finished
+  goals, or seeds every goal with no dates; the integration module writes no progress, reads
+  the goals on the seeding day, travels the clock by an aware local time, or runs unpinned
+  under `SKUEL_TIMEZONE=Asia/Tokyo`: each red. Zone: the unit file passes under `Asia/Tokyo`,
+  `Pacific/Kiritimati` and `Pacific/Pago_Pago`, the integration file under `Asia/Tokyo` with
+  its pin.
+- **The sibling functions of the file** were read by shape (every `getattr` with a default,
+  every key read with a default) and run on a learner seeded at the real doors. Two more read
+  a name their input does not carry, and each needs a decision about what its number means,
+  so neither is changed: `calculate_choice_metrics` reads `quality_score` and `reviewed`,
+  which `Choice` does not have (a decided choice with an outcome and a satisfaction of 5 reads
+  "Reviewed 0"); `calculate_journal_metrics` reads `action_items` from a metadata map that
+  holds a title, a summary and themes. Filed with them: an event created from 09:00 to 10:00
+  reads "Hours Scheduled 0.0", and three docstrings say dates are ignored where the read
+  ranges on one (habits on the day they were created, principles on their adoption date,
+  choices on their decision deadline).
+
+**Lesson:** a figure that is the same for every input is a missing read, and the place to see
+it is the door with two unlike inputs. Every goal read "at risk" and 0.0%; one learner with a
+goal ahead of its pace and a goal behind it shows it at once. A census by shape (a default
+beside a name) then finds the rest in the same file.
 
 ## Left out, on purpose
 
