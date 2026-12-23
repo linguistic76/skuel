@@ -1,6 +1,6 @@
 ---
 title: "Activity Links Arc — Registered Residuals"
-updated: 2026-12-22
+updated: 2026-12-23
 status: "registered"
 registered: "2026-10-04 to 2026-10-08 (the censuses of Activity Links arc PRs 1c–5)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -60,10 +60,13 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    `adapters/persistence/neo4j/user_context_queries.py:369-372`. Registered by PR 2. (Its
    `PrinciplesPlanningService` half — `aligned_principles` read off the same goal context — is
    struck by F8-2c, which reads `principles_by_goal`.)
-12. `UserContext.decisions_aligned_with_principles` and `decisions_against_principles` have no
-   writer: the principles stats card always reads 0 / 0, and life-path intelligence reads them
-   too — `core/services/user/unified_user_context.py:372`;
-   reader `core/services/user/intelligence/life_path_intelligence.py:239`. Registered by PR 3.
+12. `UserContext.decisions_against_principles` has no writer, so the sidebar's Principles dot
+   and life-path intelligence read it as 0; it waits on row 6b of
+   [the UserContext fields arc](usercontext-fields.md). `decisions_aligned_with_principles` is
+   written by the rich build since row 6 of that arc (the user's choices a principle they own
+   informs) — `core/services/user/unified_user_context.py`;
+   readers `ui/activities/domain_stats_config.py` (`principles_status_args`) and
+   `core/services/user/intelligence/life_path_intelligence.py`. Registered by PR 3.
 13. `ContextualChoice.aligned_principles` is never passed when the daily plan builds its choices,
    so the core-principle relevance boost never fires in the plan's choice step —
    `core/services/choices_service.py:313`. Registered by PR 3.

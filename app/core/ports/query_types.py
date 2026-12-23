@@ -1386,6 +1386,28 @@ class GoalPaceRow(TypedDict):
     target_date: object
 
 
+class EventStandingRow(TypedDict):
+    """One event's standing inputs, as both user-context statements project them.
+
+    The populator writes ``completed_event_uids``, ``missed_event_uids`` and
+    ``recurring_event_uids`` from the rows of every event the user owns
+    (``core.models.event.standing``); the statements carry the day, the status and
+    the pattern, never a verdict, because "missed" changes with the day it is asked on.
+
+    Fields:
+        uid: The event
+        event_date: The stored day as its first ten characters (``YYYY-MM-DD``), the
+            reading the statements' own date comparisons use, or None
+        status: The stored status, or None (read as scheduled)
+        recurrence_pattern: The stored pattern, or None
+    """
+
+    uid: str
+    event_date: str | None
+    status: str | None
+    recurrence_pattern: str | None
+
+
 class MomentumSignals(TypedDict):
     """Return shape for TemporalMomentumMixin.compute_momentum_signals().
 

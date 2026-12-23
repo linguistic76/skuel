@@ -281,15 +281,19 @@ def _compute_domain_stats_from_context(context: UserContext) -> DomainStatsAggre
             1 for uid in context.upcoming_event_uids if uid in context.today_event_uids
         ),  # Simplified
         this_month=len(context.upcoming_event_uids),  # Simplified
-        # No context field holds the user's completed events, whose count this is:
-        # /docs/roadmap/usercontext-fields.md, row 6
-        attended=0,
+        attended=len(context.completed_event_uids),
     )
 
-    # Choices, Principles, Journals, Finance - simplified defaults
-    # (These would be computed from context when those fields are added)
-    choices_stats = ChoicesStats(total_active=0, pending=0, resolved=0, deferred=0)
+    # Choices - the pending and the decided ones, from the context's two lists
+    choices_stats = ChoicesStats(
+        total_active=0,
+        pending=len(context.pending_choice_uids),
+        resolved=len(context.resolved_choice_uids),
+        deferred=0,
+    )
 
+    # Principles, Journals, Finance - simplified defaults
+    # (These would be computed from context when those fields are added)
     principles_stats = PrinciplesStats(
         total_active=len(context.core_principle_uids),
         practicing=0,  # Would need context field

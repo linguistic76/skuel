@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-23
-status: "open — rows 0, 1, 2, 3, 4, 4a, 4b and 5 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906); row 6 next"
+status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5 and 6 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908); row 7 next"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Rows 0 to 5 are done; row 6 is next. One pull request per row
+**Status:** open. Rows 0 to 6 are done; row 7 is next. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -230,7 +230,7 @@ Each is marked `# STAGED:` too, naming
 | 4a | The workload score with habits in it | The row measured two candidates for what the workload score counts (a daily habit weighs its own duration; the schedule's committed share leaves habits out) and built neither: the score stays as row 3 left it, and the schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes, with no share taken for the score (`ScheduleIntelligenceMixin._calculate_available_minutes`). A score at its cap still recommends rest; the tasks and habits offered beside it are marked against the time the day has. The summary's "overloaded" alert, tested above 1.5 on a score capped at 1.0, is deleted with the two `ContextAlert` keys it alone set. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". [§ Row 4a, measured](#row-4a-measured-2026-12-23-1904). | the design | done #1904 |
 | 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #1901 |
 | 5 | Goals and tasks | `goal_deadlines` and `at_risk_goals` are written at both depths, `this_week_task_uids` at both, `task_priorities` at the rich depth. One rule says whether a goal is behind its pace and whether it is at risk (`core/models/goal/pace.py`); its readers are the populator, `Goal.is_on_track()` and `Goal.expected_progress_percentage()`, the "Behind schedule" line of `_PredictiveMixin._identify_risk_factors` (the list `assess_goal_risk` and `predict_goal_success` answer with), the "Slow progress rate" line of `GoalsProgressService.identify_risk_factors` (the completion forecast's list), and `predict_future_state` through the field. The "right now" card offers, of the tasks due today, the open ones, highest priority first, then three. `this_week_task_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). [§ Row 5, measured](#row-5-measured-2026-12-23-1906). | nothing | done #1906 |
-| 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. | nothing | open |
+| 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. [§ Row 6, measured](#row-6-measured-2026-12-23-1908). | nothing | done #1908 |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
 | 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
@@ -1485,6 +1485,165 @@ was at `d5e342f90`. The sixth of the places row 5 left open.
 it is the door with two unlike inputs. Every goal read "at risk" and 0.0%; one learner with a
 goal ahead of its pace and a goal behind it shows it at once. A census by shape (a default
 beside a name) then finds the rest in the same file.
+
+## Row 6, measured (2026-12-23, #1908)
+
+`main` was at `036f3e0c5`.
+
+- **The type probe, for the four at once:** 11 errors in five files: the eight production reads
+  the census counted and three writes in tests. No write in production, and a scan of the
+  tracked Python for the four names as string constants found none. A control,
+  `pending_choice_uids` stripped beside the four, showed 18 lines of its own. One read looks for
+  `completed_event_uids` by a computed name (`_is_completed` on the relationship service,
+  staged, no caller).
+- **The class holds 147 fields** (`completed_event_uids` is the new one). The `# STAGED:` marks
+  cover the same 47. Of the comments row 0 marked "Nothing writes", one remains, on
+  `recently_mastered_uids`.
+- **The rule and the carrier, per field.**
+
+  | Field | Rule | Carrier | Depth |
+  |---|---|---|---|
+  | `completed_event_uids` (new, a set) | every event the user owns whose status is completed, whatever its date | one small row per owned event (`EventStandingRow`: uid, day, status, recurrence pattern), read by `populate_event_standing` | both |
+  | `missed_event_uids` | dated in the seven days before today, in the user's zone (`today − 7 ≤ event_date < today`), and neither completed nor cancelled; scheduled, active and no status all count; an event dated today is not missed until tomorrow | the same row and method; the verdict is `core/models/event/standing.py::event_missed` | both |
+  | `recurring_event_uids` | the events `upcoming_event_uids` holds that repeat, in its order; an event repeats when its `recurrence_pattern` is set and is not `none` (`event_repeats`) | the same row and method | both |
+  | `resolved_choice_uids` | every choice the user owns that is decided (`Choice.is_decided()`: a decision recorded, or the status completed), with no window | one `collect` under `build_choice_decided_predicate` beside the pending one, in each build's read of the user's choices | both |
+  | `decisions_aligned_with_principles` | how many of the user's choices, decided or not, at least one principle they own informs, whatever that principle's status | the key the rich build already read, `choices_principle_informed`; no statement change | rich |
+
+  A unit table names every member of `RecurrencePattern` and every status an Event can hold, so
+  a member added later fails it. An instance the staged creator of recurring instances would
+  make carries a parent and no pattern, and is not counted. `decisions_aligned_with_principles`
+  counts choices, and it and `decisions_against_principles` do not split the choices between
+  them: one choice can be informed by one principle and dishonour another, and most are neither.
+  The field's comment says so. `decisions_against_principles` is row 6b's and is not written.
+- **One rule for "missed", and who reads it.** `core/models/event/standing.py`, beside the Event
+  model: `event_passed_unattended` (dated before today, neither completed nor cancelled) and
+  `event_missed` (the same, inside the seven days). Its readers are the populator (the field),
+  and `EventsProgressService.get_attendance_rate` and `get_weekly_summary`, which read
+  `event_passed_unattended` over their own periods. Their answers on the seeded learner are what
+  they were before: missed 7 over 7 days, missed 8 and 15.4% over 30, and 4 and 4 for the two
+  weeks.
+- **The same ideas computed elsewhere, left as they were.** The event card and the detail page
+  print a past date in red for any event not completed, a cancelled one included, with no
+  seven-day edge (10 red on the seed against 7 missed). `EventsBackend.get_recurring_events`
+  answers every event with a pattern stored, `none` and past ones included (7 against 5). The
+  detail page shows "Recurrence: Pattern none" for an event stored with `none`, which the create
+  form offers beside a blank. The progress report's `events_attended` is the completed events
+  dated inside the report's period: run on the seed by a direct call to
+  `ProgressReportGenerator._completions_from_context`, it is 2 for seven days and 2 for thirty,
+  where the field holds 4 (two completed events are dated after today and one 35 days back).
+  The events dual-track's attendance rate (14%, 3 of 22, future and cancelled events in its
+  denominator) and `get_attendance_rate(30)` (15.4%, 2 of 13) are two rates. The engagement's
+  closure counts an archived undecided choice as done; the synergy ratio now counts it on
+  neither side.
+- **Each reader, before and after** (the seeded learners, the clock travelled to a Wednesday
+  noon, `America/Vancouver`):
+
+  | Door | Depth | Before | After |
+  |---|---|---|---|
+  | The sidebar's Choices badge (`GET /api/sidebar/badges`, every Tasks+ page) | rich | `8/8`: the total was the pending alone | `8/13`; a learner with one pending and one decided reads `1/2`. The dot is unchanged (it reads the pending) |
+  | The sidebar's Events dot | rich | green | yellow for a learner with a missed event (seven missed, and one). Never red: the rule's first argument is a constant 0. The badge text is unchanged (`4/12`) |
+  | The sidebar's Principles dot | rich | green on (0, 0) | green on (6, 0): no change until `decisions_against_principles` has a writer |
+  | The Insights card "Am I living toward my life path?" (`GET /insights/hub/alignment`) | rich | Principles 47%, overall 12% | Principles 67%, overall 15%, still "drifting". The first part of the Principles figure is aligned over aligned plus against, and against is 0 until row 6b: **it reads 1.0 for any learner with one informed choice** |
+  | The Insights card "What helps many things at once?" (`GET /insights/hub/synergies`) | rich | an engaged step with one pending and one decided spawned choice: 30%, "0/1 completable spawned items complete (0%)" | 60%, "1/2 completable spawned items complete (50%)" |
+  | `GET /api/context/dashboard` (no page or script calls it) | rich | `recurring_count` 0, `missed_count` 0 | 5 and 7 |
+  | The profile hub's stats (`get_profile_hub_data`, which no route reaches) | standard | attended 0, choices pending 0 and resolved 0, each a constant | attended 4 (the count of `completed_event_uids`), pending 8, resolved 5 (the two lists' lengths) |
+  | `_is_completed` for an event (staged, no caller) | either | no event read as completed through the context | a completed event's uid is found there (a direct test, with a stand-in whose own status is stale) |
+
+  No door reads any of the five at standard depth except the profile hub.
+- **The three live users** (read-only, both depths built before and after). One owns five
+  events, all scheduled and dated in July, and eight choices, all with the status completed and
+  none informed by a principle; the other two own no event and no choice. `resolved_choice_uids`
+  goes from empty to eight for the first, at both depths; every other field of the five is empty
+  or 0 for all three, and the three lists that must not move (`upcoming_event_uids`,
+  `today_event_uids`, `pending_choice_uids`) are equal in order. So one live door moves: **that
+  learner's sidebar Choices badge reads `8` where it read `0`.**
+- **The statements.** The standard statement and two of the rich build's ten carry the new
+  keys; no statement is added and no `MATCH` clause is.
+
+  | Statement | Characters before | After | What changed |
+  |---|---|---|---|
+  | `CONSOLIDATED_QUERY` | 9,419 | 10,002 | the events match and the choices match lose their `WHERE`; the lists they fed become `CASE` collects with the same members, beside the event rows and the decided list |
+  | `habits_and_events` | 11,489 | 11,332 | the events match loses its window `WHERE`; the two uid lists and the rich rows keep the window in their `CASE`, and the event rows are collected from every owned event. A nine-line comment on habit prerequisites moves from the statement's text to a comment above it |
+  | `principles_and_choices` | 11,662 | 11,799 | the choices match loses its `WHERE`; the pending list is as it was, the decided list is collected beside it, and the rich rows keep to the pending and the window's. Four ruled lines of its banners are gone |
+  | the rich registry | 10 statements, 60,653 | 10 statements, 60,633 | the largest is still `tasks_and_goals`, 12,309 |
+
+  Every key the old statements returned is equal in the new ones, lists in their order, for the
+  four seeded learners and the three live users (old text and new run with the same parameters:
+  22 columns of `CONSOLIDATED_QUERY`, six keys of `habits_and_events`, four of
+  `principles_and_choices`). The plan-cache guard passes on each. On the live graph the
+  standard build's wall time is unchanged (medians of six, old source then new: 1,561.5 and
+  1,591 ms, 1,545.5 and 1,530.5, 1,558.5 and 1,574.5).
+- **Why the rich keys ride on two existing statements: a slow mode of the rich build, measured,
+  cause not known.** From the laptop to the live graph (a round trip is about 300 ms) a rich
+  build takes about 0.6 s, or about 1.4 s: in the slow mode one of its sixteen concurrent
+  reads comes back two to three round trips late, while the server reports 0 to 2 ms for it.
+  All figures are builds in the slow mode (1 s to 2 s) for one learner who owns nothing, old
+  source against a variant, shuffled in one process.
+  - *A seventeenth read.* This row was first built with its own registry entry. 20 of 40
+    builds were slow against 2 of 40 for old source (medians 1,239 and 615 ms), and for
+    another learner 26 of 30 against 20 of 30. Replaying the build's reads through plain
+    sessions, 24 times each: 15 reads never, the 16 of old source 3, 17 reads 8; 16 reads and
+    one `RETURN 1`, 8 of 14; 20 reads, 13 of 14; 12 and 14 reads never; 24 reads of `RETURN 1`
+    alone never.
+  - *Sixteen reads, the decided list as one more key of `principle_choice_outcomes`.* 26 of 40
+    against 13, 28 against 12, and, with the registry's texts cut to no more characters in all
+    than old source's, 21 against 8. With only that statement changed (25 each): 11 against 3, 11 against 2, 11
+    against 5; in its `rich` map and not a `uids` map, 12 against 5. The old text of that
+    statement with a comment added to the same length: 1 against 2. With only
+    `habits_and_events` changed: 1 against 3.
+  - *Sixteen reads, as built.* 22 against 17 and 13 against 18 (two runs in minutes that were
+    slow for both: medians 1,676 and 1,647.5 ms, 1,059 and 1,355.5), then 14 against 6 and 3
+    against 10 (medians 620 and 615, 614.5 and 629.5). Over the four runs, 52 of 160 against
+    51 of 160; builds of 2 s and more, 19 against 26.
+  - *One more figure that fits neither:* old source with `habits_and_events` and
+    `principle_choice_outcomes` both padded by comments (538 and 181 characters), 20 of 30
+    against 6 of 30.
+
+  So the slow mode is there on old source, it grows with a seventeenth read, and at sixteen it
+  grew when one small statement returned one more key but not when two large ones did. It did
+  not follow which registry the build before used. Not seen in slow builds: a stall of the
+  event loop (the longest gap was 15 ms), or a connection opened or closed; the kernel's count
+  of retransmitted segments rose by 6 over 34 builds. A build of 2 s and more is another
+  thing: in each one looked at, the driver refreshed its routing table, closed a connection
+  and opened one (about 1.9 s). What the slow mode follows is not known, and the mechanism was
+  not looked for further in this row.
+- **Tests.** `tests/unit/models/test_event_standing.py` (49 cases: every recurrence pattern,
+  every status, the window's edges at 8, 7 and 1 days back and today),
+  `tests/unit/test_event_and_choice_fields.py` (26 cases: the populator through both builds,
+  an event whose day cannot be read, the one decided predicate and the one event row in both
+  builds' statements with no `WHERE` before them, no token left unreplaced, the numerator, the
+  profile hub's counts) and
+  `tests/integration/test_event_and_choice_fields_reach_their_readers.py` (38 tests: four
+  learners seeded at the real doors forty days before a Wednesday and read at its noon; each
+  field at both depths; the day at noon, at 23:30 and half an hour into Thursday; the three kept
+  lists against the old statements' texts; then each door of the table above). On `036f3e0c5`,
+  26 of the 38 and 19 of the first 25 unit cases failed; the ones that passed are the premises.
+  `tests/integration/test_rich_context_statement_equivalence.py` holds the rows of an event
+  sixty days old and the rich rows that leave it out.
+- **Controls, each failed once on purpose.** Source, nineteen, each restored after its run,
+  each red: the window is eight days; `none` repeats; today counts as passed; a cancelled event
+  counts; recurring is read from every row; either build skips the event rows; the aligned
+  count is not written; decided is `decided_at` alone; the standard upcoming list loses its date
+  test (silent at the unit tier, red against the real graph); the standard pending list, or the
+  rich one, loses its predicate; attended stays 0; the rich events match, or the rich choices
+  match, is cut to the window again; the rich event rows, or the rich choice rows, are no
+  longer kept to the window (red in the equivalence file alone); today's rich events lose their
+  window and their open test; the rich decided list is the pending. Instrument: a wrong
+  expectation in the unit table, and a wrong `MISSED` set with a wrong reference statement in
+  the integration module, each red. Zone: the unit files and the integration module pass under
+  `SKUEL_TIMEZONE=Asia/Tokyo`.
+- **The review.** Codex reads each head; its verdict on each, and the answer to each finding,
+  are on the pull request.
+- **Where the census differs.** The plan for this row said an eleventh registry statement would
+  add no wall time to the rich build, because the build gathers its reads. On a container and
+  by each statement's own timing that is true; on the path a person is on it was false, and
+  two carriers were built and measured before the third.
+
+**Lesson:** a statement measured alone says nothing about the build it joins. Each of this
+row's statements took 300 ms alone, old or new, and the server's own time for each was 3 ms;
+the cost was in the build of sixteen, and only on the live path. Time a change to a concurrent
+read as the whole build, against old source in the same process and the same minute, in a
+shuffled order, and keep the control that changes the text and not what it reads.
 
 ## Left out, on purpose
 

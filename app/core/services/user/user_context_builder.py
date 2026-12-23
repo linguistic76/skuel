@@ -346,7 +346,8 @@ class UserContextBuilder:
         rich context (full entities with graph neighborhoods). It is one
         statement per read family (``RICH_CONTEXT_STATEMENTS`` — tasks & goals,
         habits & events, habit adherence, principles & choices, principle
-        support, knowledge, curriculum, learner state), run concurrently by
+        support, principle choice outcomes, knowledge, curriculum, learner
+        state, life-path knowledge), run concurrently by
         ``execute_mega_query`` and merged into one map. The reads beside it —
         current and mastered path steps, engagements, groups, the submission &
         feedback stats, the entry→Ku applied-knowledge rows — go out in the same

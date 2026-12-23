@@ -1,7 +1,7 @@
 ---
 title: Choices Domain
 created: 2025-12-04
-updated: 2026-12-21
+updated: 2026-12-23
 status: current
 category: domains
 tags: [choices, activity-domain, domain]
@@ -416,6 +416,8 @@ link to the same choice alone; no HTTP route calls it.
 ## MEGA-QUERY Sections
 
 - `pending_choice_uids` - UIDs of the choices awaiting a decision (`Choice.is_pending()`)
+- `resolved_choice_uids` - UIDs of every choice the user has decided (`Choice.is_decided()`), with no window, at both depths (each build lists it from its one read of every choice the user owns)
+- `decisions_aligned_with_principles` - How many of the user's choices, decided or not, a principle they own informs (rich build; the numerator of `principle_integration_score`)
 - `entities_rich["choices"]` - Full choice data with graph context
 
 ## Scoring Weights

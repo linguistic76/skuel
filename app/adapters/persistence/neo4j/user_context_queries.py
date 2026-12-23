@@ -12,7 +12,8 @@ This module contains:
   concurrently and merged into one map
 - SUBMISSION_STATS_QUERY: the learning-loop tail (submission & feedback stats), its own statement
 - ENTRY_KNOWLEDGE_APPLIED_QUERY: the entry→Ku applied-knowledge rows, its own statement
-- CONSOLIDATED_QUERY: Standard context query (UIDs only)
+- CONSOLIDATED_QUERY: Standard context query (UIDs, and the small per-entity rows the
+  populator reads its verdicts from)
 - UserContextQueryExecutor: Query execution with error handling
 
 Why one statement per family and not one: a Cypher statement is served from the server's
@@ -47,6 +48,7 @@ from adapters.persistence.neo4j.query.cypher import (
     build_far_node_clause,
 )
 from adapters.persistence.neo4j.query.cypher.choice_fragments import (
+    build_choice_decided_predicate,
     build_choice_outcome_tally,
     build_choice_pending_predicate,
 )
@@ -68,6 +70,7 @@ from core.models.type_hints import UserUID
 from core.ports.query_types import (
     CurrentPathStepItem,
     EntryKnowledgeAppliedRow,
+    EventStandingRow,
     GoalPaceRow,
     GroupSummary,
     HabitAdherenceRow,
@@ -129,6 +132,18 @@ def _goal_pace_row(
         "progress": item["progress"],
         "start_date": item["start_date"],
         "target_date": item["target_date"],
+    }
+
+
+def _event_standing_row(
+    item: Mapping[str, Any],  # boundary: one projected map from a Neo4j record
+) -> EventStandingRow:
+    """A consolidated ``event_standing`` item, key by key."""
+    return {
+        "uid": item["uid"],
+        "event_date": item["event_date"],
+        "status": item["status"],
+        "recurrence_pattern": item["recurrence_pattern"],
     }
 
 
@@ -233,6 +248,26 @@ _REVISION_TO_DO_TOKEN = "__REVISION_TO_DO__"
 # statements that list ``pending_choice_uids``, never restated in either.
 _CHOICE_PENDING_TOKEN = "__CHOICE_PENDING__"
 _CHOICE_PENDING = build_choice_pending_predicate("choice")
+
+# A decided choice (``Choice.is_decided``) — composed into both statements that list
+# ``resolved_choice_uids`` (CONSOLIDATED_QUERY and PRINCIPLES_AND_CHOICES_QUERY), never
+# restated in either.
+_CHOICE_DECIDED_TOKEN = "__CHOICE_DECIDED__"
+_CHOICE_DECIDED = build_choice_decided_predicate("choice")
+
+# One event's standing inputs (``EventStandingRow``) — its day, its status and its
+# recurrence pattern, which ``populate_event_standing`` reads into the completed, the
+# missed and the recurring events — projected by HABITS_AND_EVENTS_QUERY and
+# CONSOLIDATED_QUERY from this one spelling. The day is the first ten characters of the
+# stored value, the reading both statements' own date comparisons use. The statements
+# carry no verdict: "missed" changes with the day it is asked on.
+_EVENT_STANDING_FIELDS_TOKEN = "__EVENT_STANDING_FIELDS__"
+_EVENT_STANDING_FIELDS = (
+    "uid: event.uid, "
+    "event_date: left(toString(event.event_date), 10), "
+    "status: event.status, "
+    "recurrence_pattern: event.recurrence_pattern"
+)
 
 # How a list of choices turned out (``PrincipleChoiceOutcomes``) — composed, never restated.
 _OUTCOME_TALLY_TOKEN = "__OUTCOME_TALLY__"
@@ -436,7 +471,16 @@ RETURN {
 )
 
 # Habits and events — the practice pair: an event's reinforced_habits are the same
-# Habit rows the habits section projects.
+# Habit rows the habits section projects. The events match reads every event the user
+# owns, so each has a standing row (``event_standing``: completed long ago, or missed
+# last week, is still completed or missed); the two uid lists and the rich rows keep to
+# the events dated on or after the window's first day.
+# A habit's prerequisites arrive two ways. REQUIRES_PREREQUISITE_HABIT (outgoing) is the
+# canonical vocabulary: what HABITS_CONFIG declares in prerequisite_relationship_names,
+# what PrerequisiteChecker and HabitsPlanningService read via the ``prerequisite_habits``
+# key, and what habit creation writes. The incoming ENABLES_HABIT / PREREQUISITE_FOR pair
+# is matched beside it. The pattern comprehension mirrors habit_applied_knowledge; the
+# reduce dedupes a habit linked both ways (pure Cypher).
 HABITS_AND_EVENTS_QUERY: str = _tie_far_nodes(
     """
 MATCH (user:User {uid: $user_uid})
@@ -469,15 +513,7 @@ WITH user, active_habit_uids, habit_metadata,
      reduce(acc = [], p IN habit_applied_nodes | acc + [(p)-[:__COMPOSITION_EDGES__]->(k:Ku) WHERE __FAR(k)__ | {uid: k.uid, title: k.title}])
      as habit_applied_knowledge
 
-// Prerequisites arrive two ways. The incoming ENABLES_HABIT / PREREQUISITE_FOR pair is
-// what this query has always matched; REQUIRES_PREREQUISITE_HABIT (outgoing) is the
-// CANONICAL vocabulary — it is what HABITS_CONFIG declares in
-// prerequisite_relationship_names, what PrerequisiteChecker and HabitsPlanningService
-// read via the `prerequisite_habits` key, and what path_aware_types already documents
-// this `prerequisites` field as carrying. Habit creation became its first writer (#965),
-// which is when the omission started costing something. The pattern comprehension
-// mirrors habit_applied_knowledge above; the reduce dedupes a habit linked both ways
-// (pure Cypher — APOC stays scoped to apoc.meta.*).
+// Prerequisites arrive two ways (both spellings of the link, deduped).
 OPTIONAL MATCH (prereq_habit:Habit)-[:ENABLES_HABIT|PREREQUISITE_FOR]->(habit)
 WHERE habit IS NOT NULL AND __FAR(prereq_habit)__
 WITH user, active_habit_uids, habit_metadata,
@@ -504,23 +540,27 @@ WITH user, active_habit_uids, habit_metadata,
 // EVENTS - Fetch UIDs AND rich data with graph neighborhoods
 // ====================================================================
 OPTIONAL MATCH (user)-[:OWNS]->(event:Event)
-WHERE date(left(toString(event.event_date), 10)) >= date($window_start_day)
+WITH user, active_habit_uids, habit_metadata, habits_rich, event,
+     date(left(toString(event.event_date), 10)) >= date($window_start_day) as in_window
 WITH user, active_habit_uids, habit_metadata, habits_rich,
-     collect(CASE WHEN date(left(toString(event.event_date), 10)) >= date($today) THEN event.uid END) as upcoming_event_uids,
-     collect(CASE WHEN date(left(toString(event.event_date), 10)) = date($today)
+     collect(CASE WHEN in_window
+                   AND date(left(toString(event.event_date), 10)) >= date($today) THEN event.uid END) as upcoming_event_uids,
+     collect(CASE WHEN in_window
+                   AND date(left(toString(event.event_date), 10)) = date($today)
                    AND NOT coalesce(event.status, '') IN $closed_statuses THEN event.uid END) as today_event_uids,
-     collect(event) as all_event_nodes
+     collect(CASE WHEN event IS NOT NULL THEN {__EVENT_STANDING_FIELDS__} END) as event_standing,
+     collect(CASE WHEN in_window THEN event END) as all_event_nodes
 
-// Filter events for rich data (with graph neighborhoods)
+// Rich rows for the window's events
 UNWIND CASE WHEN size(all_event_nodes) > 0 THEN all_event_nodes ELSE [null] END as event
 // Roll activity→knowledge edges up to atomic Ku grain (ADR-046 § Ku-grain substance).
 OPTIONAL MATCH (event)-[:APPLIES_KNOWLEDGE]->(event_applied:Entity)
 WHERE event IS NOT NULL AND __FAR(event_applied)__
 WITH user, active_habit_uids, habit_metadata, habits_rich,
-     upcoming_event_uids, today_event_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
      event, collect(DISTINCT event_applied) as event_applied_nodes
 WITH user, active_habit_uids, habit_metadata, habits_rich,
-     upcoming_event_uids, today_event_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
      event, (
        [n IN event_applied_nodes WHERE n:Ku | {uid: n.uid, title: n.title}] +
        reduce(acc = [], p IN event_applied_nodes | acc + [(p)-[:__COMPOSITION_EDGES__]->(k:Ku) WHERE __FAR(k)__ | {uid: k.uid, title: k.title}])
@@ -529,14 +569,14 @@ WITH user, active_habit_uids, habit_metadata, habits_rich,
 OPTIONAL MATCH (event)-[:CONTRIBUTES_TO_GOAL]->(event_goal:Goal)
 WHERE event IS NOT NULL AND __FAR(event_goal)__
 WITH user, active_habit_uids, habit_metadata, habits_rich,
-     upcoming_event_uids, today_event_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
      event, event_applied_knowledge,
      collect(DISTINCT CASE WHEN event_goal IS NOT NULL THEN {uid: event_goal.uid, title: event_goal.title, status: event_goal.status} END)[0..10] as event_linked_goals
 
 OPTIONAL MATCH (event)-[:CONFLICTS_WITH]-(conflicting_event:Event)
 WHERE event IS NOT NULL AND conflicting_event.uid <> event.uid AND __FAR(conflicting_event)__
 WITH user, active_habit_uids, habit_metadata, habits_rich,
-     upcoming_event_uids, today_event_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
      event, event_applied_knowledge, event_linked_goals,
      collect(DISTINCT CASE WHEN conflicting_event IS NOT NULL THEN {uid: conflicting_event.uid, title: conflicting_event.title} END)[0..5] as event_conflicting_events
 
@@ -544,13 +584,13 @@ WITH user, active_habit_uids, habit_metadata, habits_rich,
 OPTIONAL MATCH (event)-[:REINFORCES_HABIT]->(event_reinforced_habit:Habit)
 WHERE event IS NOT NULL AND __FAR(event_reinforced_habit)__
 WITH user, active_habit_uids, habit_metadata, habits_rich,
-     upcoming_event_uids, today_event_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
      event, event_applied_knowledge, event_linked_goals, event_conflicting_events,
      collect(DISTINCT CASE WHEN event_reinforced_habit IS NOT NULL THEN {uid: event_reinforced_habit.uid, title: event_reinforced_habit.title} END)[0..10] as event_reinforced_habits
 
 // Aggregate events into rich format
 WITH user, active_habit_uids, habit_metadata, habits_rich,
-     upcoming_event_uids, today_event_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
      collect(CASE WHEN event IS NOT NULL THEN {
          entity: properties(event),
          graph_context: {
@@ -566,6 +606,7 @@ RETURN {
         active_habit_uids: active_habit_uids,
         upcoming_event_uids: upcoming_event_uids,
         today_event_uids: [uid IN today_event_uids WHERE uid IS NOT NULL],
+        event_standing: event_standing,
         habit_metadata: habit_metadata
     },
     entities: {
@@ -573,17 +614,20 @@ RETURN {
         events: [item IN events_rich WHERE item.entity IS NOT NULL]
     }
 } as result
-""".replace(_COMPOSITION_EDGES_TOKEN, CURRICULUM_COMPOSITION_EDGES)
+""".replace(_COMPOSITION_EDGES_TOKEN, CURRICULUM_COMPOSITION_EDGES).replace(
+        _EVENT_STANDING_FIELDS_TOKEN, _EVENT_STANDING_FIELDS
+    )
 )
 
 # Principles and choices — the values pair the populator integrates
-# (populate_principle_choice_integration reads both projections together).
+# (populate_principle_choice_integration reads both projections together). The choices
+# match reads every choice the user owns: the pending and the decided
+# (``resolved_choice_uids``, with no window) are listed from all of them, the rich rows
+# keep to the pending and the window's.
 PRINCIPLES_AND_CHOICES_QUERY: str = _tie_far_nodes(
     """
 MATCH (user:User {uid: $user_uid})
-// ====================================================================
 // PRINCIPLES - Fetch UIDs AND rich data with graph neighborhoods
-// ====================================================================
 // Every owned principle is projected; only an active one is a core principle (the
 // standard build's line).
 OPTIONAL MATCH (user)-[:OWNS]->(principle:Principle)
@@ -634,16 +678,15 @@ WITH user, core_principle_uids,
          }
      } END) as principles_rich
 
-// ====================================================================
-// CHOICES - Fetch UIDs AND rich data (pending/active; windowed completed also included)
-// ====================================================================
+// CHOICES - UIDs over every owned choice; rich data for the pending and the window's
 OPTIONAL MATCH (user)-[:OWNS]->(choice:Choice)
-WHERE __CHOICE_PENDING__
-   OR datetime(choice.created_at) >= datetime($window_start)
-   OR (choice.decided_at IS NOT NULL AND datetime(choice.decided_at) >= datetime($window_start))
 WITH user, core_principle_uids, principles_rich,
      collect(CASE WHEN __CHOICE_PENDING__ THEN choice.uid END) as pending_choice_uids,
-     collect(choice) as all_choice_nodes
+     collect(CASE WHEN __CHOICE_DECIDED__ THEN choice.uid END) as resolved_choice_uids,
+     collect(CASE WHEN __CHOICE_PENDING__
+                   OR datetime(choice.created_at) >= datetime($window_start)
+                   OR (choice.decided_at IS NOT NULL AND datetime(choice.decided_at) >= datetime($window_start))
+              THEN choice END) as all_choice_nodes
 
 // Filter choices for rich data (with graph neighborhoods)
 UNWIND CASE WHEN size(all_choice_nodes) > 0 THEN all_choice_nodes ELSE [null] END as choice
@@ -651,10 +694,10 @@ UNWIND CASE WHEN size(all_choice_nodes) > 0 THEN all_choice_nodes ELSE [null] EN
 OPTIONAL MATCH (choice)-[:INFORMED_BY_KNOWLEDGE]->(choice_informing:Entity)
 WHERE choice IS NOT NULL AND __FAR(choice_informing)__
 WITH user, core_principle_uids, principles_rich,
-     pending_choice_uids,
+     pending_choice_uids, resolved_choice_uids,
      choice, collect(DISTINCT choice_informing) as choice_informing_nodes
 WITH user, core_principle_uids, principles_rich,
-     pending_choice_uids,
+     pending_choice_uids, resolved_choice_uids,
      choice, (
        [n IN choice_informing_nodes WHERE n:Ku | {uid: n.uid, title: n.title}] +
        reduce(acc = [], p IN choice_informing_nodes | acc + [(p)-[:__COMPOSITION_EDGES__]->(k:Ku) WHERE __FAR(k)__ | {uid: k.uid, title: k.title}])
@@ -663,34 +706,34 @@ WITH user, core_principle_uids, principles_rich,
 OPTIONAL MATCH (choice_principle:Principle)-[:INFORMS_CHOICE]->(choice)
 WHERE choice IS NOT NULL AND __FAR(choice_principle)__
 WITH user, core_principle_uids, principles_rich,
-     pending_choice_uids,
+     pending_choice_uids, resolved_choice_uids,
      choice, choice_informing_knowledge,
      collect(DISTINCT CASE WHEN choice_principle IS NOT NULL THEN {uid: choice_principle.uid, title: choice_principle.title} END)[0..10] as choice_guiding_principles
 
 OPTIONAL MATCH (choice)-[:AFFECTS_GOAL]->(choice_goal:Goal)
 WHERE choice IS NOT NULL AND __FAR(choice_goal)__
 WITH user, core_principle_uids, principles_rich,
-     pending_choice_uids,
+     pending_choice_uids, resolved_choice_uids,
      choice, choice_informing_knowledge, choice_guiding_principles,
      collect(DISTINCT CASE WHEN choice_goal IS NOT NULL THEN {uid: choice_goal.uid, title: choice_goal.title, status: choice_goal.status} END)[0..10] as choice_affected_goals
 
 OPTIONAL MATCH (choice)-[:OPENS_LEARNING_PATH]->(choice_path:LearningPath)
 WHERE choice IS NOT NULL AND __FAR(choice_path)__
 WITH user, core_principle_uids, principles_rich,
-     pending_choice_uids,
+     pending_choice_uids, resolved_choice_uids,
      choice, choice_informing_knowledge, choice_guiding_principles, choice_affected_goals,
      collect(DISTINCT CASE WHEN choice_path IS NOT NULL THEN {uid: choice_path.uid, title: choice_path.title} END)[0..5] as choice_opened_paths
 
 OPTIONAL MATCH (choice_task:Task)-[:IMPLEMENTS_CHOICE]->(choice)
 WHERE choice IS NOT NULL AND __FAR(choice_task)__
 WITH user, core_principle_uids, principles_rich,
-     pending_choice_uids,
+     pending_choice_uids, resolved_choice_uids,
      choice, choice_informing_knowledge, choice_guiding_principles, choice_affected_goals, choice_opened_paths,
      collect(DISTINCT CASE WHEN choice_task IS NOT NULL THEN {uid: choice_task.uid, title: choice_task.title, status: choice_task.status} END)[0..10] as choice_implementing_tasks
 
 // Aggregate choices into rich format
 WITH user, core_principle_uids, principles_rich,
-     pending_choice_uids,
+     pending_choice_uids, resolved_choice_uids,
      collect(CASE WHEN choice IS NOT NULL THEN {
          entity: properties(choice),
          graph_context: {
@@ -705,16 +748,17 @@ WITH user, core_principle_uids, principles_rich,
 RETURN {
     uids: {
         core_principle_uids: [uid IN core_principle_uids WHERE uid IS NOT NULL],
-        pending_choice_uids: [uid IN pending_choice_uids WHERE uid IS NOT NULL]
+        pending_choice_uids: [uid IN pending_choice_uids WHERE uid IS NOT NULL],
+        resolved_choice_uids: [uid IN resolved_choice_uids WHERE uid IS NOT NULL]
     },
     entities: {
         principles: [item IN principles_rich WHERE item.entity IS NOT NULL],
         choices: [item IN choices_rich WHERE item.entity IS NOT NULL]
     }
 } as result
-""".replace(_COMPOSITION_EDGES_TOKEN, CURRICULUM_COMPOSITION_EDGES).replace(
-        _CHOICE_PENDING_TOKEN, _CHOICE_PENDING
-    )
+""".replace(_COMPOSITION_EDGES_TOKEN, CURRICULUM_COMPOSITION_EDGES)
+    .replace(_CHOICE_PENDING_TOKEN, _CHOICE_PENDING)
+    .replace(_CHOICE_DECIDED_TOKEN, _CHOICE_DECIDED)
 )
 
 # Knowledge — every user→Ku edge: mastery / in-progress, viewed, marked as
@@ -1326,7 +1370,8 @@ RETURN {
 )
 
 
-CONSOLIDATED_QUERY: str = """
+CONSOLIDATED_QUERY: str = (
+    """
 // Start with user node
 MATCH (user:User {uid: $user_uid})
 
@@ -1406,9 +1451,8 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      collect(DISTINCT moc.uid) as active_moc_uids,
      collect(DISTINCT CASE WHEN moc IS NOT NULL THEN {uid: moc.uid, updated: moc.updated_at} END) as moc_data
 
-// Events - parallel collection with date filtering
+// Events - every event the user owns: the lists by date, and each event's standing row
 OPTIONAL MATCH (user)-[:OWNS]->(event:Event)
-WHERE date(left(toString(event.event_date), 10)) >= date($today)
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
@@ -1416,9 +1460,10 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
      enrolled_path_uids,
      active_moc_uids, moc_data,
-     collect(event.uid) as upcoming_event_uids,
+     collect(CASE WHEN date(left(toString(event.event_date), 10)) >= date($today) THEN event.uid END) as upcoming_event_uids,
      collect(CASE WHEN date(left(toString(event.event_date), 10)) = date($today)
-                   AND NOT coalesce(event.status, '') IN $closed_statuses THEN event.uid END) as today_event_uids
+                   AND NOT coalesce(event.status, '') IN $closed_statuses THEN event.uid END) as today_event_uids,
+     collect(CASE WHEN event IS NOT NULL THEN {__EVENT_STANDING_FIELDS__} END) as event_standing
 
 // Principles - active principles guide daily decisions
 OPTIONAL MATCH (user)-[:OWNS]->(principle:Principle)
@@ -1430,12 +1475,11 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
      enrolled_path_uids,
      active_moc_uids, moc_data,
-     upcoming_event_uids, today_event_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
      collect(principle.uid) as core_principle_uids
 
-// Choices - pending decisions block forward motion
+// Choices - the pending ones block forward motion; the decided ones are resolved
 OPTIONAL MATCH (user)-[:OWNS]->(choice:Choice)
-WHERE __CHOICE_PENDING__
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
@@ -1443,9 +1487,10 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
      enrolled_path_uids,
      active_moc_uids, moc_data,
-     upcoming_event_uids, today_event_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
      core_principle_uids,
-     collect(choice.uid) as pending_choice_uids
+     collect(CASE WHEN __CHOICE_PENDING__ THEN choice.uid END) as pending_choice_uids,
+     collect(CASE WHEN __CHOICE_DECIDED__ THEN choice.uid END) as resolved_choice_uids
 
 // ACTIVITY REPORT - Latest report for standard context (an admin's report
 // the user owns is a review, not their generation — same rule as LEARNER_STATE)
@@ -1458,8 +1503,8 @@ WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, 
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
      enrolled_path_uids,
      active_moc_uids, moc_data,
-     upcoming_event_uids, today_event_uids,
-     core_principle_uids, pending_choice_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
+     core_principle_uids, pending_choice_uids, resolved_choice_uids,
      ar
 ORDER BY datetime(ar.period_end) DESC
 WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
@@ -1469,8 +1514,8 @@ WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, 
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
      enrolled_path_uids,
      active_moc_uids, moc_data,
-     upcoming_event_uids, today_event_uids,
-     core_principle_uids, pending_choice_uids,
+     upcoming_event_uids, today_event_uids, event_standing,
+     core_principle_uids, pending_choice_uids, resolved_choice_uids,
      collect(ar)[0] AS latest_ar
 
 // Final aggregation - return all domain data
@@ -1494,8 +1539,10 @@ RETURN
     moc_data,
     upcoming_event_uids,
     today_event_uids,
+    event_standing,
     core_principle_uids,
     pending_choice_uids,
+    resolved_choice_uids,
     CASE WHEN latest_ar IS NOT NULL THEN {
         uid: latest_ar.uid,
         period: latest_ar.time_period,
@@ -1503,8 +1550,10 @@ RETURN
         content: latest_ar.processed_content,
         user_annotation: latest_ar.user_annotation
     } ELSE null END AS latest_ar
-""".replace(_CHOICE_PENDING_TOKEN, _CHOICE_PENDING).replace(
-    _HABIT_ADHERENCE_FIELDS_TOKEN, _HABIT_ADHERENCE_FIELDS
+""".replace(_CHOICE_PENDING_TOKEN, _CHOICE_PENDING)
+    .replace(_CHOICE_DECIDED_TOKEN, _CHOICE_DECIDED)
+    .replace(_HABIT_ADHERENCE_FIELDS_TOKEN, _HABIT_ADHERENCE_FIELDS)
+    .replace(_EVENT_STANDING_FIELDS_TOKEN, _EVENT_STANDING_FIELDS)
 )
 
 
@@ -1539,9 +1588,9 @@ def empty_context_data() -> dict[str, Any]:
             "recently_viewed_ku_uids": [],
             "ku_marked_as_read_uids": set(),
         },
-        "events": {"upcoming_uids": [], "today_uids": []},
+        "events": {"upcoming_uids": [], "today_uids": [], "standing": []},
         "principles": {"core_uids": []},
-        "choices": {"pending_uids": []},
+        "choices": {"pending_uids": [], "resolved_uids": set()},
         "mocs": {"active_uids": [], "recently_viewed_uids": []},
         "submission_stats": {
             "total_submission_count": 0,
@@ -2023,12 +2072,18 @@ class UserContextQueryExecutor:
                 "events": {
                     "upcoming_uids": record["upcoming_event_uids"] or [],
                     "today_uids": [uid for uid in (record["today_event_uids"] or []) if uid],
+                    "standing": [
+                        _event_standing_row(item)
+                        for item in (record["event_standing"] or [])
+                        if item and item.get("uid") is not None
+                    ],
                 },
                 "principles": {
                     "core_uids": [uid for uid in (record["core_principle_uids"] or []) if uid],
                 },
                 "choices": {
                     "pending_uids": [uid for uid in (record["pending_choice_uids"] or []) if uid],
+                    "resolved_uids": {uid for uid in (record["resolved_choice_uids"] or []) if uid},
                 },
                 "mocs": {
                     "active_uids": [uid for uid in (record["active_moc_uids"] or []) if uid],

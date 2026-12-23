@@ -18,9 +18,11 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final
 
+from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.goal_enums import GoalType
 from core.models.enums.principle_enums import PrincipleStrength
 from core.models.enums.scheduling_enums import RecurrencePattern
+from core.models.event.standing import event_missed, event_repeats
 from core.models.goal.pace import goal_at_risk
 from core.models.habit.adherence import (
     completion_days,
@@ -50,6 +52,7 @@ if TYPE_CHECKING:
     from core.ports.query_types import (
         EntitiesRich,
         EntryKnowledgeAppliedRow,
+        EventStandingRow,
         GoalPaceRow,
         HabitAdherenceRow,
         RichEntityItem,
@@ -260,6 +263,7 @@ class UserContextPopulator:
         # Events
         context.upcoming_event_uids = uids_data.get("upcoming_event_uids", [])
         context.today_event_uids = uids_data.get("today_event_uids", [])
+        self.populate_event_standing(context, uids_data.get("event_standing", []))
 
         # Principles
         context.core_principle_uids = [
@@ -270,6 +274,9 @@ class UserContextPopulator:
         context.pending_choice_uids = [
             uid for uid in uids_data.get("pending_choice_uids", []) if uid
         ]
+        context.resolved_choice_uids = {
+            uid for uid in uids_data.get("resolved_choice_uids", []) if uid
+        }
 
     def populate_entities_rich(self, context: UserContext, entities_data: dict[str, Any]) -> None:
         """
@@ -402,6 +409,40 @@ class UserContextPopulator:
         context.daily_habits = daily
         context.weekly_habits = weekly
         context.keystone_habits = keystone
+
+    def populate_event_standing(
+        self, context: UserContext, rows: Iterable[EventStandingRow]
+    ) -> None:
+        """
+        Write ``completed_event_uids``, ``missed_event_uids`` and ``recurring_event_uids``.
+
+        Completed is every event whose status is completed, whatever its date. Missed
+        is every event dated in the seven days before today, in the current zone, that
+        is neither completed nor cancelled (``core.models.event.standing.event_missed``).
+        Recurring is the events of ``upcoming_event_uids`` that repeat
+        (``event_repeats``), in its order: a part of that list, never an event outside it.
+
+        Args:
+            context: UserContext whose ``upcoming_event_uids`` are already populated
+            rows: One row per event the user owns, as both builds read them (an
+                upcoming event with no row is not recurring)
+        """
+        zone = current_zone()
+        today = today_in(zone)
+        row_by_uid = {row["uid"]: row for row in rows}
+        context.completed_event_uids = {
+            uid for uid, row in row_by_uid.items() if row["status"] == EntityStatus.COMPLETED.value
+        }
+        context.missed_event_uids = {
+            uid
+            for uid, row in row_by_uid.items()
+            if event_missed(day_named(row["event_date"], zone), row["status"], today)
+        }
+        context.recurring_event_uids = [
+            uid
+            for uid in context.upcoming_event_uids
+            if uid in row_by_uid and event_repeats(row_by_uid[uid]["recurrence_pattern"])
+        ]
 
     def populate_curriculum_rich(self, context: UserContext, rich_data: dict[str, Any]) -> None:
         """
@@ -620,6 +661,7 @@ class UserContextPopulator:
         events_data = data.get("events", {})
         context.upcoming_event_uids = events_data.get("upcoming_uids", [])
         context.today_event_uids = events_data.get("today_uids", [])
+        self.populate_event_standing(context, events_data.get("standing", []))
 
         # Principles (active) — drive daily alignment decisions
         principles_data = data.get("principles", {})
@@ -628,6 +670,7 @@ class UserContextPopulator:
         # Choices (pending) — block forward motion until resolved
         choices_data = data.get("choices", {})
         context.pending_choice_uids = [uid for uid in choices_data.get("pending_uids", []) if uid]
+        context.resolved_choice_uids = set(choices_data.get("resolved_uids", ()))
 
         # Organizers (emergent MOCs — owned entities with ORGANIZES edges)
         mocs_data = data.get("mocs", {})
@@ -899,7 +942,9 @@ class UserContextPopulator:
         """
         Populate principle-choice integration fields.
 
-        The counts, the satisfaction averages and the integration score come from the
+        The counts, the satisfaction averages, the integration score and
+        ``decisions_aligned_with_principles`` (the score's numerator: the user's choices
+        a principle they own informs) come from the
         principle-choice-outcomes statement, over every link: one
         ``PrincipleChoiceOutcomes`` per principle that informs a choice. The aligned
         choice list comes from the principles row's ``guided_choices``, a display
@@ -927,6 +972,7 @@ class UserContextPopulator:
         context.principle_integration_score = (
             choices_informed / choices_owned if choices_owned > 0 else 0.0
         )
+        context.decisions_aligned_with_principles = choices_informed
 
         principle_aligned_choices: list[str] = []
         for principle_item in principles_rich:
