@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # How Askesis Works
@@ -228,7 +228,7 @@ The solution: extract the shared math into **pure functions** in `state_scoring.
 | Function | Input | Output | What It Computes |
 |----------|-------|--------|-----------------|
 | `score_current_state()` | UserContext | float (0.0-1.0) | Baseline quality from 5 binary factors: not blocked (+0.1), workload <70% (+0.1), no at-risk habits (+0.2), overdue items (-0.2), >5 blocked tasks (-0.1) |
-| `find_key_blocker()` | UserContext | str \| None | The unmastered prerequisite blocking the most Kus (counts across `unmet_prerequisites_by_ku()`, the `ku_prerequisites` map less `mastered_knowledge_uids`) |
+| `find_key_blocker()` | UserContext | str \| None | The unmastered prerequisite blocking the most Kus (counts across `unmet_prerequisites_by_ku()`: each Ku of the `ku_prerequisites` map the user has not mastered, with its prerequisites outside `mastered_knowledge_uids`) |
 | `calculate_momentum()` | UserContext | float (0.0-1.0) | 3-factor weighted average: task completion rate (10/10 = 1.0), habit streak average (14-day benchmark = 1.0), learning velocity |
 | `calculate_domain_balance()` | UserContext | float (0.0-1.0) | Inverse of standard deviation across domain progress — lower variance = better balance |
 

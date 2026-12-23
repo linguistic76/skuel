@@ -2,9 +2,9 @@
 
 ``is_overwhelmed`` is true when the workload score is at its cap, 1.0. ``is_blocked``
 is true when ``blocked_knowledge_uids`` is not empty: a Ku in the context's
-prerequisite map has a prerequisite the user has not mastered. The builder's last
-step (``_finalize_context``) writes both for the standard build and the rich build
-alike; each test runs it over a context of each class.
+prerequisite map, not mastered, has a prerequisite the user has not mastered. The
+builder's last step (``_finalize_context``) writes both for the standard build and
+the rich build alike; each test runs it over a context of each class.
 
 The last test follows the flags through the Askesis pipeline with a model that is
 never called for real: the context-aware branch hands the model a context block
@@ -94,9 +94,14 @@ def test_overwhelmed_counts_what_the_score_counts(context_class: type[UserContex
         ({"ku.t.a": {"ku.t.b", "ku.t.c"}}, {"ku.t.b"}, True),  # one of two still unmet
         ({"ku.t.a": {"ku.t.b"}, "ku.t.c": {"ku.t.d"}}, {"ku.t.b"}, True),
         ({"ku.t.a": {"ku.t.b"}, "ku.t.c": {"ku.t.d"}}, {"ku.t.b", "ku.t.d"}, False),
+        ({"ku.t.a": {"ku.t.b"}}, {"ku.t.a"}, False),  # mastered without its prerequisite
+        ({"ku.t.a": {"ku.t.b"}, "ku.t.c": {"ku.t.d"}}, {"ku.t.a"}, True),  # the other is not
+        ({"ku.t.a": {"ku.t.b"}, "ku.t.c": {"ku.t.d"}}, {"ku.t.a", "ku.t.c"}, False),
+        ({"ku.t.a": {"ku.t.a"}}, set(), True),  # its own prerequisite
+        ({"ku.t.a": {"ku.t.a"}}, {"ku.t.a"}, False),
     ],
 )
-def test_blocked_is_a_ku_with_an_unmastered_prerequisite(
+def test_blocked_is_an_unmastered_ku_with_an_unmastered_prerequisite(
     context_class: type[UserContext],
     prerequisites: dict[str, set[str]],
     mastered: set[str],
@@ -108,6 +113,7 @@ def test_blocked_is_a_ku_with_an_unmastered_prerequisite(
 
     assert context.is_blocked is blocked
     assert context.is_blocked is bool(context.blocked_knowledge_uids)
+    assert not context.blocked_knowledge_uids & mastered
     assert context.is_overwhelmed is False
 
 
@@ -162,17 +168,32 @@ def _alert_lines(block: str) -> list[str]:
         (4, {}, ["Workload at daily capacity"]),
         (0, {"ku.t.a": {"ku.t.b"}}, ["Blocked by prerequisites"]),
         (4, {"ku.t.a": {"ku.t.b"}}, ["Blocked by prerequisites", "Workload at daily capacity"]),
+        (0, {"ku.t.m": {"ku.t.b"}}, []),
+        (4, {"ku.t.m": {"ku.t.b"}}, ["Workload at daily capacity"]),
+        (0, {"ku.t.m": {"ku.t.b"}, "ku.t.a": {"ku.t.b"}}, ["Blocked by prerequisites"]),
     ],
-    ids=["neither", "overwhelmed", "blocked", "both"],
+    ids=[
+        "neither",
+        "overwhelmed",
+        "blocked",
+        "both",
+        "mastered_without_its_prerequisite",
+        "mastered_without_its_prerequisite_and_overwhelmed",
+        "mastered_one_and_blocked_on_another",
+    ],
 )
 async def test_the_alerts_reach_the_model_on_the_context_aware_branch(
     tasks: int, prerequisites: dict[str, set[str]], alerts: list[str]
 ) -> None:
-    """The pipeline's context, as the builder finalized it, is what the model is handed."""
+    """The pipeline's context, as the builder finalized it, is what the model is handed.
+
+    The learner has mastered ``ku.t.m`` and nothing else.
+    """
     context = _finalized(
         RichUserContext,
         active_task_uids=_tasks(tasks),
         ku_prerequisites=prerequisites,
+        mastered_knowledge_uids={"ku.t.m"},
         current_ps_uids={"ps.t.step"},  # past the enrollment gate
     )
     processor, llm = _make_processor(context)

@@ -326,11 +326,14 @@ recommendations read the list as candidates and offer the habits in it that are 
 
 The builder's last step (`UserContextBuilder._finalize_context`, called by both builds) derives
 the workload score and, beside it, two flags. `is_overwhelmed` is true when the score is at its
-cap, 1.0, at both depths. `is_blocked` is true when `blocked_knowledge_uids` is not empty; that
-property reads `ku_prerequisites`, which the rich build alone writes, so the flag is `False` on a
-standard context whatever the graph holds. A flag set by hand on a context is overwritten by the
-build. The score counts items against the day; it takes no minutes from the time the
-schedule-aware recommendations offer, which is what the calendar's events leave of the day
+cap, 1.0, at both depths. `is_blocked` is true when `blocked_knowledge_uids` is not empty: a Ku
+the user has not mastered has a prerequisite the user has not mastered
+(`UserContext.unmet_prerequisites_by_ku` holds the rule; a mastered Ku is never blocked, whatever
+its prerequisites). The property reads `ku_prerequisites`, which the rich build alone writes, so
+the flag is `False` on a standard context whatever the graph holds. A flag set by hand on a
+context is overwritten by the build. The score counts items against the day; it takes no minutes
+from the time the schedule-aware recommendations offer, which is what the calendar's events leave
+of the day
 ([USER_CONTEXT_INTELLIGENCE.md](../intelligence/USER_CONTEXT_INTELLIGENCE.md)).
 
 | Method | What it populates | Path |

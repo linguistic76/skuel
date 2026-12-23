@@ -48,6 +48,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | To the two questions row 3 raised: "Let's go with your recommendations for the two questions." The first: row 3 stands as ruled, a daily habit is an item in the workload score, and what the score counts is settled in its own row (4a), which measures two candidates and brings him one recommendation before anything is built. |
 | 2026-12-22 | The second, by the same answer: the daily plan and the schedule offer a habit only when it is due today and not already done today, by the calendar's own rule (row 4b). |
 | 2026-12-22 | To row 4a's one recommendation: "Yes build it as recommended." The workload score stays as row 3 left it. The schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes: the score takes no share of them. The summary's "overloaded" alert is deleted. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". |
+| 2026-12-22 | To "Should 'blocked' leave out knowledge the learner has already mastered? I recommend yes, as a small PR of its own.": "Go with your recommendation." A learner is blocked by what stands between them and something they are still learning, so a Ku they have mastered is not blocked, whatever its prerequisites. Built between rows 4a and 5 (#1905): `UserContext.unmet_prerequisites_by_ku` leaves a mastered Ku out, and the blocked set, `is_blocked` and each reader of the three follow it ([§ Row 4, measured](#row-4-measured-2026-12-22-1900), "Blocked leaves out mastered knowledge"). |
 
 ### Three readings of his answers, confirmed
 
@@ -225,7 +226,7 @@ Each is marked `# STAGED:` too, naming
 | 1 | The fields nothing reads are deleted | The twelve with no production reader: the declaration, the populator line, the extractor's computation and the statement key that feed only it, and the tests that only read it back. | nothing | done #1897 |
 | 2 | Three fields with readers are deleted | `current_energy_level` (the schedule keeps its guess; the context APIs drop the key), `event_attendance` ("attended" is the count of completed events), `milestone_tasks` (and the contextual task's `is_milestone` if nothing else sets it). | nothing | done #1898 |
 | 3 | Habits by cadence, and keystone habits | `daily_habits`, `weekly_habits`, `keystone_habits` are written at every depth their readers read at. The workload score starts counting daily habits: measured before and after on the live users. | nothing | done #1899 |
-| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. | row 3 | done #1900 |
+| 4 | Blocked and overwhelmed | `is_blocked` and `is_overwhelmed` are derived where the workload score is. After row 3, because row 3 changes the score. What the score counts is row 4a's question; `is_overwhelmed` follows the score, whatever that row makes of it. Since #1905, blocked leaves out a Ku the learner has mastered ([§ Row 4, measured](#row-4-measured-2026-12-22-1900)). | row 3 | done #1900 |
 | 4a | The workload score with habits in it | The row measured two candidates for what the workload score counts (a daily habit weighs its own duration; the schedule's committed share leaves habits out) and built neither: the score stays as row 3 left it, and the schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes, with no share taken for the score (`ScheduleIntelligenceMixin._calculate_available_minutes`). A score at its cap still recommends rest; the tasks and habits offered beside it are marked against the time the day has. The summary's "overloaded" alert, tested above 1.5 on a score capped at 1.0, is deleted with the two `ContextAlert` keys it alone set. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". [§ Row 4a, measured](#row-4a-measured-2026-12-23-1904). | the design | done #1904 |
 | 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #1901 |
 | 5 | Goals and tasks | `goal_deadlines`, `at_risk_goals` (one rule, which `assess_goal_risk` and `identify_risk_factors` then read), `task_priorities`, `this_week_task_uids`. The last one's only reader is the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
@@ -586,7 +587,7 @@ writing the field, and test the branch through the real build, not only the list
   | Flag | What it is | Standard depth | Rich depth |
   |---|---|---|---|
   | `is_overwhelmed` | the workload score is 1.0 or more: the score is capped at 1.0, so equal to it | from the score the standard build derives | from the score the rich build derives |
-  | `is_blocked` | `blocked_knowledge_uids` is not empty | `False` for every user | true when a Ku the user has mastered or has in progress has a prerequisite that is not in `mastered_knowledge_uids` |
+  | `is_blocked` | `blocked_knowledge_uids` is not empty | `False` for every user | true when a Ku the user has mastered or has in progress has a prerequisite that is not in `mastered_knowledge_uids` (since #1905, a Ku in the prerequisite map that the user has not mastered: a mastered Ku is left out) |
 
 - **`is_blocked` is the rich depth's.** `blocked_knowledge_uids` reads `ku_prerequisites`, which
   the rich build alone writes (the knowledge statement of the registry). On a standard context
@@ -660,7 +661,9 @@ Where the census differs from this ledger as it was written:
    scope, the "focus on key prerequisites" optimisation, the retriever). No live user has a
    mastered or in-progress Ku, so none is in that state. The flag is built as ruled and follows
    the property; whether "blocked" should leave out what is already mastered is raised to Mike.
-   The tests pin the in-progress case and leave the mastered one unpinned.
+   The tests pin the in-progress case and leave the mastered one unpinned. Ruled 2026-12-22 and
+   built in #1905: it does, and the mastered case is pinned ("Blocked leaves out mastered
+   knowledge", below).
 3. Two of the opened branches say more than the flag knows. Neither has a door, and neither is
    changed here. The next best action's rationale is "Completing this prerequisite will unlock
    multiple paths" and its outcome "Unlock blocked tasks and knowledge", for a learner with one
@@ -679,10 +682,88 @@ Where the census differs from this ledger as it was written:
    what that build reads, and it is filed, not changed.
 
 **Lesson:** a derived flag inherits every edge of the property it reads. The ruling named the
-property, and the property's name says less than its reach: it counts mastered Kus, and at the
-standard depth it answers empty instead of refusing. Before a flag is written from a property,
+property, and the property's name says less than its reach: it counts mastered Kus (it did
+until #1905), and at the standard depth it answers empty instead of refusing. Before a flag is written from a property,
 read what the property holds in the states its name does not suggest, and say each in the
 record.
+
+**Blocked leaves out mastered knowledge (between rows 4a and 5, 2026-12-23, #1905).** `main`
+was at `7f3ff172d`. Ruled 2026-12-22 ([§ The rulings](#the-rulings)).
+
+- **Where the rule sits:** in `UserContext.unmet_prerequisites_by_ku`, which passes over a Ku in
+  `mastered_knowledge_uids`. `blocked_knowledge_uids` is that map's keys and `is_blocked` says
+  whether it holds any, so neither was edited. No field, statement or populator line was added:
+  the class holds 146 fields, the `# STAGED:` marks cover the same 47, `ku_prerequisites` is
+  filled as before, `ready_to_learn_uids` is unchanged, and `is_blocked` is still `False` on
+  every standard context.
+- **Why the method and not the property.** The map has seven read sites besides the property,
+  and each one's own words are about blocked knowledge: the hub's unblocking order ("each
+  unmastered prerequisite scores the number of blocked Kus it holds back") and its count of
+  what a recommended step unlocks, the key blocker, the "focus on key prerequisites" list, the
+  knowledge predicted ready, the two counts retrieved for a prerequisite question
+  (`blocked_knowledge`, `unmet_prerequisites`) and the prerequisites the "Progress blocked"
+  insight names. With the rule in the property alone, a learner who is not blocked would still
+  be shown a prerequisite that "unlocks 1 unit". `unmet_prerequisites(ku_uid)` is not changed:
+  its two readers (the goal task generator, which passes over a mastered Ku itself, and the
+  vector-ranked step's `prerequisites_met`) ask about a Ku they chose, and it answers for a
+  mastered one as before.
+- **Each reader, for a learner who has mastered a Ku and never its prerequisite**, measured in
+  memory on hand-built contexts finished by the builder's last step. A learner with a second,
+  unmastered Ku that is blocked keeps every answer below for that Ku alone.
+
+  | Reader | Door | Before | After |
+  |---|---|---|---|
+  | `blocked_knowledge_uids`, `is_blocked` | the readers below | the mastered Ku; `True` | empty; `False` |
+  | the context block Askesis hands the model | the Askesis ask routes, FULL tier | "Blocked by prerequisites" | no Alerts block |
+  | the hub's unblocking order (method 4) | the Insights card `unblock-first` | the prerequisite, "unlocks 1 unit" | "No prerequisite is holding anything you're learning back right now." |
+  | what a recommended step unlocks (method 1) | the Insights card `learn-next` | when the prerequisite is the Ku the learner is on: "unlocks 1", "Unlocks 1 blocked items", and 0.05 on the context source's score (0.55) | no badge, "Ready to learn", 0.5 |
+  | the counts retrieved for a prerequisite question | the Askesis ask routes, FULL tier: the model's context and the answer's `context_used` | `blocked_knowledge: 1`, `unmet_prerequisites: 1` | neither key |
+  | the next best action, the key blocker | none | "Unblock your progress": study the prerequisite | a goal action or "Build learning foundation"; no key blocker |
+  | the state score | none | no tenth for "not blocked" | the tenth |
+  | the state summary and the "Progress blocked" insight | none | `is_blocked: True`; the insight, naming the prerequisite | `False`; no insight |
+  | "focus on key prerequisites" (more than five blocked) | none | counts the mastered Ku: five blocked and one mastered raise it, as "Unlock 6 knowledge areas" | five is not more than five: not raised |
+  | the knowledge predicted ready | none | the mastered Ku, as one prerequisite from ready | not listed |
+  | the learning context and its gap analysis | none | the Ku listed twice, at 1.0 and at 0.0, and counted as a gap | listed once, at 1.0; no gap |
+  | the entity extraction's scope (`known_or_engaged_ku_uids`) | the Askesis ask routes, FULL tier | holds the Ku, as mastered and as blocked | holds it, as mastered |
+
+  Unchanged, by exact value, in each probed state that holds no such Ku: a Ku in progress with
+  an unmastered prerequisite (blocked), one whose prerequisite is mastered (not), a Ku the map
+  holds that is in neither knowledge set (blocked: it is not mastered), a Ku that is its own
+  prerequisite (blocked until it is mastered), and an empty prerequisite set.
+- **The three live users, read-only, before the change and after it.** The graph holds the same
+  two `REQUIRES_KNOWLEDGE` edges, both between PathSteps. The users' knowledge edges are two
+  `IN_PROGRESS` edges from one user to PathSteps: no user has a mastered or in-progress Ku, and
+  no `MASTERED` edge exists. For each user, at each depth, every field but `last_refresh` (145)
+  is equal by exact value and every reader above answers what it answered (17 answers at the
+  standard depth, 20 at the rich one, the composed hub's three among them): an empty blocked set,
+  `is_blocked` `False`, no Alerts block, an empty unblocking order.
+- **The tests:** twelve hand-built states and the readers above (176 unit tests, 57 of them
+  failing on `7f3ff172d`), five more cases of the rule through the builder's last step
+  and three more alert cases through the answer pipeline (8 failing). On the integration graph
+  two learners join the five: one who mastered a Ku whose prerequisite is untouched, one who
+  did and is also in progress on the blocked Ku. Through the real build: the prerequisite map
+  holds the mastered Ku with its prerequisite, the blocked set and the flag leave it out, and
+  each reader follows, with the unblocking order through the composed hub and through
+  `GET /insights/hub/unblock-first` (12 of 88 failing on `7f3ff172d`). Each control failed once
+  on purpose: the source (no exclusion; the exclusion in the property alone; the one-Ku method
+  excluding too; blocked only when in progress; a Ku in both knowledge sets read as in
+  progress) and the instrument (a state's mastered Ku not mastered, an expected map naming the
+  mastered Ku, the integration learner's mastery edge not written, written as in progress, the
+  mastered Ku requiring nothing).
+
+Where the census differs from the question as it was raised:
+
+1. The question named the property's readers. The map behind it has seven more read sites,
+   two of them behind Insights cards a learner opens at either tier.
+2. Measured on the hand-built contexts and not changed here: the learning context lists a
+   blocked Ku in progress twice (at 0.5 and at 0.0), and a Ku the map holds that is in neither
+   knowledge set counts as blocked. "Progress blocked" still reports blocked tasks under a
+   title about knowledge (3, above).
+
+**Lesson:** a rule about a set belongs where the set is made. Seven readers took the map and
+one took its keys; the question was asked of the keys. Before narrowing what a derived set
+holds, list the readers of what it is derived from, and read each one's own words for whether
+it means the same thing.
 
 ## Row 4b, measured (2026-12-22, #1901)
 
