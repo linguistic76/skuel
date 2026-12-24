@@ -6,7 +6,7 @@ and each statement's ``WITH`` lists carry only its own names. That is where a
 field goes quietly wrong: a name dropped from a carry list is a Cypher error
 (good), but a name that survives with the wrong content is not. So this seeds a
 learner with at least one node in EVERY section — a task with a subtask, a
-dependency and applied knowledge (direct and through a PathStep), a goal with a
+dependency, a required Ku and applied knowledge (direct and through a PathStep), a goal with a
 subgoal, a mastered and an in-progress Ku, a viewed / read / bookmarked Ku, a
 habit with a prerequisite and 24 completions in the adherence window, an event with a conflict, a principle, a choice, an
 enrolled path with an in-progress step and a mastered one (a step's completion is the
@@ -106,6 +106,9 @@ CREATE (t_open)-[:DEPENDS_ON {confidence: 0.9}]->(t_dep)
 CREATE (t_open)-[:APPLIES_KNOWLEDGE {confidence: 0.95}]->(ku_a)
 CREATE (t_open)-[:APPLIES_KNOWLEDGE {confidence: 0.3}]->(ku_b)
 CREATE (t_open)-[:APPLIES_KNOWLEDGE]->(ps1)
+CREATE (t_open)-[:REQUIRES_KNOWLEDGE {confidence: 0.85}]->(ku_pre)
+CREATE (t_open)-[:REQUIRES_KNOWLEDGE {confidence: 0.3}]->(ku_b)
+CREATE (t_open)-[:REQUIRES_KNOWLEDGE]->(ps1)
 // goals
 CREATE (g_active:Entity:Goal {uid: 'goal.eq.active', entity_type: 'goal', title: 'Active goal', status: 'active',
                               progress_percentage: 40.0, start_date: $old_date, target_date: $tomorrow,
@@ -403,6 +406,9 @@ async def test_every_section_reads_what_the_one_statement_read(
                 {"uid": "ku.eq.a", "title": "Ku A"},
                 {"uid": "ku.eq.c", "title": "Ku C"},
             ],
+            # the Kus the task requires: the 0.3-confidence edge is under the floor, and
+            # the edge to the PathStep is not read (nothing rolls down to its Kus)
+            "required_knowledge": [{"uid": "ku.eq.pre", "title": "Ku Pre"}],
             # a task contributes to any number of goals: one row carries them all
             "contributing_goals": [
                 {"uid": "goal.eq.active", "title": "Active goal", "progress": 0.4},
@@ -414,6 +420,7 @@ async def test_every_section_reads_what_the_one_statement_read(
         "subtasks": [],
         "dependencies": [],
         "applied_knowledge": [],
+        "required_knowledge": [],
         "contributing_goals": [],
     }
     goals = _by_uid(mega["entities"]["goals"])
