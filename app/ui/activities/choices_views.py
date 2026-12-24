@@ -418,10 +418,13 @@ def PrinciplesSection(choice: Choice, connections: Sequence[EntityConnection]) -
     its registry heading as its accessible name. Each row's Remove button
     takes it out (``/api/choices/{uid}/principles/unlink``), and the form below adds
     one of the learner's principles to either list (``/api/choices/{uid}/principles``),
-    moving it when the other list holds it. Each is answered with the whole detail
-    view. Shown on a choice in any state.
+    moving it when the other list holds it. Each door answers with the whole detail
+    view; a control takes this section out of the answer and swaps this section
+    alone, so text typed into another form of the page stays. Shown on a choice in
+    any state.
     """
-    target = f"#{choice_detail_id(choice.uid)}"
+    section_id = f"choice-principles-{safe_id(choice.uid)}"
+    target = f"#{section_id}"
     lists: list[FT] = []
     for relation, (heading, empty, _) in _PRINCIPLE_LISTS.items():
         linked = [conn for conn in connections if _principle_relation(conn) is relation]
@@ -444,7 +447,7 @@ def PrinciplesSection(choice: Choice, connections: Sequence[EntityConnection]) -
         section_label("Principles"),
         *lists,
         _AddPrincipleForm(choice, target),
-        id=f"choice-principles-{safe_id(choice.uid)}",
+        id=section_id,
         cls="my-4",
     )
 
@@ -458,6 +461,7 @@ def _PrincipleRow(choice: Choice, conn: EntityConnection, heading: str, target: 
         hx_post=f"/api/choices/{choice.uid}/principles/unlink",
         hx_vals=json.dumps({"principle_uid": conn["connected_uid"]}),
         hx_target=target,
+        hx_select=target,
         hx_swap="outerHTML",
         hx_disabled_elt="this",
         cls=(
@@ -514,6 +518,7 @@ def _AddPrincipleForm(choice: Choice, target: str) -> FT:
         ),
         hx_post=f"/api/choices/{choice.uid}/principles",
         hx_target=target,
+        hx_select=target,
         hx_swap="outerHTML",
         hx_disabled_elt="find button[type=submit]",
         cls="mt-4",

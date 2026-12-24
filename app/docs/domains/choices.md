@@ -437,7 +437,9 @@ principle picker (the owner's principles), a select for the list, "Add principle
 `POST /api/choices/{uid}/principles` (`principle_uid`, `relation` = `informed_by` or
 `went_against`); Remove posts `POST /api/choices/{uid}/principles/unlink` (`principle_uid`), which
 removes whichever of the two links the pair holds. Both answer the re-rendered detail content to
-an HTMX caller and JSON otherwise, and both answer not found for a choice or a principle that is
+an HTMX caller and JSON otherwise; each control takes the section out of that answer
+(`hx-select`) and swaps the section alone, so text typed into another form of the page stays.
+Both answer not found for a choice or a principle that is
 not the caller's own. `POST /api/choices/link-principle` stays beside them: the JSON door for the
 informing link, its body naming both uids, built by the link-route factory like the goal's and
 the habit's `link-principle`; no page calls it. The page's doors name the choice in the path, take the

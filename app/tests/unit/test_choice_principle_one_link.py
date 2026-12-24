@@ -14,7 +14,6 @@ tests read the statements; the doors are walked on a graph in
 from __future__ import annotations
 
 import re
-from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -25,8 +24,13 @@ from adapters.persistence.neo4j.endpoint_queries import (
     build_reverse_delete,
     build_uid_ordered_lock,
 )
+from core.ingestion.ingestion_types import RelationshipConfig
 from core.models.relationship_names import RelationshipName
-from core.models.relationship_registry import CHOICES_CONFIG, PRINCIPLES_CONFIG
+from core.models.relationship_registry import (
+    CHOICES_CONFIG,
+    PRINCIPLES_CONFIG,
+    DomainRelationshipConfig,
+)
 from tests.helpers.production_backends import build_production_backends
 
 INFORMS = RelationshipName.INFORMS_CHOICE
@@ -118,8 +122,9 @@ def test_a_link_that_replaces_nothing_is_written_by_the_statement_it_always_was(
     assert build_reverse_delete(RelationshipName.SUPPORTS_GOAL, "a", "b") == ""
 
 
-def _vault_field(config: Any, key: str) -> dict[str, Any]:
+def _vault_field(config: DomainRelationshipConfig, key: str) -> dict[str, RelationshipConfig]:
     spec = config.get_relationship_by_method(key)
+    assert spec is not None, key
     return {
         key: {
             "rel_type": spec.relationship.value,
@@ -150,9 +155,9 @@ def _vault_field(config: Any, key: str) -> dict[str, Any]:
     ids=["a choice file", "a principle file"],
 )
 def test_a_vault_file_locks_the_batch_in_uid_order_and_deletes_the_other_link(
-    label: str, config: Any, key: str, merge: str, delete: str
+    label: str, config: DomainRelationshipConfig, key: str, merge: str, delete: str
 ) -> None:
-    fields = {
+    fields: dict[str, RelationshipConfig] = {
         **_vault_field(config, key),
         "goals": {"rel_type": "AFFECTS_GOAL", "target_label": "Goal", "direction": "outgoing"},
     }
@@ -171,7 +176,7 @@ def test_a_vault_file_locks_the_batch_in_uid_order_and_deletes_the_other_link(
 
 
 def test_a_vault_file_whose_links_replace_nothing_takes_no_lock_of_its_own() -> None:
-    fields = {
+    fields: dict[str, RelationshipConfig] = {
         "goals": {"rel_type": "AFFECTS_GOAL", "target_label": "Goal", "direction": "outgoing"}
     }
     statement = build_relationship_template("Choice", "Entity", fields).template
@@ -179,7 +184,9 @@ def test_a_vault_file_whose_links_replace_nothing_takes_no_lock_of_its_own() -> 
     assert "_lock" not in statement
     assert "DELETE" not in statement
     # a type the registry does not name is written as before
-    odd = {"x": {"rel_type": "NOT_A_REGISTERED_TYPE", "target_label": "Goal"}}
+    odd: dict[str, RelationshipConfig] = {
+        "x": {"rel_type": "NOT_A_REGISTERED_TYPE", "target_label": "Goal"}
+    }
     assert "DELETE" not in build_relationship_template("Choice", "Entity", odd).template
 
 

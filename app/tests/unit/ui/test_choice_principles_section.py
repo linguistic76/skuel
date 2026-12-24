@@ -3,7 +3,8 @@
 "Informed by" holds the principles that informed the choice and "Went against" the
 ones it went against. Each row carries a Remove button named with its principle, the
 form below adds one of the learner's principles to either list, and the read-only
-Connections block no longer lists what the section lists.
+Connections block leaves out what the section lists. Each control swaps the section
+alone, so text typed into another form of the page stays.
 """
 
 from __future__ import annotations
@@ -45,6 +46,13 @@ HABIT = _link(
 )
 GOAL = _link("Goals this choice affects", "AFFECTS_GOAL", "goal_a", "Run a race", "goal")
 
+# A control takes the section out of the door's answer and swaps the section it sits in.
+SWAPS_THE_SECTION_ALONE = {
+    'hx-target="#choice-principles-choice_page"',
+    'hx-select="#choice-principles-choice_page"',
+    'hx-swap="outerHTML"',
+}
+
 
 def _list(html: str, relation: ChoicePrincipleRelation) -> str:
     start = html.index(f'data-choice-principles="{relation.value}"')
@@ -77,7 +85,7 @@ def test_each_row_carries_a_remove_button_named_with_its_principle() -> None:
         assert f'aria-label="{name}"' in button
         assert 'hx-post="/api/choices/choice_page/principles/unlink"' in button
         assert f'"principle_uid": "{uid}"' in button
-        assert 'hx-target="#choice-detail-choice_page"' in button
+        assert set(button.split()) >= SWAPS_THE_SECTION_ALONE
         assert 'type="button"' in button
 
 
@@ -106,7 +114,7 @@ def test_the_form_names_its_picker_and_its_select_and_posts_the_door() -> None:
     form = html[html.index("<form") : html.index("</form>")]
 
     assert 'hx-post="/api/choices/choice_page/principles"' in form
-    assert 'hx-target="#choice-detail-choice_page"' in form and 'hx-swap="outerHTML"' in form
+    assert set(form[: form.index(">")].split()) >= SWAPS_THE_SECTION_ALONE
     # the picker: a hidden required field the door reads, and a named search box
     assert re.search(r'<input[^>]*type="hidden"[^>]*name="principle_uid"', form)
     assert re.search(
@@ -137,6 +145,8 @@ def test_the_section_and_its_controls_show_on_a_choice_in_any_state(status: Enti
 
 def test_the_detail_page_lists_the_principles_in_the_section_alone() -> None:
     html = to_xml(ChoiceDetailView(CHOICE, [INFORMED, AGAINST, HABIT, GOAL]))
+
+    assert html.count('id="choice-principles-choice_page"') == 1, "what the controls select"
 
     assert html.count("Be honest") == html.count("Rest well") == 2  # the link and the button's name
     # each registry heading names its list in the section, and Connections has neither

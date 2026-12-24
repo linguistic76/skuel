@@ -3315,7 +3315,11 @@ stays staged (it is about two principles in tension, a different fact).
   filled, a learner with no principle, the principle's page; light, and dark for the filled
   state): no horizontal overflow, every control inside the viewport, each button and field 44
   pixels high at 375, and Tab reaches each row's link and Remove button, then the picker, the
-  select and the button, in that order.
+  select and the button, in that order. Each control swaps the section alone (`hx-select` takes
+  it out of the door's answer, the whole detail view), so text typed into another form of the
+  page stays: in a browser over the dumped page, with the request answered in the page, the
+  text typed into the add-option form was still there after "Add principle" and after Remove,
+  and was gone with the controls set to swap the whole view.
 - **The count.** `principle_choice_outcomes` gains one key, `choices_against_a_principle`: the
   user's choices, decided or not, that hold the edge to a principle the user owns, whatever
   that principle's status; a choice against two principles counts once, and an edge to another
@@ -3358,8 +3362,8 @@ stays staged (it is about two principles in tension, a different fact).
   `tests/unit/ui/test_choice_principles_section.py` (10: the section). On `77543c977`: 39 of
   the 42 fail (the three file-key cases pass there too), the two unit files do not import, and
   the edited cases in four older files fail (seven unit, three in the statement equivalence).
-  36 one-line mutations of the rule, the statements, the registry, the count, the doors and
-  the page are each failed by a test, 26 by the unit files and 10 by the integration file; nine
+  39 one-line mutations of the rule, the statements, the registry, the count, the doors and
+  the page are each failed by a test, 29 by the unit files and 10 by the integration file; nine
   of them run against the integration file alone are failed by it but the two ordered locks
   named above. Two mutations first survived because they changed nothing (rewritten), and one
   because the route checked the principle's owner before a service that checks it again: the
@@ -3379,6 +3383,12 @@ stays staged (it is about two principles in tension, a different fact).
   5. A picker's search box had a placeholder and no accessible name. The picker takes one since
      this row (`aria_label`); the choice's form and the goal page's habit form pass it. The
      task page's picker and the add-relationship modal's were not looked at.
+  6. The picker keeps its hidden uid when the search text is edited after a pick, so a form
+     posts the principle picked first, whatever the box then shows. It is the shared picker's
+     (`entityPicker` in `static/js/skuel.js`), on every form that uses it.
+  7. The unlink door removes the informing link and the mark in two statements. Each is
+     idempotent and either order of a concurrent write is a serial one; one statement would
+     also answer once for both.
 - **Lesson:** two links that exclude each other are one statement at every writer, and a
   statement reached from both ends needs its locks in one order before it reads. The driver's
   retry made every unordered round end correctly, so only a test that counts what was sent
