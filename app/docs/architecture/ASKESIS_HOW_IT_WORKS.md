@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # How Askesis Works
@@ -259,7 +259,7 @@ UserContext is the shared data source; `_summarize_context` picks its fields fre
 - `momentum` — learning velocity via `calculate_momentum()` (15%)
 - `sustainability` — 1.0 minus workload score (20%)
 
-**Risk assessment:** habit risk (streaks at danger), goal risk (stalled goals), overload risk (too many active items), stagnation risk (no recent progress).
+**Risk assessment:** habit risk (streaks at danger), goal risk (stalled goals), overload risk (the workload score: what is left of today over the day's capacity), stagnation risk (no recent progress).
 
 **Pattern detection:** habit-goal correlation, learning velocity acceleration/deceleration, high workload warnings.
 

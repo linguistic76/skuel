@@ -23,7 +23,6 @@ Tasks and Events itself.
 
 from __future__ import annotations
 
-from calendar import monthrange
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -60,6 +59,7 @@ from core.models.habit.habit import Habit
 
 # Facade import for habit occurrence recording (needs track_habit method)
 from core.models.habit.habit_request import TrackHabitRequest
+from core.models.habit.occurrence import occurrence_days
 from core.models.task.task import Task
 from core.models.task.task_update_intent import TaskUpdateIntent
 
@@ -117,19 +117,6 @@ def _habit_block_on(habit: Habit, day: date) -> tuple[datetime, datetime]:
 # Note: Presentation constants (colors, icons) are now dynamic.
 # All styling is derived from enum methods in shared_enums.py and calendar_models.py.
 # This allows the entire codebase to update when enum definitions change.
-
-
-def _advance(day: date, delta: timedelta) -> date | None:
-    """``day + delta``, or ``None`` past the last representable date.
-
-    The day view clamps its navigation at ``date.max``, so a projection loop
-    can be asked for occurrences ending there; stepping once more would raise
-    where the calendar ends, and every loop below stops instead.
-    """
-    try:
-        return day + delta
-    except OverflowError:
-        return None
 
 
 def _day_of_stamp(value: object) -> date | None:
@@ -945,118 +932,30 @@ class CalendarService:
     ) -> list[CalendarOccurrence]:
         """Generate habit occurrences for date range based on recurrence pattern.
 
+        Which days the habit recurs on is ``occurrence_days``
+        (``core/models/habit/occurrence.py``), the one projection: anchored on the
+        habit's inception (``started_at``, else ``created_at``), never before it
+        and never after the last day of a finite schedule.
+
         ``completed_dates`` — days carrying a recorded completion (fetched by
         the async caller): those occurrences get DONE status, the rest PENDING,
         so completed days render distinctly from missed ones.
         """
-        occurrences = []
-
-        # Get the recurrence pattern from the habit
-        pattern = getattr(habit, "recurrence_pattern", "daily")
         # Extract value if it's an enum, otherwise use as-is (handles both enum and string)
-        pattern = get_enum_value(pattern)
-
-        self.logger.debug(f"Generating occurrences for habit {habit.uid} with pattern: {pattern}")
-
-        # Anchor recurrence to the habit's inception (started_at, else created_at),
-        # NEVER the view window. Habit has no `start_date` field, so the old
-        # getattr(habit, "start_date", start_date) silently anchored every pattern
-        # to the view's start_date: a weekly habit begun on a Wednesday rendered on
-        # the view's first weekday, and biweekly parity reset per view. The habit
-        # scheduler (habit_event_scheduler) already anchors to started_at — match it.
-        inception = self._habit_inception_date(habit)
-        anchor = inception or start_date
-
-        # Never project a habit before it existed. Now that habits are fetched by
-        # status (not by a created_at range), the "don't show before creation" bound
-        # the old range-fetch implied has to be enforced here — otherwise an active
-        # habit would backfill days/weeks/months preceding its inception. Clamp the
-        # window's lower bound to the inception; a habit whose inception is after the
-        # whole range yields nothing (start > end → the loops below never run).
-        if inception and inception > start_date:
-            start_date = inception
-
-        # Nor after it stops. A finite habit (recurrence_end_date set, e.g. a
-        # PS-spawned habit) that is still ACTIVE now reaches this generator via the
-        # status-only fetch, so clamp the upper bound too — else pending occurrences
-        # keep rendering past the habit's end. A habit that ended before the window
-        # yields nothing (end < start → the loops below never run).
-        recurrence_end = self._habit_recurrence_end(habit)
-        if recurrence_end is not None and recurrence_end < end_date:
-            end_date = recurrence_end
-
-        current_date: date | None = start_date
-
-        if pattern == "none":
-            # One-time practice — a single occurrence on its inception day.
-            if start_date <= anchor <= end_date:
-                occurrences.append(self._create_occurrence(habit, anchor))
-
-        elif pattern == "daily":
-            while current_date is not None and current_date <= end_date:
-                occurrences.append(self._create_occurrence(habit, current_date))
-                current_date = _advance(current_date, timedelta(days=1))
-
-        elif pattern == "weekdays":
-            while current_date is not None and current_date <= end_date:
-                if current_date.weekday() < 5:  # Monday=0 … Friday=4
-                    occurrences.append(self._create_occurrence(habit, current_date))
-                current_date = _advance(current_date, timedelta(days=1))
-
-        elif pattern == "weekends":
-            while current_date is not None and current_date <= end_date:
-                if current_date.weekday() >= 5:  # Saturday=5, Sunday=6
-                    occurrences.append(self._create_occurrence(habit, current_date))
-                current_date = _advance(current_date, timedelta(days=1))
-
-        elif pattern == "weekly":
-            # Same weekday as the anchor, every week.
-            current_date = self._advance_to_weekday(start_date, anchor.weekday(), end_date)
-            while current_date is not None and current_date <= end_date:
-                occurrences.append(self._create_occurrence(habit, current_date))
-                current_date = _advance(current_date, timedelta(weeks=1))
-
-        elif pattern == "biweekly":
-            # Same weekday as the anchor, on the anchor's fixed 14-day parity.
-            current_date = self._advance_to_weekday(start_date, anchor.weekday(), end_date)
-            if (
-                current_date is not None
-                and current_date <= end_date
-                and ((current_date - anchor).days // 7) % 2
-            ):
-                # shift onto the anchor's cycle
-                current_date = _advance(current_date, timedelta(weeks=1))
-            while current_date is not None and current_date <= end_date:
-                occurrences.append(self._create_occurrence(habit, current_date))
-                current_date = _advance(current_date, timedelta(weeks=2))
-
-        elif pattern == "monthly":
-            # Anchor day-of-month, every month (clamped to each month's length).
-            occurrences.extend(
-                self._monthly_occurrences(habit, anchor.day, start_date, end_date, step_months=1)
+        pattern = get_enum_value(getattr(habit, "recurrence_pattern", "daily"))
+        occurrences = [
+            self._create_occurrence(habit, day)
+            for day in occurrence_days(
+                pattern,
+                began_on=self._habit_inception_date(habit),
+                ends_on=self._habit_recurrence_end(habit),
+                first_day=start_date,
+                last_day=end_date,
             )
-
-        elif pattern == "quarterly":
-            # Anchor day-of-month, every third month on the anchor's phase.
-            occurrences.extend(
-                self._monthly_occurrences(
-                    habit, anchor.day, start_date, end_date, step_months=3, phase_month=anchor
-                )
-            )
-
-        elif pattern == "yearly":
-            # Anchor month + day, once a year.
-            for year in range(start_date.year, end_date.year + 1):
-                try:
-                    occurrence_date = date(year, anchor.month, anchor.day)
-                except ValueError:
-                    continue  # Feb 29 in a non-leap year — no occurrence that year
-                if start_date <= occurrence_date <= end_date:
-                    occurrences.append(self._create_occurrence(habit, occurrence_date))
+        ]
 
         # Overlay real completion state: an occurrence on a day with a recorded
-        # completion is DONE. (The old code hardcoded PENDING in
-        # _create_occurrence, so completed days rendered like missed ones.)
+        # completion is DONE.
         if completed_dates:
             occurrences = [
                 replace(occ, status=CompletionStatus.DONE) if occ.date in completed_dates else occ
@@ -1065,56 +964,6 @@ class CalendarService:
 
         self.logger.debug(f"Generated {len(occurrences)} occurrences for habit {habit.uid}")
         return occurrences
-
-    def _advance_to_weekday(self, start: date, weekday: int, limit: date) -> date | None:
-        """First date on ``weekday`` (0=Mon) at or after ``start``.
-
-        Returns a date past ``limit`` if the weekday never occurs in range — or
-        ``None`` when the calendar ends first — so the caller's loop simply
-        produces no occurrences.
-        """
-        d: date | None = start
-        while d is not None and d <= limit and d.weekday() != weekday:
-            d = _advance(d, timedelta(days=1))
-        return d
-
-    def _monthly_occurrences(
-        self,
-        habit: Habit,
-        target_day: int,
-        start_date: date,
-        end_date: date,
-        *,
-        step_months: int,
-        phase_month: date | None = None,
-    ) -> list[CalendarOccurrence]:
-        """Occurrences on ``target_day`` of each qualifying month in the range.
-
-        ``step_months`` is the cadence (1 = monthly, 3 = quarterly). ``phase_month``
-        anchors that cadence so quarterly stays on the habit's own quarter regardless
-        of the view window; None (monthly) accepts every month. ``target_day`` is
-        clamped to each month's length (e.g. day 31 → 30 in April, 28/29 in February).
-        """
-        result: list[CalendarOccurrence] = []
-        anchor_index = (
-            phase_month.year * 12 + (phase_month.month - 1) if phase_month is not None else 0
-        )
-        month = start_date.replace(day=1)
-        while month.year * 12 + month.month <= end_date.year * 12 + end_date.month:
-            month_index = month.year * 12 + (month.month - 1)
-            if step_months == 1 or (month_index - anchor_index) % step_months == 0:
-                occurrence_date = month.replace(day=min(target_day, self._days_in_month(month)))
-                if start_date <= occurrence_date <= end_date:
-                    result.append(self._create_occurrence(habit, occurrence_date))
-            try:
-                month = (
-                    month.replace(year=month.year + 1, month=1)
-                    if month.month == 12
-                    else month.replace(month=month.month + 1)
-                )
-            except ValueError:
-                break  # the calendar ends with this month
-        return result
 
     def _habit_inception_date(self, habit: Habit) -> date | None:
         """The calendar day a habit began — its ``started_at``, else its ``created_at``.
@@ -1157,11 +1006,6 @@ class CalendarService:
             status=CompletionStatus.PENDING,
             notes="",
         )
-
-    def _days_in_month(self, date_obj: date) -> int:
-        """Get number of days in a month — from the calendar, not from a date
-        in the following month (there is none after December 9999)."""
-        return monthrange(date_obj.year, date_obj.month)[1]
 
     def _format_recurrence_pattern(self, habit: Habit) -> str:
         """Format recurrence pattern for display."""

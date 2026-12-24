@@ -270,6 +270,10 @@ class UserContext:
     keystone_habits: list[str] = field(default_factory=list)
     daily_habits: list[str] = field(default_factory=list)
     weekly_habits: list[str] = field(default_factory=list)
+    # The habits of daily_habits, in its order, that recur today in the user's zone
+    # and hold no completion today: the calendar's own day test
+    # (core/models/habit/occurrence.py) over the rows both builds read.
+    pending_daily_habits: list[str] = field(default_factory=list)
 
     # Habit-Goal relationships (RICH-ONLY — see RichUserContext.RICH_ONLY_FIELDS)
     habits_by_goal: dict[str, list[str]] | None = field(default=None)  # goal_uid -> habit_uids
@@ -581,7 +585,9 @@ class UserContext:
     # =========================================================================
     # WORKLOAD & CAPACITY
     # =========================================================================
-    current_workload_score: float = 0.0  # 0-1, where 1 is at capacity
+    # What is left of today (items_left_today) over the day's capacity, capped at 1.0:
+    # 1.0 is at capacity. Derived by the builder's last step.
+    current_workload_score: float = 0.0
 
     # STAGED: nothing writes or reads them; the three wait on the capacity design —
     # /docs/roadmap/staged-context-fields.md
@@ -978,14 +984,32 @@ class UserContext:
     # WORKLOAD QUERY METHODS
     # =========================================================================
 
+    def items_left_today(self) -> int:
+        """How many things are left of today: the one count the workload score divides.
+
+        - the tasks due today that are still open, and the overdue ones
+          (``today_task_uids`` lists by due date alone, so a task completed or
+          cancelled today is taken out; ``overdue_task_uids`` holds its own rule);
+        - today's events that are not marked completed (a cancelled one is not in
+          ``today_event_uids``; one whose time has passed unmarked still counts);
+        - the daily habits that recur today and are not done (``pending_daily_habits``).
+
+        Each counts one. A task due later, however many are open, is not left of today.
+        """
+        open_tasks = set(self.active_task_uids)
+        tasks = {uid for uid in self.today_task_uids if uid in open_tasks}
+        tasks.update(self.overdue_task_uids)
+        events = set(self.today_event_uids) - self.completed_event_uids
+        return len(tasks) + len(events) + len(self.pending_daily_habits)
+
     def calculate_current_workload(self) -> float:
-        """Calculate current workload (0-1 scale)"""
-        # Simple heuristic based on active items
-        active_items = (
-            len(self.active_task_uids) + len(self.today_event_uids) + len(self.daily_habits)
-        )
-        capacity = self.available_minutes_daily // 15  # 15 min per item average
-        return min(1.0, active_items / max(capacity, 1))
+        """What is left of today over the day's capacity, 0.0-1.0 (1.0: at capacity).
+
+        The count is ``items_left_today``; the capacity is the day's minutes at
+        fifteen minutes an item, never less than one item.
+        """
+        capacity = self.available_minutes_daily // 15
+        return min(1.0, self.items_left_today() / max(capacity, 1))
 
     def get_capacity_warnings(self) -> CapacityWarnings:
         """Advisory warnings for surfaces that offer NEW work (search, recommendations).
@@ -997,25 +1021,25 @@ class UserContext:
         ``core/ports/query_types.py`` WorkloadWarning / OverdueTasksWarning):
 
         - ``workload`` — score ≥ 0.8: approaching (``high``) or at
-          (``at_capacity``) the user's daily capacity
+          (``at_capacity``) the user's daily capacity, with the count the score
+          was derived from (``items_left_today``)
         - ``overdue_tasks`` — any overdue tasks outstanding
         """
         warnings: CapacityWarnings = {}
 
         score = self.current_workload_score
         if score >= 0.8:
-            active_items = (
-                len(self.active_task_uids) + len(self.today_event_uids) + len(self.daily_habits)
-            )
+            items = self.items_left_today()
             at_capacity = score >= 1.0
             descriptor = "at" if at_capacity else "near"
+            noun = "item" if items == 1 else "items"
             warnings["workload"] = {
                 "level": "at_capacity" if at_capacity else "high",
                 "score": round(score, 2),
-                "active_items": active_items,
+                "items_left_today": items,
                 "message": (
                     f"You're {descriptor} your daily capacity "
-                    f"({active_items} active items) — be selective about taking on more."
+                    f"({items} {noun} left today) — be selective about taking on more."
                 ),
             }
 

@@ -311,7 +311,8 @@ def _full_day(
 ) -> _Schedule:
     """A user's day, the score and the flag derived as the builder's last step derives them.
 
-    Every habit is daily and pending today; an event counts in the score as one of today's.
+    Every habit is daily and pending today; an event counts in the score as one of today's;
+    a task counts when it is due today.
     """
     task_uids = [f"task.test.{n}" for n in range(tasks)]
     habit_uids = [f"habit.test.{n}" for n in range(habits)]
@@ -322,6 +323,7 @@ def _full_day(
         today_event_uids=[event.source_uid for event in events or []],
         active_habit_uids=list(habit_uids),
         daily_habits=list(habit_uids),
+        pending_daily_habits=list(habit_uids),
         available_minutes_daily=daily_minutes,
     )
     context.current_workload_score = context.calculate_current_workload()
@@ -355,10 +357,11 @@ class TestAFullDayStillOffersWhatFits:
         assert offered[0].recommendation_type == "rest"
 
     @pytest.mark.asyncio
-    async def test_four_open_tasks_on_a_sixty_minute_day_leave_the_two_due_today_fitting(
+    async def test_two_tasks_due_today_and_two_daily_habits_on_a_sixty_minute_day_fit(
         self,
     ) -> None:
-        schedule = _full_day(tasks=4, due_today=2)
+        # four tasks open, two of them due later: two tasks and two habits are left of today
+        schedule = _full_day(tasks=4, due_today=2, habits=2)
         assert schedule.context.current_workload_score == 1.0
 
         offered = await _offered(schedule)

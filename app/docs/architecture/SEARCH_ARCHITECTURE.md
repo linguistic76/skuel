@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-21
+updated: 2026-12-24
 status: current
 category: architecture
 tags:
@@ -1526,7 +1526,10 @@ zero-extra-query by design (July 2026):
 - **`capacity_warnings`** — `SearchRouter._peek_capacity_warnings()` reads
   the WARM `UserContext` cache only (`UserService.peek_cached_context` —
   cache-hit-only, never builds), then `UserContext.get_capacity_warnings()`
-  produces at most `workload` (score ≥ 0.8) and `overdue_tasks` entries.
+  produces at most `workload` (score ≥ 0.8) and `overdue_tasks` entries. The
+  `workload` entry names the count the score was made from (`items_left_today`:
+  the tasks due today or overdue, today's events not completed, the daily habits
+  pending today): "You're near your daily capacity (4 items left today) …".
   A cold cache simply yields no warnings; pages that build the rich context
   (today, daily plan) warm it, and domain events invalidate it. The UI shows
   a slim advisory strip above the results (`_render_capacity_banner`).

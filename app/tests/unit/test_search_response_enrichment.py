@@ -94,13 +94,14 @@ class TestCapacityWarnings:
     def test_high_workload_warns(self) -> None:
         ctx = _context(
             current_workload_score=0.85,
-            active_task_uids=["t1", "t2", "t3"],
+            active_task_uids=["t1", "t2", "t3", "t4"],
+            today_task_uids=["t1", "t2", "t3"],
         )
         warnings = ctx.get_capacity_warnings()
         assert warnings["workload"]["level"] == "high"
         assert warnings["workload"]["score"] == 0.85
-        assert warnings["workload"]["active_items"] == 3
-        assert "near your daily capacity" in warnings["workload"]["message"]
+        assert warnings["workload"]["items_left_today"] == 3
+        assert "near your daily capacity (3 items left today)" in warnings["workload"]["message"]
 
     def test_at_capacity_level(self) -> None:
         warnings = _context(current_workload_score=1.0).get_capacity_warnings()
@@ -246,7 +247,7 @@ class TestSearchResultsEnrichmentUI:
                         "workload": {
                             "level": "high",
                             "score": 0.9,
-                            "active_items": 12,
+                            "items_left_today": 12,
                             "message": "You're near your daily capacity.",
                         },
                         "overdue_tasks": {"count": 2, "message": "2 tasks overdue."},

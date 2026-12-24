@@ -1,7 +1,7 @@
 ---
 title: Search Models Reference
 created: 2026-01-03
-updated: 2026-12-02
+updated: 2026-12-24
 status: active
 category: reference
 tags: [search, models, reference, pedagogical, nous]
@@ -359,8 +359,9 @@ class SearchResponse(BaseModel):
     timestamp: datetime           # Response timestamp
 
     # Capacity warnings (user-aware search)
-    capacity_warnings: dict[str, Any] = {}
-    # User capacity warnings (workload, energy, time constraints)
+    capacity_warnings: CapacityWarnings = {}
+    # At most two entries (core/ports/query_types.py): "workload"
+    # (level, score, items_left_today, message) and "overdue_tasks" (count, message)
 
     # Digital-layer observability (August 2026)
     body_fold: BodyFoldReport = BodyFoldReport()
