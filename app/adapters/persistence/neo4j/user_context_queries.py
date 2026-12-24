@@ -407,12 +407,21 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      reduce(acc = [], p IN applied_nodes | acc + [(p)-[:__COMPOSITION_EDGES__]->(k:Ku) WHERE __FAR(k)__ | {uid: k.uid, title: k.title}])
      as task_knowledge
 
+// A task's knowledge prerequisites: the Kus it requires, at Ku grain as written (an
+// edge to anything else is not read, and nothing is rolled down from a step). Applied
+// knowledge, above, is what the task practises; this is what it waits on.
+OPTIONAL MATCH (task)-[treq_rel:REQUIRES_KNOWLEDGE]->(treq:Ku)
+WHERE task IS NOT NULL AND coalesce(treq_rel.confidence, 1.0) >= $min_confidence AND __FAR(treq)__
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
+     task, task_subtasks, task_dependencies, task_knowledge,
+     collect(DISTINCT CASE WHEN treq IS NOT NULL THEN {uid: treq.uid, title: treq.title} END) as task_required
+
 // A task contributes to any number of goals: collected per task, so a task with two
 // goals is one row carrying both.
 OPTIONAL MATCH (task)-[:CONTRIBUTES_TO_GOAL]->(goal:Goal)
 WHERE task IS NOT NULL AND __FAR(goal)__
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
-     task, task_subtasks, task_dependencies, task_knowledge,
+     task, task_subtasks, task_dependencies, task_knowledge, task_required,
      collect(DISTINCT CASE WHEN goal IS NOT NULL THEN {uid: goal.uid, title: goal.title, progress: coalesce(goal.progress_percentage, 0.0) / 100.0} END) as task_goals
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      collect(CASE WHEN task IS NOT NULL THEN {
@@ -421,6 +430,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
              subtasks: task_subtasks,
              dependencies: task_dependencies,
              applied_knowledge: task_knowledge,
+             required_knowledge: task_required,
              contributing_goals: task_goals
          }
      } END) as tasks_rich

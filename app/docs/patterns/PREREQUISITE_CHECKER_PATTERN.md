@@ -24,6 +24,16 @@ from the same `check_prerequisites` split, so they never disagree (PR #254, #255
 | a required Ku | the learner has mastered it: its uid is in `context.mastered_knowledge_uids`, the Kus the learner holds a `MASTERED` edge to |
 | a required task | its uid is in `context.completed_task_uids` |
 
+**What a task's prerequisites are.** The Kus it requires (`REQUIRES_KNOWLEDGE` to a Ku) and
+the tasks it depends on (`DEPENDS_ON`). The Kus a task applies (`APPLIES_KNOWLEDGE`) are what
+it practises: applying knowledge is how a learner comes to master it, so an applied Ku is not
+a prerequisite and withholds no task. The daily plan's task read
+(`TasksPlanningService.get_actionable_tasks_for_user`) takes both lists from the task's row in
+the rich context (`graph_context["required_knowledge"]`, `graph_context["dependencies"]`):
+a required edge is read to a Ku the learner can open, at or over the confidence floor
+(`KnowledgeLinkConfidence.FLOOR`); an edge to a draft, to another user's node or to a
+PathStep is not read, and nothing is rolled down from a step to its Kus.
+
 The score on an edge says how well the learner knows a Ku, never whether a prerequisite is
 met. A Ku mastered at 0.4 is met; a Ku in study at 0.9 is not; a Ku holding both edges is met
 (`core/models/pathways/knowledge_standing.py`). The check reads no score, so it answers the

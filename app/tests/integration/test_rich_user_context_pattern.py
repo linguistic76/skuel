@@ -188,6 +188,7 @@ class TestRichUserContextPattern:
         # Validate task graph context structure
         task_graph = task_rich["graph_context"]
         assert "applied_knowledge" in task_graph
+        assert "required_knowledge" in task_graph
         assert "contributing_goals" in task_graph
         assert "subtasks" in task_graph
         assert "dependencies" in task_graph

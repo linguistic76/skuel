@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Sub-Service Responsibility Catalog
@@ -293,8 +293,8 @@ result = await scheduling.create_task_with_context(request, user_context)
 ```python
 from core.services.tasks import TasksPlanningService
 
-planning = TasksPlanningService(backend=backend, relationship_service=rels)
-result = await planning.get_actionable_tasks_for_user(user_uid, user_context)
+planning = TasksPlanningService(backend=backend, cross_domain_query=cross_domain_query)
+result = await planning.get_actionable_tasks_for_user(rich_context, limit=10)
 ```
 
 ---

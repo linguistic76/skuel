@@ -396,32 +396,37 @@ async def test_each_row_of_the_table_at_both_depths(env: Env, name: str, met: bo
 
 
 async def test_the_plans_task_read_offers_by_the_edge(env: Env) -> None:
-    """The read takes the Kus a task applies as its knowledge prerequisites.
+    """The read takes the Kus a task requires as its knowledge prerequisites.
 
-    ``t-app-low`` applies a Ku mastered at 0.4: every prerequisite met, offered.
-    ``t-app-study`` applies a Ku studied to 0.9: none met, withheld.
-    ``t-free`` applies nothing: offered.
+    ``t-app-low`` applies a Ku mastered at 0.4 and ``t-app-study`` one studied to 0.9:
+    neither requires a Ku, both are offered. ``t-free`` applies nothing: offered.
+    The three ``t-waits`` tasks wait on the unfinished ``t-first``, with one required Ku
+    met of one (one of two prerequisites), none of one (none of two) and one of two
+    (one of three): each under the share, withheld.
     """
     rich = await _rich(env)
     read = await env.services.tasks.get_actionable_tasks_for_user(rich, limit=50)
     assert read.is_ok, read
     by_uid = {task.uid: task for task in read.value}
     made = env.made
-    assert made["t-free"] in by_uid
-    assert made["t-app-low"] in by_uid
-    assert made["t-app-study"] not in by_uid
+    tasks = {name: uid for name, uid in made.items() if name.startswith("t-")}
+    offered = {name for name, uid in tasks.items() if uid in by_uid}
+    assert offered == {"t-free", "t-app-low", "t-app-study", "t-first"}
 
-    offered = by_uid[made["t-app-low"]]
-    assert offered.readiness_score == 1.0
-    assert offered.can_start is True
-    assert offered.learning_gaps == ()
-    assert offered.blocking_reasons == ()
+    for name, applied in (("t-app-low", "low"), ("t-app-study", "study")):
+        task = by_uid[made[name]]
+        assert task.readiness_score == 1.0
+        assert task.can_start is True
+        assert task.learning_gaps == ()
+        assert task.blocking_reasons == ()
+        assert task.applies_knowledge == (ku(applied),)
 
     hub = env.services.context_intelligence.create(rich)
     plan = await hub.get_ready_to_work_on_today(respect_capacity=False)
     assert plan.is_ok, plan
-    applying = {made["t-app-low"], made["t-app-study"]}
-    assert set(plan.value.tasks) & applying == {made["t-app-low"]}
+    # the plan takes three of the four offered, and none of the withheld
+    assert len(plan.value.tasks) == 3
+    assert set(plan.value.tasks) <= {made[name] for name in offered}
 
 
 # --------------------------------------------------------------------------------------

@@ -20,8 +20,8 @@ The score says how well, never whether. One learner, worked by hand:
 ``scored-only`` is a state no build of the context produces (the map holds a Ku of
 either set and no other). It is held here so no reader falls back on the score.
 
-A reader that asked the score at 0.7 answered ``low`` and ``study`` the other way round
-and counted ``scored-only`` met.
+A cut of the score at 0.7 answers ``low`` and ``study`` the other way round and counts
+``scored-only`` met.
 
 Readiness is the share of prerequisites met, and a thing is ready at
 ``PrerequisiteReadiness.SHARE_MET_WHEN_READY`` of them. That share is not a cut of any
@@ -241,7 +241,7 @@ def test_can_start_follows_a_readiness_the_caller_overrides() -> None:
 
 
 def _plan_context(tasks: dict[str, list[str]], mastered: set[str]) -> RichUserContext:
-    """A rich context holding each task with the Kus it applies."""
+    """A rich context holding each task with the Kus it requires."""
     context = RichUserContext(user_uid="user_test")
     context.active_task_uids = list(tasks)
     context.mastered_knowledge_uids = mastered
@@ -249,7 +249,7 @@ def _plan_context(tasks: dict[str, list[str]], mastered: set[str]) -> RichUserCo
         "tasks": [
             {
                 "entity": Task(uid=uid, title=uid, user_uid="user_test"),
-                "graph_context": {"applied_knowledge": [{"uid": ku} for ku in kus]},
+                "graph_context": {"required_knowledge": [{"uid": ku} for ku in kus]},
             }
             for uid, kus in tasks.items()
         ]
@@ -259,10 +259,10 @@ def _plan_context(tasks: dict[str, list[str]], mastered: set[str]) -> RichUserCo
 
 @pytest.mark.anyio
 async def test_the_plans_task_read_offers_a_task_at_the_share() -> None:
-    """The read takes the Kus a task applies as its knowledge prerequisites.
+    """The read takes the Kus a task requires as its knowledge prerequisites.
 
     Seven of ten mastered is the share exactly: offered. Six of nine is under it:
-    withheld. A task that applies nothing is offered.
+    withheld. A task that requires nothing is offered.
     """
     ten = [f"ku.n{n}" for n in range(10)]
     nine = [f"ku.m{n}" for n in range(9)]

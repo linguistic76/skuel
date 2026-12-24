@@ -245,23 +245,32 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
         Get tasks user can start immediately, ranked by priority.
 
         **FAIL-FAST PATTERN:** Requires UserContext.entities_rich["tasks"] to be populated.
-        If rich context is not available, returns an error explaining why. An active task
-        whose node the mapper refused (``unread_rich_nodes``) is left out; any other active
-        task missing from ``entities_rich["tasks"]`` fails the call.
+        A context built at the standard depth is refused by name (the failure says the
+        read needs ``build_rich()``). An active task whose node the mapper refused
+        (``unread_rich_nodes``) is left out; any other active task missing from
+        ``entities_rich["tasks"]`` fails the call.
 
         **SKUEL Philosophy:** "All dependencies are REQUIRED - no graceful degradation"
         SKUEL runs at full capacity or not at all.
 
         **THE KEY METHOD** for daily planning - returns tasks that:
         1. Have enough prerequisites met (``PrerequisiteReadiness.SHARE_MET_WHEN_READY``
-           of them; the Kus the task applies are read as its knowledge prerequisites,
-           each met when the learner has mastered it)
+           of them). A task's prerequisites are the Kus it requires, each met when the
+           learner has mastered it, and the tasks it depends on, each met when completed.
+           The Kus a task applies are what it practises: they never withhold it.
         2. Are not blocked by other incomplete tasks
         3. Align with user's active goals and principles
 
+        The ``ContextualTask`` of an offered task speaks of the same prerequisites:
+        ``learning_gaps``, ``blocking_reasons``, ``learning_requirements`` and
+        ``dependency_count`` name required Kus and dependency tasks, and
+        ``applies_knowledge`` names the applied Kus.
+
         **Context Fields Required:**
         - active_task_uids: User's current tasks
-        - entities_rich["tasks"]: Rich task data with graph_context (REQUIRED)
+        - entities_rich["tasks"]: Rich task data with graph_context (REQUIRED):
+          ``required_knowledge``, ``dependencies``, ``applied_knowledge``
+        - tasks_by_goal: The goals each task contributes to (rich-only)
         - mastered_knowledge_uids: Check knowledge prerequisites
         - completed_task_uids: Check task prerequisites
         - active_goal_uids: Calculate goal alignment
@@ -272,12 +281,13 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
             limit: Maximum tasks to return
 
         Returns:
-            Result[list[ContextualTask]] - sorted by priority (highest first)
-            Raises RichContextRequiredError if context was not built via build_rich().
+            Result[list[ContextualTask]] - sorted by priority (highest first). A failure
+            naming ``build_rich()`` when the context was built by ``build()``.
         """
         from core.models.context_types import ContextualTask
 
-        # Rich context is compile-time enforced via `context: RichUserContext`.
+        # The strict accessor refuses a standard-depth context before any task is read.
+        tasks_by_goal = context.get_tasks_by_goal()
         # Build lookup from rich context for O(1) access
         rich_tasks_by_uid: dict[str, RichEntityItem[Task]] = {
             task_data["entity"].uid: task_data
@@ -308,30 +318,26 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
             title = task_data["entity"].title
             graph_ctx = task_data["graph_context"]
 
-            # Extract from graph_context
-            knowledge_uids = [
-                k.get("uid") for k in graph_ctx.get("applied_knowledge", []) if k.get("uid")
+            # Extract from graph_context: what the task requires, and what it practises
+            required_ku = [
+                k.get("uid") for k in graph_ctx.get("required_knowledge", []) if k.get("uid")
             ]
             prereq_task_uids = [
                 t.get("uid") for t in graph_ctx.get("dependencies", []) if t.get("uid")
             ]
-            applies_ku = knowledge_uids
+            applies_ku = [
+                k.get("uid") for k in graph_ctx.get("applied_knowledge", []) if k.get("uid")
+            ]
 
             # Calculate readiness
-            readiness = self._calculate_readiness_score(knowledge_uids, prereq_task_uids, context)
+            readiness = self._calculate_readiness_score(required_ku, prereq_task_uids, context)
 
             # Skip if not ready
             if readiness < PrerequisiteReadiness.SHARE_MET_WHEN_READY:
                 continue
 
-            # Get goal associations from context (tasks_by_goal is rich-context only)
-            tasks_by_goal = context.tasks_by_goal_or_empty()
-            goal_uids = tasks_by_goal.get(task_uid, [])
-            if not goal_uids:
-                # Reverse lookup: find goals that contain this task
-                for g_uid, t_uids in tasks_by_goal.items():
-                    if task_uid in t_uids:
-                        goal_uids.append(g_uid)
+            # The goals this task contributes to (tasks_by_goal is keyed by goal)
+            goal_uids = [g_uid for g_uid, t_uids in tasks_by_goal.items() if task_uid in t_uids]
 
             contextual = ContextualTask.from_entity_and_context(
                 uid=task_uid,
@@ -339,7 +345,7 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
                 context=context,
                 goal_uids=goal_uids,
                 knowledge_uids=applies_ku,
-                prerequisite_knowledge=knowledge_uids,
+                prerequisite_knowledge=required_ku,
                 prerequisite_tasks=prereq_task_uids,
             )
             actionable.append(contextual)
