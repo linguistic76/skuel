@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Route Map
@@ -73,7 +73,7 @@ The section's landing: its header row links the history and the two analytics pa
 
 ### `/ui/analytics` — Analytics dashboard
 
-Signed in only (`adapters/inbound/analytics_ui.py`; UI `ui/analytics/dashboard.py`); reached from the Insights header, and it passes `active_page="insights"`. A domain picker (each `AnalyticsDomain`) and a period picker (each `AnalyticsPeriod`; picking **Custom Range** loads its two date inputs from `GET /ui/analytics/period-fields`), then **Generate Analytics**, which loads `GET /ui/analytics/view` into the result slot: the report's title and period, the domain's stat cards, and the report's markdown behind **View as Markdown**. What a period holds is one rule for the six activity types, stated in `core/services/analytics/period.py`. A view is a read: the report is computed for that answer and saved nowhere, and the page has no save or download control. A picker value that does not read is a bare 400; a custom range that does not read answers the form's banner. Its sibling `/ui/analytics/weekly-life-summary` is the weekly life summary's page (`start_date` picks the week).
+Signed in only (`adapters/inbound/analytics_ui.py`; UI `ui/analytics/dashboard.py`); reached from the Insights header, and it passes `active_page="insights"`. A domain picker (each `AnalyticsDomain`) and a period picker (each `AnalyticsPeriod`; picking **Custom Range** loads its two date inputs from `GET /ui/analytics/period-fields`), then **Generate Analytics**, which loads `GET /ui/analytics/view` into the result slot: the report's title and period, the domain's stat cards, the report's markdown behind **View as Markdown**, and beside that toggle a **Download .md** link. The link is `GET /ui/analytics/download` with the report's own domain and dates (`period=custom`), which answers the report's markdown as an attachment named `{domain}-report-{first day}-to-{last day}.md`. What a period holds is one rule for the six activity types, stated in `core/services/analytics/period.py`. A view and a download are reads: the report is computed for that answer and saved nowhere on the server. A picker value that does not read is a bare 400; a custom range that does not read answers the form's banner at the view door and a bare 400 at the download door, whose link the card mints; a report that fails downloads no file (an error status and "Report unavailable"). Its sibling `/ui/analytics/weekly-life-summary` is the weekly life summary's page (`start_date` picks the week).
 
 ### `/self-checkin` — Dual-Track Self Check-In
 

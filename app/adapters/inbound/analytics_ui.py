@@ -12,16 +12,18 @@ Uses StatCard/StatsGrid from ui/patterns/stats_grid.py for all metric displays.
 """
 
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
+    from core.models.analytics import AnalyticsSummary
+    from core.models.type_hints import UserUID
     from core.services.analytics_service import AnalyticsService
 
 from fasthtml.common import FT
 from starlette.responses import Response
 
 from adapters.inbound.auth import require_authenticated_user
-from adapters.inbound.boundary import ui_boundary_handler
+from adapters.inbound.boundary import status_for_error, ui_boundary_handler
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
 from adapters.inbound.route_factories import (
     parse_date_param_strict,
@@ -31,7 +33,7 @@ from adapters.inbound.route_factories import (
 from core.config.settings import get_settings
 from core.models.enums import AnalyticsDomain, AnalyticsPeriod
 from core.utils.logging import get_logger
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorContext, Errors, Result
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 from ui.analytics import (
@@ -53,7 +55,9 @@ logger = get_logger("skuel.routes.analytics.ui")
 # The dashboard's domain and period pickers mint their values, so one that does
 # not read is a crafted or stale request: a bare 400 (``refuse_malformed``), and
 # HTMX leaves the slot as it was. The custom range's dates are the learner's own
-# typing, so a range that does not read answers the form's banner instead.
+# typing, so a range that does not read answers the form's banner instead. The
+# download door reads the same query: the result card mints its link, so there a
+# domain, a period or a range that does not read is a bare 400.
 
 
 def _read_period(request: Request) -> Result[AnalyticsPeriod]:
@@ -91,6 +95,74 @@ def _read_custom_range(request: Request) -> Result[tuple[date, date]]:
     if start.value > end.value:
         return Result.fail(Errors.validation("The start date must be on or before the end date."))
     return Result.ok((start.value, end.value))
+
+
+class _Refused(NamedTuple):
+    """A request that names no report: one of its own values does not read.
+
+    ``typed`` marks the custom range, the one value a learner types into the form.
+    """
+
+    error: ErrorContext
+    typed: bool
+
+
+async def _report_asked_for(
+    request: Request, user_uid: UserUID, analytics_service: AnalyticsService
+) -> Result[AnalyticsSummary] | _Refused:
+    """The report the request's domain, period and range name, computed for this answer.
+
+    The view door and the download door both answer with it, so the two read one
+    query and pick the report by one rule. A read: it saves nothing.
+    """
+    domain = _read_domain(request)
+    if domain.is_error:
+        return _Refused(domain.expect_error(), typed=False)
+    period = _read_period(request)
+    if period.is_error:
+        return _Refused(period.expect_error(), typed=False)
+
+    analytics_domain = domain.value
+    today = today_in(current_zone())
+
+    match period.value:
+        case AnalyticsPeriod.WEEK_CURRENT:
+            week_start = today - timedelta(days=today.weekday())
+            return await analytics_service.generate_weekly_report(
+                user_uid, analytics_domain, week_start
+            )
+        case AnalyticsPeriod.WEEK_LAST:
+            last_week_start = today - timedelta(days=today.weekday() + 7)
+            return await analytics_service.generate_weekly_report(
+                user_uid, analytics_domain, last_week_start
+            )
+        case AnalyticsPeriod.MONTH_CURRENT:
+            return await analytics_service.generate_monthly_report(
+                user_uid, analytics_domain, today.year, today.month
+            )
+        case AnalyticsPeriod.MONTH_LAST:
+            last_month_end = today.replace(day=1) - timedelta(days=1)
+            return await analytics_service.generate_monthly_report(
+                user_uid, analytics_domain, last_month_end.year, last_month_end.month
+            )
+        case AnalyticsPeriod.YEAR_CURRENT:
+            return await analytics_service.generate_yearly_report(
+                user_uid, analytics_domain, today.year
+            )
+        case AnalyticsPeriod.CUSTOM:
+            custom_range = _read_custom_range(request)
+            if custom_range.is_error:
+                return _Refused(custom_range.expect_error(), typed=True)
+            start, end = custom_range.value
+            return await analytics_service.generate_report(user_uid, analytics_domain, start, end)
+
+
+def _download_filename(report: AnalyticsSummary) -> str:
+    """The file's name: the report's domain and its first and last day, and no user."""
+    return (
+        f"{report.analytics_domain.value}-report-"
+        f"{report.period_start.isoformat()}-to-{report.period_end.isoformat()}.md"
+    )
 
 
 def _weekly_summary_page(request: Request, content: FT) -> HtmlDocument:
@@ -131,56 +203,47 @@ def create_analytics_ui_routes(rt: RouteDecorator, analytics_service: AnalyticsS
         A read: the report is computed for this answer and saved nowhere.
         """
         user_uid = require_authenticated_user(request)
-        domain = _read_domain(request)
-        if domain.is_error:
-            return refuse_malformed(domain.expect_error())
-        period = _read_period(request)
-        if period.is_error:
-            return refuse_malformed(period.expect_error())
-
-        analytics_domain = domain.value
-        today = today_in(current_zone())
-
-        match period.value:
-            case AnalyticsPeriod.WEEK_CURRENT:
-                week_start = today - timedelta(days=today.weekday())
-                result = await analytics_service.generate_weekly_report(
-                    user_uid, analytics_domain, week_start
-                )
-            case AnalyticsPeriod.WEEK_LAST:
-                last_week_start = today - timedelta(days=today.weekday() + 7)
-                result = await analytics_service.generate_weekly_report(
-                    user_uid, analytics_domain, last_week_start
-                )
-            case AnalyticsPeriod.MONTH_CURRENT:
-                result = await analytics_service.generate_monthly_report(
-                    user_uid, analytics_domain, today.year, today.month
-                )
-            case AnalyticsPeriod.MONTH_LAST:
-                last_month_end = today.replace(day=1) - timedelta(days=1)
-                result = await analytics_service.generate_monthly_report(
-                    user_uid, analytics_domain, last_month_end.year, last_month_end.month
-                )
-            case AnalyticsPeriod.YEAR_CURRENT:
-                result = await analytics_service.generate_yearly_report(
-                    user_uid, analytics_domain, today.year
-                )
-            case AnalyticsPeriod.CUSTOM:
-                custom_range = _read_custom_range(request)
-                if custom_range.is_error:
-                    return render_error_banner(custom_range.expect_error().display_message)
-                start, end = custom_range.value
-                result = await analytics_service.generate_report(
-                    user_uid, analytics_domain, start, end
-                )
-
-        if result.is_error:
+        asked = await _report_asked_for(request, user_uid, analytics_service)
+        if isinstance(asked, _Refused):
+            if asked.typed:
+                return render_error_banner(asked.error.display_message)
+            return refuse_malformed(asked.error)
+        if asked.is_error:
             return render_error_banner(
                 "Could not generate your analytics",
-                technical_details=result.expect_error().message,
+                technical_details=asked.expect_error().message,
                 show_details=get_settings().application.debug,
             )
-        return render_analytics_result(result.value)
+        return render_analytics_result(asked.value)
+
+    @rt("/ui/analytics/download", methods=["GET"])
+    async def download_analytics(request: Request) -> Response:
+        """The report for the query's domain and period, as a Markdown file.
+
+        A read, as the view is: the report is computed for this answer and saved
+        nowhere on the server. The result card's link names its report's own
+        domain and dates, so the file is that report, read again. A report that
+        fails answers an error status, never an empty file.
+        """
+        user_uid = require_authenticated_user(request)
+        asked = await _report_asked_for(request, user_uid, analytics_service)
+        if isinstance(asked, _Refused):
+            return refuse_malformed(asked.error)
+        if asked.is_error:
+            error = asked.expect_error()
+            logger.error(f"Analytics report download failed: {error.message}")
+            return Response(
+                "Report unavailable", status_code=status_for_error(error), media_type="text/plain"
+            )
+        report = asked.value
+        return Response(
+            content=report.markdown_content,
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{_download_filename(report)}"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @rt("/ui/analytics/weekly-life-summary", methods=["GET"])
     @ui_boundary_handler("Could not load your weekly life summary", page=_weekly_summary_page)
@@ -211,7 +274,7 @@ def create_analytics_ui_routes(rt: RouteDecorator, analytics_service: AnalyticsS
         )
         return _weekly_summary_page(request, content)
 
-    logger.info("Analytics UI routes registered (dashboard + weekly life summary)")
+    logger.info("Analytics UI routes registered (dashboard, report download, weekly life summary)")
 
 
 __all__ = ["create_analytics_ui_routes"]

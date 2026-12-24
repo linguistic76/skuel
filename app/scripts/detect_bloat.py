@@ -891,7 +891,30 @@ _USER_FOLLOWS = PlannedEntry(
     since=date(2026, 11, 12),
 )
 
+# A milestone report (a goal achieved, a learning path completed, a habit streak):
+# AnalyticsService's three handlers are subscribed and make nothing, and its file
+# writer has no caller. The handlers are registered by hand: each name is also defined
+# on another service (the goal and habit event handler services, the learning
+# recommendation engine) and loaded as an attribute where it is subscribed, so vulture
+# cannot attribute a call to these definitions.
+_MILESTONE_REPORT = PlannedEntry(
+    Readiness.DELAYED,
+    "a report made when a learner reaches a milestone, staged: the three handlers are "
+    "subscribed (services_bootstrap/_event_wiring.py) and generate and save nothing, "
+    "and _save_report, the service's one file writer, has no caller. No page, door or "
+    "notification lets a learner open a milestone report, and a saved file's path names "
+    "no user. Completing it needs that surface ruled and built first; the handlers then "
+    "generate the report and hand it to whatever the surface reads "
+    "(the handlers are name-collision masked, so by hand)",
+    since=date(2026, 12, 23),
+)
+
 PLANNED_METHODS: dict[str, PlannedEntry] = {
+    # --- Analytics: the milestone report, waiting on a place a learner opens one ---
+    "core/services/analytics_service.py::handle_goal_achieved": _MILESTONE_REPORT,
+    "core/services/analytics_service.py::handle_learning_path_completed": _MILESTONE_REPORT,
+    "core/services/analytics_service.py::handle_habit_streak_milestone": _MILESTONE_REPORT,
+    "core/services/analytics_service.py::_save_report": _MILESTONE_REPORT,
     # --- Entity chunking: staged metadata read path ---
     "core/services/entity_chunking_service.py::get_metadata": PlannedEntry(
         Readiness.DELAYED,

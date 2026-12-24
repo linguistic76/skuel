@@ -33,6 +33,7 @@ class PathStepEnrolled(BaseEvent):
 
     Subscribers:
     - GroupService (auto-enrol student in admin's default group — ADR-040)
+    - UserService (invalidate context: the held steps and the current path read the start)
     """
 
     ps_uid: str

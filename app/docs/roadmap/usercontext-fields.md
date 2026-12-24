@@ -49,8 +49,9 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | The second, by the same answer: the daily plan and the schedule offer a habit only when it is due today and not already done today, by the calendar's own rule (row 4b). |
 | 2026-12-22 | To row 4a's one recommendation: "Yes build it as recommended." The workload score stays as row 3 left it. The schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes: the score takes no share of them. The summary's "overloaded" alert is deleted. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". |
 | 2026-12-22 | To "Should 'blocked' leave out knowledge the learner has already mastered? I recommend yes, as a small PR of its own.": "Go with your recommendation." A learner is blocked by what stands between them and something they are still learning, so a Ku they have mastered is not blocked, whatever its prerequisites. Built between rows 4a and 5 (#1905): `UserContext.unmet_prerequisites_by_ku` leaves a mastered Ku out, and the blocked set, `is_blocked` and each reader of the three follow it ([§ Row 4, measured](#row-4-measured-2026-12-22-1900), "Blocked leaves out mastered knowledge"). |
-| 2026-12-23 | To "Should opening an Analytics view save a report file?": "As per your recommendation." A page view writes nothing; a report is saved when the learner asks for one. Built between rows 6 and 7 (#1911): the view door reads and saves nothing ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "An Analytics page view writes no report file"). Not ruled: the door by which a learner asks, the three milestone handlers' files, the files already on disk. |
-| 2026-12-23 | To "what should 'in the period' mean on the Analytics page": ""in the period" would show someting that has started and does not have an end date ie it is "ongoing." For example, for something ongoing the start date is relevant, the end date isn't. "in the period" doesn't show something something that is undated. ie doesn't have any meaning for somethign undated." Built between rows 6 and 7 (#1912): a thing is in a period when its life overlaps it, one rule in `core/services/analytics/period.py` ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "What 'in the period' means on the Analytics page"). His words settle the ongoing thing and the undated thing; what the entry lists as the arc's readings (a thing with an end date, a finished thing, in play, the made-day start, carried forward past its end date) are his to reverse. On a choice's "Reviewed": a review is attention paid on a date, with notes kept as a log on the choice. `Choice` holds no such log, so the "Reviewed" figure is removed and waits for one. |
+| 2026-12-23 | To "Should opening an Analytics view save a report file?": "As per your recommendation." A page view writes nothing; a report is saved when the learner asks for one. Built between rows 6 and 7 (#1911): the view door reads and saves nothing ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "An Analytics page view writes no report file"). The door by which a learner asks, the three milestone handlers' files and the files already on disk were ruled the same day (the row after next). |
+| 2026-12-23 | To "what should 'in the period' mean on the Analytics page": ""in the period" would show someting that has started and does not have an end date ie it is "ongoing." For example, for something ongoing the start date is relevant, the end date isn't. "in the period" doesn't show something something that is undated. ie doesn't have any meaning for somethign undated." Built between rows 6 and 7 (#1912): a thing is in a period when its life overlaps it, one rule in `core/services/analytics/period.py` ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "What 'in the period' means on the Analytics page"). His words settle the ongoing thing and the undated thing; what the entry lists as the arc's readings (a thing with an end date, a finished thing, in play, the made-day start, carried forward past its end date) he confirmed the same day (the next row). On a choice's "Reviewed": a review is attention paid on a date, with notes kept as a log on the choice. `Choice` holds no such log, so the "Reviewed" figure is removed and waits for one. |
+| 2026-12-23 | To five recommendations put to him together, the tenth to the fourteenth questions of this arc: "Let's go with your recommendations for Q10 to Q14". In words. A learner asks for a report by downloading it: a "Download .md" link on the Analytics result card answers the report as a file, computed at the request and written nowhere on the server, so "saved" means saved on the learner's own machine or in their vault. The three milestone handlers stop generating and saving until a milestone report has a place its learner can open; the handlers and their subscriptions stay, registered as staged. The report files already on disk are removed: the three folders of old report files (`goals/`, `tasks/`, `habits/`) were deleted from his laptop on his word the same day, and `data/reports/user_admin/` stays. The "in the period" rule stands as built in #1912, each of the arc's readings of his words included, and with them the carried-forward case: a thing past its planned end and still open is in every period from its beginning on. Built between rows 7 and 8 (#1915): [§ Analytics: a report is downloaded, a milestone saves none, measured](#analytics-a-report-is-downloaded-a-milestone-saves-none-measured-2026-12-24-1915). |
 | 2026-12-23 | To "one meaning of mastered: mastered = holds a MASTERED edge, in progress = holds an IN_PROGRESS edge, at both depths; a small PR of its own after row 7" (the fifteenth question put to him in this arc): "Go with your recommendation for Q15". Mastered is holding a `MASTERED` edge and in progress is holding an `IN_PROGRESS` edge, at both depths; the score stays on the rich context as its own fact. Row 7 measured the two readings the builds then held ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)) and changed neither. Built after row 7 (#1914): one definition beside the model, `core/models/pathways/knowledge_standing.py`, read by both builds ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). His words settle mastered and in progress; a Ku holding both edges is mastered and only mastered, and its score on the rich context is its `MASTERED` edge's: the arc's readings, his to reverse. `recently_mastered_uids` follows with no edit. |
 
 ### Three readings of his answers, confirmed
@@ -1851,12 +1852,13 @@ is saved when the learner asks for one.
 - **No door asks.** The page has the two pickers, **Generate Analytics**, and **View as
   Markdown**, which shows the report's markdown on the page. Nothing on it saves or downloads,
   and no API route does. So the ruling's second half has no door to wire, and none is built
-  here: what the door would be is Mike's to rule.
+  here. Ruled the same day and built in #1915: the card's download link
+  ([§ Analytics: a report is downloaded, a milestone saves none, measured](#analytics-a-report-is-downloaded-a-milestone-saves-none-measured-2026-12-24-1915)).
 - **The three handlers are not page views, and are as they were.** A goal achieved saves a
   goals report, a learning path completed a tasks report (no `AnalyticsDomain` member names
   learning), a habit streak of 7, 30, 100 or 365 days a habits report, each for the thirty
-  days to today. A handler does nothing else: it logs, generates and saves. Whether they keep
-  saving is not ruled.
+  days to today. A handler does nothing else: it logs, generates and saves. Ruled the same
+  day and built in #1915: they generate and save nothing (the same section).
 - **The files on this laptop** (read, none changed): 11,075 under `data/reports/`, 44 MB:
   `goals/` 7,994, `tasks/` 2,002, `habits/` 1,078, and one teacher feedback file. A saved
   report's path names no user. The habit reports list each habit by title, and all fourteen
@@ -1919,13 +1921,15 @@ added to the choice, ie notes associated to the choice in the form of a log."
   period.
 - **Two things are Mike's:** an ongoing thing (started, no end date) is in the period, by its
   start; an undated thing is in no period. **The rest are the arc's readings of his words,
-  his to reverse,** and each is one line of that function or one argument at a call:
+  which he confirmed on 2026-12-23** ([§ The rulings](#the-rulings)), and each is one line of
+  that function or one argument at a call:
   1. *A thing with an end date and no start* (a task with only a due date, a goal with only a
      target date) begins at that date.
   2. *The planned end does not end a life.* A task past its due date and still open, a goal
-     past its target and still pursued, is in every period from its beginning on. To reverse
-     it, `last_day` in `standing_in_period` takes `planned_end`;
-     `TestThePlannedEndDoesNotEndALife` is the test that turns red.
+     past its target and still pursued, is in every period from its beginning on (the
+     carried-forward case, confirmed by name on 2026-12-23). The line that holds it is
+     `last_day` in `standing_in_period`, which does not take `planned_end`;
+     `TestThePlannedEndDoesNotEndALife` is the test that turns red without it.
   3. *A finished thing* is in the periods its life overlapped, up to the one it was finished
      in, and every figure that counts finishing (Completed, the completion rate, the average
      completion time, the decision quality) counts it only in the period its finishing day
@@ -2360,6 +2364,135 @@ from it. The activity snapshot copies the score map on one line and cuts the cop
 hundred and thirty lines later; read at the first line it was a "how well" reader, and it was
 filed as one until a grep for the cut itself found it. Each site is read to the end of what it
 does with the value.
+
+## Analytics: a report is downloaded, a milestone saves none, measured (2026-12-24, #1915)
+
+`main` was at `451e47358`. Built between row 7 and row 8, on the ruling of 2026-12-23
+([§ The rulings](#the-rulings)). No context field is added, deleted or re-typed; the rider at
+the end changes when a cached context is dropped.
+
+- **The census.** The view door (`GET /ui/analytics/view`) read its query and picked its
+  report in one `match` of six cases inside the handler. `_save_report` had three callers, the
+  three milestone handlers, and they had three, the subscriptions in
+  `services_bootstrap/_event_wiring.py`; no route, service or script reads a saved file.
+  `report_dir` is read by the constructor and the writer, and set by the integration fixture.
+  The service is built by hand in four unit files (three of the knowledge-health facade's
+  tests give it no directory) and by `tests/integration/test_analytics_generation_flow.py`.
+  As the orchestrator measured it, line numbers apart.
+- **The download door.** `GET /ui/analytics/download` takes the view door's query
+  (`analytics_domain`, `period`, and `start_date` and `end_date` for a custom range) and
+  answers the report's markdown: `text/markdown; charset=utf-8`,
+  `Content-Disposition: attachment`, `Cache-Control: no-store`. The file is named
+  `{domain}-report-{first day}-to-{last day}.md`: the report's domain and its own two days,
+  and no user. One function, `_report_asked_for`, reads the query and picks the report for
+  both doors, so the `match` exists once. It is a read: the report is computed for the answer
+  and nothing is written on the server.
+- **What does not read, and what fails.** A domain or period outside its enum is a bare 400
+  at both doors. A custom range that does not read (a date missing, a date that is not one,
+  the start after the end) is the form's banner at the view door, where a learner types it,
+  and a bare 400 at the download door, whose link the card mints. A report that fails
+  downloads no file: the door answers the error's own status (503 for a read that failed,
+  500 for a system error) and the text "Report unavailable", with no `Content-Disposition`.
+  Signed out, 401.
+- **The link.** The result card holds one more control, **Download .md**, beside **View as
+  Markdown**. Its address names the report on the card by that report's own domain and dates
+  (`period=custom&start_date=…&end_date=…`), whatever period was picked: every period ends in
+  `generate_report(user, domain, first day, last day)`, so the file is the card's report read
+  again, and a link pressed after midnight does not become the next week's. The door itself
+  takes every period value.
+- **At 375px** (the card as the bootstrapped test app answers it, saved with the compiled
+  stylesheet and opened in headless Chrome with its device metrics set, `window.innerWidth`
+  375): the toggle and the link sit on one row, 157 and 129 CSS pixels wide with a gap of 8,
+  the link ending at 310 of 375; the page does not scroll sideways, in light and in dark, with
+  the markdown shown and hidden. Both controls are 36 pixels tall, as the toggle was.
+- **The handlers.** `handle_goal_achieved`, `handle_learning_path_completed` and
+  `handle_habit_streak_milestone` stay, stay subscribed, and are empty: each generates no
+  report and saves no file, and its docstring says it is the place a milestone report will be
+  made. With their bodies went the log line that said "saved to" whether or not a file was
+  written, and the tasks report a completed learning path was given for want of a learning
+  domain. `_save_report` stays as the service's one file writer, with no caller, and makes the
+  folder it writes to; constructing the service no longer makes `data/reports/`.
+- **What the bloat detector says** (`./dev bloat`, before and after). Before: no finding, 121
+  planned. With the handlers emptied and nothing registered: one WARNING, `_save_report`
+  ("Unused service methods (1)", `--check` exits 1), and nothing about the three handlers:
+  each name is also defined on another service and is loaded as an attribute where it is
+  subscribed, so a detector that matches names calls it live. Registered in
+  `PLANNED_METHODS` as `DELAYED`, one entry text for the four: `_save_report` is listed as
+  planned (110 to 111) and the three handlers under "liveness unverifiable, name-masked" (64
+  to 67); 122 planned, `--check` exits 0. The detector demands the writer's registration and
+  not the handlers': theirs is the visible backlog line, by hand.
+- **`test_analytics_generation_flow.py` is deleted, and replaced.** Its service had no domain
+  reads, so each handler call generated nothing, and each of its 15 tests ended in
+  `assert True`: nothing in it could fail. In its place,
+  `tests/integration/test_analytics_milestones_make_no_report.py`: each of the three
+  handlers is held by the app's own bus (taking it off drops the count by one, and a handler
+  subscribed nowhere drops none); a goal, a path and four streak lengths published on that
+  bus, and a goal achieved at its status door, each leave the composed service's report
+  directory empty and ask for no report; then a report is asked for and handed to the writer,
+  and the recorder and the directory both show it.
+- **Tests.** `tests/integration/test_analytics_report_download.py`: for each of the 36 pairs
+  of domain and period, the view's card, the download asked with the view's own query and the
+  download the card links to are one report (the same markdown under one file name, the
+  process clock held on the run's instant so the three are asked on one day and at one
+  minute), the period is the one picked on that day, and the directory is empty after all 108
+  answers; the seeded task is counted and no header names the
+  user; five values that do not read; a report whose read fails; POST; signed out.
+  `tests/unit/adapters/test_analytics_pages_in_shell.py` runs the view door's period and
+  refusal cases at both doors and holds the headers, the name, the link and the two failure
+  statuses. `tests/unit/services/test_analytics_report_file_writers.py` holds the handlers on
+  a real bus, the constructor and the writer's folder.
+  `tests/integration/test_analytics_view_writes_no_file.py` loses the test that a goal achieved
+  saves one file. On `451e47358`, in a detached worktree: 34 of the 91 unit
+  cases fail (the 57 that pass are the view door's own cases and the reads, which hold what
+  is kept), 7 of the 8 milestone tests (the one that passes finds the handlers subscribed, as
+  they were), all 10 download tests and the rider's one. The view file's 2 pass: they hold
+  what #1911 built.
+- **Mutations and controls.** 53 mutations, one added line or one argument each, each file
+  restored and compared byte for byte: the function both doors call (12), the view door's two
+  refusals (2), the download door (13), the file's name (5), the link and the toggle (8), the
+  handlers, the constructor and the writer (9), the four subscriptions (4). 52 turn a test
+  red. One turns none and cannot: the media type written without its charset, which
+  Starlette adds to a `text/` type, so the header sent is the same. One first survived the
+  integration file while the unit file caught it, and named a missing question (the lesson).
+  19 controls, each an instrument broken on purpose: the directory read not the one the
+  service holds (3), the writer not called (2), the recorder on another method (2), the
+  subscription check answering yes to everything, a bus holding no handler, the goal paused
+  where it is achieved, a good value where a bad one is asked, the report not failing, the
+  download asked for another domain than the view, the request still signed in, no task
+  seeded, a GET where a POST is asked, the clock not held, the cache not warm, the step
+  read where it is started. Each failed; none stayed green.
+- **The rider: starting a step drops the cached context.** `PsMasteryService.mark_in_progress`
+  publishes `PathStepEnrolled`, which was subscribed to the default-group enrolment and to
+  nothing that drops the cache. Reproduced before the fix, through the cached read the pages
+  use (`UserService.get_rich_unified_context`, asserted warm: the cache holds the very object
+  read): a learner enrolled in two paths starts a step of the older one at
+  `POST /explore/ps/{uid}/progress`, and the next cached read still holds no step and the
+  newer path as current, `(set(), [], 'lp….b')`, for up to the cache's five minutes. The fix
+  is the event's name in the list subscribed to `invalidate_context_if_user`.
+  `tests/integration/test_step_start_reaches_the_cached_context.py` reads `current_ps_uids`,
+  `current_path_steps` and `current_learning_path_uid` after a start at each of the two doors
+  (`/explore/ps/{uid}/progress` and `POST /api/path-steps/{uid}/start`). The table of handler
+  counts per event in `tests/unit/services_bootstrap/test_compose_execution.py` takes
+  `PathStepEnrolled` from 1 to 2; the census of the subscription's readers had missed that
+  table, and the full unit run found it.
+- **The event's siblings, probed through a warm cache on this branch.** A Ku marked
+  Understood drops it (`KnowledgeMastered` is subscribed). A step completed by its last Ku
+  drops it. **A Ku marked Studying does not:** `KuService.mark_as_studying` publishes no
+  event, so the cached context holds no such Ku in `in_progress_knowledge_uids` while a fresh
+  build names it. Not the same one-line subscription (there is no event to subscribe), so
+  filed. A step marked read (`state=read`) publishes no event and keeps the cache; which
+  context field reads a read mark was not traced.
+- **Filed, not built.** The Studying door's missing event (above), and the read door's. The
+  three handlers' registrations are not demanded by `./dev bloat --check` (above). The two
+  controls on the card are 36 pixels tall. `tests/integration/routes/test_link_door_context_invalidation.py`
+  says a context is "now cached" after a read without waiting out invalidations still
+  pending from its own seeding: read, not measured.
+
+**Lesson:** a check of a period's shape is not a check of which period it is. The download
+test first asked only that a year's report run from January 1 to December 31, and the door
+answering last year's report passed it; the mutation that found this named the missing
+question, which is the day the request was made. A test of a picked thing asks which one was
+picked, from a fact the test holds itself.
 
 ## Left out, on purpose
 

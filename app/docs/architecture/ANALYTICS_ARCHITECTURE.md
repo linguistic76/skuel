@@ -1,6 +1,6 @@
 ---
 title: Analytics Architecture - Statistical Aggregation Meta-Service
-updated: 2026-12-23
+updated: 2026-12-24
 status: current
 category: architecture
 tags: [architecture, analytics]
@@ -46,7 +46,7 @@ Statistical Metrics (NOT graph entities)
 ❌ **Not a Domain** — Not in `EntityType` or `NonEntityDomain` enum
 ❌ **Not a Graph Entity** — No `Analytics` nodes stored in Neo4j
 ❌ **Not Relational** — No analytics relationship service
-❌ **Not Write-Heavy** — A report is computed and returned; the only files written are the milestone handlers' ([What Analytics Stores](#what-analytics-stores))
+❌ **Not Write-Heavy** — A report is computed and returned, and the service writes no file ([What Analytics Stores](#what-analytics-stores))
 ❌ **Not Prescriptive** — Contains ONLY metrics, no AI recommendations
 
 ---
@@ -60,8 +60,8 @@ Statistical Metrics (NOT graph entities)
 **Responsibilities:**
 1. Orchestrate analytics generation across all domains
 2. Delegate to specialized sub-services
-3. Render a report's markdown, and write a report file where a milestone handler asks (`_save_report`)
-4. Handle event-driven analytics generation
+3. Render a report's markdown
+4. Hold the three staged milestone handlers, which generate and save nothing
 5. Maintain the single external entry point
 
 **Key Dependencies:** Takes all domain services as constructor parameters
@@ -243,14 +243,19 @@ Analytics queries graph relationships to calculate metrics:
 **A read stores nothing.** `AnalyticsService.generate_report` and its three period wrappers
 (`generate_weekly_report`, `generate_monthly_report`, `generate_yearly_report`) compute an
 `AnalyticsSummary` and return it. The Analytics page's view door (`GET /ui/analytics/view`)
-answers with that report and writes no file.
+answers with that report and writes no file. Its download door (`GET /ui/analytics/download`)
+answers the same report's markdown as an attachment
+(`{domain}-report-{first day}-to-{last day}.md`), computed for that answer and saved nowhere
+on the server: a report a learner keeps is the file on their own machine or in their vault.
 
-**An analytics report file is written by `AnalyticsService._save_report` and nothing else.** Its callers
-are the three milestone handlers (`handle_goal_achieved`, `handle_learning_path_completed`,
-`handle_habit_streak_milestone`), each of which saves the report it generates under
-`{report_dir}/{domain}/` (`report_dir` defaults to `data/reports/`, gitignored). The file is
-markdown, on disk and not in Neo4j; the path names the domain, the period's first day and the
-report's uid, and no user. No route, service or script reads a saved file back.
+**A milestone saves nothing.** The three milestone handlers (`handle_goal_achieved`,
+`handle_learning_path_completed`, `handle_habit_streak_milestone`) are subscribed to
+`GoalAchieved`, `LearningPathCompleted` and `HabitStreakMilestone` and staged: each generates
+no report and saves no file, and waits for a place a learner can open a milestone report.
+`AnalyticsService._save_report` is the service's one file writer, staged with no caller; it
+would write `{report_dir}/{domain}/{first day}_{report uid}.md` (`report_dir` defaults to
+`data/reports/`, gitignored, and is not made until the writer writes), a path that names no
+user. The four are registered in `PLANNED_METHODS` (`scripts/detect_bloat.py`).
 
 **Analytics are NEVER stored as nodes in Neo4j.**
 
@@ -395,9 +400,9 @@ Analytics and `ActivityReport` are often confused — both aggregate activity da
 | | `AnalyticsService` | `ActivityReport` |
 |---|---|---|
 | **Output** | Ephemeral metrics dict and its markdown | `ACTIVITY_REPORT` entity stored in Neo4j |
-| **Trigger** | On-demand query; three milestone events | Scheduled or user-initiated |
+| **Trigger** | On-demand query | Scheduled or user-initiated |
 | **Scope** | Statistical aggregation (counts, rates) | Qualitative synthesis (LLM or human) |
-| **Storage** | A file from a milestone handler only, never Neo4j | Always Neo4j |
+| **Storage** | None on the server: a learner downloads the markdown | Always Neo4j |
 | **Feedback loop** | None | Yes — user annotation feeds next LLM prompt |
 
 **See:** [REPORT_ARCHITECTURE.md](REPORT_ARCHITECTURE.md) for the `ActivityReport` pattern.
