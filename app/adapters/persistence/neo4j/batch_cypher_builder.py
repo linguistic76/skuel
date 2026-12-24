@@ -41,7 +41,17 @@ Performance Impact:
 from dataclasses import dataclass
 from typing import Any
 
-from adapters.persistence.neo4j.endpoint_queries import build_uid_anchor
+from adapters.persistence.neo4j.endpoint_queries import (
+    build_reverse_delete,
+    build_uid_anchor,
+    build_uid_ordered_lock,
+)
+from core.models.relationship_names import RelationshipName
+
+# The types whose edge takes the place of another link between the same two nodes.
+_REPLACING_TYPES: frozenset[str] = frozenset(
+    name.value for name in RelationshipName if name.replaces_reverse() is not None
+)
 
 
 @dataclass(frozen=True)
@@ -326,6 +336,12 @@ class BatchCypherBuilder:
         Endpoints are MATCHed and only the edge is MERGEd, so a uid that names
         no node creates nothing.
 
+        A type whose edge takes the place of another link between the same two
+        nodes (``RelationshipName.replaces_reverse``) deletes that link for each
+        edge it merges, after taking the write lock of every node the batch names
+        in uid order (``build_uid_ordered_lock``) — the order the app's doors take
+        them in.
+
         Args:
             rel_type: The relationship type (e.g., "APPLIES_KNOWLEDGE")
 
@@ -338,22 +354,32 @@ class BatchCypherBuilder:
             rels_data = [{"from_uid": "task_3f9a0c41d2e87b65", "to_uid": "ku.a", "properties": {}}]
             result = await session.run(query, {"rels": rels_data})
         """
+        ordered_lock = reverse_delete = ""
+        if rel_type in _REPLACING_TYPES:
+            ordered_lock = build_uid_ordered_lock(
+                "reduce(_uids = [], _rel IN $rels | _uids + [_rel.from_uid, _rel.to_uid])"
+            )
+            reverse_delete = build_reverse_delete(RelationshipName(rel_type), "a", "b")
         if endpoint_label is not None:
             return f"""
+        {ordered_lock}
         UNWIND $rels AS rel
         MATCH (a:{endpoint_label} {{uid: rel.from_uid}})
         MATCH (b:{endpoint_label} {{uid: rel.to_uid}})
         MERGE (a)-[r:{rel_type}]->(b)
         SET r += rel.properties
+        {reverse_delete}
         RETURN count(r) as created_count
         """.strip()
         return f"""
+        {ordered_lock}
         UNWIND $rels AS rel
         WITH rel, rel.from_uid AS from_uid, rel.to_uid AS to_uid
         {build_uid_anchor("a", "from_uid")}
         {build_uid_anchor("b", "to_uid")}
         MERGE (a)-[r:{rel_type}]->(b)
         SET r += rel.properties
+        {reverse_delete}
         RETURN count(r) as created_count
         """.strip()
 

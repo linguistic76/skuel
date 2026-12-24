@@ -14,23 +14,27 @@ tests read the statements; the doors are walked on a graph in
 from __future__ import annotations
 
 import re
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from adapters.persistence.neo4j.batch_cypher_builder import BatchCypherBuilder
 from adapters.persistence.neo4j.bulk_upsert_backend import build_relationship_template
 from adapters.persistence.neo4j.endpoint_queries import (
     build_guarded_link_query,
     build_reverse_delete,
     build_uid_ordered_lock,
 )
+from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
 from core.ingestion.ingestion_types import RelationshipConfig
 from core.models.relationship_names import RelationshipName
 from core.models.relationship_registry import (
     CHOICES_CONFIG,
     PRINCIPLES_CONFIG,
     DomainRelationshipConfig,
+    get_relationship_metadata,
 )
+from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
 
 INFORMS = RelationshipName.INFORMS_CHOICE
@@ -217,3 +221,95 @@ async def test_an_edge_file_of_any_other_type_is_written_as_before() -> None:
 
     assert statement.startswith("MATCH (a:Entity {uid: $from_uid})")
     assert "DELETE" not in statement
+
+
+@pytest.mark.parametrize("endpoint_label", ["Entity", None], ids=["entities", "mixed labels"])
+@pytest.mark.parametrize("rel_type", [INFORMS, AGAINST])
+def test_a_batch_write_locks_the_batch_in_uid_order_and_deletes_the_other_link(
+    rel_type: RelationshipName, endpoint_label: str | None
+) -> None:
+    statement = _flat(
+        BatchCypherBuilder.build_relationship_create_query(rel_type.value, endpoint_label)
+    )
+
+    uids = "reduce(_uids = [], _rel IN $rels | _uids + [_rel.from_uid, _rel.to_uid])"
+    assert statement.startswith(LOCK.format(uids=uids) + " UNWIND $rels AS rel")
+    merged = statement.index(f"MERGE (a)-[r:{rel_type.value}]->(b)")
+    deleted = statement.index(
+        f"FOREACH (_gone IN [(b)-[_reverse:{PAIR[rel_type].value}]->(a) | _reverse] | DELETE _gone)"
+    )
+    assert merged < deleted < statement.index("RETURN count(r) as created_count")
+
+
+@pytest.mark.parametrize("endpoint_label", ["Entity", None], ids=["entities", "mixed labels"])
+def test_a_batch_write_of_a_link_that_replaces_nothing_takes_no_lock_of_its_own(
+    endpoint_label: str | None,
+) -> None:
+    statement = BatchCypherBuilder.build_relationship_create_query("AFFECTS_GOAL", endpoint_label)
+
+    assert "_lock" not in statement
+    assert "DELETE" not in statement
+    # a type the registry does not name is written as before
+    assert "DELETE" not in BatchCypherBuilder.build_relationship_create_query("NOT_REGISTERED")
+
+
+async def _single_write_statement(rel_type: RelationshipName, labels: tuple[str, str]) -> str:
+    """The statement ``create_relationship`` sends for a pair of nodes with these labels."""
+    session = AsyncMock()
+    driver = MagicMock()
+    driver.session.return_value.__aenter__.return_value = session
+    backend = build_production_backends(driver)["choices_backend"]
+    source, target = (["Entity", label] for label in labels)
+    with patch.object(
+        type(backend), "_get_node_labels", AsyncMock(return_value=Result.ok((source, target)))
+    ):
+        written = await backend.create_relationship("a.uid", "b.uid", rel_type)
+    assert written.is_ok, written
+    return _flat(session.run.call_args.args[0])
+
+
+@pytest.mark.parametrize(
+    ("rel_type", "labels"),
+    [(INFORMS, ("Principle", "Choice")), (AGAINST, ("Choice", "Principle"))],
+    ids=["informs", "went against"],
+)
+async def test_the_backends_single_write_locks_both_ends_in_uid_order_and_deletes_the_other_link(
+    rel_type: RelationshipName, labels: tuple[str, str]
+) -> None:
+    statement = await _single_write_statement(rel_type, labels)
+
+    assert statement.startswith(
+        LOCK.format(uids="[$from_uid, $to_uid]") + " CALL () { MATCH (a:Entity {uid: $from_uid})"
+    )
+    merged = statement.index(f"MERGE (a)-[r:{rel_type.value}]->(b)")
+    deleted = statement.index(
+        f"FOREACH (_gone IN [(b)-[_reverse:{PAIR[rel_type].value}]->(a) | _reverse] | DELETE _gone)"
+    )
+    assert merged < deleted < statement.rindex("RETURN r")
+
+
+async def test_the_backends_single_write_of_any_other_link_is_the_statement_it_was() -> None:
+    statement = await _single_write_statement(RelationshipName.AFFECTS_GOAL, ("Choice", "Goal"))
+
+    assert "_lock" not in statement
+    assert "DELETE" not in statement
+
+
+def test_no_semantic_reading_is_written_as_either_link() -> None:
+    """The semantic writer merges the edge its predicate names: none names either link."""
+    written_as = {predicate.to_neo4j_name() for predicate in SemanticRelationshipType}
+
+    assert len(written_as) > 10
+    assert [name for name in written_as if name.replaces_reverse() is not None] == []
+
+
+def test_a_principles_conflict_is_validated_as_principle_to_principle() -> None:
+    """The type has two kinds of source on a principle's page. The generic writers' check
+    reads the first view of a type: the one between two principles."""
+    spec = get_relationship_metadata("Principle", AGAINST.value)
+    assert spec is not None
+    assert spec.target_labels == ["Principle"]
+
+    from_a_choice = get_relationship_metadata("Choice", AGAINST.value)
+    assert from_a_choice is not None
+    assert from_a_choice.target_labels == ["Principle"]

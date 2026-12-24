@@ -1355,17 +1355,6 @@ PRINCIPLES_CONFIG = DomainRelationshipConfig(
             yaml_field_path="connections.informs_choice",
             page_heading="Choices this principle informs",
         ),
-        # CONFLICTS_WITH_PRINCIPLE has two kinds of source — a choice that went against
-        # this principle, and a principle in tension with it (``conflicting_principles``
-        # below) — so each view of it names its kind.
-        UnifiedRelationshipDefinition(
-            RelationshipName.CONFLICTS_WITH_PRINCIPLE,
-            "Choice",
-            "incoming",
-            "choices_gone_against",
-            "choices_gone_against",
-            page_heading="Choices that went against this principle",
-        ),
         UnifiedRelationshipDefinition(
             RelationshipName.INSPIRES_HABIT,
             "Entity",
@@ -1399,6 +1388,20 @@ PRINCIPLES_CONFIG = DomainRelationshipConfig(
             "incoming",
             "conflicting_principles",
             "conflicting_principles",
+        ),
+        # CONFLICTS_WITH_PRINCIPLE has two kinds of source — a principle in tension with
+        # this one (``conflicting_principles`` above) and a choice that went against it
+        # — so each view of it names its kind. The principle view stands first: the
+        # generic writers validate a type against the first view of it
+        # (``get_relationship_metadata``), and a principle's conflict is written
+        # principle to principle.
+        UnifiedRelationshipDefinition(
+            RelationshipName.CONFLICTS_WITH_PRINCIPLE,
+            "Choice",
+            "incoming",
+            "choices_gone_against",
+            "choices_gone_against",
+            page_heading="Choices that went against this principle",
         ),
         UnifiedRelationshipDefinition(
             RelationshipName.ALIGNED_WITH_PRINCIPLE,

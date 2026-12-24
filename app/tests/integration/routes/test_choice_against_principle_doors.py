@@ -505,6 +505,37 @@ async def _by_an_edge_file(env: Env, name: str, writes: str) -> Pair:
     return pair
 
 
+def _as_an_edge(pair: Pair, writes: str) -> tuple[str, str, RelationshipName]:
+    """The written link as the edge it is: its source, its target and its type."""
+    if writes == INFORMED:
+        return pair.principle, pair.choice, RelationshipName.INFORMS_CHOICE
+    return pair.choice, pair.principle, RelationshipName.CONFLICTS_WITH_PRINCIPLE
+
+
+async def _by_the_backends_single_write(env: Env, name: str, writes: str) -> Pair:
+    """``create_relationship`` on a domain backend: the registry-checked write no door of
+    these two links calls."""
+    pair = await _own_pair(env, name)
+    await _seed(env, pair, _other(writes))
+    source, target, edge = _as_an_edge(pair, writes)
+    backend = build_production_backends(env.driver)["choices_backend"]
+    written = await backend.create_relationship(source, target, edge)
+    assert written.is_ok, written
+    return pair
+
+
+async def _by_the_backends_batch_write(env: Env, name: str, writes: str) -> Pair:
+    """``create_relationships_batch`` on a domain backend, likewise called by no door of
+    these two links."""
+    pair = await _own_pair(env, name)
+    await _seed(env, pair, _other(writes))
+    source, target, edge = _as_an_edge(pair, writes)
+    backend = build_production_backends(env.driver)["choices_backend"]
+    written = await backend.create_relationships_batch([(source, target, edge.value, None)])
+    assert written.is_ok and written.value == 1, written
+    return pair
+
+
 def _other(link: str) -> str:
     return AGAINST if link == INFORMED else INFORMED
 
@@ -525,6 +556,22 @@ WRITERS = [
     Writer("a principle file's informs_choice", INFORMED, _by_a_principle_file),
     Writer("an Edge file, INFORMS_CHOICE", INFORMED, _by_an_edge_file),
     Writer("an Edge file, CONFLICTS_WITH_PRINCIPLE", AGAINST, _by_an_edge_file),
+    Writer("backend.create_relationship, INFORMS_CHOICE", INFORMED, _by_the_backends_single_write),
+    Writer(
+        "backend.create_relationship, CONFLICTS_WITH_PRINCIPLE",
+        AGAINST,
+        _by_the_backends_single_write,
+    ),
+    Writer(
+        "backend.create_relationships_batch, INFORMS_CHOICE",
+        INFORMED,
+        _by_the_backends_batch_write,
+    ),
+    Writer(
+        "backend.create_relationships_batch, CONFLICTS_WITH_PRINCIPLE",
+        AGAINST,
+        _by_the_backends_batch_write,
+    ),
 ]
 
 
@@ -536,6 +583,32 @@ async def test_a_writer_of_either_link_leaves_the_pair_the_one_it_wrote(
     pair = await writer.walk(env, f"writer-{WRITERS.index(writer)}", writer.writes)
 
     assert await _holds(env, pair) == [writer.writes]
+
+
+async def test_two_principles_in_tension_are_still_written_by_the_backend(env: Env) -> None:
+    """The type has two kinds of source. The backend's registry check reads a principle's
+    conflict as principle to principle: it writes that pair, and refuses the type from a
+    principle to a choice."""
+    pair = await _own_pair(env, "tension")
+    other = await create(env.main, "principles", f"{MARK} tension other principle")
+    backend = build_production_backends(env.driver)["principles_backend"]
+    conflict = RelationshipName.CONFLICTS_WITH_PRINCIPLE
+
+    written = await backend.create_relationship(pair.principle, other, conflict)
+    reversed_ = await backend.create_relationship(pair.principle, pair.choice, conflict)
+
+    assert written.is_ok, written
+    assert reversed_.is_error
+    assert reversed_.expect_error().code == "VALIDATION_FIELD_TARGET_LABEL"
+    assert await _holds(env, pair) == []
+    async with env.driver.session() as session:
+        result = await session.run(
+            "MATCH (:Entity {uid: $a})-[r:CONFLICTS_WITH_PRINCIPLE]->(:Entity {uid: $b}) "
+            "RETURN count(r) AS n",
+            a=pair.principle,
+            b=other,
+        )
+        assert (await result.single())["n"] == 1
 
 
 @pytest.mark.parametrize(

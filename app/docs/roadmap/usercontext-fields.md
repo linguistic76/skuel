@@ -3229,13 +3229,17 @@ stays staged (it is about two principles in tension, a different fact).
   type deletes the other in the same statement (`build_reverse_delete`). Three statements write
   the types and each carries it: the guarded link write every door goes through
   (`build_guarded_link_query`), the vault's frontmatter template
-  (`build_relationship_template`) and the Edge-file write (`ingest_edge`). The rule is by edge
+  (`build_relationship_template`) and the Edge-file write (`ingest_edge`). Two more can write
+  any registered type and carry it too, though no caller hands them either type: a backend's
+  `create_relationship` and the batch statement behind `create_relationships_batch`
+  (`BatchCypherBuilder.build_relationship_create_query`). The semantic writer merges the edge
+  its predicate names, and none of the 81 predicates names either type. The rule is by edge
   type, so a habit's or a PathStep's informing link and a principle's conflict with a principle
   carry the delete too; it finds nothing there, because no pair of those kinds holds the
   reverse type.
 - **One lock order.** The two links are written from both ends (the choice is the anchor at its
   own doors, the principle at its door), so two writers of one pair took the two node locks in
-  opposite orders. Each of the three statements now opens with `build_uid_ordered_lock`
+  opposite orders. Each of the five statements now opens with `build_uid_ordered_lock`
   (`adapters/persistence/neo4j/endpoint_queries.py`): it takes the write lock of every node the
   statement touches (the anchor and its far ends; a file and every target its replacing fields
   name, for the whole batch; an Edge file's two ends) in ascending uid order, before the
@@ -3260,7 +3264,8 @@ stays staged (it is about two principles in tension, a different fact).
   the 50 statements, and every round still ended with one edge, so the retry hides the deadlock
   and the test does not lean on it. The ordered lock in the vault's template and in the
   Edge-file statement is held by the statement's text alone (unit): no real-graph test fails
-  without it, and the probe found no deadlock without it in 80 rounds.
+  without it, and the probe found no deadlock without it in 80 rounds. The same is true of the
+  lock in a backend's two generic statements, which no caller reaches with these types.
 - **The doors.** `POST /api/choices/{uid}/principles` takes `principle_uid` and `relation`
   (`informed_by` or `went_against`, `ChoicePrincipleRelation`) and writes the one edge;
   `POST /api/choices/{uid}/principles/unlink` takes `principle_uid` and removes whichever of the
@@ -3280,11 +3285,16 @@ stays staged (it is about two principles in tension, a different fact).
   the choice in the path, take the list as a word, remove as well as add, and answer the page.
   The first now does nothing the second cannot; whether to retire it is filed, not decided
   here.
-- **Every writer of either link, each on a pair that held the opposite link first.** Eight
+- **Every writer of either link, each on a pair that held the opposite link first.** Twelve
   cases, each ending with exactly the edge it wrote: the page's door (both lists),
   `POST /api/choices/link-principle`, `POST /api/principles/link`, a choice file, a principle
-  file, an Edge file of each type. With the delete taken out of one statement, the cases of
-  that statement fail and no other.
+  file, an Edge file of each type, and a backend's `create_relationship` and
+  `create_relationships_batch` with each type. With the delete taken out of one statement, the
+  cases of that statement fail and no other. The registry's two views of
+  `CONFLICTS_WITH_PRINCIPLE` on a principle stand with the principle's first: a backend's
+  generic write checks a type against the first view of it, so it writes a conflict between
+  two principles and refuses the type from a principle to a choice, as on `main` (one case,
+  through the backend).
 - **The vault.** No file field marks a choice: `connections.conflicts_with_principle`,
   `connections.went_against` and `connections.principles_gone_against` are each refused by the
   sync, as on `main`. The latest write wins at every door, the vault included, and nothing is
@@ -3320,6 +3330,19 @@ stays staged (it is about two principles in tension, a different fact).
   page stays: in a browser over the dumped page, with the request answered in the page, the
   text typed into the add-option form was still there after "Add principle" and after Remove,
   and was gone with the controls set to swap the whole view.
+- **The picker inside a form.** htmx hands a form's `hx-swap`, `hx-select` and
+  `hx-disabled-elt` down to the picker's search request. Measured in the same browser, typing
+  into the picker with real key events: with the form's `hx-disabled-elt="find
+  button[type=submit]"` inherited, htmx 1.9.10 throws before the search is sent ("Cannot read
+  properties of null": the `find` is resolved from the search box and finds nothing), and no
+  result is ever listed; without that attribute, an inherited `hx-select` empties the list and
+  an inherited `hx-swap="outerHTML"` replaces the list with the bare rows, where a click picks
+  nothing. The goal page's "Link a habit" form on `77543c977` has the first shape: rendered
+  from that markup into the same page, its picker sent no search and threw the same error, so
+  a habit could not be picked there. The picker's root now carries `hx-disinherit="*"`: its
+  search takes nothing from the form around it. With it, on both forms, the search is sent,
+  the row is listed, a click sets the hidden uid, and the choice's form posts it and swaps its
+  section.
 - **The count.** `principle_choice_outcomes` gains one key, `choices_against_a_principle`: the
   user's choices, decided or not, that hold the edge to a principle the user owns, whatever
   that principle's status; a choice against two principles counts once, and an edge to another
@@ -3355,19 +3378,26 @@ stays staged (it is about two principles in tension, a different fact).
   figure 0.35, on both trees. Users 1 and 2 own neither: 0.5 on both. Nothing a live user sees
   moves until a mark is made. By the formula, user 0's first mark turns the dot red and takes
   the figure from 35% to 15%.
-- **Tests.** `tests/integration/routes/test_choice_against_principle_doors.py` (42: the doors
-  and their refusals, the eight writers, the file keys, the flip, the two concurrent tests, the
-  pages, the count and its readers), `tests/unit/test_choice_principle_one_link.py` (13: the
-  pair, the lock clause and each statement's text) and
-  `tests/unit/ui/test_choice_principles_section.py` (10: the section). On `77543c977`: 39 of
-  the 42 fail (the three file-key cases pass there too), the two unit files do not import, and
-  the edited cases in four older files fail (seven unit, three in the statement equivalence).
-  39 one-line mutations of the rule, the statements, the registry, the count, the doors and
-  the page are each failed by a test, 29 by the unit files and 10 by the integration file; nine
-  of them run against the integration file alone are failed by it but the two ordered locks
-  named above. Two mutations first survived because they changed nothing (rewritten), and one
-  because the route checked the principle's owner before a service that checks it again: the
-  route's check is removed, the service's is the one admission.
+- **Tests.** `tests/integration/routes/test_choice_against_principle_doors.py` (47: the doors
+  and their refusals, the twelve writers, two principles in tension through the backend, the
+  file keys, the flip, the two concurrent tests, the pages, the count and its readers),
+  `tests/unit/test_choice_principle_one_link.py` (24: the pair, the lock clause, each
+  statement's text, the registry's first view of the type, the semantic writer's names),
+  `tests/unit/ui/test_choice_principles_section.py` (10: the section) and one case in
+  `tests/unit/test_entity_picker.py` (the root stops inheritance). On `77543c977`: 39 of the
+  first 42 integration cases fail (the three file-key cases pass there too), the two unit
+  files do not import, and the edited cases in four older files fail (seven unit, three in the
+  statement equivalence). The five integration cases and seven unit cases added in review
+  failed on the head they were written against: a backend's generic writes left both links,
+  and a conflict between two principles was refused.
+  47 one-line mutations of the rule, the statements, the registry, the count, the doors, the
+  page and the picker are each failed by a test, 37 by the unit files and 10 by the
+  integration file. Sixteen of them were also run against the integration file alone: twelve
+  are failed by it, and the four ordered locks outside the guarded write (the vault's
+  template, the Edge file, a backend's two statements) are not, as said above. Two mutations
+  first survived because they changed nothing (rewritten), and one because the route checked
+  the principle's owner before a service that checks it again: the route's check is removed,
+  the service's is the one admission.
 - **Found, not fixed.**
   1. A whole sync of a choice's file and a link written to that choice at the same moment can
      deadlock in the sync's node upsert, a statement of its own in an explicit transaction that
@@ -3382,13 +3412,19 @@ stays staged (it is about two principles in tension, a different fact).
   4. `POST /api/choices/link-principle` and the page's door now write the same edge.
   5. A picker's search box had a placeholder and no accessible name. The picker takes one since
      this row (`aria_label`); the choice's form and the goal page's habit form pass it. The
-     task page's picker and the add-relationship modal's were not looked at.
+     task page's picker and the add-relationship modal's were not looked at, for a name or for
+     what their forms hand down.
   6. The picker keeps its hidden uid when the search text is edited after a pick, so a form
      posts the principle picked first, whatever the box then shows. It is the shared picker's
      (`entityPicker` in `static/js/skuel.js`), on every form that uses it.
   7. The unlink door removes the informing link and the mark in two statements. Each is
      idempotent and either order of a concurrent write is a serial one; one statement would
      also answer once for both.
+  8. A backend's generic write checks a type against the first view of it on the source's
+     config and does not read the view's direction (`get_relationship_metadata`), so the order
+     of two views of one type decides what it accepts, and a type declared incoming is accepted
+     outgoing. Older than this row; held here by the order of the principle's two views and a
+     test.
 - **Lesson:** two links that exclude each other are one statement at every writer, and a
   statement reached from both ends needs its locks in one order before it reads. The driver's
   retry made every unordered round end correctly, so only a test that counts what was sent

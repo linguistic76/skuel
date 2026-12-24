@@ -425,8 +425,8 @@ relationships:
       - config: Principle
         roles: [bidirectional]
         definitions:
-          - {direction: incoming, target: Choice, context_field: choices_gone_against, method: choices_gone_against}
           - {direction: incoming, target: Principle, context_field: conflicting_principles, method: conflicting_principles}
+          - {direction: incoming, target: Choice, context_field: choices_gone_against, method: choices_gone_against}
   ALIGNED_WITH_PRINCIPLE:
     contract:
       - config: Task
@@ -1002,10 +1002,10 @@ labels:
         - GROUNDED_IN_KNOWLEDGE
         - SUPPORTS_GOAL
         - INFORMS_CHOICE
-        - CONFLICTS_WITH_PRINCIPLE
         - INSPIRES_HABIT
         - EMBODIES_PRINCIPLE
         - SUPPORTS_PRINCIPLE
+        - CONFLICTS_WITH_PRINCIPLE
         - ALIGNED_WITH_PRINCIPLE
         - RELATED_TO
         - DEMONSTRATES_PRINCIPLE

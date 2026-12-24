@@ -166,6 +166,11 @@ def EntityPicker(
         results_panel,
         cls="relative w-full",
         **{
+            # htmx hands a form's hx-swap, hx-select and hx-disabled-elt down to the
+            # search request, where each breaks it (the list replaced, nothing selected
+            # from the rows, a "find" that finds nothing inside an input): the search
+            # takes nothing from the form around the picker.
+            "hx-disinherit": "*",
             "x-data": "entityPicker",
             "x-on:click.outside": "open = false",
             "x-on:keydown.escape": "if (open) { open = false; $event.stopPropagation() }",
