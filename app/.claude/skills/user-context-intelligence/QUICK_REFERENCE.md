@@ -308,8 +308,12 @@ class ContextualExercise:
     est_time_minutes: int = 60
 ```
 
+`blocking_kus` are the required Kus the learner has not mastered (outside
+`context.mastered_knowledge_uids`), and `readiness_score` is the share they have.
+
 Properties: `entity_type` (`"exercise"`), `is_urgent` (due within 3 days), `is_blocked` (any
-`blocking_kus`), `is_ready` (`readiness_score >= 0.7`).
+`blocking_kus`), `is_ready` (`readiness_score >= PrerequisiteReadiness.SHARE_MET_WHEN_READY`,
+0.7).
 
 ---
 

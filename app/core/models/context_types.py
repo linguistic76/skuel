@@ -61,6 +61,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
+from core.constants import PrerequisiteReadiness
 from core.models.enums.principle_enums import PrincipleStrength
 from core.models.type_hints import EntityUID
 from core.utils.timestamp_helpers import today_in
@@ -216,8 +217,13 @@ class ContextualEntity:
     # Metadata
     enriched_at: datetime = field(default_factory=datetime.now)
 
-    def is_ready(self, threshold: float = 0.7) -> bool:
-        """Check if entity is ready for user engagement."""
+    def is_ready(self, threshold: float = PrerequisiteReadiness.SHARE_MET_WHEN_READY) -> bool:
+        """Check if entity is ready for user engagement.
+
+        A task's and a goal's readiness is the share of their prerequisites met, so the
+        default is the share at which such a thing is ready. The other types hold a
+        fixed readiness.
+        """
         return self.readiness_score >= threshold
 
     def is_relevant(self, threshold: float = 0.5) -> bool:
@@ -331,6 +337,8 @@ class ContextualTask(ContextualEntity):
         derive from a SINGLE ``PrerequisiteChecker.check_prerequisites`` split (the
         one mastery-gap source); the richer ``learning_requirements`` display payload
         comes from ``build_learning_requirements``, which delegates to the same split.
+        A required Ku is met when the learner has mastered it, and the task can start
+        at ``PrerequisiteReadiness.SHARE_MET_WHEN_READY`` of its prerequisites met.
         """
         from core.services.infrastructure.prerequisite_checker import (
             PrerequisiteChecker,
@@ -394,9 +402,9 @@ class ContextualTask(ContextualEntity):
             readiness_score=readiness,
             relevance_score=relevance,
             priority_score=priority,
-            # can_start tracks the EFFECTIVE readiness (honours readiness_override),
-            # unchanged from before; gaps/blocking come from the real prerequisite check.
-            can_start=readiness >= 0.7,
+            # can_start tracks the EFFECTIVE readiness (honours readiness_override);
+            # gaps/blocking come from the real prerequisite check.
+            can_start=readiness >= PrerequisiteReadiness.SHARE_MET_WHEN_READY,
             blocking_reasons=check.blocking_reasons,
             learning_gaps=check.missing_knowledge,
             learning_requirements=learning_requirements,
@@ -476,14 +484,17 @@ class ContextualKnowledge(ContextualEntity):
         Standard path: mastery from context, prereqs_met check, readiness = 1.0
         if met else 0.3, relevance = 1.0 - mastery (gap-based), third dimension =
         dependent_count/5 (impact).
+
+        A prerequisite is met when the learner has mastered it (its uid is in
+        ``context.mastered_knowledge_uids``), whatever score they hold for it.
+        ``user_mastery`` is the score: how well the learner knows this Ku.
         """
         prereqs = prerequisite_uids or []
         applications = application_task_uids or []
 
         user_mastery = context.knowledge_mastery.get(uid, 0.0)
-        prereqs_met = (
-            all(context.knowledge_mastery.get(p, 0.0) >= 0.7 for p in prereqs) if prereqs else True
-        )
+        missing = [p for p in prereqs if p not in context.mastered_knowledge_uids]
+        prereqs_met = not missing
 
         readiness = (
             readiness_override if readiness_override is not None else (1.0 if prereqs_met else 0.3)
@@ -501,10 +512,7 @@ class ContextualKnowledge(ContextualEntity):
             # Support 2D or 3D weights
             priority = _compute_priority(dims[: len(weights)], weights)
 
-        blocking_reasons: list[str] = []
-        if not prereqs_met:
-            missing = [p for p in prereqs if context.knowledge_mastery.get(p, 0.0) < 0.7]
-            blocking_reasons = [f"Missing prerequisite: {p}" for p in missing[:3]]
+        blocking_reasons = [f"Missing prerequisite: {p}" for p in missing[:3]]
 
         return cls(
             uid=uid,
@@ -1442,8 +1450,8 @@ class ContextualExercise:
     # ── Enrichment fields (service-routed callers populate; legacy callers
     #    accept the defaults, which mean "ready, unblocked, 60min estimate"). ──
     subtype: str = "assignment"  # "assignment" | "revision"
-    blocking_kus: tuple[str, ...] = ()  # UIDs of required KUs below mastery threshold
-    readiness_score: float = 1.0  # 0.0-1.0; fraction of prerequisite KUs at mastery>=0.7
+    blocking_kus: tuple[str, ...] = ()  # UIDs of required KUs the learner has not mastered
+    readiness_score: float = 1.0  # 0.0-1.0; the share of prerequisite KUs mastered
     est_time_minutes: int = 60
 
     @property
@@ -1462,8 +1470,8 @@ class ContextualExercise:
 
     @property
     def is_ready(self) -> bool:
-        """Prerequisite mastery clears the 0.7 readiness threshold."""
-        return self.readiness_score >= 0.7
+        """Enough of the prerequisite KUs are mastered for the exercise to be ready."""
+        return self.readiness_score >= PrerequisiteReadiness.SHARE_MET_WHEN_READY
 
 
 @dataclass(frozen=True)

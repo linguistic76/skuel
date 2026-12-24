@@ -24,8 +24,8 @@ filtered, and ranked goal queries for users.
 - get_stalled_goals_for_user: Goals needing attention
 - get_achievable_goals_for_user: Goals near completion
 
-**Static Helpers:**
-- _calculate_readiness_score_static: Prerequisites met calculation
+**Readiness:** a goal's readiness is the share of its required knowledge the learner
+has mastered, read through ``ContextualGoal`` from the one prerequisite check.
 """
 
 from __future__ import annotations
@@ -199,7 +199,7 @@ class GoalsPlanningService(BasePlanningService[GoalsOperations, Goal]):
         **Context Fields Used:**
         - active_goal_uids: User's current goals
         - goal_progress: Progress percentages
-        - knowledge_mastery: Identify knowledge gaps
+        - mastered_knowledge_uids: Identify knowledge gaps
         - tasks_by_goal: Check for contributing tasks
         - habits_by_goal: Check for supporting habits
 
@@ -244,9 +244,6 @@ class GoalsPlanningService(BasePlanningService[GoalsOperations, Goal]):
             # Get title safely
             title = getattr(goal, "title", str(goal_uid))
 
-            readiness = GoalsPlanningService._calculate_readiness_score_static(
-                knowledge_uids, [], context
-            )
             contextual = ContextualGoal.from_entity_and_context(
                 uid=goal_uid,
                 title=title,
@@ -254,7 +251,6 @@ class GoalsPlanningService(BasePlanningService[GoalsOperations, Goal]):
                 contributing_task_uids=contributing_tasks,
                 contributing_habit_uids=contributing_habits,
                 required_knowledge_uids=knowledge_uids,
-                readiness_override=readiness,
                 priority_override=0.7 * (1 - progress),
             )
             stalled_goals.append(contextual)
@@ -347,29 +343,6 @@ class GoalsPlanningService(BasePlanningService[GoalsOperations, Goal]):
     # ========================================================================
     # CONTEXT-FIRST HELPER METHODS (Static versions)
     # ========================================================================
-
-    @staticmethod
-    def _calculate_readiness_score_static(
-        required_knowledge_uids: list[str],
-        required_task_uids: list[str],
-        context: UserContext,
-        mastery_threshold: float = 0.7,
-    ) -> float:
-        """Calculate readiness score based on prerequisites met."""
-        total = len(required_knowledge_uids) + len(required_task_uids)
-        if total == 0:
-            return 1.0
-
-        met = 0
-        for ku_uid in required_knowledge_uids:
-            if context.knowledge_mastery.get(ku_uid, 0.0) >= mastery_threshold:
-                met += 1
-
-        for task_uid in required_task_uids:
-            if task_uid in context.completed_task_uids:
-                met += 1
-
-        return met / total
 
     @staticmethod
     def _get_priority_score(goal: ContextualGoal) -> float:

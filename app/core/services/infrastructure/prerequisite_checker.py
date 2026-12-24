@@ -1,12 +1,21 @@
 """
-Prerequisite Checker - Unified Prerequisite Checking
-=====================================================
+Prerequisite Checker - the one prerequisite check
+=================================================
 
-Consolidates duplicate prerequisite checking logic from:
-- TasksPlanningService._calculate_readiness_score()
-- TasksSchedulingService._validate_task_prerequisites()
+A prerequisite is met or it is not:
 
-Provides both scoring (0.0-1.0) and validation (Result) interfaces.
+    a required Ku     met when the learner has mastered it: its uid is in
+                      ``context.mastered_knowledge_uids``, the Kus the learner holds a
+                      ``MASTERED`` edge to
+    a required task   met when the learner completed it
+
+The score on an edge says how well the learner knows a Ku, never whether a prerequisite
+is met: a Ku mastered at any score is met, and a Ku in study at any score is not.
+
+Readiness is the share of the prerequisites met, and a thing is ready at
+``PrerequisiteReadiness.SHARE_MET_WHEN_READY`` of them.
+
+See: core/models/pathways/knowledge_standing.py, /docs/patterns/PREREQUISITE_CHECKER_PATTERN.md
 """
 
 from __future__ import annotations
@@ -14,12 +23,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict
 
+from core.constants import PrerequisiteReadiness
+
 if TYPE_CHECKING:
     from core.services.user.unified_user_context import UserContext
 
-
-# Default mastery threshold for "mastered" knowledge
-DEFAULT_MASTERY_THRESHOLD: float = 0.7
 
 # Default estimate of preparation effort per unmet knowledge requirement (hours).
 LEARNING_HOURS_PER_KNOWLEDGE_AREA: int = 2
@@ -67,8 +75,8 @@ class PrerequisiteResult:
     Result of prerequisite check with both score and validation info.
 
     Attributes:
-        score: Readiness score (0.0-1.0) - percentage of prerequisites met
-        is_ready: True if score >= threshold (default 0.7)
+        score: Readiness score (0.0-1.0) - the share of prerequisites met
+        is_ready: True when that share reaches ``PrerequisiteReadiness.SHARE_MET_WHEN_READY``
         missing_knowledge: List of knowledge UIDs not yet mastered
         missing_tasks: List of task UIDs not yet completed
         blocking_reasons: Human-readable blocking reasons (max 3)
@@ -82,7 +90,7 @@ class PrerequisiteResult:
 
     @property
     def is_blocked(self) -> bool:
-        """True if any prerequisites are missing."""
+        """True when too few prerequisites are met for the thing to be ready."""
         return not self.is_ready
 
 
@@ -105,19 +113,19 @@ class PrerequisiteChecker:
         required_knowledge_uids: list[str],
         required_task_uids: list[str],
         context: UserContext,
-        mastery_threshold: float = DEFAULT_MASTERY_THRESHOLD,
         max_blocking_reasons: int = 3,
     ) -> PrerequisiteResult:
         """
         Check prerequisites and return detailed result with score.
 
-        This is the core method - both scoring and validation use this.
+        This is the core method - both scoring and validation use this. A required Ku
+        is met when the learner has mastered it, whatever score they hold for it; the
+        check answers the same at both depths of the user context.
 
         Args:
             required_knowledge_uids: Knowledge UIDs that must be mastered
             required_task_uids: Task UIDs that must be completed
-            context: User context with mastery and completion data
-            mastery_threshold: Minimum mastery level to count as "met" (default 0.7)
+            context: User context with the mastered Kus and the completed tasks
             max_blocking_reasons: Maximum blocking reasons to return
 
         Returns:
@@ -142,13 +150,12 @@ class PrerequisiteChecker:
 
         # Check knowledge prerequisites
         for ku_uid in required_knowledge_uids:
-            mastery = context.knowledge_mastery.get(ku_uid, 0.0)
-            if mastery >= mastery_threshold:
+            if ku_uid in context.mastered_knowledge_uids:
                 met += 1
             else:
                 missing_knowledge.append(ku_uid)
                 if len(blocking_reasons) < max_blocking_reasons:
-                    blocking_reasons.append(f"Missing knowledge: {ku_uid} ({mastery:.0%} mastery)")
+                    blocking_reasons.append(f"Missing knowledge: {ku_uid}")
 
         # Check task prerequisites
         for task_uid in required_task_uids:
@@ -160,7 +167,7 @@ class PrerequisiteChecker:
                     blocking_reasons.append(f"Incomplete prerequisite: {task_uid}")
 
         score = met / total
-        is_ready = score >= mastery_threshold
+        is_ready = score >= PrerequisiteReadiness.SHARE_MET_WHEN_READY
 
         return PrerequisiteResult(
             score=score,
@@ -175,7 +182,6 @@ class PrerequisiteChecker:
         required_knowledge_uids: list[str],
         required_task_uids: list[str],
         context: UserContext,
-        mastery_threshold: float = DEFAULT_MASTERY_THRESHOLD,
     ) -> float:
         """
         Calculate readiness score (0.0-1.0) based on prerequisites met.
@@ -185,17 +191,15 @@ class PrerequisiteChecker:
         Args:
             required_knowledge_uids: Knowledge UIDs that must be mastered
             required_task_uids: Task UIDs that must be completed
-            context: User context with mastery and completion data
-            mastery_threshold: Minimum mastery level (default 0.7)
+            context: User context with the mastered Kus and the completed tasks
 
         Returns:
-            Float between 0.0 and 1.0 representing percentage of prerequisites met
+            Float between 0.0 and 1.0: the share of prerequisites met
         """
         result = PrerequisiteChecker.check_prerequisites(
             required_knowledge_uids=required_knowledge_uids,
             required_task_uids=required_task_uids,
             context=context,
-            mastery_threshold=mastery_threshold,
         )
         return result.score
 
@@ -214,7 +218,7 @@ class PrerequisiteChecker:
         Args:
             required_knowledge_uids: Knowledge UIDs that must be mastered
             required_task_uids: Task UIDs that must be completed
-            context: User context with mastery and completion data
+            context: User context with the mastered Kus and the completed tasks
             max_reasons: Maximum number of reasons to return
 
         Returns:
@@ -233,7 +237,6 @@ def build_learning_requirements(
     required_knowledge_uids: list[str],
     learning_path_uids: list[str],
     context: UserContext | None = None,
-    mastery_threshold: float = DEFAULT_MASTERY_THRESHOLD,
 ) -> LearningRequirements:
     """Build a domain-agnostic learning-requirements / readiness payload.
 
@@ -242,22 +245,19 @@ def build_learning_requirements(
     cover it, produce the ``knowledge_requirements`` / ``learning_paths`` /
     ``learning_analysis`` blocks both lenses surface.
 
-    The mastery split is delegated to :meth:`PrerequisiteChecker.check_prerequisites`
-    (same 0.7 readiness threshold the planning/scheduling readiness already uses) so
-    ``knowledge_gaps`` / ``ready_to_start`` reflect what the user has actually mastered
-    rather than a stub.
+    The mastery split is :meth:`PrerequisiteChecker.check_prerequisites`' own: a
+    requirement is in ``mastered_knowledge`` when the learner has mastered it and in
+    ``knowledge_gaps`` otherwise, and ``ready_to_start`` is true when no gap is left.
 
     When ``context`` is ``None`` (mastery unknown — no user in scope), every requirement
     is treated as an open gap: ``mastered_knowledge`` is empty and ``ready_to_start`` is
-    ``False`` whenever there are requirements. This reproduces the pre-mastery behaviour
-    of the goal/task lenses exactly, so context-free callers are unchanged.
+    ``False`` whenever there are requirements.
 
     Args:
         required_knowledge_uids: KU UIDs the entity requires (already deduped by the
             typed cross-domain reader — order preserved).
         learning_path_uids: Learning-path UIDs available for the required knowledge.
-        context: User context carrying ``knowledge_mastery`` (or ``None`` if unknown).
-        mastery_threshold: Minimum mastery to count a requirement as met (default 0.7).
+        context: User context carrying ``mastered_knowledge_uids`` (or ``None`` if unknown).
 
     Returns:
         A dict with ``knowledge_requirements``, ``learning_paths`` and
@@ -268,7 +268,6 @@ def build_learning_requirements(
             required_knowledge_uids=required_knowledge_uids,
             required_task_uids=[],
             context=context,
-            mastery_threshold=mastery_threshold,
         )
         gap_uids = set(check.missing_knowledge)
         knowledge_gaps = [uid for uid in required_knowledge_uids if uid in gap_uids]

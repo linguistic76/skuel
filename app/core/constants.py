@@ -200,6 +200,25 @@ class MasteryLevel:
 
 
 # ============================================================================
+# PREREQUISITE READINESS
+# ============================================================================
+
+
+class PrerequisiteReadiness:
+    """When a thing with prerequisites counts as ready to start.
+
+    A prerequisite is met or it is not: a required Ku by the learner's ``MASTERED``
+    edge, a required task by its completion. Readiness is the share of a thing's
+    prerequisites that are met. No score on an edge enters either.
+
+    See: core/services/infrastructure/prerequisite_checker.py
+    """
+
+    # The share of its prerequisites met at which a task, a goal or an exercise is ready.
+    SHARE_MET_WHEN_READY: Final = 0.7
+
+
+# ============================================================================
 # QUERY LIMITS
 # ============================================================================
 

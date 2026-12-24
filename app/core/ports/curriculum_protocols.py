@@ -765,7 +765,7 @@ class PsOperations(
     async def query_user_mastery_for_prereqs(
         self, user_uid: UserUID, prereq_uids: list[str]
     ) -> Result[list[PrereqMasteryResult]]:
-        """Query user MASTERED + IN_PROGRESS state for prerequisite KUs."""
+        """The MASTERED and IN_PROGRESS edges a user holds to the given nodes, one row each."""
         ...
 
     async def find_learning_recommendations(

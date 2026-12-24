@@ -1,9 +1,10 @@
 """Unit tests for the shared ``build_learning_requirements`` helper.
 
-Covers the mastery-aware split (the depth fix that replaced the goal/task stub) and the
-context-free fallback that preserves the prior "every requirement is an open gap" behaviour.
-The helper reads only ``UserContext.knowledge_mastery`` (via PrerequisiteChecker), so a
-lightweight namespace stands in for the full context.
+Covers the mastery-aware split and the context-free fallback, where every requirement
+is an open gap. A requirement is met when the learner has mastered it: the helper reads
+only ``UserContext.mastered_knowledge_uids`` (via PrerequisiteChecker), so a lightweight
+namespace stands in for the full context. The scores a context holds decide nothing,
+and each seeded score here points the other way.
 """
 
 from __future__ import annotations
@@ -16,9 +17,13 @@ from core.services.infrastructure.prerequisite_checker import (
 )
 
 
-def _ctx(**mastery: float) -> SimpleNamespace:
-    """Minimal UserContext stand-in carrying only knowledge_mastery."""
-    return SimpleNamespace(knowledge_mastery=dict(mastery), completed_task_uids=set())
+def _ctx(*mastered: str, **scores: float) -> SimpleNamespace:
+    """Minimal UserContext stand-in: the Kus the learner has mastered, and their scores."""
+    return SimpleNamespace(
+        mastered_knowledge_uids=set(mastered),
+        knowledge_mastery=dict(scores),
+        completed_task_uids=set(),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -66,8 +71,8 @@ def test_no_requirements_is_ready_and_complete() -> None:
 
 
 def test_partial_mastery_splits_mastered_from_gaps() -> None:
-    # ku_a mastered (>= 0.7), ku_b below threshold, ku_c absent (treated as 0.0).
-    ctx = _ctx(ku_a=0.9, ku_b=0.6)
+    # ku_a mastered at a low score, ku_b studied to a high one, ku_c untouched.
+    ctx = _ctx("ku_a", ku_a=0.4, ku_b=0.9)
     result = build_learning_requirements(
         required_knowledge_uids=["ku_a", "ku_b", "ku_c"],
         learning_path_uids=[],
@@ -85,17 +90,24 @@ def test_partial_mastery_splits_mastered_from_gaps() -> None:
     )
 
 
-def test_threshold_boundary_counts_as_mastered() -> None:
-    ctx = _ctx(ku_a=0.7)  # exactly at DEFAULT_MASTERY_THRESHOLD
+def test_no_score_decides_whether_a_requirement_is_met() -> None:
+    mastered_low = _ctx("ku_a", ku_a=0.1)
     result = build_learning_requirements(
-        required_knowledge_uids=["ku_a"], learning_path_uids=[], context=ctx
+        required_knowledge_uids=["ku_a"], learning_path_uids=[], context=mastered_low
     )
     assert [k["uid"] for k in result["knowledge_requirements"]["mastered_knowledge"]] == ["ku_a"]
     assert result["learning_analysis"]["ready_to_start"] is True
 
+    studied_high = _ctx(ku_a=0.99)
+    result = build_learning_requirements(
+        required_knowledge_uids=["ku_a"], learning_path_uids=[], context=studied_high
+    )
+    assert [g["uid"] for g in result["knowledge_requirements"]["knowledge_gaps"]] == ["ku_a"]
+    assert result["learning_analysis"]["ready_to_start"] is False
+
 
 def test_full_mastery_is_ready_and_complete() -> None:
-    ctx = _ctx(ku_a=0.95, ku_b=0.8)
+    ctx = _ctx("ku_a", "ku_b", ku_a=0.4)
     result = build_learning_requirements(
         required_knowledge_uids=["ku_a", "ku_b"], learning_path_uids=[], context=ctx
     )

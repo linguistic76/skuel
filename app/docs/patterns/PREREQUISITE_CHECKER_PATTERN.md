@@ -1,6 +1,6 @@
 ---
 title: PrerequisiteChecker & the Learning-Requirements Lens
-updated: 2026-09-17
+updated: 2026-12-24
 category: patterns
 related_docs:
   - /docs/intelligence/GOALS_INTELLIGENCE.md
@@ -17,6 +17,31 @@ source of mastery-gap truth. It answers "is the user ready?" (a score + blocking
 feeds the richer "what does the user still need to learn?" display payload. Both are computed
 from the same `check_prerequisites` split, so they never disagree (PR #254, #255).
 
+## When a prerequisite is met
+
+| Prerequisite | Met when |
+|--------------|----------|
+| a required Ku | the learner has mastered it: its uid is in `context.mastered_knowledge_uids`, the Kus the learner holds a `MASTERED` edge to |
+| a required task | its uid is in `context.completed_task_uids` |
+
+The score on an edge says how well the learner knows a Ku, never whether a prerequisite is
+met. A Ku mastered at 0.4 is met; a Ku in study at 0.9 is not; a Ku holding both edges is met
+(`core/models/pathways/knowledge_standing.py`). The check reads no score, so it answers the
+same at both depths of the user context, and a blocking reason quotes no percentage.
+
+**Readiness** is the share of the prerequisites met. A thing is ready when that share reaches
+`PrerequisiteReadiness.SHARE_MET_WHEN_READY` (0.7, `core/constants.py`). The share is one
+constant and no caller sets it: `PrerequisiteResult.is_ready`, `ContextualTask.can_start`,
+`ContextualEntity.is_ready`'s default, `ContextualExercise.is_ready` and the daily plan's task
+read all read it.
+
+The other readers that decide "met" hold the same rule: `ContextualKnowledge.prerequisites_met`
+(every prerequisite in the mastered set), `ExerciseService`'s prerequisite reading of an
+exercise (`blocking_kus` are the required Kus outside the set), the staged
+`UnifiedRelationshipService.get_blocked_for_user`, and the staged
+`PsGraphService.analyze_knowledge_gaps`, which holds no context and reads the learner's edges
+themselves (completed is the `MASTERED` edge).
+
 ## `check_prerequisites` → `PrerequisiteResult`
 
 ```python
@@ -24,7 +49,6 @@ result = PrerequisiteChecker.check_prerequisites(
     required_knowledge_uids=["ku.python"],
     required_task_uids=["task.setup"],
     context=user_context,
-    mastery_threshold=0.7,   # DEFAULT_MASTERY_THRESHOLD
 )
 ```
 
@@ -32,11 +56,11 @@ result = PrerequisiteChecker.check_prerequisites(
 
 | Field | Type | Meaning |
 |-------|------|---------|
-| `score` | `float` | 0.0–1.0 — fraction of prerequisites met |
-| `is_ready` | `bool` | `score >= mastery_threshold` (default 0.7) |
+| `score` | `float` | 0.0–1.0 — the share of prerequisites met |
+| `is_ready` | `bool` | `score >= PrerequisiteReadiness.SHARE_MET_WHEN_READY` |
 | `missing_knowledge` | `tuple[str, ...]` | KU UIDs not yet mastered |
 | `missing_tasks` | `tuple[str, ...]` | task UIDs not yet completed |
-| `blocking_reasons` | `tuple[str, ...]` | human-readable, capped (default 3) |
+| `blocking_reasons` | `tuple[str, ...]` | human-readable, capped (default 3): `Missing knowledge: {uid}`, `Incomplete prerequisite: {uid}` |
 
 `check_prerequisites()` returns its `PrerequisiteResult` directly; there is no
 Result-returning wrapper around it. Creation-time prerequisite gates live in the
@@ -58,10 +82,9 @@ reqs = build_learning_requirements(
 )
 ```
 
-The mastery split is delegated to `check_prerequisites` (same 0.7 threshold), so `knowledge_gaps`
-and `ready_to_start` reflect the user's actual `knowledge_mastery`, not a stub. When `context is
-None` (no user in scope) every requirement is treated as an open gap — reproducing the pre-mastery
-behaviour exactly, so context-free callers are unchanged.
+The mastery split is `check_prerequisites`' own, so `mastered_knowledge` holds the requirements
+the user has mastered, `knowledge_gaps` the rest, and `ready_to_start` is true when no gap is
+left. When `context is None` (no user in scope) every requirement is treated as an open gap.
 
 `LearningRequirements` is a `TypedDict` with three JSON-safe blocks:
 
@@ -79,8 +102,9 @@ behaviour exactly, so context-free callers are unchanged.
   `learning_requirements: LearningRequirements | None` field, built from `build_learning_requirements`.
   Their `blocking_reasons` / `learning_gaps` come from the same `check_prerequisites` call (this
   replaced the inline `_compute_readiness` / `_compute_blocking_reasons` helpers, now deleted).
-  `can_start` tracks the **effective** readiness (`readiness >= 0.7`, honouring a
-  `readiness_override`) — not `check.is_ready`.
+  `can_start` tracks the **effective** readiness (`readiness >=
+  PrerequisiteReadiness.SHARE_MET_WHEN_READY`, honouring a `readiness_override`) — not
+  `check.is_ready`.
 - `GoalsIntelligenceService.get_goal_learning_requirements(uid, ..., user_context=None)` returns the
   three blocks for a single goal.
 - **UI note:** the former profile-overview renderer (`_goal_focus_section` in

@@ -13,7 +13,6 @@ Provides:
 
 from core.services.infrastructure.learning_alignment_bridge import LearningAlignmentBridge
 from core.services.infrastructure.prerequisite_checker import (
-    DEFAULT_MASTERY_THRESHOLD,
     PrerequisiteChecker,
     PrerequisiteResult,
 )
@@ -27,7 +26,6 @@ from core.services.infrastructure.progress_calculator import (
 from core.services.infrastructure.semantic_relationship_linker import SemanticRelationshipLinker
 
 __all__ = [
-    "DEFAULT_MASTERY_THRESHOLD",
     "DEFAULT_PROGRESS_WEIGHTS",
     "HabitContributionResult",
     "LearningAlignmentBridge",

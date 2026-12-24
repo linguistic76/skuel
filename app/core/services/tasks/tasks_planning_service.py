@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from core.constants import PrerequisiteReadiness
 from core.models.enums.entity_enums import EntityType
 from core.models.task.task import Task
 from core.models.type_hints import EntityUID, UserUID
@@ -158,7 +159,7 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
         - Recommendations (what to do next)
 
         **Context Fields Used:**
-        - knowledge_mastery: Filter by user's mastery levels
+        - mastered_knowledge_uids: Check knowledge prerequisites
         - completed_task_uids: Check task prerequisites
         - active_goal_uids: Calculate goal alignment
         - overdue_task_uids: Mark urgency
@@ -252,14 +253,16 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
         SKUEL runs at full capacity or not at all.
 
         **THE KEY METHOD** for daily planning - returns tasks that:
-        1. Have all prerequisites met (knowledge mastery >= 0.7)
+        1. Have enough prerequisites met (``PrerequisiteReadiness.SHARE_MET_WHEN_READY``
+           of them; the Kus the task applies are read as its knowledge prerequisites,
+           each met when the learner has mastered it)
         2. Are not blocked by other incomplete tasks
         3. Align with user's active goals and principles
 
         **Context Fields Required:**
         - active_task_uids: User's current tasks
         - entities_rich["tasks"]: Rich task data with graph_context (REQUIRED)
-        - knowledge_mastery: Check knowledge prerequisites
+        - mastered_knowledge_uids: Check knowledge prerequisites
         - completed_task_uids: Check task prerequisites
         - active_goal_uids: Calculate goal alignment
         - overdue_task_uids: Mark urgency
@@ -318,7 +321,7 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
             readiness = self._calculate_readiness_score(knowledge_uids, prereq_task_uids, context)
 
             # Skip if not ready
-            if readiness < 0.7:
+            if readiness < PrerequisiteReadiness.SHARE_MET_WHEN_READY:
                 continue
 
             # Get goal associations from context (tasks_by_goal is rich-context only)
@@ -452,7 +455,6 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
         required_knowledge_uids: list[str],
         required_task_uids: list[str],
         context: UserContext,
-        mastery_threshold: float = 0.7,
     ) -> float:
         """Calculate readiness score based on prerequisites met.
 
@@ -462,7 +464,6 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
             required_knowledge_uids=required_knowledge_uids,
             required_task_uids=required_task_uids,
             context=context,
-            mastery_threshold=mastery_threshold,
         )
 
     @staticmethod

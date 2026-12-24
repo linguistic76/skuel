@@ -21,6 +21,7 @@ from dataclasses import fields
 from typing import Any
 
 from core.constants import GraphDepth
+from core.models.pathways.knowledge_standing import mastered_edge
 from core.models.pathways.path_step import PathStep
 from core.models.type_hints import UserUID
 from core.utils.decorators import with_error_handling
@@ -187,16 +188,23 @@ class PsGraphService:
             mastery_results = await self.repo.query_user_mastery_for_prereqs(user_uid, prereq_uids)
 
             if mastery_results.is_ok:
-                # Build mastery map
-                user_mastery = {}
+                # Each prerequisite's one row: its MASTERED edge's where the learner
+                # holds both edges, whatever order the rows arrive in.
+                user_mastery: dict[str, dict[str, bool | float | str | None]] = {}
                 for record in mastery_results.value:
-                    ku_uid = record.get("ku_uid")
-                    if ku_uid:
-                        user_mastery[ku_uid] = {
-                            "score": record.get("score", 0.0),
-                            "confidence": record.get("confidence", 0.0),
-                            "last_practiced": record.get("last_practiced"),
-                        }
+                    prereq_uid = record.get("ku_uid")
+                    edge = record.get("edge")
+                    if not prereq_uid or not edge:
+                        continue
+                    mastered = mastered_edge(edge)
+                    if prereq_uid in user_mastery and not mastered:
+                        continue
+                    user_mastery[prereq_uid] = {
+                        "mastered": mastered,
+                        "score": record.get("score"),
+                        "confidence": record.get("confidence"),
+                        "last_practiced": record.get("last_practiced"),
+                    }
 
                 chain["user_mastery"] = user_mastery
 
@@ -209,6 +217,11 @@ class PsGraphService:
     ) -> Result[dict[str, Any]]:
         """
         Analyze knowledge gaps for a user targeting a specific path step.
+
+        A prerequisite is **completed** when the learner holds a ``MASTERED`` edge to it,
+        whatever that edge scores; **in progress** when they hold an ``IN_PROGRESS`` edge
+        and no ``MASTERED`` one; a **gap** when they hold neither. The readiness score is
+        the share completed.
 
         Args:
             target_uid: Target path step UID,
@@ -235,16 +248,15 @@ class PsGraphService:
             mastery_data = user_mastery.get(prereq_uid)
 
             if mastery_data:
-                score = mastery_data.get("score", 0.0)
-                # Mastery threshold: >= 0.8 is mastered, < 0.8 is in-progress
-                if score >= 0.8:
+                score = mastery_data["score"]
+                if mastery_data["mastered"]:
                     completed.append(
                         {
                             "uid": prereq_uid,
                             "title": prereq.get("title", ""),
                             "mastery_score": score,
-                            "confidence": mastery_data.get("confidence", 0.0),
-                            "last_practiced": mastery_data.get("last_practiced"),
+                            "confidence": mastery_data["confidence"],
+                            "last_practiced": mastery_data["last_practiced"],
                         }
                     )
                 else:
@@ -253,12 +265,12 @@ class PsGraphService:
                             "uid": prereq_uid,
                             "title": prereq.get("title", ""),
                             "progress": score,
-                            "confidence": mastery_data.get("confidence", 0.0),
-                            "last_accessed": mastery_data.get("last_practiced"),
+                            "confidence": mastery_data["confidence"],
+                            "last_accessed": mastery_data["last_practiced"],
                         }
                     )
             else:
-                # No mastery data = gap
+                # No edge = gap
                 gaps.append(
                     {
                         "uid": prereq_uid,

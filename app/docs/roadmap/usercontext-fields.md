@@ -54,6 +54,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-23 | To five recommendations put to him together, the tenth to the fourteenth questions of this arc: "Let's go with your recommendations for Q10 to Q14". In words. A learner asks for a report by downloading it: a "Download .md" link on the Analytics result card answers the report as a file, computed at the request and written nowhere on the server, so "saved" means saved on the learner's own machine or in their vault. The three milestone handlers stop generating and saving until a milestone report has a place its learner can open; the handlers and their subscriptions stay, registered as staged. The report files already on disk are removed: the three folders of old report files (`goals/`, `tasks/`, `habits/`) were deleted from his laptop on his word the same day, and `data/reports/user_admin/` stays. The "in the period" rule stands as built in #1912, each of the arc's readings of his words included, and with them the carried-forward case: a thing past its planned end and still open is in every period from its beginning on. Built between rows 7 and 8 (#1915): [§ Analytics: a report is downloaded, a milestone saves none, measured](#analytics-a-report-is-downloaded-a-milestone-saves-none-measured-2026-12-24-1915). |
 | 2026-12-23 | To "one meaning of mastered: mastered = holds a MASTERED edge, in progress = holds an IN_PROGRESS edge, at both depths; a small PR of its own after row 7" (the fifteenth question put to him in this arc): "Go with your recommendation for Q15". Mastered is holding a `MASTERED` edge and in progress is holding an `IN_PROGRESS` edge, at both depths; the score stays on the rich context as its own fact. Row 7 measured the two readings the builds then held ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)) and changed neither. Built after row 7 (#1914): one definition beside the model, `core/models/pathways/knowledge_standing.py`, read by both builds ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). His words settle mastered and in progress; a Ku holding both edges is mastered and only mastered, and its score on the rich context is its `MASTERED` edge's: the arc's readings, his to reverse. `recently_mastered_uids` follows with no edit. |
 | 2026-12-24 | To six recommendations put to him together, the sixteenth to the twenty-first questions of this arc: "let's go with your recommendations for Q16-Q21". The first of the six, in words: learning counts toward Momentum only when it raises it. The learning factor of the Momentum on the Insights card "Am I living toward my life path?" is averaged in when it is at or above the average of the other factors, and left out otherwise, so mastering knowledge never lowers the number. Built between rows 7 and 8 (#1916): [§ Momentum: mastering knowledge never lowers it, measured](#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916). |
+| 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the sixth of the six recommendations put to him together, in words: a prerequisite is met when the learner has mastered it. Every reader that decides whether a prerequisite is met asks whether the learner holds the `MASTERED` edge to it; the score on an edge says how well and never whether, so a Ku mastered at a low score is met and a Ku studied to a high one is not. Built between rows 7 and 8 (#1917): [§ A prerequisite is met when mastered, measured](#a-prerequisite-is-met-when-mastered-measured-2026-12-24-1917). |
 
 ### Three readings of his answers, confirmed
 
@@ -2332,6 +2333,8 @@ the seeds now name the newest step with the last uid.
     (`core/services/relationships/unified_relationship_service.py:922`, `:1010`). Two measured
     cases where they and the set disagree: a Ku mastered at 0.4 (`r04`: met by the set, missing
     by the five) and a Ku in study at 0.9 (`p09`: the reverse). None of the five is changed.
+    Ruled 2026-12-24 and changed in #1917:
+    [§ A prerequisite is met when mastered, measured](#a-prerequisite-is-met-when-mastered-measured-2026-12-24-1917).
   - *The planning fallback is a how-well rule that can now name an Understood Ku.* With nothing
     in progress, `TasksPlanningService.get_learning_tasks_for_user`
     (`core/services/tasks/tasks_planning_service.py:392`) and
@@ -2353,6 +2356,8 @@ the seeds now name the newest step with the last uid.
   - *`PsGraphService`'s prerequisite gap analysis* (`core/services/ps/ps_graph_service.py:239`)
     sorts a prerequisite into completed or in progress at a score of 0.8, from a graph read of
     its own and not from the context.
+    Changed in #1917, by the same ruling:
+    [§ A prerequisite is met when mastered, measured](#a-prerequisite-is-met-when-mastered-measured-2026-12-24-1917).
   - *The window's "mastered" is a stamp.* `populate_ku_window_entities` lists a Ku as mastered
     in the window by its `mastered_at`, not by the set; no writer stamps an `IN_PROGRESS` edge,
     so it names the same Kus. The generated activity report counts "KUs mastered" from that
@@ -2617,6 +2622,149 @@ statement changes: one function reads the fields it read before.
 not choose. "Mastering never lowers the number" holds for the rule that counts the factor
 always and for the one that takes the smaller average; only the worked table told them from
 the rule that was ruled. Test the purpose and the rule, each with its own instrument.
+
+## A prerequisite is met when mastered, measured (2026-12-24, #1917)
+
+`main` was at `0b6c09208`. Built between row 7 and row 8, on the ruling of 2026-12-24
+([§ The rulings](#the-rulings)). No context field is added, deleted or re-typed and no
+statement the user context is built from changes: the readers ask a set the context already
+holds.
+
+- **The census.** Six readers decided whether a prerequisite is met from a score. Five cut it
+  at 0.7: `PrerequisiteChecker.check_prerequisites`
+  (`core/services/infrastructure/prerequisite_checker.py`),
+  `ContextualKnowledge.from_entity_and_context` (`core/models/context_types.py`),
+  `ExerciseService._compute_prereq_readiness`
+  (`core/services/exercises/exercise_service.py`),
+  `GoalsPlanningService._calculate_readiness_score_static`
+  (`core/services/goals/goals_planning_service.py`, the check's arithmetic written a second
+  time) and `UnifiedRelationshipService`'s two helpers
+  (`core/services/relationships/unified_relationship_service.py`). The sixth,
+  `PsGraphService.analyze_knowledge_gaps` (`core/services/ps/ps_graph_service.py`), cut at 0.8
+  on rows of its own read. Under the check: its two convenience readers, the
+  learning-requirements block (`build_learning_requirements`), the task and goal contextual
+  types and the task planner's pass-through. No production caller passed the check's
+  threshold. Readers that already asked the edge, untouched: the path-step prerequisite gate,
+  `UserContext.unmet_prerequisites_by_ku`, the ready-to-learn and learning-recommendation
+  statements, `TasksProgressService.check_prerequisites`, the learning-path recommendation
+  engine and the knowledge coverage count.
+- **The rule.** A required Ku is met when it is in `context.mastered_knowledge_uids`: the
+  learner holds the `MASTERED` edge, the same set at both depths
+  ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)).
+  An `IN_PROGRESS` edge at any score, no edge, and a uid no node holds are not met. No reader
+  compares a score to decide it. The gap analysis holds no context: each row of its read
+  names its edge (`type(m) as edge` on `query_user_mastery_for_prereqs`, which it alone
+  reads) and it asks `mastered_edge`; a step holding both edges is completed whichever row
+  arrives first, and a row with no score no longer fails the read.
+- **The share.** The check's one parameter, `mastery_threshold=0.7`, was two things: the score
+  at which a Ku counted, and the share of its prerequisites a thing needs met to be ready.
+  The first is gone. The second is `PrerequisiteReadiness.SHARE_MET_WHEN_READY` (0.7,
+  `core/constants.py`), read by `PrerequisiteResult.is_ready`, `ContextualTask.can_start`,
+  `ContextualEntity.is_ready`'s default, `ContextualExercise.is_ready` and the plan's task
+  read. The parameter is deleted from `check_prerequisites`, `calculate_readiness_score`,
+  `build_learning_requirements` and `TasksPlanningService._calculate_readiness_score`;
+  `DEFAULT_MASTERY_THRESHOLD` and the goals planner's second copy are deleted, and the stalled
+  read takes the check's score. Held by exact comparison on `0b6c09208` and the branch: the
+  goals copy equalled the check's score with `==` for ten seeded reads and 5,000 generated
+  ones; and for 1,500 generated learners whose scores and edges agree about every Ku
+  (mastered exactly when scored 0.7 or more), every answer of the check, its convenience
+  readers, the planner's pass-through, the learning requirements and the three contextual
+  types is equal on the two trees, a reason's percentage left out. Separating the two changes
+  no answer; only the rule does. The 0.7s that stay literals mean something else (an urgency,
+  a priority, a relevance, the "competent" label of how well a Ku is known) or are the share
+  written inside a statement (`find_ready_to_learn`, `find_learning_recommendations`).
+- **Each reader, before and after.** One learner seeded at the real doors
+  (`tests/integration/test_prerequisite_met_when_mastered_reaches_the_doors.py`): `low`
+  mastered at 0.4, `high` at 0.95, `unscored` mastered with no score, `both` holding both
+  edges (0.7 and 0.9), `study` in study at 0.9, `early` at 0.3, `none` with no edge, `never`
+  a uid no node holds. Each answer below was read from a detached worktree of `0b6c09208`
+  and from the branch with one tool, and each "after" is asserted from a table worked by
+  hand.
+
+  | Reader | Door, depth | `0b6c09208` | Branch |
+  |---|---|---|---|
+  | The check over the eight | under the rows below | rich: 4 of 8, missing `low`, `early`, `none`, `never` (`study` met), "Missing knowledge: … (40% mastery)". Standard: 3 of 8, `study` missing too | both depths: 4 of 8, missing `study`, `early`, `none`, `never`; "Missing knowledge: …", no percentage |
+  | The plan's task read | the daily plan and `/api/context/next-action`, rich | `t-app-low` (applies `low`) withheld, `t-app-study` (applies `study`) offered | `t-app-low` offered at readiness 1.0, `t-app-study` withheld |
+  | A goal's learning requirements | `/api/goals/stalled`, `/api/goals/achievable`, standard | `g-three` (requires `low`, `study`, `none`): 0% mastered, three gaps, 6 hours. `g-met` (`low`, `unscored`): 50%, gap `low`, not ready to start | `g-three`: 33.3%, gaps `none` and `study`, 4 hours. `g-met`: 100%, no gap, ready to start |
+  | A stalled goal's readiness | `/api/goals/stalled`, standard; the read at both depths | door: `g-three` 0.0, `g-met` 0.5, `g-unmet` (requires `study`) 0.0. Rich: 0.333 (gaps `low`, `none`), 0.5, and `g-unmet` 1.0, ready | both depths: 0.333 (gaps `none`, `study`), 1.0, 0.0 |
+  | A Ku's prerequisites | the rows of the Insights card "What should I learn next?", rich | `need-low` (its one prerequisite is `low`): "prerequisites pending". `need-study` (`high`, `unscored`, `both`, `study`): no badge | `need-low`: no badge. `need-study`: "prerequisites pending", "Missing prerequisite: …study" |
+  | A pending revision | the daily plan, rich; the exercise requires `low`, `high`, `study`, `none` | blocked by `low` and `none`, readiness 0.5 | blocked by `none` and `study`, readiness 0.5 |
+  | The gap analysis on a step | none (staged) | fails: "'>=' not supported between instances of 'NoneType' and 'float'" (a step in study holds no score) | of seven steps: three completed (one of them holding both edges), three in study (one of them to 0.9), one gap; readiness 3/7, "not_ready" |
+  | What is blocked | none (staged) | `t-waits-low` blocked, "Requires knowledge mastery: …low (70% needed, you have 40%)"; `t-waits-study` blocked at standard depth only | `t-waits-study` blocked at both depths, "Requires knowledge mastery: …study"; `t-waits-low` not blocked |
+
+  Where the two depths disagreed on `0b6c09208` (the check's score, a stalled goal's readiness
+  and gaps, what is blocked), they now agree, and a test asserts each pair equal.
+- **The plan's task read, plainly.** It takes the Kus a task *applies* (`APPLIES_KNOWLEDGE`)
+  as its knowledge prerequisites and does not read `REQUIRES_KNOWLEDGE`. On `0b6c09208` it
+  withheld `t-app-low`, a task applying a Ku the learner mastered at 0.4, and offered
+  `t-app-study`, a task applying a Ku still in study at 0.9. On the branch it offers the
+  first and withholds the second: the read is unchanged but for how "met" is decided. Which
+  edge is a task's knowledge prerequisite was ruled on 2026-12-24 and is built in a later PR.
+- **The prototype held.** The review ahead of the build read every reader for five seeded
+  learners on `0b6c09208` and again under a patched prototype of the rule. The same read on
+  the branch: 272 of 279 answers equal the prototype's once timestamps and generated uids
+  are left out, four differ only in the order of one set
+  (`/api/context/learning/adaptive-path`, filed under #1914), and three are the gap analysis
+  and its rows, which the prototype did not cover and which answer what was worked by hand
+  beforehand (two completed, two in study, one gap).
+- **Texts.** "Missing knowledge: {uid} ({NN}% mastery)" is "Missing knowledge: {uid}", and
+  "Requires knowledge mastery: {uid} (70% needed, you have {NN}%)" is "Requires knowledge
+  mastery: {uid}". "Missing prerequisite: {uid}", the badge "prerequisites pending" and the
+  plan's warnings are as they were. Neither changed text reached an HTTP door in any seeded
+  read: a goal's `blocking_reasons` came back empty at both goal doors.
+- **The three live users** (the guarded count through the driver alone; no service composed,
+  the guard refused no statement). No answer moves: no user holds a `MASTERED` or
+  `IN_PROGRESS` edge to a Ku (graph-wide, two `IN_PROGRESS` edges to path steps and no
+  `MASTERED` edge), no task, goal or exercise holds a `REQUIRES_KNOWLEDGE` edge, no Ku
+  requires another, and the eight `APPLIES_KNOWLEDGE` edges are inferred ones on one user's
+  completed tasks, which the plan does not read.
+- **The tests.** `tests/unit/test_prerequisite_met_when_mastered.py` (60): the table at both
+  depths for the check, its convenience readers, the learning requirements and the three
+  contextual types; the share at its edge (7 of 10 ready, 69 of 100 not) for the check, a
+  task, a goal, an exercise and the plan's task read; no reader takes a threshold; how well
+  stays the score; the gap analysis over rows in both orders. The graph file (20) seeds at
+  the doors and reads each reader of the table above. Three unit files and one graph file
+  that seeded a score to mean "met" seed the set, with the scores pointing the other way.
+  On `0b6c09208`, in a detached worktree: 38 of the 60 fail and 12 of the 20; of
+  the edited files, the tests that still pass assert nothing about "met" (an empty context,
+  no requirement, a time estimate, a failed lookup).
+- **Mutations and controls.** 43 one-line changes to the rule and the share, the file
+  restored after each: every one fails a test. Two first passed the graph file and each named
+  a missing seed: a reason naming a mastered Ku (no blocked task required one: `t-waits-mixed`
+  added), and the gap analysis cut again at 0.8 (the door that puts a step in study stores no
+  `progress` on the edge, so no step seeded at the doors disagreed with its edge: `g-far`, a
+  step in study at 0.9, added by hand). Nine controls, each an instrument broken on purpose (the check and a
+  Ku's prerequisites inverted, the share set to nothing, a Ku with no prerequisite read as
+  unmet, how well read off the edge, `can_start` blind to an override, and three seeds:
+  `low` reported at 0.8, `both` never mastered, the unscored edge given a score): each failed.
+- **Found and not fixed.**
+  - *ZPD counts a prerequisite met when the learner has engaged with it,* not when mastered
+    (`adapters/persistence/neo4j/zpd_backend.py`, `met_prereqs`;
+    `ZPDService._compute_readiness_scores`). Ruled on 2026-12-24 to stay: its zone is built from lived engagement on purpose. Its
+    wording changes to "prerequisites engaged" when ZPD is next changed.
+  - *What is blocked never names a thing held back by knowledge alone.*
+    `get_blocked_for_user` (staged, no caller) reads blocked as a readiness under 0.5, and half
+    of that readiness is the share of prerequisite tasks done, 1.0 with none. Recorded on its
+    registration.
+  - *The gap analysis has cuts of its own* on the share of prerequisites completed (0.8
+    "ready", 0.5 "needs_work"), and the learning recommendations label a share of 0.9 "All".
+    Neither decides whether one prerequisite is met; both are left.
+  - *A reason names a uid where a title would read better* ("Missing knowledge: ku.…").
+  - *The pathways progress door writes the edge by a score* (`adapters/inbound/pathways_api.py`:
+    `completed and mastery_level >= 0.8` is `MASTERED`, anything else `IN_PROGRESS`). It
+    decides which edge is written, not whether a prerequisite is met.
+  - *Two constants say "mastered" of a score and decide nothing here:* `MasteryLevel.DEFAULT`
+    ("Default threshold for "mastered" status", one reader, the life-path alignment in
+    `core/services/askesis/user_state_analyzer.py`) and `SystemConstants.MASTERY_THRESHOLD`
+    (`core/models/enums/metadata_enums.py`, no reader).
+  - *The planning fallback* (the Kus scored 0.3 to 0.8, read when nothing is in study) is as
+    #1914 left it.
+
+**Lesson:** a mutation that survives where no door can write the state that would kill it is
+still a missing seed. Every step edge seeded at the doors agrees with a cut of its score (a
+derived mastery scores 1.0, a step put in study holds no `progress`), so the graph file
+passed with the gap analysis cut at 0.8 until a step was seeded by hand at 0.9. The doors
+bound what a learner holds today, not what the next writer will store.
 
 ## Left out, on purpose
 

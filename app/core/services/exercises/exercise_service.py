@@ -433,9 +433,10 @@ class ExerciseService(BaseService[ExerciseBackendOperations, Exercise]):
         exercise_uid: str,
         context: RichUserContext,
     ) -> tuple[tuple[str, ...], float]:
-        """Join exercise REQUIRES_KNOWLEDGE prerequisites with
-        context.knowledge_mastery (threshold 0.7). Lookup failures degrade to
-        (empty, 1.0) so a single prereq query error never collapses the batch."""
+        """The exercise's required Kus the learner has not mastered, and the share they
+        have: a required Ku is met when it is in ``context.mastered_knowledge_uids``.
+        Lookup failures degrade to (empty, 1.0) so a single prereq query error never
+        collapses the batch."""
         result = await self.get_required_knowledge(exercise_uid)
         if result.is_error:
             self.logger.warning(
@@ -447,7 +448,7 @@ class ExerciseService(BaseService[ExerciseBackendOperations, Exercise]):
         if not prereqs:
             return ((), 1.0)
         unmastered = tuple(
-            ku["uid"] for ku in prereqs if context.knowledge_mastery.get(ku["uid"], 0.0) < 0.7
+            ku["uid"] for ku in prereqs if ku["uid"] not in context.mastered_knowledge_uids
         )
         score = (len(prereqs) - len(unmastered)) / len(prereqs)
         return (unmastered, score)
