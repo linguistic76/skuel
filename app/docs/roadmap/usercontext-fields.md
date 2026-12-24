@@ -2769,6 +2769,208 @@ derived mastery scores 1.0, a step put in study holds no `progress`), so the gra
 passed with the gap analysis cut at 0.8 until a step was seeded by hand at 0.9. The doors
 bound what a learner holds today, not what the next writer will store.
 
+## A task's prerequisites are what it requires, measured (2026-12-24, #1918)
+
+`main` was at `db6a25296`. Built between row 7 and row 8, on the first of the two rulings of
+2026-12-24 ([§ The rulings](#the-rulings)); the second, on ZPD, builds nothing. No context
+field is added, deleted or re-typed: the class holds 147 fields and 47 staged marks, as
+before. One statement the rich context is built from gains one key on a row it already
+projects.
+
+- **The census.** One reader took the Kus a task applies as its knowledge prerequisites:
+  `TasksPlanningService.get_actionable_tasks_for_user`
+  (`core/services/tasks/tasks_planning_service.py`), the daily plan's task read. It read
+  `graph_context["applied_knowledge"]` once and used the list three times: for the readiness
+  that withholds a task, as the `prerequisite_knowledge=` of the `ContextualTask` it builds
+  (so `learning_gaps`, `blocking_reasons`, `learning_requirements` and `dependency_count`
+  spoke of applied Kus), and as what the task practises. One production caller, the daily
+  plan (`get_ready_to_work_on_today`), behind the Insights card and
+  `/api/context/next-action`. The other readers that hand a task's Kus to the check were
+  read to the end and already pass required ones: the planner's dependency read
+  (`get_task_dependencies_for_user`), the task intelligence lens, the scheduling service's
+  create gate, `TasksProgressService.check_prerequisites` and the staged
+  `get_blocked_for_user`. `get_learning_tasks_for_user` passes applied Kus only as what the
+  task practises. The habits planner hands a habit's applied Kus to no check. Of the ten
+  test files that call the read, five replace it with a stub, two seed a task row by hand
+  (`tests/unit/test_prerequisite_met_when_mastered.py`, which made a task ready by its
+  applied Kus and now seeds required ones, and
+  `tests/unit/services/test_planners_pass_over_unread_nodes.py`, which seeds an empty
+  `graph_context`), and three run it over a real context: two whose tasks hold no knowledge
+  edge, and #1917's graph file, whose tasks apply Kus and whose assertion is rewritten.
+  Text that said the read takes applied Kus: the read's
+  docstring, `docs/patterns/CONTEXT_FIRST_RELATIONSHIP_PATTERN.md` and the plan table of the
+  `user-context-intelligence` skill.
+- **The rule.** A task's prerequisites are the Kus it requires and the tasks it depends on.
+  A required Ku is met when the learner has mastered it, a task when it is completed
+  ([§ A prerequisite is met when mastered, measured](#a-prerequisite-is-met-when-mastered-measured-2026-12-24-1917)),
+  and the read offers a task at `PrerequisiteReadiness.SHARE_MET_WHEN_READY` (0.7) of them
+  met. The Kus a task applies are what it practises: the read hands them to
+  `ContextualTask.applies_knowledge` and to nothing that decides. The `ContextualTask` of an
+  offered task speaks of the same prerequisites as the readiness that offered it.
+- **Where the required Kus come from.** The task's row in the rich context:
+  `graph_context["required_knowledge"]`, one more key on the row `TASKS_AND_GOALS_QUERY`
+  already projects for each task (`adapters/persistence/neo4j/user_context_queries.py`),
+  beside `subtasks`, `dependencies`, `applied_knowledge` and `contributing_goals`. One
+  `OPTIONAL MATCH` and one `WITH`; no new statement, no new field, no read per task. The
+  grain and the gates, each held on a seed:
+  - *A Ku, as written.* The edge is read to a `:Ku`. Nothing is rolled down from a step:
+    a required edge written by hand to a PathStep is not read, whether the learner has
+    mastered the step or never met it. No door writes such an edge (every door that writes a
+    task's knowledge links admits a Ku only), and a step's uid is in no learner's mastered
+    set, so reading one would withhold the task for good.
+  - *The confidence floor,* as for every other edge on the row: an edge at 0.5 is not read,
+    one at 0.7 is, one holding no confidence is (the doors write none).
+  - *The far-end gate,* as for every other edge on the row: an edge to a Ku in draft or to
+    another user's Ku is not read. So a task requiring a draft Ku is offered: nobody can
+    master a Ku they cannot open, and a task that waited on one would wait until an author
+    published it. The create door refuses both targets; each was seeded by hand.
+- **The read, before and after.** One learner seeded at the real doors
+  (`tests/integration/test_task_prerequisites_are_what_it_requires_at_the_doors.py`): `low`
+  mastered at 0.4, `high` at 0.95, `unscored` mastered with no score, `study` in study at
+  0.9, `none` and `need` with no edge. Each answer was read from a detached worktree of
+  `db6a25296` and from the branch with one tool; each "after" is asserted from a table
+  worked by hand.
+
+  | Task | Door | `db6a25296` | Branch |
+  |---|---|---|---|
+  | `t-app-none`: applies `none` | create | withheld | offered at 1.0, practises `none` |
+  | `t-app-low`: applies `low` | create | offered at 1.0, one prerequisite (`low`) | offered at 1.0, no prerequisite, practises `low` |
+  | `t-req-low`: requires `low` | create | offered at 1.0, no prerequisite | offered at 1.0, one prerequisite (`low`) |
+  | `t-req-study`: requires `study` | create | offered at 1.0 | withheld |
+  | `t-req-2of3`: requires `low`, `high`, `none` | create | offered at 1.0 | withheld (0.667) |
+  | `t-req-3of4`: requires `low`, `high`, `unscored`, `none` | create | offered at 1.0, no gap | offered at 0.75, gap `none`, "Missing knowledge: …none", four prerequisites |
+  | `t-both-none`: applies and requires `none` | create | withheld (by what it applies) | withheld (by what it requires) |
+  | `t-req-low-and-dep`: requires `low`, waits on an open task | create | withheld (0 of 1) | withheld (1 of 2) |
+  | `t-low-and-done`: requires `low`, waits on a completed task | create | offered at 1.0, one prerequisite | offered at 1.0, two prerequisites |
+  | `t-none-and-done`: requires `none`, waits on a completed task | create | offered at 1.0 | withheld (1 of 2) |
+  | `t-updated`: requires `study`, `low` | update, replacing | offered at 1.0 | withheld (1 of 2) |
+  | `t-update-cleared`: required `study`, cleared | update, `[]` | offered at 1.0 | offered at 1.0 |
+  | "Learn: …need": applies `need` | goal → tasks | withheld | offered at 1.0, practises `need` |
+  | "Learn: …study": applies `study`, requires `none` | goal → tasks | withheld (by what it applies) | withheld (by what it requires) |
+  | `t-hand-atfloor`: requires `none` at confidence 0.7 | by hand | offered at 1.0 | withheld |
+  | `t-hand-lowconf`: requires `none` at confidence 0.5 | by hand | offered at 1.0 | offered at 1.0 |
+  | `t-hand-draft`, `t-hand-theirs`: require a draft Ku, another user's Ku | by hand | offered at 1.0 | offered at 1.0 |
+  | `t-hand-step-done`, `t-hand-step-idle`: require a step, mastered and never met | by hand | offered at 1.0 | offered at 1.0 |
+  | `t-app-over`: applies `none` at confidence 0.9 | by hand | withheld | offered at 1.0, practises `none` |
+  | `t-app-under`: applies `none` at confidence 0.5 | by hand | offered at 1.0, practises nothing | offered at 1.0, practises nothing |
+  | The second learner's plan (mastered nothing; one task applies `none`, one requires it) | daily plan, `/api/context/next-action` | the task that requires | the task that applies |
+  | A context built by `build()` | the read | fails: "Task … is in active_task_uids but missing from entities_rich['tasks']. Context is inconsistent - MEGA-QUERY may have failed or been incomplete." | fails: "Operation 'get_tasks_by_goal' requires rich context. Build via UserContextBuilder.build_rich() instead of build()." |
+
+  Eight tasks requiring and applying nothing (`t-free`, `t-first`, the two under a goal, the
+  four the create door made with no edge, see the doors below) and the 24 "Progress check"
+  tasks the goal → tasks door made are offered at 1.0 on both trees. An applied link under
+  the confidence floor is not on the row before or after, so it neither withheld a task
+  before nor names what it practises now.
+- **What else the statement answers: nothing moves.** The statement is run with the new
+  read and with it taken out of the text (the statement as `db6a25296` holds it, 12,327
+  characters, checked), for the seeded learner: every other key of every task row, every
+  goal row, the uid lists and the progress counts are equal, and every task row holds the
+  new key. The seed of `tests/integration/test_rich_context_statement_equivalence.py` gains
+  a required Ku at 0.85, one under the floor and a required step on one task; its pinned
+  baseline changes by that key on the two task rows and by nothing else.
+- **The plan cache.** `TASKS_AND_GOALS_QUERY` was 12,327 characters with 9 `OPTIONAL MATCH`
+  and 13 `WITH`; it is 13,413 with 10 and 14. This is one more key on a row the statement
+  already projects, not a statement of its own. Measured on the integration image (kernel
+  2026.11.0), caches cleared before each three runs, milliseconds to the first record:
+  the built statement six times 637 to 844 first, 2 second, 1 or 2 third; the text without
+  the read six times 605 to 800, 1 or 2, 1. The tracked guard
+  (`tests/integration/test_user_context_plan_cache.py`) passes before and after, 15 of 15.
+  The edge on that server is a length of statement text, the same for both texts: padded
+  with one trailing comment line, each is served from the cache at 65,516 characters
+  ([547, 1, 1] and [456, 1, 1]) and planned again at 65,517 ([772, 168, 191] and
+  [585, 131, 133]). The statement moves from 18.8% of that length to 20.5%. A count of clauses
+  does not find the edge: grown with further copies of the new read, a text of 77 `WITH`
+  and 65,374 characters is served from the cache and one of 76 `WITH` and 65,663 characters
+  is planned again. A comment counts toward the length like a clause. The live server's
+  edge was not measured.
+- **The doors.** Three doors write a task's `REQUIRES_KNOWLEDGE` edge: task create and task
+  update (`prerequisite_knowledge_uids`; update replaces the set and `[]` clears it) and the
+  goal → tasks door (`POST /api/context/goal/tasks`: for each Ku the goal requires and the
+  learner has not mastered it makes one task that applies that Ku and requires the Ku's own
+  unmet prerequisites). None is on a page: no form field, vault
+  key or DSL tag writes the edge; the vault and the DSL write applied knowledge only. So a
+  learner who uses only the pages has no task withheld by knowledge after this PR: a task
+  they made applies Kus or holds none. The create door admits a Ku the learner can open and
+  nothing else: asked for a draft Ku, another user's Ku, a step or a uid no node holds, it
+  makes the task and writes no edge (four seeded, each read back).
+- **A standard context is refused by name.** The read took a rich context by annotation
+  only; handed one built by `build()` it failed on its first active task with a message
+  about an inconsistent context. It now asks the context's strict accessor for the goals'
+  tasks before reading any task, the way the hub's synergy read does, and fails with the accessor's
+  message naming `build_rich()`. A rich context holding no task under a goal is not
+  refused (a control). The read's one production caller, the daily plan, hands it a rich
+  context.
+- **The three live users** (the guarded count through the driver alone, before the build and
+  again after; no service composed, the guard refused no statement). No answer moves: 75
+  tasks, all one user's, one of them open; no task holds a `REQUIRES_KNOWLEDGE` edge; no
+  open task holds an `APPLIES_KNOWLEDGE` edge (the eight in the graph are inferred ones on
+  completed tasks). The built statement and the text without the read, three runs each and
+  then three more, for each user (5.27-aura, nothing cleared): user 0, without the read
+  [774, 1, 2] then [1, 1, 2], built [829, 1, 1] then [2, 1, 2]; users 1 and 2, who hold no
+  task, 1 or 2 ms on every run of both texts but two, one of each text for user 1 (137 and
+  143 ms, the second of its three).
+- **The tests.** `tests/unit/test_task_prerequisites_are_what_it_requires.py` (10): a table
+  worked by hand (applied alone, required alone, both, two of three, three of four, a task
+  waiting on an open and on a completed task), what the offered task's `ContextualTask`
+  says, mastering the required Ku against mastering the applied one, the goals a task
+  contributes to, the refusal and its control. The graph file (12) seeds the table above at
+  the doors and by hand and reads the row, the read, the statement with and without the new
+  read, the daily plan and `/api/context/next-action`. On `db6a25296`, in a detached
+  worktree: 8 of the 10 fail (the goals test and the control pass) and 10 of the 12 (the two
+  that pass check the seeds); one test fails in each of four edited files (the plan read's
+  share in `tests/unit/test_prerequisite_met_when_mastered.py`, which seeded applied Kus as
+  prerequisites; the plan read in #1917's graph file; the equivalence baseline; the row's
+  keys in `tests/integration/test_rich_user_context_pattern.py`).
+- **Mutations and controls.** 32 one-line changes, the file restored after each: 18 to the
+  read (the old rule, each list handed to the wrong reader, the lenient accessor, the goal
+  lookup, the share) and 14 to the statement (the applied edge read as required, the keys
+  crossed, the floor and the gate taken off or pointed at another alias, a step rolled down,
+  `MATCH` for `OPTIONAL MATCH`, a null reference). Every one fails a test. The 18 to the
+  read were then run against the graph files alone: five passed. Four named a missing seed,
+  now added (no task waited on a completed task, so the count of what a task waits on and a
+  `ContextualTask` built with no dependency tasks were unheld; no task of the learner's own
+  sat under a goal, so the goal lookup was unheld), and each then fails. The fifth, the
+  share compared with `<=`, is held by the unit file alone (seven of ten): the graph file
+  seeds no task at the share itself. Eleven controls, each an instrument broken on purpose
+  (an empty goal map refused, seven seeds changed, the second learner's applying task given
+  the requirement, the statement dropping a task that requires nothing, the new read's
+  `WITH` emptying the dependencies it carries): each failed.
+- **Found and not fixed.**
+  - *The registry rule's wording does not say whether a key on an existing row is a new
+    read.* "A new read is a new registry entry, never a section appended to an existing
+    statement" (the statement file's header, `CLAUDE.md`). This PR adds one `OPTIONAL MATCH`
+    to the tasks statement because the key belongs to the row that statement projects and a
+    statement of its own would be joined back by task uid in Python. The wording is left as
+    it is; whether it should name this case needs a decision.
+  - *No page writes what a task requires.* The three doors above are API doors. Whether a
+    task's form should offer it, or the vault or the DSL should write it, needs a decision.
+  - *`TasksProgressService.check_prerequisites` reads the edge with no floor and no gate*
+    (no route calls it). On the same seeds: the edge at confidence 0.5 blocks, the draft Ku
+    blocks without being named, and a required step is reported missing by the step's uid.
+    The plan's read and this one disagree on those three states.
+  - *A goal's `required_knowledge` on the same statement has no Ku filter*: it reads the
+    edge to any `:Entity` the gate admits, where the task's reads it to a `:Ku`.
+  - *The goal → tasks door makes twelve "Progress check" tasks for a goal* beside its one
+    learning task per required Ku (13 tasks returned for each of the two seeded goals).
+  - *A task made with `prerequisite_task_uids` holds a `BLOCKED_BY` edge and the plan reads
+    `DEPENDS_ON`*, so the plan offers it while the task it names is open. Already registered:
+    [activity links, registered residuals § 6](activity-links-registered-residuals.md#6-task-update-fields-and-the-dependency-edges),
+    24. Nothing added.
+  - *The goals planner's docstring says a standard context raises* (`get_advancing_goals_for_user`,
+    "Raises RichContextRequiredError") *and its body uses the lenient accessors*, which
+    answer an empty map.
+  - *A reason names a uid where a title would read better*, as #1917 left it; the row now
+    carries each required Ku's title.
+  - *The comment lines inside a statement are sent with it and count toward the edge.* Of
+    the tasks statement's 13,413 characters, 2,768 are `//` lines; of the learner-state
+    statement's 3,192, 1,525. No statement is near the edge.
+
+**Lesson:** a mutation run against the unit file alone says the unit seeds are complete, not
+the graph's. All 18 changes to the read failed a unit test; run against the graph files
+alone, five passed, and four of them were states the doors can write and the graph file did
+not seed (a task waiting on a completed task, a task of the learner's own under a goal). Run
+each tier's mutations against that tier alone before calling its seeds whole.
+
 ## Left out, on purpose
 
 - The per-domain progress block's design ([its case file](per-domain-progress-design.md)), the

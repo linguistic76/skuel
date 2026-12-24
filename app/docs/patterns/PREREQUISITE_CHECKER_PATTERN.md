@@ -26,8 +26,8 @@ from the same `check_prerequisites` split, so they never disagree (PR #254, #255
 
 **What a task's prerequisites are.** The Kus it requires (`REQUIRES_KNOWLEDGE` to a Ku) and
 the tasks it depends on (`DEPENDS_ON`). The Kus a task applies (`APPLIES_KNOWLEDGE`) are what
-it practises: applying knowledge is how a learner comes to master it, so no reader counts an
-applied Ku as a prerequisite and none withholds a task for one. The daily plan's task read
+it practises: applying knowledge is how a learner comes to master it, so an applied Ku is not
+a prerequisite and withholds no task. The daily plan's task read
 (`TasksPlanningService.get_actionable_tasks_for_user`) takes both lists from the task's row in
 the rich context (`graph_context["required_knowledge"]`, `graph_context["dependencies"]`):
 a required edge is read to a Ku the learner can open, at or over the confidence floor
