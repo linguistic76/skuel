@@ -49,6 +49,7 @@ from .detector import detect_entity_type, detect_format
 from .parser import parse_markdown, parse_yaml
 from .preparer import prepare_entity_data
 from .types import DirectoryValidationResult, RelationshipValidationResult, ValidationResult
+from .vault_policy import app_written_field_refusal
 
 logger = get_logger("skuel.services.ingestion.validator")
 
@@ -176,8 +177,8 @@ def validate_entity_data(
     file_path: Path,
 ) -> Result[None]:
     """
-    Validate prepared entity data: enum vocabulary, status legality, door policy,
-    required fields.
+    Validate prepared entity data: app-written fields, enum vocabulary, status
+    legality, door policy, required fields.
 
     Called AFTER prepare_entity_data — defaults are applied, auto-generated
     fields are present, and ``canonicalize_enum_values`` has already resolved
@@ -214,6 +215,20 @@ def validate_entity_data(
     Returns:
         Result[None] - Ok if valid, Fail with validation error if missing
     """
+    # A field an app door alone writes is no line of a file (``vault_policy``): the
+    # node write merges the keys a file names, so the file would replace what the
+    # door wrote.
+    app_written = app_written_field_refusal(entity_type, entity_data)
+    if app_written is not None:
+        field_name, reason = app_written
+        return Result.fail(
+            Errors.validation(
+                reason,
+                field=field_name,
+                user_message=f"File {file_path.name} ({entity_type.value}): {reason}.",
+            )
+        )
+
     # Category gate. ``domain`` is the category of an entity: a subject area. A
     # system domain (knowledge, tasks, ...) is a member of the enum and no
     # category, so this gate reads ``domain`` before the vocabulary gate does and

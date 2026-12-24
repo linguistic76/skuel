@@ -11,6 +11,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from core.constants import ChoiceReviewLimits
 from core.events import publish_event
 from core.events.choice_events import (
     ChoiceCreated,
@@ -23,6 +24,7 @@ from core.events.embedding_publisher import publish_embedding_requested
 from core.events.knowledge_credit_publisher import KnowledgeCreditSource, publish_knowledge_credit
 from core.models.choice.choice import Choice, outcome_quality
 from core.models.choice.choice_option import ChoiceOption
+from core.models.choice.choice_review import ChoiceReview
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
 from core.models.enums.choice_enums import ChoiceType
 from core.models.enums.entity_enums import EntityStatus, EntityType
@@ -915,7 +917,7 @@ class ChoicesCoreService(
         )
         await publish_event(self.event_bus, event, self.logger)
 
-        self.logger.info(f"Added option '{new_option.title}' to choice {choice_uid}")
+        self.logger.info(f"Added option {new_option.uid} to choice {choice_uid}")
         return Result.ok(choice)
 
     async def update_option(
@@ -1067,6 +1069,63 @@ class ChoicesCoreService(
         await publish_event(self.event_bus, event, self.logger)
 
         self.logger.info(f"Removed option {option_uid} from choice {choice_uid}")
+        return Result.ok(choice)
+
+    # ========================================================================
+    # REVIEW LOG
+    # ========================================================================
+
+    async def add_review(self, choice_uid: str, note: str) -> Result[Choice]:
+        """
+        Append one review, dated now, to a choice in any state.
+
+        The review is appended to the log as it stands under the choice's lock
+        (``_rewrite_choice``) and the write carries the log alone: two reviews added
+        at the same moment are both kept, and nothing else on the choice changes but
+        ``updated_at``. A log that already holds
+        ``ChoiceReviewLimits.MAX_PER_CHOICE`` reviews is full: the review is refused
+        and the choice keeps what it had. That too is asked of the locked choice, so
+        two adds at the last place leave exactly one more review.
+
+        Publishes ``ChoiceUpdated`` naming the field. The note goes into no event, log
+        line or error.
+
+        Args:
+            choice_uid: UID of the choice
+            note: The review's text, already trimmed and within its length
+
+        Returns:
+            Result containing the Choice with the review in its log
+        """
+
+        def append(choice: Choice) -> Result[PlannedWrite]:
+            if len(choice.reviews) >= ChoiceReviewLimits.MAX_PER_CHOICE:
+                return Result.fail(
+                    Errors.validation(
+                        message=(
+                            f"This choice holds {ChoiceReviewLimits.MAX_PER_CHOICE} reviews, "
+                            "the most one choice keeps."
+                        ),
+                        field="reviews",
+                        value=len(choice.reviews),
+                    )
+                )
+            review = ChoiceReview(reviewed_at=datetime.now(), note=note)
+            return Result.ok(PlannedWrite(updates={"reviews": [*choice.reviews, review]}))
+
+        rewrite = await self._rewrite_choice(choice_uid, append)
+        if rewrite.is_error:
+            return Result.fail(rewrite)
+        choice = rewrite.value.entity
+
+        event = ChoiceUpdated(
+            choice_uid=choice.uid,
+            user_uid=choice.user_uid,
+            updated_fields={"reviews": "Added a review"},
+        )
+        await publish_event(self.event_bus, event, self.logger)
+
+        self.logger.info(f"Added a review to choice {choice_uid}")
         return Result.ok(choice)
 
     # ========================================================================

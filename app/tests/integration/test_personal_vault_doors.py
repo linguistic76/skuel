@@ -23,6 +23,9 @@ The rules:
 Content vault: an Edge file joins two entities (never a :User or a :Group end,
 never an ``OWNS``), and a Group file's owner is the vault's resolved owner.
 
+5. No file authors a field an app door alone writes: a choice file that names
+   ``reviews`` is refused whole, and the log its choice holds stays as it was.
+
 Every refusal is paired with a positive control in the same sync, so a door that
 wrote nothing at all cannot pass. A refusal never names whose node it is.
 
@@ -31,6 +34,8 @@ Requires: Docker running with Neo4j testcontainer.
 
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 from typing import Any, TypedDict, cast
 from unittest.mock import AsyncMock, Mock
@@ -891,6 +896,124 @@ async def test_content_group_file_is_owned_by_the_vaults_owner(env, door) -> Non
 
 
 # ---------------------------------------------------------------------------
+# Part 5 — a field an app door alone writes is no line of a file
+# ---------------------------------------------------------------------------
+
+_REVIEWS_LINES = {
+    "a-list": "reviews:\n  - reviewed_at: 2026-12-01T10:00:00\n    note: From the file\n",
+    "an-empty-list": "reviews: []\n",
+    "a-bare-line": "reviews:\n",
+}
+_REVIEWS_REASON = (
+    "'reviews' is not a line a file can hold: a choice's reviews are added on the "
+    "choice's page. Remove the line"
+)
+
+_edited_at = [1_900_000_000.0]
+
+
+def _edit(path: Path, text: str) -> None:
+    """Write the file with a later mtime than any earlier write of it, so a smart sync
+    reads the edit."""
+    _write(path, text)
+    _edited_at[0] += 60
+    os.utime(path, (_edited_at[0], _edited_at[0]))
+
+
+# boundary: one node's raw properties
+async def _properties(driver: AsyncDriver, uid: str) -> dict[str, Any] | None:
+    rows = await _q(driver, "MATCH (n {uid: $uid}) RETURN properties(n) AS p", uid=uid)
+    return dict(rows[0]["p"]) if rows else None
+
+
+@pytest.mark.parametrize("door", DOORS)
+@pytest.mark.parametrize("line", list(_REVIEWS_LINES))
+async def test_a_choice_file_naming_reviews_is_refused_whole(env, door, line) -> None:
+    d = env["driver"]
+    refused_path, refused_uid = _personal(env, "alice", "reviewed.md", EntityType.CHOICE)
+    plain_path, plain_uid = _personal(env, "alice", "plain.md", EntityType.CHOICE)
+    _write(refused_path, _md("choice", "Reviewed in a file", _REVIEWS_LINES[line]))
+    _write(plain_path, _md("choice", "A plain choice"))
+
+    outcome = await _sync(env, "alice", door)
+
+    assert outcome.failed == {}, outcome.failed
+    assert set(outcome.refused) == {"reviewed.md"}, outcome.refused
+    assert _REVIEWS_REASON in outcome.refused["reviewed.md"], outcome.refused
+    assert "From the file" not in outcome.refused["reviewed.md"]
+    assert await _properties(d, refused_uid) is None, "a refused file writes nothing"
+    plain = await _properties(d, plain_uid)
+    assert plain is not None and plain["title"] == "A plain choice"
+    assert "reviews" not in plain, "a file writes the keys it names, and it names no log"
+
+
+@pytest.mark.parametrize("door", DOORS)
+@pytest.mark.parametrize("line", list(_REVIEWS_LINES))
+async def test_a_reviews_line_added_to_a_synced_file_changes_nothing_on_its_choice(
+    env, door, line
+) -> None:
+    """The choice holds a log the app wrote. Its file gains a ``reviews`` line and a
+    new description: the file is refused whole, so neither is written. With the line
+    gone the description lands and the log is still the app's."""
+    d = env["driver"]
+    path, uid = _personal(env, "alice", "kept.md", EntityType.CHOICE)
+    _edit(path, _md("choice", "Kept", "description: before\n"))
+    first = await _sync(env, "alice", door)
+    assert first.refused == {} and first.failed == {}, (first.refused, first.failed)
+    log = json.dumps([{"reviewed_at": "2026-12-01T10:00:00", "note": "written in the app"}])
+    await _q(d, "MATCH (c:Choice {uid: $uid}) SET c.reviews = $log", uid=uid, log=log)
+
+    _edit(path, _md("choice", "Kept", "description: after\n" + _REVIEWS_LINES[line]))
+    refused = await _sync(env, "alice", door)
+
+    assert refused.failed == {}, refused.failed
+    assert set(refused.refused) == {"kept.md"}, refused.refused
+    assert _REVIEWS_REASON in refused.refused["kept.md"]
+    held = await _properties(d, uid)
+    assert held is not None, "the refused edit does not take the choice away"
+    assert held["reviews"] == log
+    assert held["description"] == "before"
+
+    _edit(path, _md("choice", "Kept", "description: after\n"))
+    admitted = await _sync(env, "alice", door)
+
+    assert admitted.refused == {} and admitted.failed == {}, (admitted.refused, admitted.failed)
+    held = await _properties(d, uid)
+    assert held is not None
+    assert held["description"] == "after"
+    assert held["reviews"] == log
+
+
+@pytest.mark.parametrize("door", ("directory", "reconciler"))
+async def test_a_vault_born_choices_log_goes_with_its_file(env, door) -> None:
+    """A choice born of a file holds its log in the graph alone. With the file deleted
+    the sync deletes the choice, and the log with it; the choice whose file stays keeps
+    its own."""
+    d = env["driver"]
+    gone_path, gone = _personal(env, "alice", "gone.md", EntityType.CHOICE)
+    kept_path, kept = _personal(env, "alice", "stays.md", EntityType.CHOICE)
+    _edit(gone_path, _md("choice", "Gone"))
+    _edit(kept_path, _md("choice", "Stays"))
+    first = await _sync(env, "alice", door)
+    assert first.refused == {} and first.failed == {}, (first.refused, first.failed)
+    log = json.dumps([{"reviewed_at": "2026-12-01T10:00:00", "note": "written in the app"}])
+    await _q(
+        d, "MATCH (c:Choice) WHERE c.uid IN $uids SET c.reviews = $log", uids=[gone, kept], log=log
+    )
+    assert "reviews:" not in gone_path.read_text(), "no sync writes the log into the file"
+    gone_path.unlink()
+
+    await _sync(env, "alice", door)
+
+    assert await _properties(d, gone) is None
+    held = await _properties(d, kept)
+    assert held is not None and held["reviews"] == log
+    assert await _q(d, "MATCH (n) WHERE n.reviews IS NOT NULL RETURN n.uid AS uid") == [
+        {"uid": kept}
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Preview — says what the sync will do
 # ---------------------------------------------------------------------------
 
@@ -917,3 +1040,24 @@ async def test_preview_reports_refused_files_as_ignored_with_reason(env) -> None
     # The sync then does what the preview said.
     outcome = await _sync(env, "alice", "reconciler")
     assert set(outcome.refused) == {"edge.yaml", "ku.md", "grp.md", "map.md"}, outcome.refused
+
+
+async def test_preview_says_a_choice_file_naming_reviews_is_ignored_as_the_sync_does(env) -> None:
+    k = env["alice"] / "knowledge"
+    _write(k / "reviewed.md", _md("choice", "Reviewed in a file", "reviews: []\n"))
+    _write(k / "plain.md", _md("choice", "A plain choice"))
+
+    preview = await env["reconciler"].preview(VaultKind.PERSONAL, ALICE)
+
+    assert preview.is_ok, preview
+    value = preview.value
+    assert value.would_ingest_count == 1, value
+    assert value.would_ignore_count == 1, value
+    (line,) = value.would_ignore_examples
+    path, _, reason = line.partition(" — ")
+    assert Path(path).name == "reviewed.md"
+    assert _REVIEWS_REASON in reason
+
+    # The sync then says the same, in the same words.
+    outcome = await _sync(env, "alice", "reconciler")
+    assert outcome.refused == {"reviewed.md": reason}, outcome.refused

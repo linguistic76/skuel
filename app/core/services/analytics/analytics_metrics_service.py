@@ -470,6 +470,13 @@ class AnalyticsMetricsService:
         ``decision_quality_avg`` is the mean of
         ``Choice.get_decision_quality_score()`` over them, and ``None`` when
         there is none: no decision is no measurement, not a quality of 0.0.
+
+        ``reviewed_count`` counts the choices holding a review dated in the
+        period: a review is a point, on the day its instant falls on in the
+        learner's zone, and a choice reviewed twice in the period counts once.
+        It is counted over every choice the learner owns, whatever the choice's
+        own dates or status, so it can exceed ``total_choices``: a choice decided
+        before the period and reviewed in it is in the second and not the first.
         """
         if not self.choices:
             return Result.fail(
@@ -486,7 +493,13 @@ class AnalyticsMetricsService:
         total = 0
         choices_by_domain: dict[str, int] = {}
         quality_scores: list[float] = []
+        reviewed = 0
         for choice in choices_result.value:
+            if any(
+                on_a_day_in(local_day(review.reviewed_at, zone), start_date, end_date)
+                for review in choice.reviews
+            ):
+                reviewed += 1
             standing = standing_in_period(
                 start=local_day(choice.created_at, zone),
                 planned_end=local_day(choice.decision_deadline, zone),
@@ -508,6 +521,7 @@ class AnalyticsMetricsService:
             {
                 "total_choices": total,
                 "decided_count": len(quality_scores),
+                "reviewed_count": reviewed,
                 "choices_by_domain": choices_by_domain,
                 "decision_quality_avg": (
                     round(sum(quality_scores) / len(quality_scores), 2) if quality_scores else None

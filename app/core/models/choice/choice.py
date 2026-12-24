@@ -4,14 +4,17 @@ Choice - Choice Domain Model
 
 Frozen dataclass for choice entities (EntityType.CHOICE).
 
-Inherits common fields from UserOwnedEntity. Adds 17 choice-specific fields:
+Inherits common fields from UserOwnedEntity. Adds 20 choice-specific fields:
 - Decision (9): choice_type, options, selected_option_uid, decision_context,
   decision_rationale, decision_confidence, decision_criteria, constraints,
   stakeholders
 - Decision Timing (2): decision_deadline, decided_at
 - Lifecycle (1): completed_at
 - Outcome (3): satisfaction_score, actual_outcome, lessons_learned
+- Review log (1): reviews
 - Choice-Curriculum Integration (2): inspiration_type, expands_possibilities
+- Cross-domain link (1): source_path_step_uid
+- PS engagement (1): engagement_state
 
 Choice-specific methods: is_decided, is_pending, has_high_stakes,
 calculate_decision_complexity, get_decision_quality_score, get_summary,
@@ -25,6 +28,7 @@ from datetime import datetime
 
 from core.constants import SatisfactionScale
 from core.models.choice.choice_option import ChoiceOption
+from core.models.choice.choice_review import ChoiceReview
 from core.models.enums.activity_enums import EngagementState
 from core.models.enums.choice_enums import ChoiceType
 from core.models.enums.entity_enums import EntityStatus, EntityType
@@ -41,8 +45,8 @@ class Choice(UserOwnedEntity, entity_type=EntityType.CHOICE):
     Inherits common fields from UserOwnedEntity (identity, content, status,
     learning, sharing, substance, meta, embedding).
 
-    Adds 17 choice-specific fields for decision context, timing, lifecycle,
-    outcome tracking, and curriculum integration.
+    Adds 20 choice-specific fields for decision context, timing, lifecycle,
+    outcome tracking, the review log, and curriculum integration.
     """
 
     # =========================================================================
@@ -86,6 +90,14 @@ class Choice(UserOwnedEntity, entity_type=EntityType.CHOICE):
     satisfaction_score: int | None = None  # on SatisfactionScale
     actual_outcome: str | None = None
     lessons_learned: tuple[str, ...] = ()
+
+    # =========================================================================
+    # REVIEW LOG
+    # =========================================================================
+    # Attention paid to the choice, each time on a date, with the note kept of it.
+    # Appended by the choice page's review door at any time in the choice's life;
+    # an entry is never edited or removed. In the order added.
+    reviews: tuple[ChoiceReview, ...] = ()
 
     # =========================================================================
     # CHOICE-CURRICULUM INTEGRATION

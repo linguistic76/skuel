@@ -11,6 +11,7 @@ noon UTC on the Wednesday, and the zone is UTC unless a test sets another.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import product
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,7 @@ import pytest
 import time_machine
 
 from core.models.choice.choice import Choice
+from core.models.choice.choice_review import ChoiceReview
 from core.models.enums import AnalyticsDomain, EntityStatus
 from core.models.enums.entity_enums import NO_CATEGORY_LABEL
 from core.models.event.event import Event
@@ -50,6 +52,7 @@ DAY = timedelta(days=1)
 MONDAY = date(2027, 1, 4)
 SUNDAY = date(2027, 1, 10)
 WEDNESDAY = date(2027, 1, 6)
+TUESDAY = date(2027, 1, 5)
 BEFORE = date(2026, 12, 1)  # a day before the week
 LAST_WEEK = date(2026, 12, 30)  # another day before the week, after BEFORE
 AFTER = date(2027, 1, 20)  # a day after the week
@@ -806,6 +809,7 @@ class TestChoices:
         assert await _week("choice", []) == {
             "total_choices": 0,
             "decided_count": 0,
+            "reviewed_count": 0,
             "choices_by_domain": {},
             "decision_quality_avg": None,
         }
@@ -873,6 +877,137 @@ class TestChoices:
 
         assert in_utc["total_choices"] == 1
         assert in_kiritimati["total_choices"] == 0
+
+
+def _reviewed(*instants: datetime) -> tuple[ChoiceReview, ...]:
+    return tuple(ChoiceReview(reviewed_at=instant, note="looked at it") for instant in instants)
+
+
+class TestChoicesReviewed:
+    """``reviewed_count``: the choices holding a review dated in the period."""
+
+    async def test_a_choice_reviewed_in_the_period_counts_once_however_often(self) -> None:
+        """Three choices in the week. Two hold a review dated in it, one of them two."""
+        metrics = await _week(
+            "choice",
+            [
+                _choice("twice", reviews=_reviewed(_noon(MONDAY), _noon(WEDNESDAY))),
+                _choice("once", reviews=_reviewed(_noon(SUNDAY))),
+                _choice("never"),
+            ],
+        )
+
+        assert metrics["total_choices"] == 3
+        assert metrics["reviewed_count"] == 2
+
+    async def test_a_review_outside_the_period_does_not_count(self) -> None:
+        """One review before the week, one after, and a choice holding one of each."""
+        metrics = await _week(
+            "choice",
+            [
+                _choice("before", reviews=_reviewed(_noon(BEFORE))),
+                _choice("after", reviews=_reviewed(_noon(AFTER))),
+                _choice("both_sides", reviews=_reviewed(_noon(LAST_WEEK), _noon(AFTER))),
+            ],
+        )
+
+        assert metrics["total_choices"] == 3
+        assert metrics["reviewed_count"] == 0
+
+    async def test_one_review_in_the_period_among_others_outside_it_counts(self) -> None:
+        metrics = await _week(
+            "choice",
+            [_choice("mixed", reviews=_reviewed(_noon(BEFORE), _noon(TUESDAY), _noon(AFTER)))],
+        )
+
+        assert metrics["reviewed_count"] == 1
+
+    async def test_both_ends_of_the_period_are_in_it(self) -> None:
+        """The first second of Monday and the last of Sunday are in; the second before
+        and the one after are not."""
+        first = datetime.combine(MONDAY, time(0, 0), tzinfo=UTC)
+        last = datetime.combine(SUNDAY, time(23, 59, 59), tzinfo=UTC)
+        second = timedelta(seconds=1)
+
+        inside = await _week(
+            "choice",
+            [_choice("first", reviews=_reviewed(first)), _choice("last", reviews=_reviewed(last))],
+        )
+        outside = await _week(
+            "choice",
+            [
+                _choice("too_early", reviews=_reviewed(first - second)),
+                _choice("too_late", reviews=_reviewed(last + second)),
+            ],
+        )
+
+        assert inside["reviewed_count"] == 2
+        assert outside["reviewed_count"] == 0
+
+    async def test_a_choice_outside_the_period_reviewed_in_it_counts(self) -> None:
+        """Neither choice is in the week: one was decided before it, one was set aside
+        undecided. Each holds a review dated in the week, so "Reviewed" is the larger
+        figure."""
+        metrics = await _week(
+            "choice",
+            [
+                _choice(
+                    "decided_before", decided_at=_noon(LAST_WEEK), reviews=_reviewed(_noon(TUESDAY))
+                ),
+                _choice("set_aside", EntityStatus.ARCHIVED, reviews=_reviewed(_noon(WEDNESDAY))),
+            ],
+        )
+
+        assert metrics["total_choices"] == 0
+        assert metrics["decided_count"] == 0
+        assert metrics["reviewed_count"] == 2
+
+    async def test_a_choice_made_after_the_period_is_not_reviewed_in_it(self) -> None:
+        metrics = await _week(
+            "choice",
+            [_choice("later", created_at=_noon(AFTER), reviews=_reviewed(_noon(AFTER)))],
+        )
+
+        assert metrics["total_choices"] == 0
+        assert metrics["reviewed_count"] == 0
+
+    async def test_the_day_of_a_review_is_a_day_in_the_user_s_zone(self) -> None:
+        """06:30 UTC on the Monday is still Sunday in Vancouver: last week there. 23:30
+        UTC on the Sunday is already Monday in Kiritimati: next week there."""
+        early_monday = datetime(2027, 1, 4, 6, 30, tzinfo=UTC)
+        late_sunday = datetime(2027, 1, 10, 23, 30, tzinfo=UTC)
+        choices = [
+            _choice("early_monday", reviews=_reviewed(early_monday)),
+            _choice("late_sunday", reviews=_reviewed(late_sunday)),
+        ]
+
+        in_utc = await _week("choice", choices)
+        with zone_scope(WEST_OF_UTC):
+            in_vancouver = await _week("choice", choices)
+        with zone_scope(ZoneInfo("Pacific/Kiritimati")):
+            in_kiritimati = await _week("choice", choices)
+
+        assert in_utc["reviewed_count"] == 2
+        assert in_vancouver["reviewed_count"] == 1
+        assert in_kiritimati["reviewed_count"] == 1
+
+    async def test_a_stored_instant_with_no_zone_is_read_as_utc(self) -> None:
+        """The door stamps the process clock, which holds no zone: 06:30 on the Monday
+        is in the week in UTC and on the Sunday before it in Vancouver."""
+        choices = [_choice("stamped", reviews=_reviewed(datetime(2027, 1, 4, 6, 30)))]
+
+        in_utc = await _week("choice", choices)
+        with zone_scope(WEST_OF_UTC):
+            in_vancouver = await _week("choice", choices)
+
+        assert in_utc["reviewed_count"] == 1
+        assert in_vancouver["reviewed_count"] == 0
+
+    async def test_an_instant_no_local_day_can_hold_is_in_no_period(self) -> None:
+        with zone_scope(WEST_OF_UTC):
+            metrics = await _week("choice", [_choice("unplaced", reviews=_reviewed(NO_LOCAL_DAY))])
+
+        assert metrics["reviewed_count"] == 0
 
 
 def _principle(
@@ -980,14 +1115,33 @@ async def test_the_report_shows_the_decision_quality_of_a_decided_choice(tmp_pat
     assert "- **Decision Quality Avg**: 0.3" in markdown
 
 
-async def test_the_report_and_the_page_hold_no_reviewed_figure(tmp_path: Path) -> None:
+async def test_the_report_and_the_page_show_the_reviewed_figure(tmp_path: Path) -> None:
+    """Two choices in the week, one of them reviewed in it; a third, decided before
+    the week, reviewed in it too. Total 2, Reviewed 2."""
+    from fasthtml.common import to_xml
+
+    choices = [
+        _choice("reviewed", reviews=_reviewed(_noon(TUESDAY))),
+        _choice("pending"),
+        _choice("decided_before", decided_at=_noon(LAST_WEEK), reviews=_reviewed(_noon(MONDAY))),
+    ]
+    markdown = await _choices_report(choices, tmp_path)
+    page = _page_text(to_xml(render_choices_metrics(await _week("choice", choices))))
+
+    assert "- **Total Choices**: 2" in markdown
+    assert "- **Reviewed Count**: 2" in markdown
+    assert "Total Choices 2 Reviewed 2" in page
+
+
+async def test_with_no_review_the_report_and_the_page_show_zero(tmp_path: Path) -> None:
     from fasthtml.common import to_xml
 
     markdown = await _choices_report([_choice("pending")], tmp_path)
-    metrics = await _week("choice", [_choice("pending")])
-    page = to_xml(render_choices_metrics(metrics))
+    page = _page_text(to_xml(render_choices_metrics(await _week("choice", [_choice("pending")]))))
 
-    assert "Reviewed" not in markdown
-    assert "Reviewed" not in page
-    assert "Total Choices" in page
-    assert "choices_reviewed_count" not in AnalyticsDomain.CHOICES.get_metrics()
+    assert "- **Reviewed Count**: 0" in markdown
+    assert "Total Choices 1 Reviewed 0" in page
+
+
+def _page_text(html: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()

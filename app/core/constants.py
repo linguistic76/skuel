@@ -1318,6 +1318,24 @@ class SatisfactionScale:
     SATISFYING_MEAN: Final = 3.5
 
 
+class ChoiceReviewLimits:
+    """
+    What a choice's review log holds (``Choice.reviews``).
+
+    ``NOTE_MAX_LENGTH`` is the longest note a review keeps, in characters after
+    trimming: the length the choice page's other free-text fields allow.
+    ``MAX_PER_CHOICE`` is the most reviews one choice keeps: the log is one node
+    property, written whole on each add and read with every read of the choice.
+
+    Used by: ``ChoiceReviewRequest`` (the note's bounds),
+    ``ChoicesCoreService.add_review`` (the count) and the choice page's review
+    form (the textarea's ``maxlength``).
+    """
+
+    NOTE_MAX_LENGTH: Final = 1000
+    MAX_PER_CHOICE: Final = 100
+
+
 class PrincipleGuidanceThresholds:
     """
     Where ``PrincipleChoiceOutcomes.recommendation`` changes its advice, over the

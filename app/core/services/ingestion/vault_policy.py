@@ -16,6 +16,11 @@ Decision 11, ADR-091):
 - **No vault** syncs a record the app writes as a learner works
   (``APP_RECORDED_TYPES``).
 
+- **No file** authors a field an app door alone writes (``APP_WRITTEN_FIELDS``): a
+  choice's ``reviews`` are added on the choice's page, each dated when it is added.
+  A file that names one is refused whole, so a sync never replaces what the door
+  wrote.
+
 A refused file is reported as ignored-with-reason and writes nothing — never
 half-written. A personal vault narrows two things more:
 
@@ -97,6 +102,33 @@ def _app_recorded_reason(entity_type: EntityType) -> str:
     return (
         f"'type: {entity_type.value}' is recorded by the app as a learner works — no vault syncs it"
     )
+
+
+# A field an app door alone writes, by type, with where its values are added. A node
+# write merges the keys its file names, so a file naming one would replace the stored
+# value with its own.
+APP_WRITTEN_FIELDS: Final[dict[EntityType, dict[str, str]]] = {
+    EntityType.CHOICE: {"reviews": "a choice's reviews are added on the choice's page"},
+}
+
+
+def app_written_field_refusal(
+    entity_type: EntityType | NonEntityDomain,
+    # boundary: one prepared vault file's fields
+    entity_data: Mapping[str, Any],
+) -> tuple[str, str] | None:
+    """The first field of the file that only an app door writes, with why the file is
+    refused; ``None`` when it names none.
+
+    The key alone refuses the file, whatever it holds: an empty ``reviews:`` line
+    would clear the log as surely as a list would replace it.
+    """
+    if not isinstance(entity_type, EntityType):
+        return None
+    for field, where in APP_WRITTEN_FIELDS.get(entity_type, {}).items():
+        if field in entity_data:
+            return field, f"'{field}' is not a line a file can hold: {where}. Remove the line"
+    return None
 
 
 def content_vault_refusal(entity_type: EntityType | NonEntityDomain | None) -> str | None:

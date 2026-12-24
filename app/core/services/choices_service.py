@@ -104,7 +104,7 @@ class ChoicesService(
 
     Facade Mixin:
     - _OptionManagementMixin: add_option, update_option, remove_option, make_decision,
-      evaluate_choice_outcome
+      evaluate_choice_outcome, add_review
 
     SKUEL Architecture:
     - Uses explicit delegation methods (February 2026)
@@ -433,7 +433,7 @@ class ChoicesService(
         return await self.core.count_choices(filters)
 
     # Note: Option management methods (add_option, update_option, remove_option, make_decision,
-    # evaluate_choice_outcome) provided by _OptionManagementMixin.
+    # evaluate_choice_outcome) and add_review are provided by _OptionManagementMixin.
 
     # ========================================================================
     # GRAPH RELATIONSHIPS

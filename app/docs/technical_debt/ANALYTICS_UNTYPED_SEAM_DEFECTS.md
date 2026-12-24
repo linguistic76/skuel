@@ -1,6 +1,6 @@
 ---
 title: Analytics Untyped-Seam Defects
-updated: 2026-12-23
+updated: 2026-12-24
 status: resolved
 category: technical-debt
 tags: [analytics, error-handling, result, technical-debt, types]
@@ -210,8 +210,10 @@ measurement, and the report shows no number for it.
 
 `getattr(choice, "reviewed", False)` — `Choice` has no `reviewed`, and no record of
 a review at all. The page's "Reviewed" tile and the report's line showed 0 for
-every user. Both are removed with the key; nothing replaces them until a choice
-holds a review a figure can count.
+every user. Both were removed with the key. A choice now holds a review log
+(`Choice.reviews`), and the tile and the line are back as `reviewed_count`: the
+choices with a review dated in the period
+([Choices § The Review Log](../domains/choices.md#the-review-log)).
 
 Both wore the disguise named under *Finding more of this class*: a `getattr` with a
 default, on a name the model never spelled.

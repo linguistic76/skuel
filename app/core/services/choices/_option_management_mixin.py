@@ -2,7 +2,7 @@
 Option Management Mixin — ChoicesService
 ==========================================
 
-Option CRUD, the decision, and its outcome.
+Option CRUD, the decision, its outcome, and the review log.
 
 Part of choices_service.py decomposition (April 2026).
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 class _OptionManagementMixin:
     """
-    Option CRUD, the decision and its outcome for ChoicesService.
+    Option CRUD, the decision, its outcome and the review log for ChoicesService.
 
     Declares class-level attributes used by these methods so mypy
     resolves them without runtime cost.
@@ -96,3 +96,7 @@ class _OptionManagementMixin:
     ) -> Result[Choice]:
         """Record how a decided choice turned out; a later outcome replaces it."""
         return await self.core.evaluate_choice_outcome(choice_uid=choice_uid, evaluation=evaluation)
+
+    async def add_review(self, choice_uid: str, note: str) -> Result[Choice]:
+        """Append one review, dated now, to a choice in any state."""
+        return await self.core.add_review(choice_uid=choice_uid, note=note)

@@ -409,11 +409,12 @@ Facade-specific public methods — what each facade adds on top of the shared Ba
 
 ### ChoicesService
 
-**Facade-specific public methods:** 45
+**Facade-specific public methods:** 46
 
 | Method | Async |
 |--------|-------|
 | `add_option()` | ✅ |
+| `add_review()` | ✅ |
 | `analyze_choice_impact()` | ✅ |
 | `analyze_learning_patterns()` | ✅ |
 | `count_choices()` | ✅ |

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 related_skills:
 - python
 - pydantic
@@ -271,6 +271,7 @@ Some domains have nested models that aren't top-level entities:
 | HabitCompletion | Habit | `habit/completion.py` | `:HabitCompletion` | Daily completion tracking |
 | Milestone | Goal | `goal/milestone.py` | *(embedded)* | Goal sub-tasks with progress |
 | ChoiceOption | Choice | `choice/choice_option.py` | *(embedded)* | Options in a decision |
+| ChoiceReview | Choice | `choice/choice_review.py` | *(embedded)* | One entry of the review log: an instant and a note |
 | Reflection | Principle | `principle/reflection.py` | `:PrincipleReflection` | Principle reflection entries |
 
 Sub-entities with Neo4j labels (HabitCompletion, Reflection) are stored as separate nodes connected via relationships, each read by the mapper as its own frozen model.
