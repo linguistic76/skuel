@@ -14,6 +14,7 @@ tests read the statements; the doors are walked on a graph in
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -32,6 +33,7 @@ from core.models.relationship_registry import (
     CHOICES_CONFIG,
     PRINCIPLES_CONFIG,
     DomainRelationshipConfig,
+    get_lateral_spec,
     get_relationship_metadata,
 )
 from core.utils.result_simplified import Result
@@ -293,6 +295,108 @@ async def test_the_backends_single_write_of_any_other_link_is_the_statement_it_w
 
     assert "_lock" not in statement
     assert "DELETE" not in statement
+
+
+async def _keyed_write_statement(rel_type: RelationshipName, direction: str) -> str:
+    """The statement ``create_relationship_with_properties`` sends."""
+    backend = build_production_backends(MagicMock())["choices_backend"]
+    with patch.object(type(backend), "_run_single", AsyncMock(return_value=None)) as sent:
+        written = await backend.create_relationship_with_properties(
+            "a.uid", "b.uid", rel_type, direction, {}
+        )
+    assert written.is_ok, written
+    return _flat(sent.call_args.args[0])
+
+
+@pytest.mark.parametrize(
+    ("rel_type", "direction", "merged", "source", "target"),
+    [
+        (INFORMS, "incoming", "MERGE (a)<-[r:INFORMS_CHOICE]-(b)", "b", "a"),
+        (INFORMS, "outgoing", "MERGE (a)-[r:INFORMS_CHOICE]->(b)", "a", "b"),
+        (AGAINST, "outgoing", "MERGE (a)-[r:CONFLICTS_WITH_PRINCIPLE]->(b)", "a", "b"),
+        (AGAINST, "incoming", "MERGE (a)<-[r:CONFLICTS_WITH_PRINCIPLE]-(b)", "b", "a"),
+    ],
+    ids=["informs, from the choice", "informs", "went against", "went against, from the far end"],
+)
+async def test_the_keyed_write_locks_both_ends_in_uid_order_and_deletes_the_other_link(
+    rel_type: RelationshipName, direction: str, merged: str, source: str, target: str
+) -> None:
+    statement = await _keyed_write_statement(rel_type, direction)
+
+    assert statement.startswith(
+        LOCK.format(uids="[$from_uid, $to_uid]") + " CALL () { MATCH (a:Entity {uid: $from_uid})"
+    )
+    deleted = statement.index(
+        f"FOREACH (_gone IN [({target})-[_reverse:{PAIR[rel_type].value}]->({source}) | _reverse]"
+        " | DELETE _gone)"
+    )
+    assert statement.index(merged) < deleted < statement.rindex("RETURN r IS NOT NULL")
+
+
+async def test_the_keyed_write_of_any_other_link_is_the_statement_it_was() -> None:
+    statement = await _keyed_write_statement(RelationshipName.AFFECTS_GOAL, "outgoing")
+
+    assert "_lock" not in statement
+    assert "DELETE" not in statement
+
+
+# A statement that merges an edge whose type it is handed: the file and the type's name in
+# it, and how the statement keeps one link per pair. ``RULE`` composes the reverse delete
+# (its text is read above and its write on a real graph in
+# tests/integration/routes/test_choice_against_principle_doors.py); every other entry says
+# why the statement is never handed either link.
+RULE = "composes build_reverse_delete"
+VARIABLE_TYPED_MERGES = {
+    ("_relationship_crud_mixin.py", "relationship_type"): RULE,
+    ("_relationship_ordered_mixin.py", "direction_clause"): RULE,
+    ("batch_cypher_builder.py", "rel_type"): RULE,
+    ("ingestion_write_backend.py", "rel_type"): RULE,
+    ("endpoint_queries.py", "link"): RULE,
+    ("bulk_upsert_backend.py", "rel_pattern"): RULE,
+    ("_hierarchy_mixin.py", "cfg.forward_rel"): "a HierarchyConfig's parent and child types",
+    ("_hierarchy_mixin.py", "cfg.inverse_rel"): "a HierarchyConfig's parent and child types",
+    ("user_backend.py", "rel_type"): "its source is a :User node",
+    ("backends/collab_backends.py", "relationship_type"): "lateral types only",
+    ("query/cypher/semantic_queries.py", "rel_label"): "a semantic predicate's name",
+}
+_EDGE_MERGE = re.compile(
+    r"MERGE \([a-z_]*\)<?-\[[a-z_]*:\{([a-z_.]+)\}"  # MERGE (a)-[r:{rel_type}]->(b)
+    r"|MERGE \([a-z_]*\)\{(direction_clause)"  # MERGE (a){direction_clause(...)}(b)
+    r"|MERGE \{([a-z_]+)\}"  # MERGE {pattern}
+)
+
+
+def test_every_statement_that_merges_an_edge_of_a_type_it_is_handed_is_accounted_for() -> None:
+    """A new statement of this shape either composes the reverse delete or is shown
+    unable to write either link, and says which here."""
+    root = Path(__file__).parents[2] / "adapters" / "persistence" / "neo4j"
+    found = {
+        (str(path.relative_to(root)), next(group for group in match.groups() if group))
+        for path in root.rglob("*.py")
+        for match in _EDGE_MERGE.finditer(path.read_text())
+    }
+
+    assert found == set(VARIABLE_TYPED_MERGES)
+    for (file, _), how in VARIABLE_TYPED_MERGES.items():
+        composes = "build_reverse_delete(" in (root / file).read_text()
+        assert composes == (how == RULE), file
+
+
+def test_the_statements_that_do_not_compose_the_rule_are_never_handed_either_link() -> None:
+    """A hierarchy statement merges its config's two types, and every config names them
+    as enum members; the lateral service refuses a type with no lateral spec."""
+    root = Path(__file__).parents[2] / "adapters" / "persistence" / "neo4j"
+    source = "".join(path.read_text() for path in root.rglob("*.py"))
+    configured = re.findall(
+        r"(?:forward|inverse)_rel=(RelationshipName\.([A-Z_]+)\.value)?", source
+    )
+    hierarchy = {RelationshipName[name] for _, name in configured if name}
+
+    assert len(configured) == len(hierarchy) == 12, configured
+    for name in (INFORMS, AGAINST):
+        assert name not in hierarchy
+        assert not name.is_lateral_relationship()
+        assert get_lateral_spec(name) is None
 
 
 def test_no_semantic_reading_is_written_as_either_link() -> None:

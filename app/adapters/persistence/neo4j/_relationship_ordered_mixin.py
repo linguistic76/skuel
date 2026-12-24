@@ -23,7 +23,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j._backend_helpers import direction_clause
-from adapters.persistence.neo4j.endpoint_queries import build_uid_anchor
+from adapters.persistence.neo4j.endpoint_queries import (
+    build_reverse_delete,
+    build_uid_anchor,
+    build_uid_ordered_lock,
+)
 from core.models.protocols import DomainModelProtocol
 from core.models.relationship_names import RelationshipName
 from core.utils.error_boundary import safe_backend_operation
@@ -146,14 +150,29 @@ class _RelationshipOrderedMixin[T: DomainModelProtocol]:
 
         Returns:
             Result[bool] indicating success
+
+        Note:
+            A type whose edge takes the place of another link between the same two
+            nodes (``RelationshipName.replaces_reverse``) deletes that link in this
+            statement, after taking both nodes' write locks in uid order
+            (``build_uid_ordered_lock``).
         """
         merge_clause = f"MERGE (a){direction_clause(direction, 'r', str(relationship_type))}(b)"
 
+        ordered_lock = reverse_delete = ""
+        if RelationshipName(relationship_type).replaces_reverse() is not None:
+            source, target = ("b", "a") if direction == "incoming" else ("a", "b")
+            ordered_lock = build_uid_ordered_lock("[$from_uid, $to_uid]")
+            reverse_delete = build_reverse_delete(
+                RelationshipName(relationship_type), source, target
+            )
         query = f"""
+        {ordered_lock}
         {build_uid_anchor("a", "$from_uid", self.label)}
         {build_uid_anchor("b", "$to_uid", self.label)}
         {merge_clause}
         SET r += $properties
+        {reverse_delete}
         RETURN r IS NOT NULL AS success
         """
 

@@ -333,11 +333,12 @@ def create_choices_api_routes(
         against it.
 
         Not owned or missing → 404; a principle that is not the caller's own (another
-        user's, a template, a uid naming something else or nothing) → 404 and nothing
-        is written: the service that writes the edge admits its far end. A list outside
-        the two, or no principle → 400. A principle already in the other list moves:
-        one choice never holds both links to a principle. A principle already in the
-        list named changes nothing.
+        user's, a template, one nobody owns, a uid naming something else or nothing) →
+        404 and nothing is written: the door asks whose the principle is, as
+        ``link-principle`` does, and the service that writes the edge admits its far
+        end. A list outside the two, or no principle → 400. A principle already in
+        the other list moves: one choice never holds both links to a principle. A
+        principle already in the list named changes nothing.
         """
         user_uid = require_authenticated_user(request)
         ownership_error = await verify_entity_ownership(choices_service, uid, user_uid, "choice")
@@ -347,6 +348,13 @@ def create_choices_api_routes(
         if parsed.is_error:
             return Result.fail(parsed)
         link = parsed.value
+        # A link door's service admits a published far end nobody owns (shared content);
+        # a principle is never shared, so the door asks whose it is.
+        principle_error = await verify_entity_ownership(
+            principles_service, link.principle_uid, user_uid, "principle"
+        )
+        if principle_error:
+            return principle_error
         if link.relation is ChoicePrincipleRelation.WENT_AGAINST:
             written = await choices_service.mark_choice_against_principle(uid, link.principle_uid)
         else:

@@ -315,6 +315,62 @@ async def test_a_principle_that_is_not_the_callers_own_is_refused_alike_and_noth
         assert await edges_between(env.driver, pair.choice, uid) == []
 
 
+@pytest.mark.parametrize("relation", [INFORMED, AGAINST])
+async def test_a_principle_nobody_owns_is_linked_by_neither_door(env: Env, relation: str) -> None:
+    """A link door's service admits a published far end nobody owns (shared content). A
+    principle is never shared, and one nobody owns is a node no read can read: the door
+    asks whose it is before the service is called, as ``link-principle`` does, and
+    answers what that read answers."""
+    pair = await _own_pair(env, f"ownerless {relation}")
+    ownerless = f"principle_00000000000000{'a1' if relation == INFORMED else 'a2'}"
+    await env.driver.execute_query(
+        "CREATE (p:Entity:Principle {uid: $uid, title: $title, entity_type: 'principle', "
+        "status: 'active', created_at: datetime(), updated_at: datetime()})",
+        uid=ownerless,
+        title=f"{MARK} nobody owns this {relation}",
+    )
+
+    try:
+        refused = await _page_door(env.main, pair.choice, ownerless, relation)
+        by_the_older_door = await env.main.post(
+            "/api/choices/link-principle",
+            json={"choice_uid": pair.choice, "principle_uid": ownerless},
+        )
+        held = await edges_between(env.driver, pair.choice, ownerless)
+    finally:
+        # Gone before the test ends: the graph census refuses a node no read can read.
+        await env.driver.execute_query(
+            "MATCH (p:Principle {uid: $uid}) DETACH DELETE p", uid=ownerless
+        )
+
+    assert refused.status_code == by_the_older_door.status_code == 500, refused.text[:300]
+    assert held == []
+
+
+@pytest.mark.parametrize("relation", [INFORMED, AGAINST])
+async def test_the_service_that_writes_the_edge_admits_the_principle_itself(
+    env: Env, relation: str
+) -> None:
+    """Behind the door's own question, the service's write refuses a principle that is
+    another learner's, and writes nothing."""
+    pair = await _own_pair(env, f"service {relation}")
+    theirs = await _own_pair(env, f"serviced {relation}", "other")
+    choices = env.services.choices
+    write = (
+        choices.link_choice_to_principle
+        if relation == INFORMED
+        else choices.mark_choice_against_principle
+    )
+
+    refused = await write(pair.choice, theirs.principle)
+    own = await write(pair.choice, pair.principle)
+
+    assert refused.is_error, refused
+    assert await edges_between(env.driver, pair.choice, theirs.principle) == []
+    assert own.is_ok, own
+    assert await _holds(env, pair) == [relation]
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -536,6 +592,19 @@ async def _by_the_backends_batch_write(env: Env, name: str, writes: str) -> Pair
     return pair
 
 
+async def _by_the_registry_keyed_write(env: Env, name: str, writes: str) -> Pair:
+    """``create_relationship_with_properties`` on the choice's relationship service: the
+    write that takes a registry key and edge properties, called by no door."""
+    pair = await _own_pair(env, name)
+    await _seed(env, pair, _other(writes))
+    key = "informing_principles" if writes == INFORMED else "principles_gone_against"
+    written = await env.services.choices.relationships.create_relationship_with_properties(
+        key, pair.choice, pair.principle, {}
+    )
+    assert written.is_ok and written.value is True, written
+    return pair
+
+
 def _other(link: str) -> str:
     return AGAINST if link == INFORMED else INFORMED
 
@@ -571,6 +640,16 @@ WRITERS = [
         "backend.create_relationships_batch, CONFLICTS_WITH_PRINCIPLE",
         AGAINST,
         _by_the_backends_batch_write,
+    ),
+    Writer(
+        "create_relationship_with_properties, informing_principles",
+        INFORMED,
+        _by_the_registry_keyed_write,
+    ),
+    Writer(
+        "create_relationship_with_properties, principles_gone_against",
+        AGAINST,
+        _by_the_registry_keyed_write,
     ),
 ]
 

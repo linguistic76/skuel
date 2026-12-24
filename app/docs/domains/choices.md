@@ -424,10 +424,13 @@ choice and principle (`RelationshipName.replaces_reverse()`; the two edges run o
 The rule holds at every writer of either edge, the latest write winning: the choice page's door,
 `POST /api/choices/link-principle`, the principle's `POST /api/principles/link`, a choice file's
 `connections.informing_principles`, a principle file's `connections.informs_choice` and an Edge
-file; a backend's generic `create_relationship` and `create_relationships_batch` carry it too,
-though no door hands them either type. Each of those statements first takes the write lock of every node it touches in ascending
-uid order (`build_uid_ordered_lock`, `adapters/persistence/neo4j/endpoint_queries.py`), so two
-writers of the same pair never wait on each other in a ring. No file field marks a choice, so a
+file; a backend's generic `create_relationship`, `create_relationships_batch` and
+`create_relationship_with_properties` carry it too, though no door hands them either type.
+Each of those statements first takes the write lock of every node it touches in ascending uid
+order (`build_uid_ordered_lock`, `adapters/persistence/neo4j/endpoint_queries.py`), so two
+writers of the same pair never wait on each other in a ring. A new statement that merges an
+edge of a type it is handed composes `build_reverse_delete` and the ordered lock, or says in
+`tests/unit/test_choice_principle_one_link.py` why it is never handed either type. No file field marks a choice, so a
 file that still names the principle as informing removes an app-written mark on its next ingest.
 
 **The page.** The choice's detail page has one "Principles" section with two lists, "Informed by"
