@@ -30,12 +30,17 @@ The learner's tasks, each made at a door that writes the edge:
     t-both-none         create        none      none                      0/1   withheld
     t-req-low-and-dep   create                  low, and waits on         1/2   withheld
                                                 the open ``t-first``
+    t-low-and-done      create                  low, and waits on         2/2   offered at 1.0
+                                                the completed ``t-done``
+    t-none-and-done     create                  none, and waits on        1/2   withheld
+                                                the completed ``t-done``
     t-updated           update                  study low                 1/2   withheld
     t-update-cleared    update                  (``study``, cleared)      0/0   offered at 1.0
     Learn: need         goal → tasks  need                                0/0   offered at 1.0
     Learn: study        goal → tasks  study     none                      0/1   withheld
 
-Two of three is 0.667, under the share; three of four is over it.
+Two of three is 0.667, under the share; three of four is over it. ``t-for-need`` and
+``t-for-study`` each contribute to one of the learner's two goals and require nothing.
 
 States no door writes, seeded by hand, each on a task of its own. The required edge is
 read to a Ku the learner can open, at or over the confidence floor (0.7):
@@ -113,6 +118,10 @@ REQUIRED: dict[str, list[str]] = {
     "t-both-none": ["none"],
     "t-first": [],
     "t-req-low-and-dep": ["low"],
+    "t-low-and-done": ["low"],
+    "t-none-and-done": ["none"],
+    "t-for-need": [],
+    "t-for-study": [],
     "t-updated": ["study", "low"],
     "t-update-cleared": [],
     "learn-need": [],
@@ -147,6 +156,9 @@ OFFERED: dict[str, float] = {
     "t-req-low": 1 / 1,
     "t-req-3of4": 3 / 4,
     "t-first": 1.0,
+    "t-low-and-done": 2 / 2,
+    "t-for-need": 1.0,
+    "t-for-study": 1.0,
     "t-update-cleared": 1.0,
     "learn-need": 1.0,
     "t-door-draft": 1.0,
@@ -161,9 +173,10 @@ OFFERED: dict[str, float] = {
     "t-app-under": 1.0,
     "t-app-over": 1.0,
 }
-# study 0/1; 2of3 2/3; both-none 0/1; low-and-dep 1/2 (the open task); updated 1/2;
-# learn-study 0/1; atfloor 0/1
+# study 0/1; 2of3 2/3; both-none 0/1; low-and-dep 1/2 (the open task); none-and-done 1/2
+# (the completed task); updated 1/2; learn-study 0/1; atfloor 0/1
 WITHHELD = {
+    "t-none-and-done",
     "t-req-study",
     "t-req-2of3",
     "t-both-none",
@@ -181,12 +194,16 @@ class Env:
         client: httpx.AsyncClient,
         made: dict[str, str],
         plan_made: dict[str, str],
+        done_task: str,
+        goals: dict[str, str],
     ) -> None:
         self.services = services
         self.driver = services.neo4j_driver
         self.client = client
         self.made = made
         self.plan_made = plan_made
+        self.done_task = done_task
+        self.goals = goals
 
 
 async def _run(
@@ -303,6 +320,16 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
         await write_edge(
             driver, made["t-req-low-and-dep"], "DEPENDS_ON", made["t-first"], {"confidence": 1.0}
         )
+        # a completed task, and two tasks that wait on it
+        done_task = await create(client, "tasks", f"{MARK} t-done")
+        completed = await client.post(
+            f"/api/tasks/{done_task}/status", data={"status": "completed"}
+        )
+        assert completed.status_code == 200, completed.text[:300]
+        await task("t-low-and-done", prerequisite_knowledge_uids=[ku("low")])
+        await task("t-none-and-done", prerequisite_knowledge_uids=[ku("none")])
+        for name in ("t-low-and-done", "t-none-and-done"):
+            await write_edge(driver, made[name], "DEPENDS_ON", done_task, {"confidence": 1.0})
         # what the create door does not admit as a required Ku: the task is made, no edge
         await task("t-door-draft", prerequisite_knowledge_uids=[ku("draft")])
         await task("t-door-theirs", prerequisite_knowledge_uids=[ku("theirs")])
@@ -338,6 +365,7 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
             await write_edge(driver, made[name], edge, target, properties)
 
         # ---- the goal → tasks door: one learning task per Ku the goal requires ----
+        goals: dict[str, str] = {}
         for name, required in (("learn-need", "need"), ("learn-study", "study")):
             goal = await create(
                 client, "goals", f"{MARK} g-{required}", required_knowledge_uids=[ku(required)]
@@ -352,6 +380,10 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
                 row["uid"] for row in generated.json() if row["title"] == f"Learn: {ku(required)}"
             ]
             made[name] = learning
+            goals[required] = goal
+        # a task of the learner's own under each goal
+        for required, goal in goals.items():
+            await task(f"t-for-{required}", contributes_to_goal_uids=[goal])
 
         # ---- the second learner: one task applies ``none``, one requires it ----
         switched = await client.get(f"/sign-in/{PLAN_USER}")
@@ -371,7 +403,7 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
         for user in (USER, PLAN_USER):
             await services.user.activity.invalidate_context(user, immediate=True)
 
-        yield Env(services, client, made, plan_made)
+        yield Env(services, client, made, plan_made, done_task, goals)
 
 
 async def _rich(env: Env, user: str = USER) -> Any:  # boundary: a RichUserContext
@@ -442,6 +474,10 @@ async def test_the_doors_left_the_edges_the_table_needs(env: Env) -> None:
         "t-both-none": applies(ku("none")) | requires(ku("none")),
         "t-first": set(),
         "t-req-low-and-dep": requires(ku("low")),
+        "t-low-and-done": requires(ku("low")),
+        "t-none-and-done": requires(ku("none")),
+        "t-for-need": set(),
+        "t-for-study": set(),
         # the create door admits a published Ku the learner can open, and nothing else
         "t-door-draft": set(),
         "t-door-theirs": set(),
@@ -652,6 +688,22 @@ async def test_an_offered_task_speaks_of_the_kus_it_requires(env: Env) -> None:
     assert met.dependency_count == 1
 
 
+async def test_an_offered_task_counts_the_task_it_waits_on_and_names_its_goals(env: Env) -> None:
+    rich = await _rich(env)
+    assert env.done_task in rich.completed_task_uids
+    offered = await _offered(env)
+
+    # one required Ku, mastered, and one task, completed: two of two
+    waited = offered["t-low-and-done"]
+    assert waited.readiness_score == 1.0
+    assert waited.blocking_reasons == ()
+    assert waited.dependency_count == 2
+
+    assert offered["t-for-need"].contributes_to_goals == (env.goals["need"],)
+    assert offered["t-for-study"].contributes_to_goals == (env.goals["study"],)
+    assert offered["t-free"].contributes_to_goals == ()
+
+
 async def test_a_required_edge_is_read_to_a_ku_the_learner_can_open(env: Env) -> None:
     """Under the confidence floor, to a draft, to another user's Ku, to a step: not read."""
     offered = await _offered(env)
@@ -684,7 +736,14 @@ async def test_mastering_the_required_ku_offers_the_task(env: Env) -> None:
 
     made = env.made
     # two of three becomes three of three, three of four becomes four of four
-    for name in ("t-req-2of3", "t-req-3of4", "t-both-none", "learn-study", "t-hand-atfloor"):
+    for name in (
+        "t-req-2of3",
+        "t-req-3of4",
+        "t-both-none",
+        "learn-study",
+        "t-hand-atfloor",
+        "t-none-and-done",
+    ):
         assert readiness[made[name]] == 1.0, name
     # ``study`` is still in study, and ``t-first`` still open
     for name in ("t-req-study", "t-updated", "t-req-low-and-dep"):

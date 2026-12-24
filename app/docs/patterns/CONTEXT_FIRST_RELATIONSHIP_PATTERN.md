@@ -275,7 +275,7 @@ def from_entity_and_context(
 
 **Call sites (3):**
 - `tasks_planning_service.get_task_dependencies_for_user()` — default weights
-- `tasks_planning_service.get_actionable_tasks_for_user()` — default weights, a task under `PrerequisiteReadiness.SHARE_MET_WHEN_READY` is left out (the read takes the Kus a task applies as its knowledge prerequisites)
+- `tasks_planning_service.get_actionable_tasks_for_user()` — default weights, a task under `PrerequisiteReadiness.SHARE_MET_WHEN_READY` is left out. Its prerequisites are the Kus it requires (`graph_context["required_knowledge"]`) and the tasks it depends on; the Kus it applies (`graph_context["applied_knowledge"]`) go to `knowledge_uids=` as what the task practises and never withhold it
 - `tasks_planning_service.get_learning_tasks_for_user()` — `readiness_override=0.8, priority_override=learning_impact`
 
 ### `ContextualKnowledge.from_entity_and_context()`

@@ -193,9 +193,10 @@ class _ContextPlanningMixin:
                 task = task_data["entity"]  # a Task: task.title, task.status, task.due_date
                 graph_context = task_data["graph_context"]
 
-                # Use subtasks, dependencies, applied knowledge, etc.
+                # Use subtasks, dependencies, required and applied knowledge, etc.
                 subtasks = graph_context["subtasks"]
                 dependencies = graph_context["dependencies"]
+                required = graph_context["required_knowledge"]
                 knowledge = graph_context["applied_knowledge"]
         """
         if not self.context_builder:
