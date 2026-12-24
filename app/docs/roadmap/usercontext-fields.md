@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-23
-status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5 and 6 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908); row 7 next"
+status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6 and 7 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1913); rows 6b and 8 each wait on a design"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Rows 0 to 6 are done; row 7 is next. One pull request per row
+**Status:** open. Rows 0 to 7 are done; rows 6b and 8 each wait on a design. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -51,6 +51,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | To "Should 'blocked' leave out knowledge the learner has already mastered? I recommend yes, as a small PR of its own.": "Go with your recommendation." A learner is blocked by what stands between them and something they are still learning, so a Ku they have mastered is not blocked, whatever its prerequisites. Built between rows 4a and 5 (#1905): `UserContext.unmet_prerequisites_by_ku` leaves a mastered Ku out, and the blocked set, `is_blocked` and each reader of the three follow it ([§ Row 4, measured](#row-4-measured-2026-12-22-1900), "Blocked leaves out mastered knowledge"). |
 | 2026-12-23 | To "Should opening an Analytics view save a report file?": "As per your recommendation." A page view writes nothing; a report is saved when the learner asks for one. Built between rows 6 and 7 (#1911): the view door reads and saves nothing ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "An Analytics page view writes no report file"). Not ruled: the door by which a learner asks, the three milestone handlers' files, the files already on disk. |
 | 2026-12-23 | To "what should 'in the period' mean on the Analytics page": ""in the period" would show someting that has started and does not have an end date ie it is "ongoing." For example, for something ongoing the start date is relevant, the end date isn't. "in the period" doesn't show something something that is undated. ie doesn't have any meaning for somethign undated." Built between rows 6 and 7 (#1912): a thing is in a period when its life overlaps it, one rule in `core/services/analytics/period.py` ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "What 'in the period' means on the Analytics page"). His words settle the ongoing thing and the undated thing; what the entry lists as the arc's readings (a thing with an end date, a finished thing, in play, the made-day start, carried forward past its end date) are his to reverse. On a choice's "Reviewed": a review is attention paid on a date, with notes kept as a log on the choice. `Choice` holds no such log, so the "Reviewed" figure is removed and waits for one. |
+| 2026-12-23 | To "one meaning of mastered: mastered = holds a MASTERED edge, in progress = holds an IN_PROGRESS edge, at both depths; a small PR of its own after row 7" (the fifteenth question put to him in this arc): "Go with your recommendation for Q15". Mastered is holding a `MASTERED` edge and in progress is holding an `IN_PROGRESS` edge, at both depths; the score stays on the rich context as its own fact. Row 7 measured the two readings the builds hold today ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)) and changes neither: the one meaning is built in a PR of its own after row 7, and `recently_mastered_uids` follows it with no edit. |
 
 ### Three readings of his answers, confirmed
 
@@ -150,9 +151,9 @@ finds a meaning cannot be built as written stops and asks.
 | `resolved_choice_uids` | 2 | 6 | the user's choices that have been decided |
 | `decisions_aligned_with_principles` | 3 | 6 | the count of the user's choices that one of their principles informs |
 | `decisions_against_principles` | 2 | 6b | the count of the user's choices marked as dishonouring one of their principles |
-| `recently_mastered_uids` | 2 | 7 | knowledge mastered inside the context's window |
-| `completed_path_uids` | 1 | 7 | learning paths whose enrollment is marked completed |
-| `current_learning_path_uid` | 8 | 7 | the enrolled, uncompleted path holding the step most recently put in progress; with none, the most recently enrolled |
+| `recently_mastered_uids` | 2 | 7 | the Kus of `mastered_knowledge_uids` whose mastery is dated at or after the start of the context's window (rich depth: the standard build has no window and leaves it empty) |
+| `completed_path_uids` | 1 | 7 | the learning paths the user is enrolled in whose enrollment is marked completed |
+| `current_learning_path_uid` | 8 | 7 | among the paths the user is enrolled in and has not completed: the one holding the step most recently put in progress and still held (a held step in no such path is passed over for the next; a step two such paths hold names the more recently enrolled; ties in uid order); with no held step in any of them, the most recently enrolled; with no such path, none. Owning a path is not enrolling in it |
 | `current_task_focus` | 4 | 8 | a task the user marks as their focus, one at a time, cleared when it is completed |
 | `primary_goal_focus` | 9 | 8 | a goal the user marks as primary, one at a time |
 
@@ -234,7 +235,7 @@ Each is marked `# STAGED:` too, naming
 | 5 | Goals and tasks | `goal_deadlines` and `at_risk_goals` are written at both depths, `this_week_task_uids` at both, `task_priorities` at the rich depth. One rule says whether a goal is behind its pace and whether it is at risk (`core/models/goal/pace.py`); its readers are the populator, `Goal.is_on_track()` and `Goal.expected_progress_percentage()`, the "Behind schedule" line of `_PredictiveMixin._identify_risk_factors` (the list `assess_goal_risk` and `predict_goal_success` answer with), the "Slow progress rate" line of `GoalsProgressService.identify_risk_factors` (the completion forecast's list), and `predict_future_state` through the field. The "right now" card offers, of the tasks due today, the open ones, highest priority first, then three. `this_week_task_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). [§ Row 5, measured](#row-5-measured-2026-12-23-1906). | nothing | done #1906 |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. [§ Row 6, measured](#row-6-measured-2026-12-23-1908). | nothing | done #1908 |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
-| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). | nothing | open |
+| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). `completed_path_uids` and `current_learning_path_uid` are written at both depths from one row per enrollment and the held steps, by one rule (`core/models/pathways/enrollment.py`); `recently_mastered_uids` at the rich depth, from the mastered set and the dates the context already holds ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)). | nothing | done #1913 |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
 | 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 4a, 4b, 6b | open |
 
@@ -2079,6 +2080,122 @@ line of the new rule. Every decided choice in the first seeds was decided in the
 "decided" and "decided in the period" were the same set, and the line that tells them apart
 could be deleted with every test green. Mutate each line of a new rule once, and where a
 mutation fails nothing, the seed set is missing the thing only that line counts.
+
+## Row 7, measured (2026-12-23, #1913)
+
+`main` was at `e05616b33`.
+
+- **The type probe, for the three at once:** 11 errors in six files, each a production read:
+  `completed_path_uids` once (the profile-hub stats), `recently_mastered_uids` twice (the
+  life-path momentum), `current_learning_path_uid` eight times (the context dashboard, the
+  adaptive path, Askesis' retriever, its suggested actions and its state summary). No write in
+  production and no test named any of the three. A control, `enrolled_path_uids` stripped beside
+  them, showed 13 lines of its own.
+- **The class holds 147 fields.** The `# STAGED:` marks cover the same 47. None of the comments
+  row 0 marked "Nothing writes" remains.
+- **The rule and the carrier, per field.**
+
+  | Field | Rule | Carrier | Depth |
+  |---|---|---|---|
+  | `completed_path_uids` | every enrollment whose status is `completed` (`enrollment_completed`); a missing status reads as active | one small row per enrollment (`EnrollmentRow`: the path, the edge's status, `enrolled_at`), a key beside `enrolled_path_uids` in each build's read of the enrollments, read by `populate_path_standing` | both |
+  | `current_learning_path_uid` | `current_learning_path`, below | the same rows, and two keys on the row of the held-steps read (`fetch_current_path_steps`: `started_at`, and the uids of the paths holding the step), which both builds already ran | both |
+  | `recently_mastered_uids` | the members of `mastered_knowledge_uids`, as the context holds it, whose `mastery_timestamps` entry is at or after the instant the rich build's window opens | no statement change: `populate_recently_mastered` reads two fields the rich build already writes | rich |
+
+  The two rules about an enrollment are `core/models/pathways/enrollment.py`'s, beside the
+  LearningPath model. The rich statement also matches a path the user owns; only an
+  `ENROLLED_IN` edge has a row, so an owned path is never completed and never current.
+- **The current path, line by line.** Among the paths the learner is enrolled in and has not
+  completed: (a) the one holding the step most recently put in progress and still held (the
+  `IN_PROGRESS` edge's `started_at`); (b) a held step that
+  no such path holds (a step in no path, in a path the learner is not enrolled in, or in a
+  completed one) is passed over for the next most recent; (c) a step two such paths hold names
+  the more recently enrolled of the two (`ENROLLED_IN.enrolled_at`, the first enrollment's
+  stamp); (d) steps started at one instant are taken in uid order, and so are paths enrolled at
+  one instant; (e) with no held step in any such path, the most recently enrolled; (f) with no
+  such path, none. A stamp that is absent or unreadable is the earliest. When the held-steps
+  read fails the context holds no step in progress, and the current path follows what the
+  context holds: the most recently enrolled.
+- **"The context's window", and when a Ku was mastered.** The window is the rich build's own
+  (`build_rich(window=...)`, 30 days unless asked otherwise), and only its start is read, as
+  `populate_ku_window_entities` reads it for the Kus "mastered in window". The standard build
+  has no window, so it writes no `recently_mastered_uids`. A `MASTERED` edge carries its date
+  under one of three names by writer: `mastered_at` (the Ku page's Understood button, the
+  report pipeline's writer), `achieved_at` (`UserProgressBackend.record_mastery`, which no code calls), and only `last_practiced`
+  on an edge the pathways progress door writes (`UserBackend.record_knowledge_mastery`). The
+  field reads `mastered_at`, the one the context already holds as `mastery_timestamps`. A
+  mastery the pathways progress door wrote is in the rich mastered set and never recently
+  mastered; no page calls that door.
+- **Two readings of "mastered", measured, and ruled.** On one seeded learner with eight
+  `MASTERED` Ku edges and four `IN_PROGRESS` ones: the standard build's
+  `mastered_knowledge_uids` holds 8 (every `MASTERED` edge, whatever its score) and the rich
+  build's holds 5 (a score of 0.8 or more, over both kinds of edge). Four Kus scored 0.4 to 0.7
+  are in the standard set and not the rich one; one Ku holding only an `IN_PROGRESS` edge at
+  `progress` 0.9 is in the rich set and not the standard one. At standard depth those four are
+  in the mastered set and the in-progress set at once. `is_blocked` is false at standard depth
+  and true at rich, where the learner is blocked by a Ku they marked Understood. The profile
+  hub's `knowledge_mastered` reads 8 or 5 by the depth it is given. A learner whose path was
+  completed by Understood clicks has an empty rich mastered set. **A Ku marked Understood on
+  its page (score 0.7) is therefore never recently mastered today.** Mike ruled the one
+  meaning on 2026-12-23 ([§ The rulings](#the-rulings)); it is built in a PR of its own after
+  this row, and `recently_mastered_uids` follows it with no edit, because it reads the set and
+  not the scores (a unit test gives the populator a set that disagrees with the scores).
+- **A path can be completed by status while not every step is mastered** (measured: a path of
+  two steps, one teaching one Ku and one teaching none; the learner marks the Ku Understood, the
+  recount writes `completed`, and the step that teaches no Ku is still held in progress).
+  `completed_path_uids` holds that path, as ruled. The two meanings of a completed path are the
+  open case file [Enrollment Progress Counts Prerequisite Kus](enrollment-progress-counts-prerequisite-kus.md).
+- **Each reader, before and after** (the seeded learners; the doors stamp with the server's
+  clock, so the seed moves each stamp back by a raw write):
+
+  | Door | Depth | Before | After |
+  |---|---|---|---|
+  | `GET /api/context/dashboard` and `GET /api/context/prediction/future-state` (no page or script calls either) | rich | `learning.current_path` `""` | the path's uid; `""` for a learner with no open enrollment |
+  | `GET /api/context/learning/adaptive-path` (no page or script calls it) | rich | `current_path` null | the path's uid |
+  | Askesis, a question classified as hierarchical (FULL tier; measured by calling the retriever, the context formatter and the action generator directly, with no model call) | rich | the retrieved context holds `enrolled_paths` 4 and no `current_path`; no path action is suggested | the retrieved context holds `current_path`, the block the model reads gains the line "Current Path: " and the path's uid, and one `continue_learning_path` action is suggested (the Askesis page renders the answer only) |
+  | Askesis' state summary (`analyze_user_state`, no production caller) | rich | no `current_learning_path` key | the path's uid |
+  | The Insights card "Am I living toward my life path?" (`GET /insights/hub/alignment`) | rich | Momentum 75%, overall 19% | **Momentum 57%, overall 16%** for a learner with two recently mastered Kus and no habit: the learning factor (0.2 a Ku, capped at 1.0) is averaged in only when the set is not empty, so one to three Kus bring a momentum of 0.75 down. The reader's arithmetic is as it was |
+  | The profile hub's stats (`get_profile_hub_data`, which no route reaches) | standard | `paths_completed` 0 | 1; `paths_active` still counts every enrollment, the completed one too (4) |
+
+  No door reads any of the three at standard depth except the profile hub.
+- **The three live users** (a guarded read of the three fields' sources through the driver
+  alone: no service composed, the guard refused no statement). One holds one enrollment, active,
+  173 days old, and two steps in progress: one in that path and a newer one in no path. Their
+  `current_learning_path_uid` goes from None to `lp.mindfulness-101` at both depths (line (b):
+  the newer step is passed over). They see nothing new on any page; an Askesis answer to a
+  hierarchical question is written with one more line of context. No user holds a `MASTERED`
+  edge to a Ku or a completed enrollment, so the other two fields stay empty for all three, and
+  the other two users, who hold no enrollment, see no change at all.
+- **The statements.** `CURRICULUM_QUERY` grew by 432 characters to 10,579 and
+  `CONSOLIDATED_QUERY` by 241 to 10,243; the held-steps read grew by 111 to
+  256. The registry's largest statement is still `tasks_and_goals` (12,327), and
+  the plan-cache guard passes for every statement. No new key returns a node: three scalars a
+  row, a stamp and a list of uids.
+- **The tests.** The rule's table (`tests/unit/models/test_enrollment_standing.py`, 20 tests: each
+  line of the rule, the order rows arrive in, ties, an absent and an unreadable stamp, each shape
+  a stamp is stored in) and both builders over a faked executor
+  (`tests/unit/test_learning_path_and_recent_mastery_fields.py`, 22). Against a graph
+  (`tests/integration/test_learning_path_and_recent_mastery_fields_reach_their_readers.py`, 70):
+  eleven learners seeded at the doors (enroll, a step put in progress, Understood, the pathways
+  progress door, the report pipeline's writer), each at both depths, the two statements' rows
+  compared learner by learner, and every reader in the table above. On `e05616b33` they are
+  red: the rule's file does not import, 16 of 22 fail in the builders' file, 45 of 70 against
+  the graph and 3 of the 10 of the statement equivalence test (the 25 that pass against the
+  graph assert a default this row keeps: no completed path, no current path, nothing at
+  standard depth). 35 one-line changes to the rule, the populator, the builders' calls and the
+  statement text each fail a unit test; 15 to the statements, the row builder and the builders'
+  calls each fail a test against the graph, and so do five changed seeds.
+- **Found and not fixed.** `UserBackend.record_knowledge_mastery` stamps no `mastered_at`, so
+  `mastery_timestamps` and the Kus "mastered in window" miss a mastery from the pathways
+  progress door. The momentum arithmetic above. The profile hub's `paths_active` counts
+  completed enrollments. `get_context_dashboard` echoes its `time_window` and never passes it
+  to the build. The rich statement lists an owned path in `enrolled_path_uids` and the standard
+  one does not. Askesis prints the current path's uid to the model, not its title. The comment
+  on `Interaction.context_learning_path_uid` names a capture nothing performs.
+
+**Lesson:** a tie-break that agrees with the main order in every seed hides the main order. In
+the first seeds the step most recently started was also the first by uid, so the line that
+reads a step's start could return a constant with every test green; one mutation found it, and
+the seeds now name the newest step with the last uid.
 
 ## Left out, on purpose
 

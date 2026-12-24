@@ -160,7 +160,11 @@ _PARTIALS: dict[str, dict[str, Any]] = {
         },
     },
     "curriculum": {
-        "uids": {"enrolled_path_uids": ["lp1"], "active_moc_uids": []},
+        "uids": {
+            "enrolled_path_uids": ["lp1"],
+            "enrollments": [{"uid": "lp1", "status": "completed", "enrolled_at": None}],
+            "active_moc_uids": [],
+        },
         "entities": {"learning_paths": [], "path_steps": []},
         "rich": {"learning_paths": [], "path_steps": []},
     },
@@ -200,6 +204,7 @@ def test_merge_folds_shared_sections_and_takes_owned_ones_whole() -> None:
         "active_task_uids",
         "core_principle_uids",
         "enrolled_path_uids",
+        "enrollments",
         "event_standing",
         "habit_adherence",
         "knowledge_mastery",
@@ -277,6 +282,9 @@ async def test_every_statement_runs_with_the_one_parameter_map() -> None:
     assert fake.params_seen[0]["min_confidence"] == 0.5
     assert result.value["uids"]["active_task_uids"] == ["t1"]
     assert result.value["uids"]["enrolled_path_uids"] == ["lp1"]
+    assert result.value["uids"]["enrollments"] == [
+        {"uid": "lp1", "status": "completed", "enrolled_at": None}
+    ]
     assert result.value["life_path"]["uid"] == "lp.life"
 
 

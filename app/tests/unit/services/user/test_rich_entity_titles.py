@@ -33,7 +33,9 @@ def test_reads_every_collection_the_context_names_titles_in() -> None:
     context.active_path_steps_rich = [
         {"step": PathStep(uid="ps.active", title="Active step"), "graph_context": {}}
     ]
-    context.current_path_steps = [{"uid": "ps.current", "title": "Current step"}]
+    context.current_path_steps = [
+        {"uid": "ps.current", "title": "Current step", "started_at": None, "path_uids": []}
+    ]
     context.mastered_path_steps = [
         {"uid": "ps.done", "title": "Mastered step", "entity_type": "path_step"}
     ]

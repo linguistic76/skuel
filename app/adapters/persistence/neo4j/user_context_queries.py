@@ -75,6 +75,7 @@ from core.models.search_request import REVISION_STATE_TO_DO
 from core.models.type_hints import UserUID
 from core.ports.query_types import (
     CurrentPathStepItem,
+    EnrollmentRow,
     EntryKnowledgeAppliedRow,
     EventStandingRow,
     GoalPaceRow,
@@ -150,6 +151,17 @@ def _event_standing_row(
         "event_date": item["event_date"],
         "status": item["status"],
         "recurrence_pattern": item["recurrence_pattern"],
+    }
+
+
+def _enrollment_row(
+    item: Mapping[str, Any],  # boundary: one projected map from a Neo4j record
+) -> EnrollmentRow:
+    """A consolidated ``enrollments`` item, key by key."""
+    return {
+        "uid": item["uid"],
+        "status": item["status"],
+        "enrolled_at": item["enrolled_at"],
     }
 
 
@@ -274,6 +286,13 @@ _EVENT_STANDING_FIELDS = (
     "status: event.status, "
     "recurrence_pattern: event.recurrence_pattern"
 )
+
+# One enrollment's standing inputs (``EnrollmentRow``) — the path, the status the edge
+# holds and when the learner enrolled, which ``populate_path_standing`` reads into the
+# completed paths and the current one — projected by CURRICULUM_QUERY and
+# CONSOLIDATED_QUERY from this one spelling, each over its own match of the edge.
+_ENROLLMENT_FIELDS_TOKEN = "__ENROLLMENT_FIELDS__"
+_ENROLLMENT_FIELDS = "uid: lp.uid, status: enrolled.status, enrolled_at: enrolled.enrolled_at"
 
 # How a list of choices turned out (``PrincipleChoiceOutcomes``) — composed, never restated.
 _OUTCOME_TALLY_TOKEN = "__OUTCOME_TALLY__"
@@ -860,9 +879,11 @@ MATCH (user:User {uid: $user_uid})
 // ====================================================================
 // LEARNING PATHS - Fetch with BOTH UIDs and rich data
 // ====================================================================
-OPTIONAL MATCH (user)-[:ENROLLED_IN|OWNS]->(lp:LearningPath)
+OPTIONAL MATCH (user)-[enrolled:ENROLLED_IN|OWNS]->(lp:LearningPath)
 WITH user,
      collect(lp.uid) as enrolled_path_uids,
+     // a path the user owns without being enrolled in it has no enrollment row
+     collect(CASE WHEN type(enrolled) = 'ENROLLED_IN' THEN {__ENROLLMENT_FIELDS__} END) as enrollments,
      collect(lp) as all_lp_nodes
 
 // Filter learning paths for rich data (with graph neighborhoods)
@@ -871,7 +892,7 @@ UNWIND CASE WHEN size(all_lp_nodes) > 0 THEN all_lp_nodes ELSE [null] END as lp
 // both ingestion (connections.contains_steps) and the LP step mixin.
 OPTIONAL MATCH (lp)-[r_step:HAS_STEP]->(step:PathStep)
 WHERE lp IS NOT NULL
-WITH user, enrolled_path_uids,
+WITH user, enrolled_path_uids, enrollments,
      // A path with no HAS_STEP edge yields one unmatched row; collect() drops
      // the null the CASE emits for it, so an empty path collects [] and the
      // derived total_steps / progress_percentage below count real steps only.
@@ -886,23 +907,23 @@ WITH user, enrolled_path_uids,
 
 OPTIONAL MATCH (lp)-[:REQUIRES_KNOWLEDGE]->(prereq_ku:Entity)
 WHERE lp IS NOT NULL AND __FAR(prereq_ku)__
-WITH user, enrolled_path_uids,
+WITH user, enrolled_path_uids, enrollments,
      lp, lp_steps,
      collect(DISTINCT CASE WHEN prereq_ku IS NOT NULL THEN {uid: prereq_ku.uid, title: prereq_ku.title} END) as lp_prereqs
 
 OPTIONAL MATCH (lp)-[:ALIGNED_WITH_GOAL]->(lp_goal:Goal)
 WHERE lp IS NOT NULL AND __FAR(lp_goal)__
-WITH user, enrolled_path_uids,
+WITH user, enrolled_path_uids, enrollments,
      lp, lp_steps, lp_prereqs,
      collect(DISTINCT CASE WHEN lp_goal IS NOT NULL THEN {uid: lp_goal.uid, title: lp_goal.title, status: lp_goal.status} END) as lp_goals
 
 OPTIONAL MATCH (lp)-[:EMBODIES_PRINCIPLE]->(lp_principle:Principle)
 WHERE lp IS NOT NULL AND __FAR(lp_principle)__
-WITH user, enrolled_path_uids,
+WITH user, enrolled_path_uids, enrollments,
      lp, lp_steps, lp_prereqs, lp_goals,
      collect(DISTINCT CASE WHEN lp_principle IS NOT NULL THEN {uid: lp_principle.uid, title: lp_principle.title} END) as lp_embodied_principles
 
-WITH user, enrolled_path_uids,
+WITH user, enrolled_path_uids, enrollments,
      collect(CASE WHEN lp IS NOT NULL THEN {
          path: lp {.*, embedding: null},
          graph_context: {
@@ -926,7 +947,7 @@ OPTIONAL MATCH (user)-[:IN_PROGRESS]->(ps:PathStep)
 // Vault-ingested PathSteps carry no status property (NULL) — treat missing
 // status as active; the filter only excludes explicitly terminal states.
 WHERE ps.status IS NULL OR ps.status IN $open_ps_statuses
-WITH user, enrolled_path_uids, paths_rich,
+WITH user, enrolled_path_uids, enrollments, paths_rich,
      collect(ps) as all_ps_nodes
 
 // Filter path steps for rich data (with graph neighborhoods)
@@ -935,7 +956,7 @@ UNWIND CASE WHEN size(all_ps_nodes) > 0 THEN all_ps_nodes ELSE [null] END as ps
 // it is undertaken: met is their MASTERED edge to it, the one completion edge.
 OPTIONAL MATCH (ps)-[:REQUIRES_STEP]->(prereq_step:PathStep)
 WHERE ps IS NOT NULL AND __FAR(prereq_step)__
-WITH user, enrolled_path_uids, paths_rich,
+WITH user, enrolled_path_uids, enrollments, paths_rich,
      ps, collect(DISTINCT CASE WHEN prereq_step IS NOT NULL THEN {uid: prereq_step.uid, title: prereq_step.title, completed: EXISTS { (user)-[:MASTERED]->(prereq_step) }} END) as ps_prereq_steps
 
 // The step's practice for this learner: their own Activities from it. A step names
@@ -944,13 +965,13 @@ WITH user, enrolled_path_uids, paths_rich,
 // learner's OWNS edges, so no other user's Activity can reach the projection.
 OPTIONAL MATCH (user)-[:OWNS]->(ps_habit:Habit)
 WHERE ps IS NOT NULL AND ps_habit.source_path_step_uid = ps.uid
-WITH user, enrolled_path_uids, paths_rich,
+WITH user, enrolled_path_uids, enrollments, paths_rich,
      ps, ps_prereq_steps,
      collect(DISTINCT CASE WHEN ps_habit IS NOT NULL THEN {uid: ps_habit.uid, title: ps_habit.title} END) as ps_habits
 
 OPTIONAL MATCH (user)-[:OWNS]->(ps_task:Task)
 WHERE ps IS NOT NULL AND ps_task.source_path_step_uid = ps.uid
-WITH user, enrolled_path_uids, paths_rich,
+WITH user, enrolled_path_uids, enrollments, paths_rich,
      ps, ps_prereq_steps, ps_habits,
      collect(DISTINCT CASE WHEN ps_task IS NOT NULL THEN {uid: ps_task.uid, title: ps_task.title, status: ps_task.status} END) as ps_tasks
 
@@ -964,13 +985,13 @@ WITH user, enrolled_path_uids, paths_rich,
 // learner holds; a prerequisite or enabled neighbour is other curriculum, and is tied.
 OPTIONAL MATCH (ps)-[ps_ku_r:USES_KU|TRAINS_KU|CONTAINS_KNOWLEDGE|REQUIRES_KNOWLEDGE|ENABLES_KNOWLEDGE]->(ps_ku:Entity)
 WHERE ps IS NOT NULL AND (NOT type(ps_ku_r) IN ['REQUIRES_KNOWLEDGE', 'ENABLES_KNOWLEDGE'] OR __FAR(ps_ku)__)
-WITH user, enrolled_path_uids, paths_rich,
+WITH user, enrolled_path_uids, enrollments, paths_rich,
      ps, ps_prereq_steps, ps_habits, ps_tasks,
      collect(DISTINCT CASE WHEN ps_ku IS NOT NULL THEN {uid: ps_ku.uid, title: ps_ku.title, domain: ps_ku.domain, entity_type: ps_ku.entity_type, rel_type: type(ps_ku_r)} END) as ps_knowledge
 
 OPTIONAL MATCH (lp_parent:LearningPath)-[:HAS_STEP]->(ps)
 WHERE ps IS NOT NULL
-WITH user, enrolled_path_uids, paths_rich,
+WITH user, enrolled_path_uids, enrollments, paths_rich,
      collect(CASE WHEN ps IS NOT NULL THEN {
          step: ps {.*, embedding: null},
          graph_context: {
@@ -991,7 +1012,7 @@ WITH user, enrolled_path_uids, paths_rich,
 // MOCs - Maps of Content (emergent — any Entity with ORGANIZES relationships)
 // ====================================================================
 OPTIONAL MATCH (user)-[:OWNS]->(moc:Entity)-[:ORGANIZES]->(:Entity)
-WITH user, enrolled_path_uids, paths_rich,
+WITH user, enrolled_path_uids, enrollments, paths_rich,
      steps_rich,
      collect(DISTINCT moc.uid) as active_moc_uids,
      collect(DISTINCT CASE WHEN moc IS NOT NULL THEN {uid: moc.uid, updated: moc.updated_at} END) as moc_metadata
@@ -999,6 +1020,7 @@ WITH user, enrolled_path_uids, paths_rich,
 RETURN {
     uids: {
         enrolled_path_uids: enrolled_path_uids,
+        enrollments: enrollments,
         active_moc_uids: [uid IN active_moc_uids WHERE uid IS NOT NULL],
         moc_metadata: [item IN moc_metadata WHERE item.uid IS NOT NULL]
     },
@@ -1011,7 +1033,7 @@ RETURN {
         path_steps: [item IN steps_rich WHERE item.step IS NOT NULL]
     }
 } as result
-"""
+""".replace(_ENROLLMENT_FIELDS_TOKEN, _ENROLLMENT_FIELDS)
 )
 
 # Learner state — the designated life path, the latest activity report and
@@ -1438,13 +1460,14 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      collect(bookmarked_ku.uid) as ku_bookmarked_uids
 
 // Learning Paths - parallel collection
-OPTIONAL MATCH (user)-[:ENROLLED_IN]->(lp:LearningPath)
+OPTIONAL MATCH (user)-[enrolled:ENROLLED_IN]->(lp:LearningPath)
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
-     collect(lp.uid) as enrolled_path_uids
+     collect(lp.uid) as enrolled_path_uids,
+     collect(CASE WHEN lp IS NOT NULL THEN {__ENROLLMENT_FIELDS__} END) as enrollments
 
 // MOCs - emergent identity (any Entity with ORGANIZES relationships)
 OPTIONAL MATCH (user)-[:OWNS]->(moc:Entity)-[:ORGANIZES]->(:Entity)
@@ -1453,7 +1476,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
-     enrolled_path_uids,
+     enrolled_path_uids, enrollments,
      collect(DISTINCT moc.uid) as active_moc_uids,
      collect(DISTINCT CASE WHEN moc IS NOT NULL THEN {uid: moc.uid, updated: moc.updated_at} END) as moc_data
 
@@ -1464,7 +1487,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
-     enrolled_path_uids,
+     enrolled_path_uids, enrollments,
      active_moc_uids, moc_data,
      collect(CASE WHEN date(left(toString(event.event_date), 10)) >= date($today) THEN event.uid END) as upcoming_event_uids,
      collect(CASE WHEN date(left(toString(event.event_date), 10)) = date($today)
@@ -1479,7 +1502,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
-     enrolled_path_uids,
+     enrolled_path_uids, enrollments,
      active_moc_uids, moc_data,
      upcoming_event_uids, today_event_uids, event_standing,
      collect(principle.uid) as core_principle_uids
@@ -1491,7 +1514,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
-     enrolled_path_uids,
+     enrolled_path_uids, enrollments,
      active_moc_uids, moc_data,
      upcoming_event_uids, today_event_uids, event_standing,
      core_principle_uids,
@@ -1507,7 +1530,7 @@ WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, 
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
-     enrolled_path_uids,
+     enrolled_path_uids, enrollments,
      active_moc_uids, moc_data,
      upcoming_event_uids, today_event_uids, event_standing,
      core_principle_uids, pending_choice_uids, resolved_choice_uids,
@@ -1518,7 +1541,7 @@ WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, 
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
-     enrolled_path_uids,
+     enrolled_path_uids, enrollments,
      active_moc_uids, moc_data,
      upcoming_event_uids, today_event_uids, event_standing,
      core_principle_uids, pending_choice_uids, resolved_choice_uids,
@@ -1541,6 +1564,7 @@ RETURN
     ku_marked_as_read_uids,
     ku_bookmarked_uids,
     enrolled_path_uids,
+    enrollments,
     active_moc_uids,
     moc_data,
     upcoming_event_uids,
@@ -1560,6 +1584,7 @@ RETURN
     .replace(_CHOICE_DECIDED_TOKEN, _CHOICE_DECIDED)
     .replace(_HABIT_ADHERENCE_FIELDS_TOKEN, _HABIT_ADHERENCE_FIELDS)
     .replace(_EVENT_STANDING_FIELDS_TOKEN, _EVENT_STANDING_FIELDS)
+    .replace(_ENROLLMENT_FIELDS_TOKEN, _ENROLLMENT_FIELDS)
 )
 
 
@@ -1589,6 +1614,7 @@ def empty_context_data() -> dict[str, Any]:
         "knowledge": {
             "mastered_uids": set(),
             "enrolled_path_uids": [],
+            "enrollments": [],
             "knowledge_mastery": {},
             "ku_view_counts": {},
             "recently_viewed_ku_uids": [],
@@ -1848,10 +1874,16 @@ class UserContextQueryExecutor:
     async def fetch_current_path_steps(
         self, user_uid: UserUID
     ) -> Result[list[CurrentPathStepItem]]:
-        """Fetch path steps the user is actively studying (IN_PROGRESS relationship)."""
+        """The path steps the user holds in progress, by title.
+
+        Each row carries when the step was put in progress and the uids of the learning
+        paths holding it, which ``current_learning_path`` reads against the user's
+        enrollments.
+        """
         query = """
-        MATCH (user:User {uid: $user_uid})-[:IN_PROGRESS]->(ps:Entity:PathStep)
-        RETURN ps.uid as uid, ps.title as title
+        MATCH (user:User {uid: $user_uid})-[held:IN_PROGRESS]->(ps:Entity:PathStep)
+        RETURN ps.uid as uid, ps.title as title, held.started_at as started_at,
+               [(lp:LearningPath)-[:HAS_STEP]->(ps) | lp.uid] as path_uids
         ORDER BY ps.title
         """
         result = await self.executor.execute_query(query, {"user_uid": user_uid})
@@ -1860,7 +1892,12 @@ class UserContextQueryExecutor:
         records = result.value or []
         return Result.ok(
             [
-                CurrentPathStepItem(uid=str(r["uid"]), title=str(r.get("title", "Untitled")))
+                CurrentPathStepItem(
+                    uid=str(r["uid"]),
+                    title=str(r.get("title", "Untitled")),
+                    started_at=r["started_at"],
+                    path_uids=[str(uid) for uid in r["path_uids"]],
+                )
                 for r in records
             ]
         )
@@ -2040,6 +2077,9 @@ class UserContextQueryExecutor:
                     },
                     "enrolled_path_uids": [
                         uid for uid in (record["enrolled_path_uids"] or []) if uid
+                    ],
+                    "enrollments": [
+                        _enrollment_row(item) for item in (record["enrollments"] or [])
                     ],
                     "knowledge_mastery": {
                         item["uid"]: item["score"]

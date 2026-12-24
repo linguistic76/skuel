@@ -306,6 +306,7 @@ async def test_the_merged_map_has_the_shape_the_populator_reads(
         "completed_task_uids",
         "core_principle_uids",
         "enrolled_path_uids",
+        "enrollments",
         "event_standing",
         "goal_progress",
         "habit_adherence",
@@ -601,6 +602,8 @@ async def test_every_section_reads_what_the_one_statement_read(
     )
     # curriculum
     assert uids["enrolled_path_uids"] == ["lp.eq.path"]
+    # the enrollment as the edge holds it: no status and no stamp here
+    assert uids["enrollments"] == [{"uid": "lp.eq.path", "status": None, "enrolled_at": None}]
     paths = _by_uid(mega["entities"]["learning_paths"])
     assert sorted(paths) == ["lp.eq.path"]  # the life path is designated, not enrolled
     assert _canon(paths["lp.eq.path"]) == _canon(
@@ -733,6 +736,11 @@ async def test_the_rich_context_carries_every_section(
     assert context.ku_marked_as_read_uids == {"ku.eq.a"}
     assert context.ku_bookmarked_uids == {"ku.eq.b"}
     assert context.enrolled_path_uids == ["lp.eq.path"]
+    # the one enrollment holds the one step in progress, and is not completed
+    assert context.completed_path_uids == set()
+    assert context.current_learning_path_uid == "lp.eq.path"
+    # Ku A was mastered at noon yesterday, inside the window
+    assert context.recently_mastered_uids == {"ku.eq.a"}
     assert sorted(context.upcoming_event_uids) == ["event.eq.next", "event.eq.today"]
     # none repeats, none is completed, and the past one is sixty days back
     assert context.recurring_event_uids == []

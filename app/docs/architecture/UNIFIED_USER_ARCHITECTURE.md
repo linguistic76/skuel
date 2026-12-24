@@ -294,7 +294,8 @@ class UserContextQueryExecutor:
         (RICH_CONTEXT_STATEMENTS), merged into one map."""
 
     async def fetch_current_path_steps(self, user_uid) -> Result[list[CurrentPathStepItem]]:
-        """Path steps the user is actively studying (IN_PROGRESS)."""
+        """Path steps the user is actively studying (IN_PROGRESS), each with when it was
+        put in progress and the learning paths holding it."""
 
     async def execute_consolidated_query(self, user_uid) -> Result[dict]:
         """Optimised standard context (UIDs only)."""

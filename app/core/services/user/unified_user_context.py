@@ -277,8 +277,12 @@ class UserContext:
     # =========================================================================
     # KNOWLEDGE & LEARNING PATH AWARENESS
     # =========================================================================
+    # The enrolled, uncompleted path holding the step most recently put in progress;
+    # with none, the most recently enrolled; None with no such path
+    # (core.models.pathways.enrollment.current_learning_path). Written at both depths.
     current_learning_path_uid: str | None = None
     enrolled_path_uids: list[str] = field(default_factory=list)
+    # The enrolled paths whose enrollment is marked completed. Written at both depths.
     completed_path_uids: set[str] = field(default_factory=set)
 
     # Life Path - THE ONE ultimate learning path (converges all learning)
@@ -332,7 +336,9 @@ class UserContext:
     ku_marked_as_read_uids: set[str] = field(default_factory=set)  # KUs marked as read
     ku_bookmarked_uids: set[str] = field(default_factory=set)  # Bookmarked KUs
 
-    # Recently mastered KU UIDs (for momentum). Nothing writes it.
+    # The Kus of ``mastered_knowledge_uids`` whose mastery is dated inside the rich
+    # build's window (for momentum). Written by the rich build; the standard build,
+    # which has no window, leaves it empty.
     recently_mastered_uids: set[str] = field(default_factory=set)
 
     # Learning velocity.
