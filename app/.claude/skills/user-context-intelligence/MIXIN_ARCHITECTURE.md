@@ -142,6 +142,11 @@ cancelled, completed or already over; pending choices it informs; active princip
   `alignment_level="undefined"`.
 - With one, `alignment_level` is `flourishing`, `aligned`, `exploring` or `drifting`.
 - With one, it always reaches a strict accessor, so it needs a rich context.
+- Its Momentum is the average of a habit-streak factor, a workload factor and an at-risk-habit
+  factor, or the average of those with the learning factor (0.2 for each Ku of
+  `recently_mastered_uids`, capped at 1.0) when that is the larger: mastering knowledge never
+  lowers it. The factors:
+  [USER_CONTEXT_INTELLIGENCE.md § Method 7's Momentum](/docs/intelligence/USER_CONTEXT_INTELLIGENCE.md#method-7s-momentum).
 
 This is not the substance figure `/lifepath/alignment` bands its steps by: that page's
 step-level half (`lifepath_ui.py`), `analytics_summary_api.py` and the progress report call

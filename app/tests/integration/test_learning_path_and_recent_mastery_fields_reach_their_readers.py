@@ -666,25 +666,28 @@ async def test_askesis_reads_the_current_path(env: Env) -> None:
 
 
 async def test_the_life_path_card_reads_the_recently_mastered(env: Env) -> None:
-    """main has no habit and no task: momentum is the workload factor (0.75) averaged
-    with the learning factor, 0.2 for each recently mastered Ku. The factor is in the
-    average only when the learner has one."""
+    """main has no habit and no task: the other factors are the workload factor alone,
+    0.75. The learning factor is 0.2 for each recently mastered Ku, and is averaged in
+    only when it is at or above that 0.75."""
     context = await _rich(env, "main")
     assert len(context.recently_mastered_uids) == 4
     hub = env.services.context_intelligence.create(context)
     alignment = await hub.calculate_life_path_alignment()
     assert alignment.is_ok, alignment
+    # four Kus are 0.8, above 0.75: averaged in
     assert alignment.value.momentum_score == pytest.approx((0.75 + 4 * 0.2) / 2)
 
     card = await (await _fresh(env, "main")).get("/insights/hub/alignment")
     assert card.status_code == 200, card.text[:300]
     assert re.search(r"Momentum\s*(<[^>]+>\s*)*78%", card.text), card.text[:1500]
 
-    # a week's window holds three of the four: (0.75 + 0.6) / 2
-    week = env.services.context_intelligence.create(await _rich(env, "main", "7d"))
+    # a week's window holds three of the four: 0.6 is under 0.75 and is left out
+    week_context = await _rich(env, "main", "7d")
+    assert len(week_context.recently_mastered_uids) == 3
+    week = env.services.context_intelligence.create(week_context)
     week_alignment = await week.calculate_life_path_alignment()
     assert week_alignment.is_ok, week_alignment
-    assert week_alignment.value.momentum_score == pytest.approx((0.75 + 3 * 0.2) / 2)
+    assert week_alignment.value.momentum_score == pytest.approx(0.75)
 
 
 async def test_the_profile_hub_counts_the_completed_paths(env: Env) -> None:

@@ -251,11 +251,22 @@ class LifePathIntelligenceMixin(IntelligenceMixinBase):
         """
         Calculate momentum score (0.0-1.0).
 
-        Based on recent activity trend toward life path.
-        """
-        momentum_factors = []
+        Four factors, each 0.0-1.0:
 
-        # Factor 1: Streak health (habits being maintained)
+        - **Habits:** the share of the active habits on a streak of 3 or more. Only a
+          learner with an active habit has it.
+        - **Workload:** 0.75 with no load down to 0.25 at capacity. Every learner has it.
+        - **At risk:** 1.0 less 0.2 for each habit needing reinforcement, never below 0.
+          Only a learner with such a habit has it.
+        - **Learning:** 0.2 for each recently mastered Ku, capped at 1.0.
+
+        The score is the average of the first three, or the average of all four when
+        that is the larger. So the learning factor counts when it is at or above the
+        average of the others and is left out otherwise: mastering knowledge never
+        lowers the score.
+        """
+        # Habits: streak health
+        streak_ratio: float | None = None
         if self.context.active_habit_uids:
             maintained_habits = len(
                 [
@@ -265,25 +276,31 @@ class LifePathIntelligenceMixin(IntelligenceMixinBase):
                 ]
             )
             streak_ratio = maintained_habits / len(self.context.active_habit_uids)
-            momentum_factors.append(streak_ratio)
 
-        # Factor 2: Recent task completion (estimate from workload)
-        # Lower workload = more tasks completed recently
+        # Workload: a lower load reads as more recently completed (0.25-0.75)
         workload_inverse = 1.0 - min(1.0, self.context.current_workload_score)
-        momentum_factors.append(workload_inverse * 0.5 + 0.25)  # Normalize to 0.25-0.75
+        workload_factor = workload_inverse * 0.5 + 0.25
 
-        # Factor 3: Learning progress (new knowledge being acquired)
-        if self.context.recently_mastered_uids:
-            learning_momentum = min(1.0, len(self.context.recently_mastered_uids) * 0.2)
-            momentum_factors.append(learning_momentum)
+        # Learning: new knowledge being acquired
+        learning_momentum = min(1.0, len(self.context.recently_mastered_uids) * 0.2)
 
-        # Factor 4: At-risk habits (negative indicator)
+        # At risk: a negative indicator
+        at_risk_penalty: float | None = None
         at_risk_habits = self.context.get_habits_needing_reinforcement()
         if at_risk_habits:
             at_risk_penalty = max(0.0, 1.0 - len(at_risk_habits) * 0.2)
-            momentum_factors.append(at_risk_penalty)
 
-        return sum(momentum_factors) / len(momentum_factors) if momentum_factors else 0.5
+        others = [
+            factor
+            for factor in (streak_ratio, workload_factor, at_risk_penalty)
+            if factor is not None
+        ]
+        with_learning = [
+            factor
+            for factor in (streak_ratio, workload_factor, learning_momentum, at_risk_penalty)
+            if factor is not None
+        ]
+        return max(sum(others) / len(others), sum(with_learning) / len(with_learning))
 
     def _determine_alignment_level(self, score: float) -> str:
         """Determine alignment level from score."""

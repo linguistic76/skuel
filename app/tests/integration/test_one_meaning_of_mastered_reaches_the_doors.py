@@ -25,6 +25,9 @@ and the goal create door.
              goal requiring ``r04``, ``p09`` and ``goal-only``
     empty    nothing
 
+A fifth learner, ``momentum``, signs in inside the one test that reads the Insights card
+"Am I living toward my life path?" before and after each of five Understood clicks.
+
 The readers are the two contexts, the Insights cards "What should I learn next?" and
 "What unlocks the most?", the daily plan's learning slot, the adaptive path door, the
 grounding line Askesis opens with, the learning gaps behind a goal, the Ku substance
@@ -35,8 +38,10 @@ The app runs bootstrapped over its own graph (``tests/integration/_activity_link
 
 from __future__ import annotations
 
+import asyncio
 import re
 from contextlib import AsyncExitStack
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -62,6 +67,8 @@ MARKS = {name: f"zzzomm{name}" for name in USERS}
 UIDS = {name: seed_user_uid(MARKS[name]) for name in USERS}
 # Every curriculum uid carries clicks' mark: clicks' client removes them on exit.
 CUR = MARKS["clicks"]
+# The pause after which a published event's invalidation drops the cached context.
+INVALIDATOR_PAUSE_SECONDS = 0.1
 
 
 def ku(name: str) -> str:
@@ -516,3 +523,63 @@ async def test_the_substance_result_says_where_the_learner_stands(
 
     assert substance.is_ok, substance
     assert substance.value["mastery_level"] == level
+
+
+# --------------------------------------------------------------------------------------
+# the readers: Momentum on the life-path card, click by click
+# --------------------------------------------------------------------------------------
+
+
+def _card_percent(card: str, label: str) -> int:
+    """The percentage the alignment card prints beside ``label``."""
+    found = re.search(rf"{label} (\d+)%", card)
+    assert found, card[:600]
+    return int(found.group(1))
+
+
+async def test_marking_knowledge_understood_never_lowers_the_cards_momentum(
+    skuel_app: FastHTMLApp, env: Env
+) -> None:
+    """A learner with no habit, task or event has a workload factor of 0.75 and no other:
+    Momentum 75%. One Understood Ku is a learning factor of 0.2, two 0.4, three 0.6: each is
+    under 0.75 and is left out. Four are 0.8: (0.75 + 0.8) / 2 = 0.775. Five are 1.0:
+    0.875.
+
+    The life path is ``m``, whose Kus this learner never touches, so knowledge, activity
+    and goals score 0 and principles the neutral 0.5: the whole is 0.5 * 0.15 + 0.15 of
+    Momentum, 0.1875 until the fourth click, then 0.19125 and 0.20625.
+
+    The card reads the cached context, which a click drops after the invalidator's pause:
+    each read waits that out and checks the context it is about to read holds the click.
+    """
+    mark = "zzzommmomentum"
+    user = seed_user_uid(mark)
+    clicked = ["c1k", "c2k", "r04", "r095", "goal-only"]
+    momentum = [75, 75, 75, 75, 78, 88]
+    overall = [19, 19, 19, 19, 19, 21]
+
+    async with signed_in_client(skuel_app, user, mark) as client:
+        designated = await client.post("/api/lifepath/designate", json={"life_path_uid": lp("m")})
+        assert designated.status_code == 200, designated.text[:300]
+
+        async def card(clicks: int) -> tuple[int, int]:
+            await env.services.event_bus.wait_for_pending_tasks(timeout_seconds=30)
+            await asyncio.sleep(INVALIDATOR_PAUSE_SECONDS * 5)
+            cached = await env.services.user.get_rich_unified_context(user)
+            assert cached.is_ok, cached
+            assert _named(cached.value.recently_mastered_uids) == set(clicked[:clicks])
+            text = await _page_text(client, "/insights/hub/alignment")
+            found = re.search(r"life path\? (\d+)%", text)
+            assert found, text[:600]
+            return _card_percent(text, "Momentum"), int(found.group(1))
+
+        read = [await card(0)]
+        for clicks, name in enumerate(clicked, start=1):
+            marked = await client.post(f"/api/ku/{ku(name)}/mark-understood")
+            assert marked.status_code == 200, (name, marked.text[:300])
+            read.append(await card(clicks))
+
+    assert [m for m, _ in read] == momentum, read
+    assert [o for _, o in read] == overall, read
+    for before, after in pairwise(read):
+        assert after[0] >= before[0], read

@@ -1,7 +1,7 @@
 ---
 title: LifePath Domain
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-24
 status: current
 category: domains
 tags: [lifepath, destination-domain, domain]
@@ -162,6 +162,12 @@ The per-instance substance weights come from
 `core/services/knowledge/user_substance.py` and are not restated in Cypher —
 they were, and that copy drifted into reading habits over `APPLIES_KNOWLEDGE`,
 an edge no habit writer emits.
+
+**Not the Insights card's Momentum.** The card "Am I living toward my life path?" is hub
+method 7, which scores the same five names from the user context by its own arithmetic. Its
+Momentum reads habit streaks, the workload score, habits at risk and recently mastered
+knowledge, not new commitments:
+[USER_CONTEXT_INTELLIGENCE.md § Method 7's Momentum](../intelligence/USER_CONTEXT_INTELLIGENCE.md#method-7s-momentum).
 
 **Habits reach knowledge over `REINFORCES_KNOWLEDGE`** (writer:
 `HabitsCoreService`); tasks over `APPLIES_KNOWLEDGE`. The two are told apart by
