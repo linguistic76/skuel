@@ -10,6 +10,9 @@ overlaps it (``core/services/analytics/period.py`` states the rule). Three learn
               day its row names
     pending   one choice, never decided
     many      101 of each type (1,001 principles), every one in the week
+    reviewer  eight choices made before both weeks, reviewed at the review door at
+              the minute each row of ``REVIEWED`` names
+    after     one choice, decided last week and reviewed this week
 
 Every read is made on Wednesday 6 January 2027 at noon in ``America/Vancouver``, with
 the clock held there: "This week" is Monday 4 to Sunday 10 January and "Last week" is
@@ -22,9 +25,10 @@ environment names. The app runs bootstrapped over its own graph
 
 from __future__ import annotations
 
+import json
 import re
 from contextlib import AsyncExitStack
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
@@ -69,7 +73,7 @@ EVERYTHING = {
     "principles": "get_user_principles",
 }
 
-USERS = ["life", "pending", "many"]
+USERS = ["life", "pending", "many", "reviewer", "after"]
 MARKS = {name: f"zzzaitp{name}" for name in USERS}
 UIDS = {name: seed_user_uid(MARKS[name]) for name in USERS}
 
@@ -254,6 +258,36 @@ LIFE: list[Seed] = [
     ("principles", "adopted_later", EARLIER, {}, [("stored", "adopted_date", _iso(LATER))]),
 ]
 
+SUNDAY_BEFORE = date(2027, 1, 3)  # the last day of last week
+MONDAY = date(2027, 1, 4)  # the first day of this week
+LAST_MONDAY = date(2026, 12, 28)  # the first day of last week
+SUNDAY_BEFORE_THAT = date(2026, 12, 27)  # the day before last week
+
+
+def _minute(day: date, hour: int, minute: int) -> datetime:
+    """A minute of ``day`` on the zone's clock."""
+    return datetime.combine(day, time(hour, minute), tzinfo=ZONE)
+
+
+# The reviewer's choices: each made before both weeks and never decided, so each is in
+# both weeks but the archived one, which is in neither. Beside each, the minutes it is
+# reviewed at, and the weeks it then counts as reviewed in.
+#
+#   name                  reviewed at                           this week   last week
+REVIEWED: dict[str, list[datetime]] = {
+    "twice": [_minute(TUESDAY, 9, 0), _minute(TUESDAY, 15, 0)],  # once        -
+    "before_both": [_minute(EARLIER + DAY, 12, 0)],  #               -           -
+    "sunday_2330": [_minute(SUNDAY_BEFORE, 23, 30)],  #              -           once
+    "monday_0030": [_minute(MONDAY, 0, 30)],  #                      once        -
+    "last_monday_0030": [_minute(LAST_MONDAY, 0, 30)],  #            -           once
+    "sunday_before_2330": [_minute(SUNDAY_BEFORE_THAT, 23, 30)],  #  -           -
+    "never": [],  #                                                  -           -
+    "archived": [_minute(TUESDAY, 12, 0)],  #                        once        -
+}
+REVIEWED_THIS_WEEK = 3  # twice, monday_0030, archived
+REVIEWED_LAST_WEEK = 2  # sunday_2330, last_monday_0030
+REVIEWER_TOTAL = 7  # all but the archived one, in either week
+
 # The status each moved thing must hold when the reads start.
 MOVED: dict[tuple[str, str], str] = {
     (segment, name): (act[2] if act[0] != "pause_goal" else "paused")
@@ -286,6 +320,19 @@ def _travel(day: date) -> time_machine.travel:
     """The process clock at noon on ``day`` in the zone, handed over as a number: the
     process stays on UTC, as the app's is."""
     return time_machine.travel(datetime.combine(day, time(12), tzinfo=ZONE).timestamp(), tick=False)
+
+
+def _travel_to(moment: datetime) -> time_machine.travel:
+    """The process clock at ``moment``, handed over as a number like ``_travel``'s."""
+    return time_machine.travel(moment.timestamp(), tick=False)
+
+
+async def _review(client: httpx.AsyncClient, user: str, uid: str, moment: datetime) -> None:
+    """One review added at the review door with the clock at ``moment``."""
+    with _travel_to(moment):
+        assert (await client.get(f"/sign-in/{UIDS[user]}")).status_code == 200
+        added = await client.post(f"/api/choices/{uid}/reviews", json={"note": "looked at it"})
+        assert added.status_code == 200, added.text[:300]
 
 
 class Env:
@@ -391,6 +438,33 @@ async def env(skuel_app: FastHTMLApp, in_the_default_zone: None) -> AsyncIterato
                 for name in USERS
             }
             await create(clients["pending"], "choices", f"{MARKS['pending']} never decided")
+            for name in REVIEWED:
+                uids["reviewer", name] = await create(
+                    clients["reviewer"], "choices", f"{MARKS['reviewer']} {name}"
+                )
+            set_aside = await clients["reviewer"].post(
+                f"/api/choices/{uids['reviewer', 'archived']}/status", data={"status": "archived"}
+            )
+            assert set_aside.status_code == 200, set_aside.text[:300]
+            uids["after", "decided_last_week"] = await create(
+                clients["after"],
+                "choices",
+                f"{MARKS['after']} decided last week",
+                options=[{"title": "one"}, {"title": "two"}],
+            )
+        with _travel(LAST_WEEK):
+            decided_uid = uids["after", "decided_last_week"]
+            assert (await clients["after"].get(f"/sign-in/{UIDS['after']}")).status_code == 200
+            options = (await services.choices.get_choice(decided_uid)).value.options
+            decided = await clients["after"].post(
+                f"/api/choices/{decided_uid}/decide", json={"selected_option_uid": options[0].uid}
+            )
+            assert decided.status_code == 200, decided.text[:300]
+        await _review(clients["after"], "after", decided_uid, _minute(TUESDAY, 12, 0))
+        for moment, name in sorted(
+            (moment, name) for name, moments in REVIEWED.items() for moment in moments
+        ):
+            await _review(clients["reviewer"], "reviewer", uids["reviewer", name], moment)
         for made in sorted({seed[2] for seed in LIFE}):
             with _travel(made):
                 assert (await clients["life"].get(f"/sign-in/{UIDS['life']}")).status_code == 200
@@ -464,7 +538,7 @@ async def _report_lines(env: Env, user: str, segment: str, period: str) -> dict[
 
 async def test_the_premise_the_clock_and_each_thing_s_status(env: Env) -> None:
     assert today_in(current_zone()) == WEDNESDAY
-    assert len(env.uids) == len(LIFE)
+    assert len(env.uids) == len(LIFE) + len(REVIEWED) + 1
     for (segment, name), word in MOVED.items():
         assert await _stored(env.services, env.uids[segment, name], "status") == word, (
             segment,
@@ -609,9 +683,15 @@ async def test_principles_are_in_from_the_day_they_were_made(env: Env) -> None:
 async def test_choices_are_in_from_the_day_they_were_made(env: Env) -> None:
     """This week: made_earlier, the one with a deadline, and the two decided on Tuesday.
     The choice decided last week is not here; the archived one is in no period."""
-    assert await _tiles(env, "life", "choices", THIS_WEEK) == {"Total Choices": "4"}
+    assert await _tiles(env, "life", "choices", THIS_WEEK) == {
+        "Total Choices": "4",
+        "Reviewed": "0",
+    }
     # last week the two decided on Tuesday were still open, and one more was decided
-    assert await _tiles(env, "life", "choices", THE_WEEK_BEFORE) == {"Total Choices": "5"}
+    assert await _tiles(env, "life", "choices", THE_WEEK_BEFORE) == {
+        "Total Choices": "5",
+        "Reviewed": "0",
+    }
 
 
 async def test_decision_quality_is_over_the_choices_decided_in_the_period(env: Env) -> None:
@@ -629,14 +709,78 @@ async def test_decision_quality_is_over_the_choices_decided_in_the_period(env: E
 async def test_with_no_decided_choice_the_figure_shows_no_number(env: Env) -> None:
     report = await _report_lines(env, "pending", "choices", THIS_WEEK)
 
-    assert await _tiles(env, "pending", "choices", THIS_WEEK) == {"Total Choices": "1"}
+    assert await _tiles(env, "pending", "choices", THIS_WEEK) == {
+        "Total Choices": "1",
+        "Reviewed": "0",
+    }
     assert report["Decision Quality Avg"] == NO_FIGURE
     assert report["Decided Count"] == "0"
 
 
-async def test_the_choices_view_holds_no_reviewed_figure(env: Env) -> None:
-    for user in ("life", "pending"):
-        assert "Reviewed" not in await _view(env, user, "choices", THIS_WEEK)
+async def test_the_premise_each_review_is_stored_at_its_minute(env: Env) -> None:
+    """The door stamps the process clock: each stored instant is the minute its row
+    names, and the two Sunday-night ones are already Monday on the UTC calendar."""
+    for name, moments in REVIEWED.items():
+        stored = await _stored(env.services, env.uids["reviewer", name], "reviews")
+        rows = [] if stored == [] else json.loads(stored)
+        assert [datetime.fromisoformat(row["reviewed_at"]).replace(tzinfo=UTC) for row in rows] == [
+            moment.astimezone(UTC) for moment in moments
+        ], name
+    assert _minute(SUNDAY_BEFORE, 23, 30).astimezone(UTC).date() == MONDAY
+    assert _minute(SUNDAY_BEFORE_THAT, 23, 30).astimezone(UTC).date() == LAST_MONDAY
+    assert await _stored(env.services, env.uids["reviewer", "archived"], "status") == "archived"
+
+
+async def test_reviewed_counts_the_choices_holding_a_review_dated_in_the_period(env: Env) -> None:
+    """Derived by hand in ``REVIEWED``'s table. This week: the choice reviewed twice
+    on Tuesday (once), the one reviewed at 00:30 on Monday, and the archived one. Last
+    week: the one reviewed at 23:30 on its Sunday and the one at 00:30 on its Monday.
+    A day is a day on the learner's clock: 23:30 on Sunday is Sunday."""
+    assert await _tiles(env, "reviewer", "choices", THIS_WEEK) == {
+        "Total Choices": str(REVIEWER_TOTAL),
+        "Reviewed": str(REVIEWED_THIS_WEEK),
+    }
+    assert await _tiles(env, "reviewer", "choices", THE_WEEK_BEFORE) == {
+        "Total Choices": str(REVIEWER_TOTAL),
+        "Reviewed": str(REVIEWED_LAST_WEEK),
+    }
+
+
+async def test_reviewed_can_be_more_than_total_choices(env: Env) -> None:
+    """The one choice was decided last week, so it is in last week and not in this
+    one; its review is dated this Tuesday."""
+    assert await _tiles(env, "after", "choices", THIS_WEEK) == {
+        "Total Choices": "0",
+        "Reviewed": "1",
+    }
+    assert await _tiles(env, "after", "choices", THE_WEEK_BEFORE) == {
+        "Total Choices": "1",
+        "Reviewed": "0",
+    }
+
+
+@pytest.mark.parametrize(
+    ("user", "period", "reviewed"),
+    [
+        ("reviewer", THIS_WEEK, REVIEWED_THIS_WEEK),
+        ("reviewer", THE_WEEK_BEFORE, REVIEWED_LAST_WEEK),
+        ("after", THIS_WEEK, 1),
+        ("life", THIS_WEEK, 0),
+    ],
+)
+async def test_the_report_and_its_download_show_the_tile_s_figure(
+    env: Env, user: str, period: str, reviewed: int
+) -> None:
+    tiles = await _tiles(env, user, "choices", period)
+    report = await _report_lines(env, user, "choices", period)
+    download = await env.clients[user].get(
+        f"/ui/analytics/download?analytics_domain=choices&{period}"
+    )
+
+    assert download.status_code == 200, download.text[:300]
+    assert tiles["Reviewed"] == str(reviewed)
+    assert report["Reviewed Count"] == str(reviewed)
+    assert f"- **Reviewed Count**: {reviewed}\n" in download.text
 
 
 # --------------------------------------------------------------------------------------
@@ -712,8 +856,17 @@ async def test_the_weekly_life_summary_answers_the_same_figures(env: Env) -> Non
     assert layer["events"]["total_hours_scheduled"] == 3.5
     assert layer["choices"]["total_choices"] == 4
     assert layer["choices"]["decision_quality_avg"] == 0.65
-    assert "choices_reviewed_count" not in layer["choices"]
+    assert layer["choices"]["reviewed_count"] == 0
     assert layer["principles"]["total_principles"] == 3
+
+
+async def test_the_weekly_life_summary_answers_the_reviewed_figure(env: Env) -> None:
+    answered = await env.clients["reviewer"].get("/api/analytics/weekly-life-summary")
+
+    assert answered.status_code == 200, answered.text[:300]
+    choices = answered.json()["layer_1_activities"]["choices"]
+    assert choices["total_choices"] == REVIEWER_TOTAL
+    assert choices["reviewed_count"] == REVIEWED_THIS_WEEK
 
 
 @pytest.mark.parametrize(

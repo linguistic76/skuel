@@ -50,13 +50,14 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | To row 4a's one recommendation: "Yes build it as recommended." The workload score stays as row 3 left it. The schedule's free minutes are the horizon less the calendar's events, capped at the day's minutes: the score takes no share of them. The summary's "overloaded" alert is deleted. The alert line Askesis hands the model at a score of 1.0 reads "Workload at daily capacity". |
 | 2026-12-22 | To "Should 'blocked' leave out knowledge the learner has already mastered? I recommend yes, as a small PR of its own.": "Go with your recommendation." A learner is blocked by what stands between them and something they are still learning, so a Ku they have mastered is not blocked, whatever its prerequisites. Built between rows 4a and 5 (#1905): `UserContext.unmet_prerequisites_by_ku` leaves a mastered Ku out, and the blocked set, `is_blocked` and each reader of the three follow it ([§ Row 4, measured](#row-4-measured-2026-12-22-1900), "Blocked leaves out mastered knowledge"). |
 | 2026-12-23 | To "Should opening an Analytics view save a report file?": "As per your recommendation." A page view writes nothing; a report is saved when the learner asks for one. Built between rows 6 and 7 (#1911): the view door reads and saves nothing ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "An Analytics page view writes no report file"). The door by which a learner asks, the three milestone handlers' files and the files already on disk were ruled the same day (the row after next). |
-| 2026-12-23 | To "what should 'in the period' mean on the Analytics page": ""in the period" would show someting that has started and does not have an end date ie it is "ongoing." For example, for something ongoing the start date is relevant, the end date isn't. "in the period" doesn't show something something that is undated. ie doesn't have any meaning for somethign undated." Built between rows 6 and 7 (#1912): a thing is in a period when its life overlaps it, one rule in `core/services/analytics/period.py` ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "What 'in the period' means on the Analytics page"). His words settle the ongoing thing and the undated thing; what the entry lists as the arc's readings (a thing with an end date, a finished thing, in play, the made-day start, carried forward past its end date) he confirmed the same day (the next row). On a choice's "Reviewed": a review is attention paid on a date, with notes kept as a log on the choice. `Choice` holds no such log, so the "Reviewed" figure is removed and waits for one. |
+| 2026-12-23 | To "what should 'in the period' mean on the Analytics page": ""in the period" would show someting that has started and does not have an end date ie it is "ongoing." For example, for something ongoing the start date is relevant, the end date isn't. "in the period" doesn't show something something that is undated. ie doesn't have any meaning for somethign undated." Built between rows 6 and 7 (#1912): a thing is in a period when its life overlaps it, one rule in `core/services/analytics/period.py` ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "What 'in the period' means on the Analytics page"). His words settle the ongoing thing and the undated thing; what the entry lists as the arc's readings (a thing with an end date, a finished thing, in play, the made-day start, carried forward past its end date) he confirmed the same day (the next row). On a choice's "Reviewed": a review is attention paid on a date, with notes kept as a log on the choice. `Choice` holds no such log, so the "Reviewed" figure is removed and waits for one. The log and the figure were built in #1921 ([§ The choice review log, measured](#the-choice-review-log-measured-2026-12-24-1921)). |
 | 2026-12-23 | To five recommendations put to him together, the tenth to the fourteenth questions of this arc: "Let's go with your recommendations for Q10 to Q14". In words. A learner asks for a report by downloading it: a "Download .md" link on the Analytics result card answers the report as a file, computed at the request and written nowhere on the server, so "saved" means saved on the learner's own machine or in their vault. The three milestone handlers stop generating and saving until a milestone report has a place its learner can open; the handlers and their subscriptions stay, registered as staged. The report files already on disk are removed: the three folders of old report files (`goals/`, `tasks/`, `habits/`) were deleted from his laptop on his word the same day, and `data/reports/user_admin/` stays. The "in the period" rule stands as built in #1912, each of the arc's readings of his words included, and with them the carried-forward case: a thing past its planned end and still open is in every period from its beginning on. Built between rows 7 and 8 (#1915): [§ Analytics: a report is downloaded, a milestone saves none, measured](#analytics-a-report-is-downloaded-a-milestone-saves-none-measured-2026-12-24-1915). |
 | 2026-12-23 | To "one meaning of mastered: mastered = holds a MASTERED edge, in progress = holds an IN_PROGRESS edge, at both depths; a small PR of its own after row 7" (the fifteenth question put to him in this arc): "Go with your recommendation for Q15". Mastered is holding a `MASTERED` edge and in progress is holding an `IN_PROGRESS` edge, at both depths; the score stays on the rich context as its own fact. Row 7 measured the two readings the builds then held ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)) and changed neither. Built after row 7 (#1914): one definition beside the model, `core/models/pathways/knowledge_standing.py`, read by both builds ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). His words settle mastered and in progress; a Ku holding both edges is mastered and only mastered, and its score on the rich context is its `MASTERED` edge's: the arc's readings, his to reverse. `recently_mastered_uids` follows with no edit. |
 | 2026-12-24 | To six recommendations put to him together, the sixteenth to the twenty-first questions of this arc: "let's go with your recommendations for Q16-Q21". The first of the six, in words: learning counts toward Momentum only when it raises it. The learning factor of the Momentum on the Insights card "Am I living toward my life path?" is averaged in when it is at or above the average of the other factors, and left out otherwise, so mastering knowledge never lowers the number. Built between rows 7 and 8 (#1916): [§ Momentum: mastering knowledge never lowers it, measured](#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916). |
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the sixth of the six recommendations put to him together, in words: a prerequisite is met when the learner has mastered it. Every reader that decides whether a prerequisite is met asks whether the learner holds the `MASTERED` edge to it; the score on an edge says how well and never whether, so a Ku mastered at a low score is met and a Ku studied to a high one is not. Built between rows 7 and 8 (#1917): [§ A prerequisite is met when mastered, measured](#a-prerequisite-is-met-when-mastered-measured-2026-12-24-1917). |
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the fourth of the six recommendations put to him together, in words: the workload score counts what is left of today: the tasks due today or overdue (not every open task), today's events, and the daily habits due today and not yet done; over the same capacity (the day's minutes at fifteen an item), capped at 1.0 as before. This replaces what rows 3 and 4a left the score counting. Built between rows 7 and 8 (#1919): [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919). |
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the second of the six recommendations put to him together, in words: a choice can be marked as going against a principle at any time once the choice exists, on the choice's page, beside the control that records a principle informing it, as a second list ("Went against"). One choice cannot honour and go against the same principle: marking one removes the other. Only the user's own principles can be marked. The fact is the edge `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`. Row 6b (#1920): [§ Row 6b, measured](#row-6b-measured-2026-12-24-1920). |
+| 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the fifth of the six recommendations put to him together, in words: a review is a dated note kept on the choice itself, as a list (no new node type), added from an "Add review" box on the choice's page and shown newest first. The Analytics "Reviewed" tile counts the choices with a review dated in the period. Built between rows 7 and 8 (#1921): [§ The choice review log, measured](#the-choice-review-log-measured-2026-12-24-1921). |
 | 2026-12-24 | To two recommendations put to him together: "let's go with both of your recommendations". The first of the two, in words: a task's knowledge prerequisites are the Kus it requires (`REQUIRES_KNOWLEDGE`). Applying knowledge is how a learner comes to master it, so the Kus a task applies never withhold it from the daily plan. Built between rows 7 and 8 (#1918): [§ A task's prerequisites are what it requires, measured](#a-tasks-prerequisites-are-what-it-requires-measured-2026-12-24-1918). |
 | 2026-12-24 | By the same answer ("let's go with both of your recommendations"), the second of the two, in words: ZPD's "prerequisites met" stays as it is, counted from what the learner has engaged with, because its zone is built from lived engagement on purpose. Only its wording changes, to "prerequisites engaged", when ZPD is next changed. Nothing is built for it. |
 
@@ -1978,7 +1979,8 @@ added to the choice, ie notes associated to the choice in the form of a log."
   period. Decision quality is the mean of `Choice.get_decision_quality_score()` over the
   choices decided in the period (`Choice.is_decided`), and with none decided there is no
   number: the report shows "—". The "Reviewed" tile, its report line and its key are gone, and
-  nothing replaces them: `Choice` holds no review log, and a figure waits for one. An event
+  nothing replaces them: `Choice` holds no review log, and a figure waits for one (built in
+  #1921: [§ The choice review log, measured](#the-choice-review-log-measured-2026-12-24-1921)). An event
   with no stored duration adds the minutes from its start to its end. No context field is
   touched: 147 fields, 47 `# STAGED:` marks.
 - **Three counts of what happened.** The yearly review (`GET /api/analytics/yearly-review`)
@@ -2076,7 +2078,8 @@ added to the choice, ie notes associated to the choice in the form of a log."
   change's integration runs and 11,075 after. `tests/integration/test_skuel_app_fixture.py`
   holds the fixture to a directory outside the tree, and is red with the fixture's line
   taken out.
-- **Filed, not built.** The choice review log, and with it a true "Reviewed" figure. A
+- **Filed, not built.** The choice review log, and with it a true "Reviewed" figure (since
+  built, in #1921). A
   task recorded as completed before the day it was made adds a negative span to the average
   completion time, as it did under the range read. No door refuses an instant no calendar
   day holds in the learner's zone. A
@@ -3430,8 +3433,18 @@ stays staged (it is about two principles in tension, a different fact).
   4. `POST /api/choices/link-principle` and the page's door now write the same edge.
   5. A picker's search box had a placeholder and no accessible name. The picker takes one since
      this row (`aria_label`); the choice's form and the goal page's habit form pass it. The
-     task page's picker and the add-relationship modal's were not looked at, for a name or for
-     what their forms hand down.
+     task page's picker and the add-relationship modal's were not looked at for a name. What
+     their forms hand down was looked at (a correction: this entry said it was not), measured
+     in #1920's review, after its last round: headless Chrome with real key events, each form
+     once as the source renders it and once with `hx-disinherit` taken off the picker's root
+     (`main`'s markup before #1920).
+
+     | Form | What the form hands down | Before (`main`'s markup) | As rendered now |
+     |---|---|---|---|
+     | goal page, "Link a habit" | `hx-disabled-elt="find button[type=submit]"` | htmx threw and no search was sent | searches, lists and picks |
+     | task page, "Add dependency" | `hx-swap="outerHTML"` | the search replaced the list with bare rows and nothing could be picked | works |
+     | add-relationship modal | `hx-swap="none"` | the search was sent and the list stayed empty | works |
+     | task create form | no hx attribute on the form | worked | unchanged |
   6. The picker keeps its hidden uid when the search text is edited after a pick, so a form
      posts the principle picked first, whatever the box then shows; here that can move a
      principle from one list to the other, which the section then shows. It is the shared
@@ -3451,12 +3464,250 @@ stays staged (it is about two principles in tension, a different fact).
      a node is one no read can read, and a door that asks whose its far end is refuses it
      before the guard; a `LinkFarEnd` that said its kind is always owned would refuse it in
      the write.
+  10. A batch (`create_relationships_batch`) naming one pair under both link types ends with
+      one link, but which one follows the order of the type groups, not of the entries. No
+      caller hands the batch either type. Measured in #1920's review, after its last round.
+  11. Two mutations of the choice's Principles section sent before the first answers can leave
+      a removed principle shown until reload: htmx fixes a request's target when it is sent.
+      The page's option controls behave the same. Measured in #1920's review, after its last
+      round.
+  12. The add-relationship modal's forms carry
+      `hx-on::after-request="if (event.detail.successful) this.reset()"`, and the picker's own
+      search is a successful request that reaches the form, so the text typed into the search
+      box is cleared after every search. Older than #1920. Measured in #1920's review, after
+      its last round.
+  13. The docstring of `link_choice_principle` (`adapters/inbound/choices_api.py`) said a
+      principle nobody owns answers 404. The door answers 500: the node is one no read can
+      read, not an absent one. The docstring is corrected in #1921, which edits that file.
 - **Lesson:** two links that exclude each other are one statement at every writer, and the
   writers are found by the statement's shape, not by who calls it today: three were found in
   review, one at a time, before the layer was read for the shape. A statement reached from
   both ends needs its locks in one order before it reads. The driver's
   retry made every unordered round end correctly, so only a test that counts what was sent
   again, with the lock taken out once on purpose, shows the difference.
+
+## The choice review log, measured (2026-12-24, #1921)
+
+`main` was at `86bdfa38e`. Built between row 7 and row 8, on the ruling of 2026-12-24
+([§ The rulings](#the-rulings)) and his words of 2026-12-23 on what "Reviewed" means. One model
+field is added, `Choice.reviews`. No context field is added and no statement changes: the class
+holds 148 fields and the same 47 staged marks, and nothing under
+`adapters/persistence/neo4j/` is edited.
+
+- **The census.** `Choice` held no review field. Its options are the precedent: a tuple of
+  frozen dataclasses, stored by the mapper's own writer as one JSON string and read back by
+  the mapper, appended to by `ChoicesCoreService` under `rewrite_under_lock`. The other
+  precedent, a principle's reflection as a node of its own, is ruled out here; against it the
+  list gives up three things: a review has no uid (so nothing links to one, and removing one
+  would name it by its stored instant), no search reaches one, and every read of the choice
+  carries the whole log. `calculate_choice_metrics`
+  (`core/services/analytics/analytics_metrics_service.py`) computes the Choices figures; the
+  report and the download print every key it answers, so one key is the tile's figure, the
+  report's line and the download's line. Four tests held the figure's absence (one unit case,
+  the empty-metrics equality, two tile equalities at the door). As the orchestrator read it,
+  with two additions measured before anything was built, on a choice born of a file: the node
+  holds no `options` key until an app door writes one, and a file that names `options:`
+  replaces options added in the app (below).
+- **Storage.** `Choice.reviews: tuple[ChoiceReview, ...]`, and
+  `ChoiceReview(reviewed_at: datetime, note: str)` in `core/models/choice/choice_review.py`. No
+  mapper change: the writer that stores `options` stores the log as one JSON string, in the
+  order added; a choice is born with an empty list (`[]`) and a node with no `reviews` key
+  reads as no review, which is every live choice today. Through the mapper and back, equal: a
+  newline, a quote, a backslash, a pipe, an emoji, leading spaces, markup, an ampersand, 1,000
+  four-byte characters, and a full log of the longest notes. The stored-value census and the
+  undeclared-key census are clean on a seeded choice with reviews, in memory and in the graph
+  (the integration tier's own census runs after each of the 50 door tests). A stored log that
+  is not JSON, an item that is a bare string, an item with no instant, an item with no note
+  and an instant that does not read are each named by `unreadable_fields`. The instant is the process's UTC now, stored
+  with no zone, as the node's other stamps are. `Choice` holds 20 fields of its own.
+- **The limits** are one definition, `ChoiceReviewLimits` (`core/constants.py`): a note of 1
+  to 1,000 characters after trimming, and 100 reviews a choice. The request model, the service
+  and the textarea's `maxlength` read it. A line break counts one character however the
+  client sent it (a browser sends two).
+- **The door.** `POST /api/choices/{uid}/reviews` (`ChoiceReviewRequest`: `note`), on a choice
+  in any state: a new one, a decided one, a closed, an archived and a cancelled one are each
+  seeded. In order: not
+  signed in is a 401, no CSRF token a 403, GET and HEAD a 405, a choice that is not the
+  caller's a 404 identical to a uid that names nothing and asked before the body is read, a
+  body the model refuses a 400, a full log a 400 that says so ("This choice holds 100 reviews,
+  the most one choice keeps."). The 400s, each seeded as JSON and as the page's form where a
+  form can send it: no `note`, an empty one, spaces and line breaks only, a null, 1,001
+  characters, a number, a list, a NUL character, a lone surrogate, a body that is not JSON. Kept whole: 1,000
+  ASCII, two-byte and four-byte characters, by JSON and by form. A lone surrogate never reaches
+  the graph: JSON refuses it (Pydantic), and a form's percent-encoded one arrives as U+FFFD
+  three times, which is stored and shown. The answer is `answer()`'s: the detail view to htmx,
+  the choice with its log to a JSON client.
+- **The append is decided by the write.** `ChoicesCoreService.add_review` hands
+  `rewrite_under_lock` a plan that reads the locked choice, refuses when it already holds 100,
+  and names one field, the log with the review added. Nothing else on the node changes but
+  `updated_at`: status, decision and outcome are as they were. Two reviews added at once
+  through the door: 25 rounds in the test, each ending with both; 100 rounds in a probe, none
+  lost. The control writes the same pair the old way (read, append, write back, no lock
+  between): it lost a review in 100 of 100 rounds. Two adds at the last place (99 held, two at
+  once), 25 rounds: one answers 200, the other the 400 above, and the choice holds 100; with
+  the count read before the lock, that test fails. A review added while the choice is being
+  decided: both land, five rounds.
+- **The order.** Newest first by the stored instant. Two reviews holding one instant show the
+  one added later first (the list is kept in the order added, and the sort is stable over it
+  reversed).
+- **The event and the text.** The append publishes the existing `ChoiceUpdated`, naming the
+  field (`{"reviews": "Added a review"}`) and no text; its subscriber drops the cached context.
+  A refused add publishes nothing. The note is in no event, no log line and no refusal: one
+  test adds, is refused at the cap, for length, for a NUL and for a choice that is not the
+  caller's, each with a marker string as the note, with the root logger opened to DEBUG and the Neo4j
+  driver's held where the app pins it, and finds the marker in none of them. The request model hides its input in
+  Pydantic's refusal text (`hide_input_in_errors`).
+- **Every other writer of the node.**
+
+  | Writer | What it does with the log | Held by |
+  |---|---|---|
+  | create door (`POST /api/choices/create`) | born `[]`, whatever the body names (`reviews` is no field of the create request) | a body naming `reviews` |
+  | update door (`POST /api/choices/update`) | `ChoiceUpdateRequest` holds no `reviews`, so the intent's changes never name it: a body of `{"reviews": []}` or `{"reviews": null}` alone is a 400 ("No updates provided") and with a title beside it writes the title | four bodies, the node read after each |
+  | options (add, remove), decide, outcome, the two inline field doors (status: close, reopen, archive; priority), a principle linked and unlinked | each a patch of its own fields | thirteen posts walked on one choice, the stored log read after each |
+  | a PathStep engagement's spawn from a template | the create statement: born `[]`, and takes a review | seeded |
+  | the vault: a file naming `reviews:` | refused whole (below) | three doors, three spellings |
+  | the vault: a file edited or unedited | the node write merges the keys the file names, so the log stays | the file edited after the log is written |
+  | the vault: the file deleted | the choice is deleted, and the log with it | two doors |
+  | scripts under `scripts/` | none names `reviews`. Four closed migrations read every property by value: the three uid renames patch a value that names a uid the run renames (none is left outside the grammar), and the UTC instants one refuses to census while its record is applied | read, not run |
+
+- **The vault.** Measured first on `options`, the list an app door already wrote: a sync of the
+  choice's file, unedited, with its body edited, with a frontmatter line added, and forced,
+  each leaves two options added in the app; a file that names `options:` replaces them. The
+  node write merges the keys a file names. So a file naming `reviews:` would replace the log,
+  and an empty `reviews:` line would clear it. A choice file that names the key (a list, an
+  empty list, a bare line) is refused whole at `validate_entity_data`, before anything of it is
+  written, at each of the three doors (the directory sync, the single file, the reconciler),
+  with one reason: "'reviews' is not a line a file can hold: a choice's reviews are added on
+  the choice's page. Remove the line". The preview lists the file as ignored with the same
+  reason, and the dry-run validator (`validate_file`) reports it too. A file already synced
+  that gains the line changes nothing on its choice (a new description beside it is not
+  written either), and with the line gone the description lands and the log is still the
+  app's. The rule is one table, `APP_WRITTEN_FIELDS`
+  (`core/services/ingestion/vault_policy.py`). A choice born of a file holds its reviews in the
+  graph alone: no sync writes them into the file, and deleting the file deletes the choice and
+  its reviews with it.
+- **The page.** A "Reviews" section after "Principles" on the choice's page: the five newest,
+  each its day in the reader's zone (as text; the page's other dates are text too) over its
+  note with line breaks kept; the rest behind "Show N earlier reviews" (a `<details>`; "Show 1
+  earlier review" for one); "No review yet." when there is none. Under it a textarea labelled
+  "Add a review" (`maxlength` 1000, `required`), its helper line tied to it by
+  `aria-describedby` ("Dated today. A review cannot be edited or removed."), and one button,
+  "Add review". The form posts the door and swaps its own section alone (`hx-select`). A note is
+  rendered as text: `<script>`, `<b>` and `&` are seeded and come out escaped. Looked at in
+  headless Chrome on pages rendered by the app over a throwaway container graph, at 375 and
+  1440 pixels, in five states (no review; one; a 1,000-character note beside a 520-character
+  one with a 300-character unbroken run; eight; a full log of 100): no page overflows its
+  width, no note is wider than its box, every control sits inside the viewport, the button is
+  44 pixels high at 375, and Tab reaches the fold, the textarea and the button in that order.
+  With real key events on the one-review page at 375: a note typed and the button pressed
+  sends one POST holding the note, the section is swapped, the textarea is empty and text typed
+  into the add-option form is still there (the control, the same form swapping the whole view,
+  loses it); a refused add leaves the note in the textarea and shows the door's toast; the
+  button pressed with nothing typed sends nothing. The 30 screenshots (each state at both widths as a whole page and
+  with the section in view, the two folded states unfolded as well, the eight-review state in
+  dark) are untracked tool output.
+- **The tile.** `reviewed_count`: the choices the learner owns that hold a review whose
+  instant falls on a day of the period in the learner's zone, each counted once. It is counted
+  over every choice owned, whatever the choice's own dates or status, so it is not a part of
+  "Total Choices" and can exceed it. The page shows it as "Reviewed" beside "Total Choices",
+  the report and the download as "Reviewed Count"; the weekly life summary answers the key
+  too. The seeds, made at the real doors with the clock moved to each minute, in the app's
+  default zone (`America/Vancouver`), each count derived by hand in the test:
+
+  | The reviewer's choices, all made before both weeks | Reviewed at (zone time) | This week (Mon 2027-01-04 on) | Last week |
+  |---|---|---|---|
+  | twice | Tuesday 09:00 and 15:00 | once | no |
+  | before both | 39 days before that Wednesday | no | no |
+  | Sunday 23:30 | 2027-01-03 23:30 (a Monday in UTC) | no | once |
+  | Monday 00:30 | 2027-01-04 00:30 | once | no |
+  | last Monday 00:30 | 2026-12-28 00:30 | no | once |
+  | the Sunday before, 23:30 | 2026-12-27 23:30 (a day of last week in UTC) | no | no |
+  | never | none | no | no |
+  | archived on the Tuesday | Tuesday 12:00 | once | no |
+  | **Reviewed** | | **3** | **2** |
+
+  "Total Choices" is 7 in both weeks (the archived one is in neither) beside those 3 and 2. A
+  second learner shows the larger figure: one choice, decided last week and reviewed this
+  Tuesday, reads Total Choices 0 and Reviewed 1 this week, and Total Choices 1 and Reviewed 0
+  last week. The page, the report and the download agree on each of four learner-and-period
+  pairs. A learner with no review reads "Reviewed 0".
+- **The cached context.** The rich build's choice rows carry each node whole, so the log rides
+  along unread by any context reader. The statement is not changed here. Measured on a
+  container graph, a learner with eight pending choices, fifteen builds a state: no review,
+  35 and 48 ms (the median of each of two passes); one choice at both caps with ASCII notes (a stored
+  property of 105,200 bytes), 41 ms; one at both caps with four-byte notes (1,205,200 bytes:
+  the mapper's JSON is ASCII, so a four-byte character takes twelve), 40 ms; all eight with
+  ASCII notes (841,600 bytes), 44 ms; all eight with four-byte notes (9,641,600 bytes), 58 ms.
+  The hundredth review added at the door took 127 ms and 69 ms on the two full logs, and the
+  page of the full four-byte log is 451,195 bytes. The live graph is a network away, where the
+  bytes cost more than they do here; that was not measured.
+- **The three live users** (read-only, the guard installed first, no service composed, each
+  user's own node; read on `86bdfa38e` at 20:34 UTC and on the branch at 21:27 UTC, 0
+  statements refused on each). No node of any label holds a `reviews` property. User 0 owns
+  eight choices, users 1 and 2 none. For December in each user's zone, on both trees: Total
+  Choices 0 and Decided 0 for all three. On the branch a "Reviewed" tile reading 0 and a
+  "Reviewed Count" line reading 0 appear, and nothing else a live user sees moves.
+- **Tests.** `tests/unit/services/activity/test_choice_review_log.py` (102: the limits, the
+  request, the update request, the plan and its cap, the event, the log line, storage and the
+  two censuses, the section, the file rule and the dry-run validator), eleven cases in
+  `tests/unit/services/test_analytics_in_the_period.py` (the rule on its seeds, the report and
+  the page), `tests/integration/routes/test_choice_review_log.py` (50: the door, its refusals,
+  the concurrent pairs and the control, the other writers, the spawn, the text, the event, the
+  page), 21 cases in `tests/integration/test_personal_vault_doors.py` and eight in
+  `tests/integration/test_analytics_in_the_period.py`. On `86bdfa38e` (a detached worktree,
+  the files copied in): the two new files do not import; with the review model alone copied
+  in, 12 of the analytics unit file's 92 fail; 21 of the vault file's 74 fail (19 on the rule;
+  the two file-deleted cases only by the graph census, which names the seeded key as no field
+  there: the deletion they hold is not new); all 30 of the analytics integration file error at
+  its fixture, whose seed adds reviews at a door that tree does not have.
+  78 one-line mutations of the request, the limits, the plan, the door, the file rule, the
+  count, the tile and the section, the file restored after each, also on SIGTERM and SIGINT:
+  the 69 the unit files can see are each failed by one, at the first run. The 26 that change
+  what a door answers were then run against the graph files alone: 25 are failed by them. The
+  26th, the cap's refusal carrying the note as its `value`, is not: the door sends and logs no
+  `value`, and the unit file fails it. The controls, each an instrument shown able to fail: the old-way
+  pair above, in the tree as a test; the door itself written the old way, which the concurrent
+  test fails; the count read before the lock, which the last-place test fails; the note
+  written into the event, the log line, the cap's refusal and the NUL refusal, and the
+  request's input shown in its refusal, each of which the text test fails; the count taken on
+  the UTC day, and over the choices in the period alone, each of which the tile's seeds fail.
+- **Found and not fixed.**
+  1. *Remove a review*, named by its stored instant, is the first follow-up: a learner who
+     mistypes has no way to take the note back. No edit and no backdating are built either.
+  2. *A file's `options:` replaces options added in the app* (measured above), and a choice
+     born of a file holds no `status`, `options` or `reviews` key until an app door writes
+     one. Older than this change.
+  3. *The option writers put an option's title in `ChoiceUpdated.updated_fields`*
+     (`"Added option: {title}"`). The title is gone from their log line since this change;
+     the event's text is left.
+  4. *The rich context carries each choice's log* (above): at both caps with four-byte notes
+     that is 1.2 MB a choice on every rich build and every whole-set read of the learner's
+     choices.
+  5. *A four-byte character is stored as twelve bytes*, in every JSON-stored field, because the
+     mapper's JSON is ASCII.
+  6. *An unreadable stored value is quoted in its refusal*: `UnreadableStoredValueError`'s
+     message carries the value's first 80 characters, which for a corrupted log would be the
+     start of a note. No door writes such a value.
+  7. *Below the app's pin the Neo4j driver logs every statement's parameters*, a note
+     included. `setup_logging` holds the `neo4j` logger at WARNING; the text test holds it
+     there too.
+  8. *A refused body reaches the learner as Pydantic's own text*: a note of spaces alone shows
+     the toast "1 validation error for ChoiceReviewRequest note Input should be a valid
+     string…" with a link to Pydantic's documentation. It is `parse_body`'s refusal, as the
+     page's option and outcome forms answer it; theirs also carry the refused input back.
+  9. *The page's two fold summaries are 20 pixels high at 375* ("Show N earlier reviews" and
+     the fold beside the options), under the 44 the buttons hold.
+  10. *After a revert, the UTC instants migration would stop on `Choice.reviews`*: its census
+      stops on a JSON property holding stamps that no rule classifies. It refuses to census
+      while its record is applied, as it is.
+  11. *A form body sent as raw bytes that are not percent-encoded is read as Latin-1* by the
+      form reader, so a hand-made client can store mojibake; a browser percent-encodes.
+  12. `MODEL_ARCHITECTURE.md` carries two "updated" dates, its frontmatter's and one in its
+      body.
+
+**Lesson:** a list kept on a node is safe at the door that appends to it and exposed at every
+writer that merges keys it is handed. The append was the smaller half: the file rule came from
+measuring what a sync does to the list an app door already wrote, before the new one existed.
 
 ## Left out, on purpose
 

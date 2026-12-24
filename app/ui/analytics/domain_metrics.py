@@ -151,11 +151,19 @@ def render_events_metrics(metrics: dict) -> Any:
 
 
 def render_choices_metrics(metrics: dict) -> Any:
-    """Render choice metrics."""
+    """Render choice metrics.
+
+    "Total Choices" counts the choices in the period; "Reviewed" counts the choices
+    holding a review dated in it, whatever their own dates, so it can be the larger
+    of the two.
+    """
     return Div(
         H3("Choice Metrics", cls="text-lg font-semibold mb-4"),
         StatsGrid(
-            [StatItem(label="Total Choices", value=str(metrics.get("total_choices", 0)))],
+            [
+                StatItem(label="Total Choices", value=str(metrics.get("total_choices", 0))),
+                StatItem(label="Reviewed", value=str(metrics.get("reviewed_count", 0))),
+            ],
             cols=2,
         ),
     )

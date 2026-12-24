@@ -27,11 +27,12 @@ from fasthtml.common import (
 )
 from fasthtml.common import Button as HtmlButton
 
-from core.constants import SatisfactionScale
+from core.constants import ChoiceReviewLimits, SatisfactionScale
 from core.models.enums.choice_enums import ChoicePrincipleRelation, ChoiceType
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.relationship_names import RelationshipName
 from core.utils.activity_stats import compute_choice_stats
+from core.utils.timestamp_helpers import as_utc
 from ui.activities._shared import (
     ActivityList,
     ConnectionRows,
@@ -66,11 +67,13 @@ from ui.primitives import section_label
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from datetime import datetime
 
     from fasthtml.common import FT
 
     from core.models.choice.choice import Choice
     from core.models.choice.choice_option import ChoiceOption
+    from core.models.choice.choice_review import ChoiceReview
     from core.ports.query_types import EntityConnection
 
 
@@ -324,6 +327,9 @@ def ChoiceDetailView(
     # The principles that informed the choice and the ones it went against
     principles_section = PrinciplesSection(choice, connections)
 
+    # The review log: attention paid to the choice, each time on a date
+    reviews_section = ReviewsSection(choice)
+
     # Connections — one list per heading (ADR-090 §2). The two principle lists are in
     # their own section, with their controls, so not here as well.
     conn_section = ConnectionsSection(
@@ -345,6 +351,7 @@ def ChoiceDetailView(
         decision_section,
         outcome_section,
         principles_section,
+        reviews_section,
         timing_grid,
         tags_el,
         conn_section,
@@ -523,6 +530,106 @@ def _AddPrincipleForm(choice: Choice, target: str) -> FT:
         hx_disabled_elt="find button[type=submit]",
         cls="mt-4",
         data_choice_add_principle="1",
+    )
+
+
+#: How many reviews the section lists before the rest fold away, newest first.
+REVIEWS_SHOWN = 5
+
+
+def _review_instant(review: ChoiceReview) -> datetime:
+    """The instant a review is ordered by, in the one form two instants compare in."""
+    return as_utc(review.reviewed_at)
+
+
+def reviews_newest_first(choice: Choice) -> list[ChoiceReview]:
+    """A choice's reviews, the latest instant first; of two reviews holding one
+    instant, the one added later comes first."""
+    return sorted(reversed(choice.reviews), key=_review_instant, reverse=True)
+
+
+def ReviewsSection(choice: Choice) -> FT:
+    """A choice's review log, newest first, and the form that adds to it.
+
+    Each review is shown under the day its instant falls on in the reader's zone,
+    with its note as the learner wrote it, line breaks kept. The newest
+    ``REVIEWS_SHOWN`` are listed; earlier ones sit behind "Show N earlier reviews".
+    The form posts ``/api/choices/{uid}/reviews``; the door answers with the whole
+    detail view, and the form takes this section out of the answer and swaps this
+    section alone, so text typed into another form of the page stays. A review is
+    dated when it is added and is not edited or removed afterwards, which the form
+    says. Shown on a choice in any state.
+    """
+    section_id = f"choice-reviews-{safe_id(choice.uid)}"
+    target = f"#{section_id}"
+    reviews = reviews_newest_first(choice)
+    shown, earlier = reviews[:REVIEWS_SHOWN], reviews[REVIEWS_SHOWN:]
+    log: list[FT] = []
+    if shown:
+        log.append(
+            Ul(*[_ReviewRow(review) for review in shown], aria_label="Reviews", cls="divide-y")
+        )
+    else:
+        log.append(P("No review yet.", cls="text-sm text-muted-foreground"))
+    if earlier:
+        count = len(earlier)
+        log.append(
+            Details(
+                Summary(
+                    f"Show {count} earlier review{'' if count == 1 else 's'}",
+                    cls="text-sm font-medium cursor-pointer select-none hover:underline",
+                ),
+                Ul(
+                    *[_ReviewRow(review) for review in earlier],
+                    aria_label="Earlier reviews",
+                    cls="divide-y",
+                ),
+                cls="mt-2",
+            )
+        )
+    return Div(
+        section_label("Reviews"),
+        *log,
+        _AddReviewForm(choice, target),
+        id=section_id,
+        cls="my-4",
+    )
+
+
+def _ReviewRow(review: ChoiceReview) -> FT:
+    """One review: its day, then its note with the line breaks it was written with."""
+    return Li(
+        P(format_date(review.reviewed_at, "%Y-%m-%d"), cls="text-sm font-medium"),
+        P(review.note, cls="text-sm whitespace-pre-wrap break-words mt-1"),
+        cls="py-2",
+        data_choice_review="1",
+    )
+
+
+def _AddReviewForm(choice: Choice, target: str) -> FT:
+    """One more review: a note, dated when it is added. Posts ``/reviews``."""
+    form_id = safe_id(choice.uid)
+    return Form(
+        LabelTextArea(
+            label="Add a review",
+            name="note",
+            id=f"review-note-{form_id}",
+            rows=3,
+            maxlength=ChoiceReviewLimits.NOTE_MAX_LENGTH,
+            required=True,
+            help_text="Dated today. A review cannot be edited or removed.",
+        ),
+        Div(
+            Button("Add review", type="submit", cls=ButtonT.default, size="field"),
+            cls="mt-2",
+        ),
+        hx_post=f"/api/choices/{choice.uid}/reviews",
+        hx_target=target,
+        hx_select=target,
+        hx_swap="outerHTML",
+        hx_disabled_elt="find button[type=submit]",
+        cls="mt-4",
+        data_choice_add_review="1",
     )
 
 

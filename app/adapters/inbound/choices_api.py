@@ -27,6 +27,9 @@ Principles (ownership-verified; JSON or the choice page's forms; answered the sa
                                                  choice, or the choice went against it
     POST /api/choices/{uid}/principles/unlink  — Take a principle out of either list
 
+Reviews (ownership-verified; JSON or the choice page's form; answered the same way):
+    POST /api/choices/{uid}/reviews            — Add a review, dated now, to the choice's log
+
 Knowledge intelligence:
     GET  /api/choices/knowledge-patterns — Detected learning patterns across user choices
 """
@@ -63,6 +66,7 @@ from core.models.choice.choice_request import (
     ChoiceOptionRequest,
     ChoicePrincipleLinkRequest,
     ChoicePrincipleUidRequest,
+    ChoiceReviewRequest,
 )
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
 from core.models.entity_requests import (
@@ -333,10 +337,11 @@ def create_choices_api_routes(
         against it.
 
         Not owned or missing → 404; a principle that is not the caller's own (another
-        user's, a template, one nobody owns, a uid naming something else or nothing) →
-        404 and nothing is written: the door asks whose the principle is, as
-        ``link-principle`` does, and the service that writes the edge admits its far
-        end. A list outside the two, or no principle → 400. A principle already in
+        user's, a template, a uid naming something else or nothing) → 404 and nothing
+        is written: the door asks whose the principle is, as ``link-principle`` does,
+        and the service that writes the edge admits its far end. A principle nobody
+        owns is a node no read can read: the door answers that read's 500 and writes
+        nothing. A list outside the two, or no principle → 400. A principle already in
         the other list moves: one choice never holds both links to a principle. A
         principle already in the list named changes nothing.
         """
@@ -385,6 +390,29 @@ def create_choices_api_routes(
         return await answer_relinked(
             request, uid, await choices_service.unmark_choice_against_principle(uid, principle_uid)
         )
+
+    # ================================================================
+    # REVIEWS — the choice page's review log
+    # ================================================================
+
+    @rt("/api/choices/{uid}/reviews", methods=["POST"])
+    @csrf_protected
+    @boundary_handler()
+    async def add_choice_review(request: Request, uid: str) -> Result[Choice] | FtResponse:
+        """Add one review (``ChoiceReviewRequest``), dated now, to the caller's choice.
+
+        A choice takes a review in any state. Not owned or missing → 404. A note that
+        is missing, blank, or longer than the log keeps → 400; a choice whose log is
+        full → 400. A refusal leaves the log as it was and never repeats the note.
+        """
+        user_uid = require_authenticated_user(request)
+        ownership_error = await verify_entity_ownership(choices_service, uid, user_uid, "choice")
+        if ownership_error:
+            return ownership_error
+        parsed = await parse_body(request, ChoiceReviewRequest)
+        if parsed.is_error:
+            return Result.fail(parsed)
+        return await answer(request, await choices_service.add_review(uid, parsed.value.note))
 
     # ================================================================
     # KNOWLEDGE INTELLIGENCE — learning patterns

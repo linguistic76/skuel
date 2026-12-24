@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-21
+updated: 2026-12-24
 category: patterns
 related_skills: []
 related_docs:
@@ -1026,6 +1026,16 @@ file is reported
 against that field (validation, ignored-with-reason) and left unstamped, and the rest of
 its batch is written — stored, the value would fail every read of its node and every list
 read of its owner. The dry-run validator (`validate_file`) does not see these refusals.
+
+**A field the app alone writes is refused by name.** A choice's review log is added on the
+choice's page, one dated note at a time, and no file holds it. A choice file that names
+`reviews:` (a list, an empty list or a bare key) is refused whole at `validate_entity_data`,
+before anything of it is written, with the reason `'reviews' is not a line a file can hold: a
+choice's reviews are added on the choice's page. Remove the line`. The rule is one table,
+`APP_WRITTEN_FIELDS` in `core/services/ingestion/vault_policy.py`; both ingest doors, the
+preview and the dry-run validator read it, and a file already synced that gains the line
+changes nothing on its choice. A choice's reviews live in the graph alone: deleting the
+choice's file deletes the choice and its reviews with it.
 
 **So is a value no JSON answer can send.** The mapper stores a dict, or a list holding one
 (`metadata`, a curriculum entity's `structured_learning_objectives`), as JSON text, and reads

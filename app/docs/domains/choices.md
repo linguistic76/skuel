@@ -24,6 +24,7 @@ Choices represent decisions with outcome tracking. They connect knowledge, princ
 |-----------|----------|
 | Model | `/core/models/choice/choice.py` |
 | Request Models | `/core/models/choice/choice_request.py` |
+| Review model | `/core/models/choice/choice_review.py` |
 | Relationships | `/core/services/choices/choice_relationships.py` |
 | Core Service | `/core/services/choices/choices_core_service.py` |
 | Search Service | `/core/services/choices/choices_search_service.py` |
@@ -50,7 +51,7 @@ Choices represent decisions with outcome tracking. They connect knowledge, princ
 
 ```python
 class ChoicesService(
-    _OptionManagementMixin,  # add/update/remove option, make_decision
+    _OptionManagementMixin,  # add/update/remove option, make_decision, the outcome, add_review
     KnowledgeIntelligenceDelegationMixin,
     BaseService[ChoicesOperations, Choice],
 ):
@@ -63,14 +64,14 @@ class ChoicesService(
 
 | Mixin | File | Methods |
 |-------|------|---------|
-| `_OptionManagementMixin` | `_option_management_mixin.py` | `add_option`, `update_option`, `remove_option`, `make_decision` |
+| `_OptionManagementMixin` | `_option_management_mixin.py` | `add_option`, `update_option`, `remove_option`, `make_decision`, `evaluate_choice_outcome`, `add_review` |
 
 Graph relationship methods (`link_choice_to_goal/habit/principle`, `unlink_choice_from_principle`, `mark_choice_against_principle`, `unmark_choice_against_principle`, `create_semantic_choice_relationship`, `find_choices_aligned_with_principle`) are inline on `ChoicesService` directly — inlined June 2026 per the decomposition floor rule.
 
 **Sub-services:**
 | Service | Purpose |
 |---------|---------|
-| `core` | CRUD operations, option management, make_decision |
+| `core` | CRUD operations, option management, make_decision, the outcome, the review log |
 | `search` | Text search, filtering, graph-aware queries |
 | `learning` | Learning path guidance integration |
 | `relationships` | Cross-domain links via `UnifiedRelationshipService` |
@@ -104,6 +105,7 @@ Created via `create_common_sub_services()` factory in facade `__init__` (intelli
 | `satisfaction_score` | `int?` | How satisfied the learner is with how it turned out (`SatisfactionScale`, 1-5) |
 | `actual_outcome` | `str?` | What happened |
 | `lessons_learned` | `tuple[str, ...]` | Lessons learned, one per item |
+| `reviews` | `tuple[ChoiceReview, ...]` | The review log, in the order added ([§ The Review Log](#the-review-log)) |
 
 ### ChoiceOption Fields
 
@@ -121,6 +123,15 @@ Each option in `options` list:
 | `estimated_duration` | `int?` | Duration in minutes |
 | `dependencies` | `tuple[str, ...]` | Dependency UIDs |
 | `tags` | `tuple[str, ...]` | Categorization tags |
+
+### ChoiceReview Fields
+
+Each review in `reviews`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reviewed_at` | `datetime` | The instant the review was added (UTC, stamped by the door) |
+| `note` | `str` | What the learner wrote, trimmed at both ends |
 
 ## Relationships
 
@@ -160,7 +171,7 @@ every event carries.
 | Event | Trigger | Data |
 |-------|---------|------|
 | `ChoiceCreated` | Choice created — from `ChoicesCoreService.create`, so both create doors fire it | `choice_uid`, `user_uid`, `choice_description`, `domain`, `urgency` |
-| `ChoiceUpdated` | Choice modified, incl. option add/update/remove | `choice_uid`, `user_uid`, `updated_fields` |
+| `ChoiceUpdated` | Choice modified, incl. option add/update/remove and a review added (the field's name, never the note) | `choice_uid`, `user_uid`, `updated_fields` |
 | `ChoiceMade` | Decision selected | `choice_uid`, `user_uid`, `selected_option`, `confidence` (the stored `decision_confidence`, `None` when unstated) |
 | `ChoiceOutcomeRecorded` | An outcome recorded on a decided choice | `choice_uid`, `user_uid`, `outcome_quality` (0.0-1.0, the satisfaction rescaled: `core.models.choice.choice.outcome_quality`), `lessons_learned` (one per line) |
 
@@ -174,8 +185,9 @@ Live in `adapters/inbound/choices_ui.py`: list `/choices` and detail
 `ui/activities/choices_form.py`.
 
 The detail page's Options section (`OptionsSection`, `ui/activities/choices_views.py`),
-its Outcome section (`OutcomeSection`) and its Principles section (`PrinciplesSection`)
-carry six controls, each a door in `adapters/inbound/choices_api.py` that verifies the
+its Outcome section (`OutcomeSection`), its Principles section (`PrinciplesSection`) and
+its Reviews section (`ReviewsSection`)
+carry seven controls, each a door in `adapters/inbound/choices_api.py` that verifies the
 owner, reads JSON or the form through `parse_body`, and answers the page with its detail
 view re-rendered:
 
@@ -187,9 +199,11 @@ view re-rendered:
 | How did it turn out? | `POST /api/choices/{uid}/outcome` | `ChoiceEvaluationRequest` |
 | Add principle (to "Informed by" or "Went against") | `POST /api/choices/{uid}/principles` | `ChoicePrincipleLinkRequest` |
 | Remove (a principle, from either list) | `POST /api/choices/{uid}/principles/unlink` | `ChoicePrincipleUidRequest` |
+| Add review | `POST /api/choices/{uid}/reviews` | `ChoiceReviewRequest` |
 
 The Principles section is shown whatever the choice's status
-([§ Mark a Principle the Choice Went Against](#mark-a-principle-the-choice-went-against)).
+([§ Mark a Principle the Choice Went Against](#mark-a-principle-the-choice-went-against)),
+and so is the Reviews section after it ([§ The Review Log](#the-review-log)).
 
 Add and remove show while `Choice.options_open()`; remove only where removing leaves two
 options. The decide form shows on a pending choice with two options or more: one radio
@@ -448,6 +462,52 @@ not the caller's own. `POST /api/choices/link-principle` stays beside them: the 
 informing link, its body naming both uids, built by the link-route factory like the goal's and
 the habit's `link-principle`; no page calls it. The page's doors name the choice in the path, take the
 list as a word, and answer the page.
+
+## The Review Log
+
+A review is attention paid to a choice on a date: the instant it was added and the note the
+learner kept of it. A choice takes a review at any time in its life (pending, decided, closed,
+archived), and adding one changes nothing else on the choice.
+
+**Storage.** `Choice.reviews` is a tuple of `ChoiceReview`, kept on the choice's node as one JSON
+string, as its options are (the mapper's rule for a tuple of dataclasses). No node or edge of its
+own. A choice is born with an empty log; a node with no stored log reads as no review.
+
+**The door.** `POST /api/choices/{uid}/reviews` (`ChoiceReviewRequest`: `note`), JSON or the
+page's form. `ChoicesCoreService.add_review` appends under the choice's lock
+(`rewrite_under_lock`, ADR-087) and writes the log alone, so two reviews added at once are both
+kept and a review never undoes another door's write. The instant is the process clock when the
+write is planned; the request names no date. It publishes `ChoiceUpdated` naming the field.
+
+**Limits** (`ChoiceReviewLimits`, `core/constants.py`): a note is 1 to 1,000 characters after
+trimming, a line break counted as one; a choice keeps 100 reviews. A blank or over-long note, a
+note holding a NUL character, and a 101st review are each a 400 that writes nothing. The cap is
+asked of the choice as locked, so two adds at the last place leave exactly one more review.
+Not owned or missing is a 404.
+
+**No edit, no removal, no other date.** A review is not edited, removed or dated by hand; the
+form says so. Only the choice's deletion removes its log.
+
+**The note is the learner's own.** It goes into no event, log line or refusal, and into no
+search field or embedding text. The rich context's choice rows carry each node whole, so the
+log rides along in the cached context, and no reader of the context reads it: the log has
+three readers, the append's plan, the Analytics count and the page.
+
+**The page.** "Reviews", after "Principles": the log newest first by its stored instant (of two
+reviews at one instant, the one added later first), each under its day in the reader's zone with
+its note as text, line breaks kept. The newest five are listed and earlier ones fold behind
+"Show N earlier reviews". One form, "Add a review" and "Add review", posts the door and swaps the
+section alone (`hx-select`), so text typed into another form of the page stays.
+
+**Files.** No file authors `reviews` (`APP_WRITTEN_FIELDS`,
+`core/services/ingestion/vault_policy.py`): a choice file that names the key is refused whole at
+all three vault doors and in the preview, with a reason that says where reviews are added, so a
+sync never replaces what the door wrote. A choice born from a personal-vault file holds its
+reviews in the graph alone, and they go with the choice when its file is deleted.
+
+**Analytics.** The Choices view's "Reviewed" tile (`reviewed_count`) counts the learner's choices
+holding a review dated in the period
+([ANALYTICS_ARCHITECTURE.md](../architecture/ANALYTICS_ARCHITECTURE.md) § Metrics by Domain).
 
 ## Cross-Domain Mappings
 

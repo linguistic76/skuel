@@ -7,9 +7,11 @@ Pydantic models for the Choice Activity Domain API boundaries.
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-from pydantic import BaseModel, Field
+from typing import Annotated
 
-from core.constants import SatisfactionScale
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from core.constants import ChoiceReviewLimits, SatisfactionScale
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
 from core.models.enums import Priority
 from core.models.enums.choice_enums import ChoicePrincipleRelation, ChoiceType
@@ -200,3 +202,35 @@ class ChoicePrincipleUidRequest(BaseModel):
     (``POST /api/choices/{uid}/principles/unlink``)."""
 
     principle_uid: str = Field(..., min_length=1, description="UID of the principle to remove")
+
+
+class ChoiceReviewRequest(BaseModel):
+    """The body of the choice page's review door (``POST /api/choices/{uid}/reviews``,
+    JSON or the page's form): the note of one review.
+
+    The note is read with each line break as one character (a form posts a break as
+    two), trimmed at both ends, and refused when nothing is left, when it is longer
+    than ``ChoiceReviewLimits.NOTE_MAX_LENGTH`` characters, or when it holds a NUL
+    character, which a page cannot show. A refusal names the rule and never the
+    text: a note is the learner's own words.
+    """
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    note: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=ChoiceReviewLimits.NOTE_MAX_LENGTH,
+        ),
+    ] = Field(..., description="What the learner wrote of this review")
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _as_the_page_can_show_it(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        if "\x00" in value:
+            raise ValueError("a note holds no NUL character")
+        return value.replace("\r\n", "\n").replace("\r", "\n")
