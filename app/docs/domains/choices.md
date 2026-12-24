@@ -497,7 +497,11 @@ three readers, the append's plan, the Analytics count and the page.
 reviews at one instant, the one added later first), each under its day in the reader's zone with
 its note as text, line breaks kept. The newest five are listed and earlier ones fold behind
 "Show N earlier reviews". One form, "Add a review" and "Add review", posts the door and swaps the
-section alone (`hx-select`), so text typed into another form of the page stays.
+section alone (`hx-select`), so text typed into another form of the page stays. The textarea is
+kept across any swap around it (`hx-preserve`, by `review_note_id`: the choice and how many
+reviews it holds), so a note being typed stays when another control swaps the whole view, and
+the box is empty again once a review is added. Its `maxlength` is the browser's count, UTF-16
+units, so the page admits no note the door refuses for its length.
 
 **Files.** No file authors `reviews` (`APP_WRITTEN_FIELDS`,
 `core/services/ingestion/vault_policy.py`): a choice file that names the key is refused whole at

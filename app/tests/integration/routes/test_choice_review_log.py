@@ -54,7 +54,9 @@ from core.models.enums.entity_enums import EntityStatus
 from core.models.pathways.path_step import PathStep
 from core.models.relationship_names import RelationshipName
 from core.models.templates.choice_template import ChoiceTemplate
+from core.services.analytics.period import local_day
 from core.utils.logging import SKUELLogConfig
+from core.utils.zone_context import default_zone
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import (
@@ -814,13 +816,53 @@ async def test_the_form_drives_its_own_post_and_the_log_comes_back_newest_first(
     assert swapped.count(f'id="choice-reviews-{uid}"') == 1, "the answer holds what is selected"
     rows = _rows(_section(swapped, uid))
     assert [note for _day, note in rows] == ["third look", "second look", "first look"]
-    today = datetime.now().date().isoformat()
-    assert {day for day, _note in rows} <= {
-        today,
-        (datetime.now() - timedelta(days=1)).date().isoformat(),
-    }
+    zone = default_zone()
+    assert [day for day, _note in rows] == [
+        str(local_day(datetime.fromisoformat(row["reviewed_at"]), zone))
+        for row in reversed(await _stored(env, uid))
+    ], "each review's day is its stored instant's day in the reader's zone"
     assert "No review yet." not in _section(swapped, uid)
     assert _rows(_section(await _page(env, uid), uid)) == rows
+
+
+async def test_a_note_being_typed_outlives_another_control_s_swap_and_not_its_own_post(
+    env: Env,
+) -> None:
+    """htmx keeps an ``hx-preserve`` element by its id across a swap. Another control's
+    answer (the whole view) names the box the page holds, so a note being typed stays;
+    the review door's own answer names another, so the box comes back empty."""
+    uid = await _choice(env, "page draft")
+
+    def box(html: str) -> str:
+        tags = re.findall(r'<textarea[^>]*name="note"[^>]*>', html)
+        assert len(tags) == 1, tags
+        field_id = re.search(r'\bid="([^"]+)"', tags[0])
+        assert field_id is not None
+        assert 'hx-preserve="true"' in tags[0]
+        assert html.count(f'id="{field_id.group(1)}"') == 1
+        return field_id.group(1)
+
+    on_the_page = box(await _page(env, uid))
+
+    option = await env.client.post(
+        f"/api/choices/{uid}/options", data={"title": "North"}, headers=HTMX
+    )
+    assert option.status_code == 200, option.text[:300]
+    assert f'id="choice-detail-{uid}"' in option.text, "the option door answers the whole view"
+    assert box(option.text) == on_the_page
+
+    added = await env.client.post(
+        f"/api/choices/{uid}/reviews", data={"note": "looked again"}, headers=HTMX
+    )
+    assert added.status_code == 200, added.text[:300]
+    after_one = box(added.text)
+    assert after_one != on_the_page
+    assert box(await _page(env, uid)) == after_one
+
+    again = await env.client.post(
+        f"/api/choices/{uid}/reviews", data={"note": "and again"}, headers=HTMX
+    )
+    assert box(again.text) not in {on_the_page, after_one}
 
 
 async def test_a_note_is_shown_as_text_never_as_markup(env: Env) -> None:

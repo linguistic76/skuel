@@ -3592,7 +3592,10 @@ holds 148 fields and the same 47 staged marks, and nothing under
   earlier review" for one); "No review yet." when there is none. Under it a textarea labelled
   "Add a review" (`maxlength` 1000, `required`), its helper line tied to it by
   `aria-describedby` ("Dated today. A review cannot be edited or removed."), and one button,
-  "Add review". The form posts the door and swaps its own section alone (`hx-select`). A note is
+  "Add review". The form posts the door and swaps its own section alone (`hx-select`). The
+  textarea is kept by htmx across a swap of anything around it (`hx-preserve`, by its id, which
+  names the choice and how many reviews it holds), so a note being typed outlives another
+  control's swap of the whole view and the box comes back empty once the log has grown. A note is
   rendered as text: `<script>`, `<b>` and `&` are seeded and come out escaped. Looked at in
   headless Chrome on pages rendered by the app over a throwaway container graph, at 375 and
   1440 pixels, in five states (no review; one; a 1,000-character note beside a 520-character
@@ -3603,9 +3606,13 @@ holds 148 fields and the same 47 staged marks, and nothing under
   sends one POST holding the note, the section is swapped, the textarea is empty and text typed
   into the add-option form is still there (the control, the same form swapping the whole view,
   loses it); a refused add leaves the note in the textarea and shows the door's toast; the
-  button pressed with nothing typed sends nothing. The 30 screenshots (each state at both widths as a whole page and
-  with the section in view, the two folded states unfolded as well, the eight-review state in
-  dark) are untracked tool output.
+  button pressed with nothing typed sends nothing. A note typed and not sent, then the
+  add-option form sent: the view is swapped whole and the note is still in the box, and the
+  button of the new form sends it (the control, the answer without `hx-preserve`, loses it).
+  The box takes 1,000 UTF-16 units, the browser's count: 1,200 letters inserted leave 1,000,
+  and 600 four-byte characters leave 500, half of what the door takes. The 30 screenshots
+  (each state at both widths as a whole page and with the section in view, the two folded
+  states unfolded as well, the eight-review state in dark) are untracked tool output.
 - **The tile.** `reviewed_count`: the choices the learner owns that hold a review whose
   instant falls on a day of the period in the learner's zone, each counted once. It is counted
   over every choice owned, whatever the choice's own dates or status, so it is not a part of
@@ -3647,11 +3654,11 @@ holds 148 fields and the same 47 staged marks, and nothing under
   eight choices, users 1 and 2 none. For December in each user's zone, on both trees: Total
   Choices 0 and Decided 0 for all three. On the branch a "Reviewed" tile reading 0 and a
   "Reviewed Count" line reading 0 appear, and nothing else a live user sees moves.
-- **Tests.** `tests/unit/services/activity/test_choice_review_log.py` (102: the limits, the
+- **Tests.** `tests/unit/services/activity/test_choice_review_log.py` (105: the limits, the
   request, the update request, the plan and its cap, the event, the log line, storage and the
   two censuses, the section, the file rule and the dry-run validator), eleven cases in
   `tests/unit/services/test_analytics_in_the_period.py` (the rule on its seeds, the report and
-  the page), `tests/integration/routes/test_choice_review_log.py` (50: the door, its refusals,
+  the page), `tests/integration/routes/test_choice_review_log.py` (51: the door, its refusals,
   the concurrent pairs and the control, the other writers, the spawn, the text, the event, the
   page), 21 cases in `tests/integration/test_personal_vault_doors.py` and eight in
   `tests/integration/test_analytics_in_the_period.py`. On `86bdfa38e` (a detached worktree,
@@ -3660,11 +3667,11 @@ holds 148 fields and the same 47 staged marks, and nothing under
   the two file-deleted cases only by the graph census, which names the seeded key as no field
   there: the deletion they hold is not new); all 30 of the analytics integration file error at
   its fixture, whose seed adds reviews at a door that tree does not have.
-  78 one-line mutations of the request, the limits, the plan, the door, the file rule, the
+  82 one-line mutations of the request, the limits, the plan, the door, the file rule, the
   count, the tile and the section, the file restored after each, also on SIGTERM and SIGINT:
-  the 69 the unit files can see are each failed by one, at the first run. The 26 that change
-  what a door answers were then run against the graph files alone: 25 are failed by them. The
-  26th, the cap's refusal carrying the note as its `value`, is not: the door sends and logs no
+  the 73 the unit files can see are each failed by one, at the first run. The 28 that change
+  what a door answers were then run against the graph files alone: 27 are failed by them. The
+  28th, the cap's refusal carrying the note as its `value`, is not: the door sends and logs no
   `value`, and the unit file fails it. The controls, each an instrument shown able to fail: the old-way
   pair above, in the tree as a test; the door itself written the old way, which the concurrent
   test fails; the count read before the lock, which the last-place test fails; the note
@@ -3704,6 +3711,21 @@ holds 148 fields and the same 47 staged marks, and nothing under
       form reader, so a hand-made client can store mojibake; a browser percent-encodes.
   12. `MODEL_ARCHITECTURE.md` carries two "updated" dates, its frontmatter's and one in its
       body.
+  13. *The box's `maxlength` is the browser's count* (above): a note of characters outside the
+      Basic Multilingual Plane is cut at 500 on the page where the door takes 1,000, and text
+      pasted past the cap is cut without a word, as on every capped field of the app. The page
+      admits nothing the door refuses for its length. A count under the box, or no `maxlength`
+      and the door's refusal, is a choice for the forms together.
+  14. *The page's other forms lose what is typed into them* when another control swaps the
+      whole view (the add-option title, the decision's rationale, the outcome's text). The
+      review box alone is kept.
+- **Found in review** (#1921, the first round, three findings). The box's `maxlength` against
+  the door's count: true, measured, not changed, filed (13); the one definition is read by the
+  request, the service and the box by the arc's answer of 2026-12-24. A note being typed lost
+  to another control's swap: true, fixed (the page, above). A page test that took the review's
+  day from the UTC clock where the page takes it from the reader's zone: true (red with the
+  app's zone set to `Asia/Bangkok` at 22:11 UTC), fixed: the test reads each stored instant's
+  day in the configured zone.
 
 **Lesson:** a list kept on a node is safe at the door that appends to it and exposed at every
 writer that merges keys it is handed. The append was the smaller half: the file rule came from

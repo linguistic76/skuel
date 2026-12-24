@@ -556,9 +556,10 @@ def ReviewsSection(choice: Choice) -> FT:
     ``REVIEWS_SHOWN`` are listed; earlier ones sit behind "Show N earlier reviews".
     The form posts ``/api/choices/{uid}/reviews``; the door answers with the whole
     detail view, and the form takes this section out of the answer and swaps this
-    section alone, so text typed into another form of the page stays. A review is
-    dated when it is added and is not edited or removed afterwards, which the form
-    says. Shown on a choice in any state.
+    section alone, so text typed into another form of the page stays. A note being
+    typed stays too when another control of the page swaps the whole view
+    (``_AddReviewForm``). A review is dated when it is added and is not edited or
+    removed afterwards, which the form says. Shown on a choice in any state.
     """
     section_id = f"choice-reviews-{safe_id(choice.uid)}"
     target = f"#{section_id}"
@@ -606,18 +607,35 @@ def _ReviewRow(review: ChoiceReview) -> FT:
     )
 
 
+def review_note_id(choice: Choice) -> str:
+    """The id of the review form's textarea: the choice and how many reviews it holds.
+
+    htmx keeps an ``hx-preserve`` element by its id across a swap of anything around
+    it. The id is the same while the log is, so a note being typed outlives another
+    control's swap of the whole view, and changes when a review is added, so the
+    answer to the form's own post brings an empty box.
+    """
+    return f"review-note-{safe_id(choice.uid)}-{len(choice.reviews)}"
+
+
 def _AddReviewForm(choice: Choice, target: str) -> FT:
-    """One more review: a note, dated when it is added. Posts ``/reviews``."""
-    form_id = safe_id(choice.uid)
+    """One more review: a note, dated when it is added. Posts ``/reviews``.
+
+    The textarea is kept across swaps by ``review_note_id``. Its ``maxlength`` is the
+    browser's count, in UTF-16 units: a character outside the Basic Multilingual
+    Plane counts two there and one at the door, so the page admits no note the door
+    refuses for its length.
+    """
     return Form(
         LabelTextArea(
             label="Add a review",
             name="note",
-            id=f"review-note-{form_id}",
+            id=review_note_id(choice),
             rows=3,
             maxlength=ChoiceReviewLimits.NOTE_MAX_LENGTH,
             required=True,
             help_text="Dated today. A review cannot be edited or removed.",
+            hx_preserve="true",
         ),
         Div(
             Button("Add review", type="submit", cls=ButtonT.default, size="field"),

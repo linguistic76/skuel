@@ -53,7 +53,12 @@ from core.services.ingestion.vault_policy import APP_WRITTEN_FIELDS, app_written
 from core.utils.result_simplified import ErrorCategory
 from core.utils.zone_context import zone_scope
 from tests.helpers.status_guarded_backend import StatusGuardedWriteRecorder, guarded_backend
-from ui.activities.choices_views import REVIEWS_SHOWN, ReviewsSection, reviews_newest_first
+from ui.activities.choices_views import (
+    REVIEWS_SHOWN,
+    ReviewsSection,
+    review_note_id,
+    reviews_newest_first,
+)
 
 USER = "user_choice_reviews"
 UID = "choice_1"
@@ -529,6 +534,31 @@ class TestSection:
         assert helper is not None, "the helper line the textarea names is on the page"
         assert helper.group(1) == "Dated today. A review cannot be edited or removed."
         assert html.count(f'id="{described_by.group(1)}"') == 1
+
+    @pytest.mark.parametrize("held", [0, 1, REVIEWS_SHOWN + 3])
+    def test_a_note_being_typed_is_kept_until_the_log_grows(self, held: int) -> None:
+        """htmx keeps an ``hx-preserve`` element by its id: the id holds while the log
+        does, whatever else of the choice changes, and is another once a review lands."""
+        choice = _choice(reviews=_reviews(held))
+        elsewhere = _choice(reviews=_reviews(held), description="decided since", priority="high")
+        grown = _choice(reviews=_reviews(held + 1))
+
+        def field(shown: Choice) -> tuple[str, str]:
+            html = _html(shown)
+            tag = re.search(r"<textarea[^>]*>", html)
+            assert tag is not None
+            field_id = re.search(r'\bid="([^"]+)"', tag.group(0))
+            assert field_id is not None
+            assert html.count(f'id="{field_id.group(1)}"') == 1
+            return tag.group(0), field_id.group(1)
+
+        tag, field_id = field(choice)
+
+        assert re.search(r'\bhx-preserve="true"', tag)
+        assert field_id == review_note_id(choice) == f"review-note-{UID}-{held}"
+        assert field(elsewhere)[1] == field_id
+        assert field(grown)[1] != field_id
+        assert len(re.findall(r"hx-preserve", _html(choice))) == 1
 
     def test_the_section_holds_one_submit_button_and_no_other_control(self) -> None:
         html = _html(_choice(reviews=_reviews(CAP)))
