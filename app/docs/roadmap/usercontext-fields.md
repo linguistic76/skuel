@@ -53,6 +53,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-23 | To "what should 'in the period' mean on the Analytics page": ""in the period" would show someting that has started and does not have an end date ie it is "ongoing." For example, for something ongoing the start date is relevant, the end date isn't. "in the period" doesn't show something something that is undated. ie doesn't have any meaning for somethign undated." Built between rows 6 and 7 (#1912): a thing is in a period when its life overlaps it, one rule in `core/services/analytics/period.py` ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "What 'in the period' means on the Analytics page"). His words settle the ongoing thing and the undated thing; what the entry lists as the arc's readings (a thing with an end date, a finished thing, in play, the made-day start, carried forward past its end date) he confirmed the same day (the next row). On a choice's "Reviewed": a review is attention paid on a date, with notes kept as a log on the choice. `Choice` holds no such log, so the "Reviewed" figure is removed and waits for one. |
 | 2026-12-23 | To five recommendations put to him together, the tenth to the fourteenth questions of this arc: "Let's go with your recommendations for Q10 to Q14". In words. A learner asks for a report by downloading it: a "Download .md" link on the Analytics result card answers the report as a file, computed at the request and written nowhere on the server, so "saved" means saved on the learner's own machine or in their vault. The three milestone handlers stop generating and saving until a milestone report has a place its learner can open; the handlers and their subscriptions stay, registered as staged. The report files already on disk are removed: the three folders of old report files (`goals/`, `tasks/`, `habits/`) were deleted from his laptop on his word the same day, and `data/reports/user_admin/` stays. The "in the period" rule stands as built in #1912, each of the arc's readings of his words included, and with them the carried-forward case: a thing past its planned end and still open is in every period from its beginning on. Built between rows 7 and 8 (#1915): [§ Analytics: a report is downloaded, a milestone saves none, measured](#analytics-a-report-is-downloaded-a-milestone-saves-none-measured-2026-12-24-1915). |
 | 2026-12-23 | To "one meaning of mastered: mastered = holds a MASTERED edge, in progress = holds an IN_PROGRESS edge, at both depths; a small PR of its own after row 7" (the fifteenth question put to him in this arc): "Go with your recommendation for Q15". Mastered is holding a `MASTERED` edge and in progress is holding an `IN_PROGRESS` edge, at both depths; the score stays on the rich context as its own fact. Row 7 measured the two readings the builds then held ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)) and changed neither. Built after row 7 (#1914): one definition beside the model, `core/models/pathways/knowledge_standing.py`, read by both builds ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). His words settle mastered and in progress; a Ku holding both edges is mastered and only mastered, and its score on the rich context is its `MASTERED` edge's: the arc's readings, his to reverse. `recently_mastered_uids` follows with no edit. |
+| 2026-12-24 | To six recommendations put to him together, the sixteenth to the twenty-first questions of this arc: "let's go with your recommendations for Q16-Q21". The first of the six, in words: learning counts toward Momentum only when it raises it. The learning factor of the Momentum on the Insights card "Am I living toward my life path?" is averaged in when it is at or above the average of the other factors, and left out otherwise, so mastering knowledge never lowers the number. Built between rows 7 and 8 (#1916): [§ Momentum: mastering knowledge never lowers it, measured](#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916). |
 
 ### Three readings of his answers, confirmed
 
@@ -2192,7 +2193,9 @@ mutation fails nothing, the seed set is missing the thing only that line counts.
   calls each fail a test against the graph, and so do five changed seeds.
 - **Found and not fixed.** `UserBackend.record_knowledge_mastery` stamps no `mastered_at`, so
   `mastery_timestamps` and the Kus "mastered in window" miss a mastery from the pathways
-  progress door. The momentum arithmetic above. The profile hub's `paths_active` counts
+  progress door. The momentum arithmetic above (ruled 2026-12-24 and changed in #1916:
+  [§ Momentum: mastering knowledge never lowers it, measured](#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916)).
+  The profile hub's `paths_active` counts
   completed enrollments. `get_context_dashboard` echoes its `time_window` and never passes it
   to the build. The rich statement lists an owned path in `enrolled_path_uids` and the standard
   one does not. Askesis prints the current path's uid to the model, not its title. The comment
@@ -2345,6 +2348,8 @@ the seeds now name the newest step with the last uid.
     limit 6 and limit 10 on one tree (stable across runs of one tree). No test asserts which
     tied Ku leads.
   - *The momentum arithmetic* (row 7's find) stands; the table has what it now reads.
+    Ruled 2026-12-24 and changed in #1916:
+    [§ Momentum: mastering knowledge never lowers it, measured](#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916).
   - *`PsGraphService`'s prerequisite gap analysis* (`core/services/ps/ps_graph_service.py:239`)
     sorts a prerequisite into completed or in progress at a score of 0.8, from a graph read of
     its own and not from the context.
@@ -2493,6 +2498,125 @@ test first asked only that a year's report run from January 1 to December 31, an
 answering last year's report passed it; the mutation that found this named the missing
 question, which is the day the request was made. A test of a picked thing asks which one was
 picked, from a fact the test holds itself.
+
+## Momentum: mastering knowledge never lowers it, measured (2026-12-24, #1916)
+
+`main` was at `c1b77c6e0`. Built between row 7 and row 8, on the ruling of 2026-12-24
+([§ The rulings](#the-rulings)). No context field is added, deleted or re-typed, and no
+statement changes: one function reads the fields it read before.
+
+- **The census.** The arithmetic is `LifePathIntelligenceMixin._calculate_momentum_score`
+  (`core/services/user/intelligence/life_path_intelligence.py`), called once, by the life-path
+  alignment in the same file (hub method 7). Its number has six readers there: 0.15 of the
+  overall figure, the result's `momentum_score`, a strength at 0.7 or more ("Positive momentum
+  toward life path goals"), the line that names the best dimension when none reaches 0.7, a
+  gap under 0.5 ("Losing momentum toward life path goals") and a recommendation under 0.5
+  ("Build consistent habits to maintain momentum"). Outside the file one production reader
+  takes the result's `momentum_score`: the Insights card "Am I living toward my life path?"
+  (`ui/insights/hub_cards.py`, door `GET /insights/hub/alignment`).
+  `AskesisService.calculate_life_path_alignment` hands the same result on and no route calls
+  it. One test held the arithmetic
+  (`test_the_life_path_card_reads_the_recently_mastered` in row 7's graph file); the unit
+  tests of the card and of its route build the result by hand. No doc or skill stated the
+  factors. As the orchestrator measured it, with one reader more (the best-dimension line).
+- **The arithmetic before.** Up to four factors, averaged: the share of the active habits on
+  a streak of 3 or more (only with an active habit); a workload factor, 0.75 with no load down
+  to 0.25 at capacity (always); 0.2 for each recently mastered Ku, capped at 1.0 (only when
+  the learner has one); 1.0 less 0.2 for each habit needing reinforcement (only with one).
+  The fallback of 0.5 for "no factor" could not be reached: the workload factor is always
+  there. So a learner whose other factors average above 0.2 saw the number fall at the first
+  mastered Ku: with no habit and no load, 0.75, then 0.475, 0.575, 0.675, 0.775, 0.875 for
+  one to five.
+- **The rule.** The score is the average of the habit, workload and at-risk factors, or the
+  average of those with the learning factor when that is the larger. That is the ruling in
+  one expression: the average with the factor is the larger exactly when the factor is at or
+  above the average without it. At the average exactly the two are one number, so nothing
+  turns on which is taken. A learner with no recently mastered Ku has a learning factor of 0,
+  below any average the others make (the workload factor is at least 0.25, among at most
+  three), so it is left out as it was. The unreachable 0.5 is gone. Nothing else is changed:
+  the other three factors, the 0.2 a Ku and its cap, the window, the 0.15 and the three
+  thresholds.
+- **Every number is the old one or the old one without the factor.** Over a grid of 2,268
+  learners (six sets of habit streaks, seven loads from 0 to 1.5, none to five habits at risk,
+  none to eight recently mastered Kus), compared with `==`: 1,812 scores are the number
+  `c1b77c6e0` computes, bit for bit, and 456 are the number it computes for the same learner
+  with no recently mastered Ku, each of them higher than what it computed. No third case. The
+  largest fall the old arithmetic made on the grid was the first one: 0.275, for the learner
+  with nothing but one mastered Ku.
+- **The same seeds, before and after.**
+
+  | Seed | Before (`c1b77c6e0`) | After |
+  |---|---|---|
+  | The door, click by click: a new learner with a life path and nothing else marks five Kus Understood, reading the card after each | Momentum 75%, then 48%, 57%, 68%, 78%, 88%; overall 19%, then 15%, 16%, 18%, 19%, 21% | Momentum 75%, 75%, 75%, 75%, 78%, 88%; overall 19% until the fifth click, then 21% |
+  | Row 7's reader row: two recently mastered Kus and no habit | Momentum 0.575, overall 0.16125 (57%, 16%) | 0.75 and 0.1875 (75%, 19%): what the card read before row 7 wrote the field |
+  | Row 7's seeded learner as it stands since #1914: four recently mastered Kus | 0.775, the card 78% | the same: 0.8 is above 0.75 |
+  | The same learner over a week's window: three | 0.675 | 0.75 |
+  | #1914's `clicks`: two Understood Kus, a life path | 0.575; the card Momentum 57%, overall 25%, strength line "Best alignment in momentum dimension (57%)" | 0.75; Momentum 75%, overall 27%, "Positive momentum toward life path goals" |
+  | #1914's `page`: two (no life path, so no card) | 0.575 | 0.75 |
+  | #1914's `mix`: six, so a learning factor of 1.0, which no average is above | 0.8125, overall 50% | the same |
+
+  The last three rows are that section's own seed run again on both trees: of 4,269 values
+  compared over 87 readers and doors, four learners and both depths (clock values, list order
+  and generated uids left out), six differ, and they are the six in those rows. The second
+  row is the unit test's learner, since the tree no longer reads that seed as two.
+- **The two other numbers called momentum, measured and not changed.** For one learner with
+  a life path, a task applying a Ku of it, a completed task and a habit, read before and
+  after each of five Understood clicks (two of them on the life path's own Kus): the
+  five-dimension alignment's momentum (`LifePathAlignmentService._calculate_momentum`, read
+  at `GET /api/lifepath/alignment`) is 0.8 at every read, and Askesis'
+  (`calculate_momentum`, `core/services/askesis/state_scoring.py`) is 0.0333 at every read
+  and both depths. Neither can move with a mastery: the first counts the tasks and habits
+  made in two weeks that apply the path's knowledge, and the second reads the completed
+  tasks, the habit streaks and `learning_velocity_by_domain`, which nothing writes. The
+  second averages that unwritten velocity in as 0.0 for every learner
+  ([per-domain progress design](per-domain-progress-design.md)).
+- **The three live users** (the guarded build of the rich context through the driver alone,
+  once from a worktree of `c1b77c6e0` and once from the branch; no service composed, the
+  guard refused no statement). No user has designated a life path, so the card shows each of
+  them "You haven't designated a life path yet" and no Momentum, before and after. The
+  function's own number is 0.15 for one user (four active habits, none on a streak, all four
+  at risk, a workload score of 1.0) and 0.75 for the other two, the same on both trees. No
+  user holds a recently mastered Ku.
+- **The tests.** `tests/unit/test_life_path_momentum.py` (533): the table for a learner with
+  no habit and no load, none to six Kus; a low average that one Ku raises; the factor at the
+  average exactly; each of the other three factors alone and each held against the learning
+  factor; the property over 252 learners (one more mastered Ku never lowers the score, none
+  to eight); the ruling worked by hand for the same 252; and method 7's overall figure,
+  strength and gap for a learner's first three Kus. The door: in
+  `tests/integration/test_one_meaning_of_mastered_reaches_the_doors.py`, a fifth learner
+  designates a life path at `POST /api/lifepath/designate`, marks five Kus Understood at the
+  Ku page's control and reads `GET /insights/hub/alignment` after each; each read waits out
+  the invalidator and checks that the cached context the card is about to read holds the
+  click. Row 7's graph file keeps `(0.75 + 4 * 0.2) / 2` and takes 0.75 for the week's
+  window. On `c1b77c6e0`, in a detached worktree: 472 of the 533 fail (232 of the property's
+  252 learners: the 20 that pass are the ones whose other factors average 0.2 or less, where
+  one Ku never lowered anything), the door test fails at the first click (48%), and row 7's
+  test fails on the week's window (0.675).
+- **Mutations and controls.** 42 one-line changes to the function, the file restored and
+  compared byte for byte after each: 41 fail a unit test, each of them a hand-worked table
+  with the property and the worked ruling left out. One fails none and cannot: the learning
+  factor summed last, which changed no score for any learner tried. The old arithmetic put
+  back fails the property, the door test and row 7's test. Run against the two tests that read the card, "always the average without
+  the factor" and "the smaller of the two" fail both; the factor counted from the mastered
+  set and not the recently mastered one fails row 7's (its learner holds older masteries) and
+  passes the door test, whose learner mastered everything today. 15 controls, each an
+  instrument broken on purpose: the seed's Kus, streaks, load and at-risk habits not written
+  (4), the property asked for a strict rise, the equality case moved off the average, the
+  grid one load short, the hand-worked ruling leaving the factor out always and averaging it
+  in always (2), no life path in the reader test and at the door (2), the third click not
+  made, the card read with no wait, another learner's card read, the week asked as 30 days.
+  Each failed; none stayed green.
+- **Found and not fixed.** The property alone does not hold the rule: "the factor always in
+  the average, 0.0 with no Ku" never falls with a mastered Ku either, and lowers every
+  learner's number; 38 of the 42 changes pass the property test alone (one of them the
+  change that alters nothing). The tables hold the rule. The card's cached context is dropped by the invalidator's pause after the click,
+  not by the click: a card read with no wait showed the context before the click (the
+  control above). Askesis' `calculate_momentum` averages in a velocity nothing writes.
+
+**Lesson:** a property that states what a ruling is for is satisfied by rules the ruling did
+not choose. "Mastering never lowers the number" holds for the rule that counts the factor
+always and for the one that takes the smaller average; only the worked table told them from
+the rule that was ruled. Test the purpose and the rule, each with its own instrument.
 
 ## Left out, on purpose
 

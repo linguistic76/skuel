@@ -203,6 +203,33 @@ buckets: skill § The Flagship.
 
 ---
 
+## Method 7's Momentum
+
+The alignment card's Momentum (`_calculate_momentum_score`, 15% of the card's overall figure)
+reads four factors off the context, each between 0 and 1:
+
+| Factor | What it is | Who has it |
+|--------|------------|------------|
+| Habits | the share of the active habits on a streak of 3 or more | a learner with an active habit |
+| Workload | 0.75 with no load down to 0.25 at capacity (`current_workload_score`) | every learner |
+| At risk | 1.0 less 0.2 for each habit needing reinforcement, never below 0 | a learner with such a habit |
+| Learning | 0.2 for each recently mastered Ku (`recently_mastered_uids`), capped at 1.0 | every learner |
+
+**Mastering knowledge never lowers it.** The score is the average of the first three, or the
+average of all four when that is the larger: the learning factor counts when it is at or above
+the average of the others and is left out otherwise. A learner with no habit and no load reads
+75% with up to three recently mastered Kus, 78% with four and 88% with five or more. Ruled
+2026-12-24; measured in
+[UserContext fields § Momentum](../roadmap/usercontext-fields.md#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916).
+
+Two other numbers are called momentum and are not this one: the five-dimension alignment's
+(`LifePathAlignmentService._calculate_momentum`, the rate of new path-aligned tasks and
+habits: [lifepath.md](../domains/lifepath.md)) and Askesis'
+(`calculate_momentum` in `core/services/askesis/state_scoring.py`). Neither reads what a
+learner has mastered.
+
+---
+
 ## Mixin architecture
 
 ```python
