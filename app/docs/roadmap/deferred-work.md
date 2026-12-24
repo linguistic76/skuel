@@ -205,7 +205,7 @@ renders them as a table in Obsidian, and a session derives the same table with
 
 ## Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs
 
-[Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs](activity-links-follow-ons.md) — What the Activity Links arc left outside itself by ruling R8: the link/unlink page controls (the arc after — four service-level unlink methods wait on it in the PLANNED tier), creating the five links nothing writes (which arc takes it is unruled), and the same-type pairs pass (task dependencies, principle ↔ principle, habit prerequisites).
+[Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs](activity-links-follow-ons.md) — What the Activity Links arc left outside itself by ruling R8: the link/unlink page controls (the arc after — three service-level unlink methods wait on it in the PLANNED tier), creating the five links nothing writes (which arc takes it is unruled), and the same-type pairs pass (task dependencies, principle ↔ principle, habit prerequisites).
 
 ## Activity Links Arc — Registered Residuals
 

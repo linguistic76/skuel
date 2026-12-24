@@ -28,6 +28,8 @@ from adapters.persistence.neo4j.endpoint_queries import (
     OWNER_UIDS_BATCH_QUERY,
     PUBLISHED_UIDS_BATCH_PARAMS,
     PUBLISHED_UIDS_BATCH_QUERY,
+    build_reverse_delete,
+    build_uid_ordered_lock,
 )
 from adapters.persistence.neo4j.neo4j_mapper import (
     UnreadableStoredValueError,
@@ -151,6 +153,11 @@ class IngestionWriteBackend:
         node that is not an ``:Entity`` (a ``:User``, a ``:Group``). ``rel_type`` is a
         ``RelationshipName`` — the enum type makes the interpolation injection-safe
         (MyPy rejects raw strings at the call site).
+
+        A type that takes the place of another link between the same two nodes
+        (``RelationshipName.replaces_reverse``) deletes that link as it merges its
+        own, after taking both nodes' write locks in uid order
+        (``build_uid_ordered_lock``) — the order the app's doors take them in.
         """
         # The stamp is applied ON CREATE, so it must not also ride along in the
         # map re-applied on every write — `+=` would undo the guarantee.
@@ -161,7 +168,12 @@ class IngestionWriteBackend:
         # :User or a :Group end — so binding both ends refuses that whole family
         # without naming one of its types, and a refused end matches nothing,
         # exactly as a missing one does.
+        if rel_type.replaces_reverse() is None:
+            ordered_lock = ""
+        else:
+            ordered_lock = build_uid_ordered_lock("[$from_uid, $to_uid]")
         query = f"""
+        {ordered_lock}
         MATCH (a:{NeoLabel.ENTITY.value} {{uid: $from_uid}})
         MATCH (b:{NeoLabel.ENTITY.value} {{uid: $to_uid}})
         MERGE (a)-[r:{rel_type}]->(b)
@@ -170,6 +182,7 @@ class IngestionWriteBackend:
         WITH a, b, r, r.{_CREATE_MARKER} AS created
         SET r += $props
         REMOVE r.{_CREATE_MARKER}
+        {build_reverse_delete(rel_type, "a", "b")}
         RETURN a.uid AS from_uid, b.uid AS to_uid, type(r) AS rel_type, created
         """
         records, _, _ = await self._driver.execute_query(  # pyright: ignore[reportArgumentType, reportCallIssue]

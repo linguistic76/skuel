@@ -1184,8 +1184,9 @@ RETURN {
 )
 
 # Principle choice outcomes — how the choices each owned principle informs turned out
-# (``PrincipleChoiceOutcomes``, every status of principle, all time), and how many of
-# the user's choices any owned principle informs. Its own statement, the links
+# (``PrincipleChoiceOutcomes``, every status of principle, all time), how many of
+# the user's choices any owned principle informs, and how many went against one
+# (``CONFLICTS_WITH_PRINCIPLE``, choice → principle). Its own statement, the links
 # unsliced: the principles row's ``guided_choices`` is a display projection stopped at
 # ten, so a count or an average over it stops there too. The tally is
 # ``build_choice_outcome_tally``, the principle page's own read composes the same one.
@@ -1210,6 +1211,9 @@ RETURN {
         choices_owned: size(owned_choices),
         choices_principle_informed: size([c IN owned_choices WHERE EXISTS {
             MATCH (user)-[:OWNS]->(:Principle)-[:INFORMS_CHOICE]->(c)
+        }]),
+        choices_against_a_principle: size([c IN owned_choices WHERE EXISTS {
+            MATCH (user)-[:OWNS]->(:Principle)<-[:CONFLICTS_WITH_PRINCIPLE]-(c)
         }])
     }
 } as result

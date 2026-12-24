@@ -673,6 +673,17 @@ class RelationshipName(StrEnum):
         """Get inverse for asymmetric lateral relationships. None if symmetric."""
         return _LATERAL_INVERSES.get(self)
 
+    def replaces_reverse(self) -> RelationshipName | None:
+        """The link an edge of this type takes the place of, between the same two nodes.
+
+        A choice holds at most one of two links to one principle: the principle informs
+        it (``INFORMS_CHOICE``, principle → choice) or it went against the principle
+        (``CONFLICTS_WITH_PRINCIPLE``, choice → principle). Writing either one deletes
+        the other, which runs the opposite way between the same two nodes, in the
+        statement that writes it. ``None`` for every other type.
+        """
+        return _REPLACES_REVERSE.get(self)
+
     def lateral_requires_same_parent(self) -> bool:
         """Check if lateral relationship requires entities to share same parent."""
         return self in {self.SIBLING, self.BLOCKS, self.STACKS_WITH}
@@ -722,6 +733,12 @@ _ACCESS_TYPES = frozenset(
         RelationshipName.MEMBER_OF,
     }
 )
+
+# Two links one pair of nodes never holds together (``RelationshipName.replaces_reverse``).
+_REPLACES_REVERSE = {
+    RelationshipName.INFORMS_CHOICE: RelationshipName.CONFLICTS_WITH_PRINCIPLE,
+    RelationshipName.CONFLICTS_WITH_PRINCIPLE: RelationshipName.INFORMS_CHOICE,
+}
 
 _LATERAL_TYPES = frozenset(
     {

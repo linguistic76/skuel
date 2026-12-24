@@ -36,10 +36,15 @@ from uuid import uuid4
 
 from adapters.persistence.neo4j.batch_preparer import UnsendableValueError, prepare_batch_items
 from adapters.persistence.neo4j.cypher_executor import CypherExecutor, CypherTemplate
+from adapters.persistence.neo4j.endpoint_queries import (
+    build_reverse_delete,
+    build_uid_ordered_lock,
+)
 from adapters.persistence.neo4j.neo4j_mapper import UnknownFieldError, UnstorableValueError
 from adapters.persistence.neo4j.timed_driver import neo4j_query_timeout
 from core.ingestion.ingestion_types import IngestionResult, RelationshipConfig, UnstorableValue
 from core.models.enums.neo_labels import NeoLabel
+from core.models.relationship_names import RelationshipName
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
@@ -230,6 +235,16 @@ RETURN item.uid AS uid, prior_status, refused
     )
 
 
+def _replacing(rel_type: str) -> RelationshipName | None:
+    """``rel_type`` as the registry's name when an edge of it takes the place of
+    another link between the same two nodes (``RelationshipName.replaces_reverse``)."""
+    try:
+        name = RelationshipName(rel_type)
+    except ValueError:
+        return None
+    return name if name.replaces_reverse() is not None else None
+
+
 def build_relationship_template(
     entity_label: str,
     base_label: str | None,
@@ -259,6 +274,12 @@ def build_relationship_template(
     removed, as the owner's guarded link write does (``build_guarded_link_query``).
     The pair is not created — grounding credited it when it inferred it.
 
+    A field whose edge takes the place of another link between the same two nodes
+    (``RelationshipName.replaces_reverse``) deletes that link for each target it
+    merges. The statement then opens by taking the write lock of every source and
+    target those fields name, across the whole batch, in uid order
+    (``build_uid_ordered_lock``) — the order the app's doors take them in.
+
     Fields with ``order_property`` persist the YAML list index onto the edge
     (0-based, refreshed on every ingest so vault reorderings propagate). Fields with
     ``create_properties`` give an edge they create those properties, read from
@@ -267,6 +288,7 @@ def build_relationship_template(
     """
     rel_clauses = []
     created_columns = []
+    replacing_fields = []
 
     for index, (field_name, rel_info) in enumerate(config.items()):
         rel_type = rel_info["rel_type"]
@@ -282,10 +304,17 @@ def build_relationship_template(
         # Edge direction determines the semantic meaning of the relationship.
         # OUTGOING (n)-[:TYPE]->(target) is the default (prerequisites, enables);
         # INCOMING (n)<-[:TYPE]-(target) points back to n.
+        replacing = _replacing(rel_type)
         if direction == "incoming":
             rel_pattern = f"(n)<-[_r:{rel_type}]-(target)"
+            source, far = "target", "n"
         else:  # outgoing or bidirectional
             rel_pattern = f"(n)-[_r:{rel_type}]->(target)"
+            source, far = "n", "target"
+        reverse_delete = ""
+        if replacing is not None:
+            replacing_fields.append(field_name)
+            reverse_delete = f"\n  {build_reverse_delete(replacing, source, far)}"
 
         if order_property:
             targets = """  UNWIND range(0, size(_target_uids) - 1) AS _idx
@@ -305,7 +334,7 @@ CALL (n, item) {{
 {targets}
   MATCH (target:{target_label} {{uid: _target_uid}})
   MERGE {rel_pattern}
-    ON CREATE SET _r.{_CREATE_MARKER} = true{create_set}
+    ON CREATE SET _r.{_CREATE_MARKER} = true{create_set}{reverse_delete}
   WITH {carried}, coalesce(_r.{_CREATE_MARKER}, false) AS _created
   REMOVE _r.{_CREATE_MARKER}
   FOREACH (_ IN CASE WHEN coalesce(_r.inferred, false) THEN [1] ELSE [] END |
@@ -314,8 +343,15 @@ CALL (n, item) {{
 }}""")
 
     label_clause = _label_clause(entity_label, base_label)
+    ordered_lock = ""
+    if replacing_fields:
+        named = "".join(f" + coalesce(_item.`{name}`, [])" for name in replacing_fields)
+        lock = build_uid_ordered_lock(
+            f"reduce(_uids = [], _item IN $items | _uids + [_item.uid]{named})"
+        )
+        ordered_lock = f"\n// One lock order for the links that take another's place\n{lock}"
     template_str = f"""
-// Bulk relationship creation (Pure Cypher - No APOC) — phase 2, nodes exist
+// Bulk relationship creation (Pure Cypher - No APOC) — phase 2, nodes exist{ordered_lock}
 UNWIND $items AS item
 MATCH (n:{label_clause} {{uid: item.uid}})
 {"".join(rel_clauses)}

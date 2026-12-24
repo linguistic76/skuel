@@ -1,11 +1,11 @@
 ---
 title: "Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs"
-updated: 2026-11-24
+updated: 2026-12-24
 status: "deferred"
 registered: "2026-10-04 (Activity Links arc, ruling R8)"
 ruled: "2026-10-04 — R8: storage and visibility were the arc; page controls are the arc after; same-type pairs a later pass; which arc creates the unwritten links was not put to the founder"
-trigger: "the founder schedules the next links arc (the page controls first — four service-level unlink methods wait on it in the PLANNED tier)"
-check: "`./dev bloat` lists the four unlink methods under their link-doors entries; `tests/unit/test_activity_link_invariant.py` still excludes same-type edges (R8); the dependency readers named under § 3 still disagree"
+trigger: "the founder schedules the next links arc (the page controls first — three service-level unlink methods wait on it in the PLANNED tier)"
+check: "`./dev bloat` lists the three unlink methods under their link-doors entries; `tests/unit/test_activity_link_invariant.py` still excludes same-type edges (R8); the dependency readers named under § 3 still disagree"
 ---
 
 # Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs
@@ -24,7 +24,10 @@ Activities is one stored fact, shown on both pages, each in its own words.
 Every link between two Activities now shows on both detail pages (R10: the page renders the
 registry's headed views in both directions), but a link is still made only through the API link
 doors, the create forms' pickers, the DSL and the vault, and unlinked only at the service or by a
-dropped frontmatter line. No detail page has a control to add or remove a link.
+dropped frontmatter line. Two detail pages have a control to add or remove a link: the goal's
+"Habits that support this goal" section, and since #1920 the choice's "Principles" section (two lists,
+"Informed by" and "Went against", one form, a Remove button on each row: `POST
+/api/choices/{uid}/principles` and `/principles/unlink`). The other links have none.
 
 What exists for it:
 
@@ -35,13 +38,15 @@ What exists for it:
   supporting habits / principles).
 - **Unlink at the service only, registered PLANNED** (`scripts/detect_bloat.py`, `blocked_by`
   this file's MOC entry): `GoalsService.unlink_goal_from_principle`,
-  `ChoicesService.unlink_choice_from_principle`, `TasksService.unlink_task_from_goal`,
-  `EventsService.unlink_event_from_goal` (via `_orchestration_mixin`). Each carries the far
+  `TasksService.unlink_task_from_goal`,
+  `EventsService.unlink_event_from_goal` (via `_orchestration_mixin`).
+  (`ChoicesService.unlink_choice_from_principle` left the tier with #1920: the choice page's
+  Remove button calls it.) Each carries the far
   end's kind, so it removes only its own kind's edge (arc doc § Readers that share an edge type —
   "A keyed delete reads the definition whole"). The task update's `contributes_to_goal_uids` and
   `aligned_principle_uids` are full replaces (`[]` clears) — a replace, not an unlink door.
-- **Older staged link surfaces** in the same PLANNED tier: `GoalsService.unlink_goal_from_habit`
-  and `create_semantic_goal_relationship` (the goals "gravity" entry), `ChoicesService.link_choice_to_habit`.
+- **Older staged link surfaces** in the same PLANNED tier: `GoalsService.create_semantic_goal_relationship`
+  (the goals "gravity" entry), `ChoicesService.link_choice_to_habit`.
 - **A rule the controls inherit:** a page shows its links from the registry (R10), so a control
   belongs beside the headed view it edits, and writes the one edge whichever page it sits on (R1).
 

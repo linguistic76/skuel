@@ -169,6 +169,7 @@ CREATE (c_old:Entity:Choice {uid: 'choice.eq.old', entity_type: 'choice', title:
                              created_at: $old, decided_at: $old, user_uid: $user_uid, updated_at: datetime()})
 CREATE (u)-[:OWNS]->(c) CREATE (u)-[:OWNS]->(c_old)
 CREATE (p)-[:INFORMS_CHOICE]->(c)
+CREATE (c_old)-[:CONFLICTS_WITH_PRINCIPLE]->(p)
 // a habit and a path step inform the choice too: neither is a principle, in either row
 CREATE (h_active)-[:INFORMS_CHOICE]->(c)
 CREATE (ps1)-[:INFORMS_CHOICE]->(c)
@@ -338,6 +339,7 @@ async def test_the_merged_map_has_the_shape_the_populator_reads(
         "tasks",
     ]
     assert sorted(mega["rich"]) == [
+        "choices_against_a_principle",
         "choices_owned",
         "choices_principle_informed",
         "knowledge",
@@ -553,6 +555,7 @@ async def test_every_section_reads_what_the_one_statement_read(
     ]
     assert mega["rich"]["choices_owned"] == 2
     assert mega["rich"]["choices_principle_informed"] == 1
+    assert mega["rich"]["choices_against_a_principle"] == 1
     choices = _by_uid(mega["entities"]["choices"])
     assert sorted(choices) == ["choice.eq.pending"]  # the decided one is outside the window
     assert _canon(choices["choice.eq.pending"]) == _canon(
@@ -767,6 +770,7 @@ async def test_the_rich_context_carries_every_section(
     assert context.pending_choice_uids == ["choice.eq.pending"]
     assert context.resolved_choice_uids == {"choice.eq.old"}
     assert context.decisions_aligned_with_principles == 1  # the pending choice
+    assert context.decisions_against_principles == 1  # the old one, decided
     assert context.active_moc_uids == ["moc.eq.one"]
     assert context.recently_viewed_moc_uids == ["moc.eq.one"]
     assert context.current_ps_uids == {"ps.eq.one"}

@@ -267,12 +267,12 @@ def test_no_statement_is_left_with_a_token_unreplaced() -> None:
 
 
 @pytest.mark.parametrize(
-    ("owned", "informed", "score"),
-    [(15, 6, 0.4), (3, 3, 1.0), (4, 0, 0.0), (0, 0, 0.0)],
+    ("owned", "informed", "against", "score"),
+    [(15, 6, 2, 0.4), (3, 3, 3, 1.0), (4, 0, 1, 0.0), (0, 0, 0, 0.0)],
     ids=["some", "every choice", "none informed", "no choice"],
 )
 def test_aligned_is_the_integration_scores_numerator(
-    owned: int, informed: int, score: float
+    owned: int, informed: int, against: int, score: float
 ) -> None:
     context = UserContext(user_uid="u")
     UserContextPopulator().populate_principle_choice_integration(
@@ -282,16 +282,25 @@ def test_aligned_is_the_integration_scores_numerator(
             "principle_choice_outcomes": [],
             "choices_owned": owned,
             "choices_principle_informed": informed,
+            "choices_against_a_principle": against,
         },
     )
 
     assert context.decisions_aligned_with_principles == informed
     assert context.principle_integration_score == pytest.approx(score)
+    # its own count, and no part of the score
+    assert context.decisions_against_principles == against
+
+
+def test_a_statement_that_answers_no_against_count_leaves_it_zero() -> None:
+    context = UserContext(user_uid="u")
+    UserContextPopulator().populate_principle_choice_integration(context, [], {})
     assert context.decisions_against_principles == 0
 
 
 def test_a_context_no_rich_build_filled_counts_no_aligned_choice() -> None:
     assert UserContext(user_uid="u").decisions_aligned_with_principles == 0
+    assert UserContext(user_uid="u").decisions_against_principles == 0
 
 
 # --------------------------------------------------------------------------------------

@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
 updated: 2026-12-24
-status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6 and 7 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1913); rows 6b and 8 each wait on a design"
+status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6, 6b and 7 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1920, #1913); row 8 waits on a design"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Rows 0 to 7 are done; rows 6b and 8 each wait on a design. One pull request per row
+**Status:** open. Rows 0 to 7 and 6b are done; row 8 waits on a design. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -56,6 +56,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-24 | To six recommendations put to him together, the sixteenth to the twenty-first questions of this arc: "let's go with your recommendations for Q16-Q21". The first of the six, in words: learning counts toward Momentum only when it raises it. The learning factor of the Momentum on the Insights card "Am I living toward my life path?" is averaged in when it is at or above the average of the other factors, and left out otherwise, so mastering knowledge never lowers the number. Built between rows 7 and 8 (#1916): [§ Momentum: mastering knowledge never lowers it, measured](#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916). |
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the sixth of the six recommendations put to him together, in words: a prerequisite is met when the learner has mastered it. Every reader that decides whether a prerequisite is met asks whether the learner holds the `MASTERED` edge to it; the score on an edge says how well and never whether, so a Ku mastered at a low score is met and a Ku studied to a high one is not. Built between rows 7 and 8 (#1917): [§ A prerequisite is met when mastered, measured](#a-prerequisite-is-met-when-mastered-measured-2026-12-24-1917). |
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the fourth of the six recommendations put to him together, in words: the workload score counts what is left of today: the tasks due today or overdue (not every open task), today's events, and the daily habits due today and not yet done; over the same capacity (the day's minutes at fifteen an item), capped at 1.0 as before. This replaces what rows 3 and 4a left the score counting. Built between rows 7 and 8 (#1919): [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919). |
+| 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the second of the six recommendations put to him together, in words: a choice can be marked as going against a principle at any time once the choice exists, on the choice's page, beside the control that records a principle informing it, as a second list ("Went against"). One choice cannot honour and go against the same principle: marking one removes the other. Only the user's own principles can be marked. The fact is the edge `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`. Row 6b (#1920): [§ Row 6b, measured](#row-6b-measured-2026-12-24-1920). |
 | 2026-12-24 | To two recommendations put to him together: "let's go with both of your recommendations". The first of the two, in words: a task's knowledge prerequisites are the Kus it requires (`REQUIRES_KNOWLEDGE`). Applying knowledge is how a learner comes to master it, so the Kus a task applies never withhold it from the daily plan. Built between rows 7 and 8 (#1918): [§ A task's prerequisites are what it requires, measured](#a-tasks-prerequisites-are-what-it-requires-measured-2026-12-24-1918). |
 | 2026-12-24 | By the same answer ("let's go with both of your recommendations"), the second of the two, in words: ZPD's "prerequisites met" stays as it is, counted from what the learner has engaged with, because its zone is built from lived engagement on purpose. Only its wording changes, to "prerequisites engaged", when ZPD is next changed. Nothing is built for it. |
 
@@ -159,7 +160,7 @@ finds a meaning cannot be built as written stops and asks.
 | `missed_event_uids` | 2 | 6 | an event dated before today (the user's zone) and within the last 7 days, not completed and not cancelled |
 | `resolved_choice_uids` | 2 | 6 | the user's choices that have been decided |
 | `decisions_aligned_with_principles` | 3 | 6 | the count of the user's choices that one of their principles informs |
-| `decisions_against_principles` | 2 | 6b | the count of the user's choices marked as dishonouring one of their principles |
+| `decisions_against_principles` | 2 | 6b | the count of the user's choices, decided or not, marked as going against a principle they own (the `CONFLICTS_WITH_PRINCIPLE` edge from the choice), whatever that principle's status; written at the rich depth |
 | `recently_mastered_uids` | 2 | 7 | the Kus of `mastered_knowledge_uids` whose mastery is dated at or after the start of the context's window (rich depth: the standard build has no window and leaves it empty) |
 | `completed_path_uids` | 1 | 7 | the learning paths the user is enrolled in whose enrollment is marked completed |
 | `current_learning_path_uid` | 8 | 7 | among the paths the user is enrolled in and has not completed: the one holding the step most recently put in progress and still held (a held step in no such path is passed over for the next; a step two such paths hold names the more recently enrolled; ties in uid order); with no held step in any of them, the most recently enrolled; with no such path, none. Owning a path is not enrolling in it |
@@ -243,7 +244,7 @@ Each is marked `# STAGED:` too, naming
 | 4b | A habit is offered only when it is due and not done today | The four places a habit is offered for today keep only the habits that recur on the user's day and are not done on it, by the calendar's own rule for a habit's occurrences on a day (`CalendarService.habit_items_for_day`: the habits that recur on the day, each carrying the day's completion state): the daily plan's first slot (every active habit, ranked; not an at-risk read) and its daily-habits slot, and the schedule's at-risk item and its streak item. | nothing | done #1901 |
 | 5 | Goals and tasks | `goal_deadlines` and `at_risk_goals` are written at both depths, `this_week_task_uids` at both, `task_priorities` at the rich depth. One rule says whether a goal is behind its pace and whether it is at risk (`core/models/goal/pace.py`); its readers are the populator, `Goal.is_on_track()` and `Goal.expected_progress_percentage()`, the "Behind schedule" line of `_PredictiveMixin._identify_risk_factors` (the list `assess_goal_risk` and `predict_goal_success` answer with), the "Slow progress rate" line of `GoalsProgressService.identify_risk_factors` (the completion forecast's list), and `predict_future_state` through the field. The "right now" card offers, of the tasks due today, the open ones, highest priority first, then three. `this_week_task_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). [§ Row 5, measured](#row-5-measured-2026-12-23-1906). | nothing | done #1906 |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. [§ Row 6, measured](#row-6-measured-2026-12-23-1908). | nothing | done #1908 |
-| 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
+| 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`, declared in the registry at both ends beside the principle ↔ principle meaning of the same type. The owner marks it on the choice's page, in a "Principles" section with two lists ("Informed by", "Went against"), one form and a Remove button per row (`POST /api/choices/{uid}/principles` and `/principles/unlink`), at any time once the choice exists and only against a principle they own. One choice and one principle hold one of the two links at most: the statement that writes either deletes the other, at every writer (the page's door, the two JSON link doors, a choice file, a principle file, an Edge file), each taking its nodes' locks in ascending uid order first. The rich build writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own. The principle's page lists the choices that went against it, read-only. Residuals 12 and 17 are struck ([§ Row 6b, measured](#row-6b-measured-2026-12-24-1920)). | the design (ruled 2026-12-24) | done #1920 |
 | 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). `completed_path_uids` and `current_learning_path_uid` are written at both depths from one row per enrollment and the held steps, by one rule (`core/models/pathways/enrollment.py`); `recently_mastered_uids` at the rich depth, from the mastered set and the dates the context already holds ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)). Since #1914 the mastered set and the in-progress set are the edge at both depths ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). | nothing | done #1913 |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
 | 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 4a, 4b, 6b | open |
@@ -3188,6 +3189,200 @@ statement file is byte-equal, and both builds read the rows they read before.
 score divides by a preference on the User node, and a tool that builds for a stand-in reads
 the default day, so its 1.0 was the instrument's and the user's own was 0.25. A live tool
 reads the node the door reads, and prints the divisor beside the figure.
+
+## Row 6b, measured (2026-12-24, #1920)
+
+`main` was at `77543c977`. No field is added or re-typed: the class holds 148 fields and the
+same 47 staged marks, and `decisions_against_principles` has its writer. `principle_conflicts`
+stays staged (it is about two principles in tension, a different fact).
+
+- **The census.** Before this row `CONFLICTS_WITH_PRINCIPLE` reached one pair of ends in the
+  registry, principle to principle (`conflicting_principles`), and nothing wrote it from a
+  choice: no door, no form, no file field, no DSL sink. One statement already read it from a
+  choice, the choice signals' conflict count (`_CHOICE_CONFLICT_COUNT_QUERY`), which was
+  therefore always 0 ([registered residual 17](activity-links-registered-residuals.md)). The
+  count's field had two readers, both at the rich depth: the sidebar's Principles dot
+  (`principles_status_args`) and the life-path alignment's choice term
+  (`LifePathIntelligence._calculate_principle_alignment`). No reader took one pair of ends for
+  the other: every read of the type names the kind at both ends. The informing link,
+  `INFORMS_CHOICE` from a principle, had five writers and no page control: `POST /api/choices/link-principle`,
+  `POST /api/principles/link` (`link_type=choice`), a choice file's
+  `connections.informing_principles`, a principle file's `connections.informs_choice` and an
+  Edge file. Choice create and update carry no principle field, the DSL drops
+  `@context(choice) @link(principle:…)`, and a template spawn writes no principle link: each is
+  unable to reach the state, as before.
+- **The edge, and its two pairs of ends.** One name holds both facts, kept apart by the kind at
+  each end, the way `INFORMS_CHOICE` already holds a principle's and a habit's. The registry
+  declares the choice's view (`principles_gone_against`, outgoing, to a Principle, headed
+  "Principles this choice went against") and the principle's (`choices_gone_against`, incoming,
+  from a Choice, headed "Choices that went against this principle") beside the principle's own
+  `conflicting_principles`. A keyed read returns its kind only: on a seed with a principle that a
+  choice went against, that another choice is informed by, and that a second principle is in
+  tension with, `choices_gone_against`, `informed_choices` and `conflicting_principles` each
+  answer the one uid that is theirs, and the principle's page lists the two choice lists apart
+  and no principle. ADR-090's invariant (`tests/unit/test_activity_link_invariant.py`: a link
+  between two Activities is declared at both ends and headed on both pages) holds with the new
+  pair; the graph contract is regenerated.
+- **The rule, held by the write.** A choice and a principle hold one of the two links at most.
+  `RelationshipName.replaces_reverse()` names the pair (each type replaces the other, running
+  the opposite way between the same two nodes), and the statement that merges an edge of either
+  type deletes the other in the same statement (`build_reverse_delete`). Three statements write
+  the types and each carries it: the guarded link write every door goes through
+  (`build_guarded_link_query`), the vault's frontmatter template
+  (`build_relationship_template`) and the Edge-file write (`ingest_edge`). The rule is by edge
+  type, so a habit's or a PathStep's informing link and a principle's conflict with a principle
+  carry the delete too; it finds nothing there, because no pair of those kinds holds the
+  reverse type.
+- **One lock order.** The two links are written from both ends (the choice is the anchor at its
+  own doors, the principle at its door), so two writers of one pair took the two node locks in
+  opposite orders. Each of the three statements now opens with `build_uid_ordered_lock`
+  (`adapters/persistence/neo4j/endpoint_queries.py`): it takes the write lock of every node the
+  statement touches (the anchor and its far ends; a file and every target its replacing fields
+  name, for the whole batch; an Edge file's two ends) in ascending uid order, before the
+  statement's first read. Measured on explicit transactions, which nothing sends again, 40
+  rounds of two statements at once on one pair, each round starting from one of the two links:
+
+  | The two statements | Ended by a deadlock, of 80 | Rounds ending with both links |
+  |---|---|---|
+  | the choice's door (against) and the principle's door (informs), both with the ordered lock | 0 | 0 |
+  | the choice's door (against) and the choice's door (informed), both with it | 0 | 0 |
+  | the first pair with the ordered lock taken out of both | 25 (15 and 29 in two earlier runs) | 0 |
+  | the choice's door and a choice file's link statement, with the lock, and without | 0 and 0 | 0 |
+
+  The same server showed that a transaction which merged an edge holds both its nodes' write
+  locks until it commits (a second transaction setting a property on either end waited; with a
+  holder that only read, it did not), which is why the unordered pair deadlocks. Through the
+  real doors, 25 rounds of the principle's door marking informed and the choice's door marking
+  against on one pair: every round answers 200 twice and ends with exactly one edge, and no
+  statement was sent again (the test collects the app driver's resend of an auto-commit
+  statement and the Neo4j driver's retry of a managed transaction, and requires none). With the
+  ordered lock taken out of the guarded write, the same test fails: the driver retried 17 of
+  the 50 statements, and every round still ended with one edge, so the retry hides the deadlock
+  and the test does not lean on it. The ordered lock in the vault's template and in the
+  Edge-file statement is held by the statement's text alone (unit): no real-graph test fails
+  without it, and the probe found no deadlock without it in 80 rounds.
+- **The doors.** `POST /api/choices/{uid}/principles` takes `principle_uid` and `relation`
+  (`informed_by` or `went_against`, `ChoicePrincipleRelation`) and writes the one edge;
+  `POST /api/choices/{uid}/principles/unlink` takes `principle_uid` and removes whichever of the
+  two links the pair holds (a pair with none changes nothing, and a habit's informing link is
+  left alone). Both are `methods=["POST"]` and CSRF-guarded like their neighbours, read the body
+  with `parse_body` (the page posts a form; a JSON client is read by the same validator), answer
+  the re-rendered detail content to an HTMX caller and JSON otherwise, and publish no new event.
+  A choice that is not the caller's, or is missing, is not found. A principle that is not the
+  caller's own is not found and nothing is written, with one answer for the four cases (another
+  learner's principle, a principle template, a uid naming another kind of thing, a uid naming
+  nothing): the service that writes the edge admits its far end, the same guard the JSON door's
+  write passes. A list word outside the two, a blank or missing word, and a blank or missing
+  uid are each a 400. GET is a 405, a request without the CSRF token a 403, a signed-out one a
+  401. **Why they stand beside `POST /api/choices/link-principle`:** that door is the JSON link
+  door the link-route factory builds for each domain; its body names both uids, it writes the
+  informing link only, it answers a JSON envelope, and no page calls it. The page's doors name
+  the choice in the path, take the list as a word, remove as well as add, and answer the page.
+  The first now does nothing the second cannot; whether to retire it is filed, not decided
+  here.
+- **Every writer of either link, each on a pair that held the opposite link first.** Eight
+  cases, each ending with exactly the edge it wrote: the page's door (both lists),
+  `POST /api/choices/link-principle`, `POST /api/principles/link`, a choice file, a principle
+  file, an Edge file of each type. With the delete taken out of one statement, the cases of
+  that statement fail and no other.
+- **The vault.** No file field marks a choice: `connections.conflicts_with_principle`,
+  `connections.went_against` and `connections.principles_gone_against` are each refused by the
+  sync, as on `main`. The latest write wins at every door, the vault included, and nothing is
+  merged. **The flip, measured:** a choice file names a principle under
+  `connections.informing_principles` and is synced (the pair holds the informing link); the
+  owner marks the choice against that principle in the app (the mark alone); a sync of the
+  unchanged file reads nothing and leaves the mark; an edit to the file's body, with the line
+  still there, and a sync write the line again and the mark is gone. A file that drops the line
+  leaves a mark alone.
+- **The page.** The choice's detail page has one "Principles" section after the outcome: two
+  lists, "Informed by" and "Went against", each row the principle's title as a link and a
+  Remove button named for its principle and list; each list's accessible name is the heading
+  the registry gives the view, so the page test that walks every registry pair
+  (`tests/integration/routes/test_activity_page_links.py`) finds the link under it as on any
+  other page; an empty list says so ("No principle informs
+  this choice yet.", "This choice goes against none of your principles."); below, one form with
+  a labelled picker of the owner's principles, a labelled select for the list and "Add
+  principle", and the line "A principle is in one list at a time: adding it to the other list
+  moves it." The form is shown whatever the owner holds, as the goal page's habit form is; a
+  learner with no principle finds nothing in the picker. The section is built from the rows the
+  page already fetched for its Connections block, which no longer repeats the two headings: a
+  far end is listed when it is the owner's own (another learner's principle at the end of an
+  edge written past the doors was listed nowhere before and is listed nowhere now, and the
+  unlink door still removes the edge), and a habit or a template at the far end of the same
+  type stays in Connections. The principle's page lists "Choices that went against this
+  principle" through the registry, with no control. Looked at in screenshots of a seeded
+  learner on a throwaway graph at 375 and 1440 pixels (both lists empty, each alone, both
+  filled, a learner with no principle, the principle's page; light, and dark for the filled
+  state): no horizontal overflow, every control inside the viewport, each button and field 44
+  pixels high at 375, and Tab reaches each row's link and Remove button, then the picker, the
+  select and the button, in that order.
+- **The count.** `principle_choice_outcomes` gains one key, `choices_against_a_principle`: the
+  user's choices, decided or not, that hold the edge to a principle the user owns, whatever
+  that principle's status; a choice against two principles counts once, and an edge to another
+  learner's principle is not counted. The statement is 1,612 characters (1,442 before); the
+  largest of the ten is unchanged at 13,413, and the plan-cache guard and the statement
+  equivalence pass before and after (15 and 11). The standard build leaves the count 0, as it
+  leaves the aligned one. **A mark moves both counts:** marking a principle that informed the
+  choice removes that link, so the aligned count can fall by one as this one rises, and a move
+  back does the reverse. **The conflict count reads a different set**, unchanged: choices
+  created in the last thirty days that hold the edge to any principle, the user's own or not.
+  On the seed below it reads 6 where the context's count is 5.
+- **Each reader, before and after.** The seeded learner owns eight choices: one with no
+  principle, one informed, three that went against one principle (one of them decided), one
+  against two, one informed by one principle and against another, one against a principle
+  archived since, and one with an edge to another learner's principle written past the doors.
+
+  | Reader | Depth | Before | After |
+  |---|---|---|---|
+  | `decisions_against_principles` | rich | 0, whatever the graph holds | 5; `decisions_aligned_with_principles` 2, the integration score 2 of 8 |
+  | The same, standard build | standard | 0 | 0 |
+  | The sidebar's Principles dot (`GET /api/sidebar/badges`) | rich | green on (2, 0) | red on (2, 5): more against than aligned. Yellow when aligned is at least the against count and under twice it |
+  | The Insights card "Am I living toward my life path?" (`GET /insights/hub/alignment`), Principles | rich | 0.625 by the formula (0.40 × 2/2 + 0.15 + 0.30 × 2/8) | 34% (0.40 × 2/7 + 0.15 + 0.30 × 2/8) |
+  | The choice signals' conflict count (`get_zpd_behavioral_signals`, which the ZPD reads in the FULL tier: 5% off the choices term per conflict, to 25%) | its own statement | 0: no door wrote the edge | 6 |
+
+  **A first mark, for a learner with one principle, one choice and no informing link:** the dot
+  is green and the Principles figure 35% before; after the one mark the counts are (0, 1), the
+  dot is red and the figure is 15%. Moved to "Informed by" the counts are (1, 0) and the dot is
+  green again. The formulas are as they were; this row gives them their second input.
+- **The three live users** (read-only, the guard installed first, no service composed, each
+  context built with the user's own node; read on `77543c977` and on the branch, 0 statements
+  refused). The graph holds no `CONFLICTS_WITH_PRINCIPLE` edge and no `INFORMS_CHOICE` edge at
+  all. User 0 owns eight choices and one principle: both counts 0, the dot green, the Principles
+  figure 0.35, on both trees. Users 1 and 2 own neither: 0.5 on both. Nothing a live user sees
+  moves until a mark is made. By the formula, user 0's first mark turns the dot red and takes
+  the figure from 35% to 15%.
+- **Tests.** `tests/integration/routes/test_choice_against_principle_doors.py` (42: the doors
+  and their refusals, the eight writers, the file keys, the flip, the two concurrent tests, the
+  pages, the count and its readers), `tests/unit/test_choice_principle_one_link.py` (13: the
+  pair, the lock clause and each statement's text) and
+  `tests/unit/ui/test_choice_principles_section.py` (10: the section). On `77543c977`: 39 of
+  the 42 fail (the three file-key cases pass there too), the two unit files do not import, and
+  the edited cases in four older files fail (seven unit, three in the statement equivalence).
+  36 one-line mutations of the rule, the statements, the registry, the count, the doors and
+  the page are each failed by a test, 26 by the unit files and 10 by the integration file; nine
+  of them run against the integration file alone are failed by it but the two ordered locks
+  named above. Two mutations first survived because they changed nothing (rewritten), and one
+  because the route checked the principle's owner before a service that checks it again: the
+  route's check is removed, the service's is the one admission.
+- **Found, not fixed.**
+  1. A whole sync of a choice's file and a link written to that choice at the same moment can
+     deadlock in the sync's node upsert, a statement of its own in an explicit transaction that
+     nothing sends again: the sync reports the batch as failed and the next sync writes it.
+     Measured on explicit transactions, the node upsert against `main`'s link statement: 11 and
+     32 of 80 statements in two runs; against this row's: 12, 18 and 23 of 80. The victim was
+     the node upsert each time it was read. It is the upsert's, not the link's, and older than
+     this row; the concurrent vault test here runs the link statement, not a whole sync.
+  2. The flip above: a file cannot tell a line its author just wrote from one it merely still
+     holds. The tracker's `authored_edges` fingerprint could.
+  3. No file field marks a choice as going against a principle.
+  4. `POST /api/choices/link-principle` and the page's door now write the same edge.
+  5. A picker's search box had a placeholder and no accessible name. The picker takes one since
+     this row (`aria_label`); the choice's form and the goal page's habit form pass it. The
+     task page's picker and the add-relationship modal's were not looked at.
+- **Lesson:** two links that exclude each other are one statement at every writer, and a
+  statement reached from both ends needs its locks in one order before it reads. The driver's
+  retry made every unordered round end correctly, so only a test that counts what was sent
+  again, with the lock taken out once on purpose, shows the difference.
 
 ## Left out, on purpose
 

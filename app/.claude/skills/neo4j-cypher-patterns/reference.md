@@ -136,7 +136,7 @@ Exercise → UserEntry → EntryReport → RevisedExercise.
 | `HAS_SUBPRINCIPLE` / `SUBPRINCIPLE_OF` | Principle | Principle | Hierarchy pair |
 | `SUPPORTS_GOAL` | Principle | Goal | Principle supports goal — the one principle ↔ goal edge, whichever page made the link |
 | `INFORMS_CHOICE` | Principle | Choice | Principle informs choice — the one principle ↔ choice edge, whichever page made the link; no properties |
-| `CONFLICTS_WITH_PRINCIPLE` | * | Principle | Conflict marker |
+| `CONFLICTS_WITH_PRINCIPLE` | Principle or Choice | Principle | Principle ↔ principle: the two are in tension. Choice → principle: the choice went against a principle its owner holds (the owner's mark); writing it deletes the `INFORMS_CHOICE` edge between the same two, and the reverse |
 
 ## Choice Relationships
 

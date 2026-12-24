@@ -448,9 +448,14 @@ class UserContext:
     # How many of the user's choices, decided or not, a principle they own informs,
     # whatever that principle's status now: the numerator of principle_integration_score.
     # Written by the rich build, from its principle-choice statement; the standard build
-    # leaves it 0. It and decisions_against_principles do not split the choices between
-    # them: one choice can be in both, and most are in neither.
+    # leaves it 0.
     decisions_aligned_with_principles: int = 0
+    # How many of the user's choices, decided or not, went against a principle they own
+    # (the choice page's "Went against" list), whatever that principle's status now.
+    # Written by the rich build, from the same statement; the standard build leaves it 0.
+    # The two counts do not split the choices between them: a choice holds one link at
+    # most to one principle, but one informed by a principle and against another is in
+    # both, and most choices are in neither.
     decisions_against_principles: int = 0
 
     # Principle-choice integration. The four below are RICH-ONLY — see

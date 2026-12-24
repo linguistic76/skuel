@@ -469,6 +469,8 @@ class ChoicesService(
 
         Writes ``(Principle)-[:INFORMS_CHOICE]->(Choice)`` — the edge the principle's
         own link door writes, so the link shows on both pages whichever door made it.
+        A record that the choice went against the principle is removed by the same
+        write (``mark_choice_against_principle``).
         """
         return await self.relationships.create_relationship(
             "informing_principles",
@@ -481,6 +483,30 @@ class ChoicesService(
         """Unlink a principle from a choice. A habit's informing link is left alone."""
         return await self.relationships.delete_relationship(
             "informing_principles", uid, principle_uid
+        )
+
+    async def mark_choice_against_principle(
+        self, choice_uid: str, principle_uid: str
+    ) -> Result[bool]:
+        """Record that a choice went against a principle.
+
+        Writes ``(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)``. A choice holds
+        this link or the informing one to a principle, never both: the write that
+        makes either removes the other (``RelationshipName.replaces_reverse``), so a
+        principle that informed the choice no longer does. Idempotent.
+        """
+        return await self.relationships.create_relationship(
+            "principles_gone_against",
+            choice_uid,
+            principle_uid,
+            far_end=PRINCIPLE_FAR_END,
+        )
+
+    async def unmark_choice_against_principle(self, uid: str, principle_uid: str) -> Result[bool]:
+        """Remove the record that a choice went against a principle. A principle in
+        tension with another principle is left alone."""
+        return await self.relationships.delete_relationship(
+            "principles_gone_against", uid, principle_uid
         )
 
     async def create_semantic_choice_relationship(

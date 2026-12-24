@@ -222,6 +222,7 @@ def test_each_linked_habit_carries_unlink_and_the_section_a_link_form() -> None:
     assert "data-goal-link-habit" in html
     assert re.search(r"hx-post=[\"']/api/goals/goal_page/habits[\"']", html)
     assert 'name="habit_uid"' in html, "the picker's hidden field is what the form posts"
+    assert 'aria-label="Habit to link"' in html, "the picker's search box has a name"
 
 
 def test_a_goal_with_no_habits_says_so_and_offers_the_link_form() -> None:

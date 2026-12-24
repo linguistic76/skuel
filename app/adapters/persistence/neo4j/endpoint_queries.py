@@ -99,6 +99,41 @@ RETURN DISTINCT uid
 """
 
 
+def build_uid_ordered_lock(uids: str) -> str:
+    """The clauses that take the write lock of every entity ``uids`` names, in uid order.
+
+    ``uids`` is a Cypher list expression over the statement's own parameters, written
+    by the builder that composes these clauses; never a value. The statement that deletes one link as it
+    merges another between the same two nodes (``RelationshipName.replaces_reverse``)
+    is reached from both ends: the choice's doors, the principle's door, a choice
+    file, a principle file and an Edge file. Each opens with these clauses, so every
+    writer takes the two nodes' locks in one order and none waits on a lock the other
+    holds. The sort feeds the ``SET`` directly: rows reach it in uid order. Leaves one
+    row, ``_locked``, whatever the uids name.
+    """
+    return f"""MATCH (_lock:{NeoLabel.ENTITY.value}) WHERE _lock.uid IN {uids} // noqa: CYP003 - a list expression over the statement's own parameters, written by its builder; no value is interpolated
+WITH _lock ORDER BY _lock.uid
+SET _lock.uid = _lock.uid
+WITH count(_lock) AS _locked"""
+
+
+def build_reverse_delete(relationship: RelationshipName, source: str, target: str) -> str:
+    """The clause that deletes the link an edge ``(source)-[:relationship]->(target)``
+    takes the place of: the one running ``target`` to ``source``
+    (``RelationshipName.replaces_reverse``). Empty for a type that replaces nothing.
+
+    Composed after the ``MERGE`` in the statement that writes the edge, under the two
+    nodes' write locks (``build_uid_ordered_lock``), so the pair never holds both.
+    """
+    reverse = relationship.replaces_reverse()
+    if reverse is None:
+        return ""
+    return (
+        f"FOREACH (_gone IN [({target})-[_reverse:{reverse.value}]->({source}) | _reverse] "
+        f"| DELETE _gone)"
+    )
+
+
 def build_guarded_link_query(
     relationship: RelationshipName,
     *,
@@ -143,6 +178,12 @@ def build_guarded_link_query(
     pass included — can add one on the anchor between that read and the ``MERGE``.
     A pair grounding inferred is promoted, not created, and is not in it.
 
+    A type that takes the place of another link between the same two nodes
+    (``RelationshipName.replaces_reverse``) deletes that link for each far end it
+    merges, and takes every node's lock in uid order before its first read
+    (``build_uid_ordered_lock``), so the anchor's door and the far end's door never
+    wait on each other.
+
     Parameters: ``$anchor_uid``, ``$expected_owners``, ``$far_uids`` (distinct), ``$far_labels``,
     ``$properties`` and ``PUBLISHED_UIDS_BATCH_PARAMS``. Returns one row —
     ``admitted`` (the far uids that passed), ``created`` and ``anchor_owners`` — or
@@ -160,7 +201,17 @@ def build_guarded_link_query(
         if replace
         else ""
     )
+    if relationship.replaces_reverse() is None:
+        ordered_lock = reverse_delete = ""
+    else:
+        ordered_lock = build_uid_ordered_lock("$far_uids + [$anchor_uid]")
+        reverse_delete = (
+            build_reverse_delete(relationship, "a", "f")
+            if anchor_is_source
+            else build_reverse_delete(relationship, "f", "a")
+        )
     return f"""
+{ordered_lock}
 MATCH (a:{NeoLabel.ENTITY.value} {{uid: $anchor_uid}})
 SET a.uid = a.uid
 WITH a, {build_owner_uids_expression("a")} AS anchor_owners
@@ -185,7 +236,8 @@ CALL (a, fars) {{
         MERGE {link}
         FOREACH (_ IN CASE WHEN coalesce(r.inferred, false) THEN [1] ELSE [] END |
             REMOVE r.inferred, r.confidence, r.grounded_at)
-        SET r += $properties)
+        SET r += $properties
+        {reverse_delete})
 }}
 RETURN [n IN fars | n.uid] AS admitted, [n IN created | n.uid] AS created, anchor_owners
 """
@@ -197,5 +249,7 @@ __all__ = [
     "PUBLISHED_UIDS_BATCH_PARAMS",
     "PUBLISHED_UIDS_BATCH_QUERY",
     "build_guarded_link_query",
+    "build_reverse_delete",
+    "build_uid_ordered_lock",
     "build_uid_anchor",
 ]

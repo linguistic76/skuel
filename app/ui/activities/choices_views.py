@@ -28,8 +28,9 @@ from fasthtml.common import (
 from fasthtml.common import Button as HtmlButton
 
 from core.constants import SatisfactionScale
-from core.models.enums.choice_enums import ChoiceType
-from core.models.enums.entity_enums import EntityStatus
+from core.models.enums.choice_enums import ChoicePrincipleRelation, ChoiceType
+from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.models.relationship_names import RelationshipName
 from core.utils.activity_stats import compute_choice_stats
 from ui.activities._shared import (
     ActivityList,
@@ -51,10 +52,12 @@ from ui.components import (
     LabelSelect,
     LabelTextArea,
     Radio,
+    Select,
     TextArea,
 )
 from ui.feedback import Badge, BadgeT, PriorityBadge, StatusBadge
 from ui.layout import Container, DivHStacked
+from ui.patterns.entity_picker import EntityPicker
 from ui.patterns.format_date import format_date
 from ui.patterns.page_header import PageHeader
 from ui.patterns.relationships.relationship_section import EntityRelationshipsSection
@@ -62,7 +65,7 @@ from ui.patterns.stats_grid import StatItem, StatsGrid
 from ui.primitives import section_label
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from fasthtml.common import FT
 
@@ -318,8 +321,14 @@ def ChoiceDetailView(
     # Tags
     tags_el = TagsBlock(choice.tags)
 
-    # Connections
-    conn_section = ConnectionsSection(connections)
+    # The principles that informed the choice and the ones it went against
+    principles_section = PrinciplesSection(choice, connections)
+
+    # Connections — one list per heading (ADR-090 §2). The two principle lists are in
+    # their own section, with their controls, so not here as well.
+    conn_section = ConnectionsSection(
+        [conn for conn in connections if _principle_relation(conn) is None]
+    )
 
     # Lateral relationships
     relationships = EntityRelationshipsSection(
@@ -335,6 +344,7 @@ def ChoiceDetailView(
         options_section,
         decision_section,
         outcome_section,
+        principles_section,
         timing_grid,
         tags_el,
         conn_section,
@@ -369,6 +379,146 @@ SATISFACTION_LEVELS: tuple[tuple[int, str], ...] = (
 def choice_detail_id(choice_uid: str) -> str:
     """The detail view's element id: what the options and decision controls replace."""
     return f"choice-detail-{safe_id(choice_uid)}"
+
+
+# How a principle relates to a choice, as the page's two lists name it: the list's
+# heading, what it says when empty, and what the add form's select calls it.
+_PRINCIPLE_LISTS: dict[ChoicePrincipleRelation, tuple[str, str, str]] = {
+    ChoicePrincipleRelation.INFORMED_BY: (
+        "Informed by",
+        "No principle informs this choice yet.",
+        "Informed this choice",
+    ),
+    ChoicePrincipleRelation.WENT_AGAINST: (
+        "Went against",
+        "This choice goes against none of your principles.",
+        "This choice went against it",
+    ),
+}
+
+
+def _principle_relation(conn: EntityConnection) -> ChoicePrincipleRelation | None:
+    """The principle list a link on a choice's page belongs in, or None for any other
+    link: a principle that informs the choice, or one the choice went against."""
+    if conn["connected_type"] != EntityType.PRINCIPLE.value:
+        return None
+    if conn["rel_type"] == RelationshipName.INFORMS_CHOICE.value:
+        return ChoicePrincipleRelation.INFORMED_BY
+    if conn["rel_type"] == RelationshipName.CONFLICTS_WITH_PRINCIPLE.value:
+        return ChoicePrincipleRelation.WENT_AGAINST
+    return None
+
+
+def PrinciplesSection(choice: Choice, connections: Sequence[EntityConnection]) -> FT:
+    """The principles that bear on a choice, in two lists, with the controls that
+    change them.
+
+    "Informed by" lists the principles that informed the choice and "Went against" the
+    ones it went against; a principle is in one list at most, and each list carries
+    its registry heading as its accessible name. Each row's Remove button
+    takes it out (``/api/choices/{uid}/principles/unlink``), and the form below adds
+    one of the learner's principles to either list (``/api/choices/{uid}/principles``),
+    moving it when the other list holds it. Each is answered with the whole detail
+    view. Shown on a choice in any state.
+    """
+    target = f"#{choice_detail_id(choice.uid)}"
+    lists: list[FT] = []
+    for relation, (heading, empty, _) in _PRINCIPLE_LISTS.items():
+        linked = [conn for conn in connections if _principle_relation(conn) is relation]
+        lists.append(
+            Div(
+                P(heading, cls="text-sm font-medium mb-1"),
+                # the list is named as the registry names the view (ADR-090 §2)
+                Ul(
+                    *[_PrincipleRow(choice, conn, heading, target) for conn in linked],
+                    aria_label=linked[0]["heading"],
+                    cls="divide-y",
+                )
+                if linked
+                else P(empty, cls="text-sm text-muted-foreground"),
+                cls="mb-3",
+                data_choice_principles=relation.value,
+            )
+        )
+    return Div(
+        section_label("Principles"),
+        *lists,
+        _AddPrincipleForm(choice, target),
+        id=f"choice-principles-{safe_id(choice.uid)}",
+        cls="my-4",
+    )
+
+
+def _PrincipleRow(choice: Choice, conn: EntityConnection, heading: str, target: str) -> FT:
+    """One listed principle: its title, linked to its page, and a Remove button."""
+    title = conn["title"] or "Untitled principle"
+    remove = HtmlButton(
+        "Remove",
+        type="button",
+        hx_post=f"/api/choices/{choice.uid}/principles/unlink",
+        hx_vals=json.dumps({"principle_uid": conn["connected_uid"]}),
+        hx_target=target,
+        hx_swap="outerHTML",
+        hx_disabled_elt="this",
+        cls=(
+            "shrink-0 rounded-md border border-input px-3 h-11 md:h-10 text-sm "
+            "hover:bg-accent disabled:opacity-50"
+        ),
+        aria_label=f"Remove principle {title} from {heading}",
+        data_choice_principle_remove=conn["connected_uid"],
+    )
+    return Li(
+        Div(
+            A(
+                title,
+                href=f"/principles/detail?uid={conn['connected_uid']}",
+                cls="break-words hover:underline",
+            ),
+            cls="flex-1 min-w-0",
+        ),
+        remove,
+        cls="flex items-center gap-2 py-2",
+    )
+
+
+def _AddPrincipleForm(choice: Choice, target: str) -> FT:
+    """Add one of the learner's principles to either list. Posts
+    ``/api/choices/{uid}/principles``."""
+    form_id = safe_id(choice.uid)
+    return Form(
+        P("Add a principle", cls="text-sm font-medium mb-2"),
+        Div(
+            Div(
+                EntityPicker(
+                    "principle_uid", "principle", required=True, aria_label="Principle to add"
+                ),
+                cls="sm:flex-1",
+            ),
+            Select(
+                *[
+                    Option(label, value=relation.value)
+                    for relation, (_, _, label) in _PRINCIPLE_LISTS.items()
+                ],
+                name="relation",
+                id=f"choice-principle-relation-{form_id}",
+                aria_label="How the principle bears on this choice",
+                full_width=False,
+                cls="sm:w-48",
+            ),
+            Button("Add principle", type="submit", cls=ButtonT.default, size="field"),
+            cls="flex flex-col sm:flex-row gap-2",
+        ),
+        Small(
+            "A principle is in one list at a time: adding it to the other list moves it.",
+            cls="block mt-2 text-muted-foreground",
+        ),
+        hx_post=f"/api/choices/{choice.uid}/principles",
+        hx_target=target,
+        hx_swap="outerHTML",
+        hx_disabled_elt="find button[type=submit]",
+        cls="mt-4",
+        data_choice_add_principle="1",
+    )
 
 
 def OptionsSection(choice: Choice) -> FT:

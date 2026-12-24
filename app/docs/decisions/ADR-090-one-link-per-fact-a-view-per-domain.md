@@ -1,6 +1,6 @@
 ---
 title: "ADR-090: One Link per Fact, a View per Domain"
-updated: 2026-11-24
+updated: 2026-12-24
 status: implemented
 category: decisions
 tags: [adr, decisions, relationships, activity-domains, graph-schema, registry, goals, principles]
@@ -129,6 +129,14 @@ Each of these links is still one stored fact under §1, and both pages read it. 
 `CONTRIBUTES_TO_GOAL` and `CELEBRATES_GOAL` are two links in the same direction: two different
 statements, not one fact under two names (§6).
 
+Principle ↔ Choice holds two statements as well, of a different kind: a principle *informs* a
+choice (`INFORMS_CHOICE`, principle → choice) and a choice *went against* a principle
+(`CONFLICTS_WITH_PRINCIPLE`, choice → principle; ruled 2026-12-24). They are opposites, so one
+choice and one principle hold at most one of them: the statement that writes either deletes the
+other between the same two, at every writer, the latest write winning
+(`RelationshipName.replaces_reverse()`). Each is one stored fact under §1, declared at both ends
+and headed on both pages.
+
 ### 4. The same verb across domains where the meaning is the same (R4)
 
 - Habits and principles both **support** goals: `SUPPORTS_GOAL`. The link carries the importance
@@ -156,6 +164,7 @@ of the PR that builds the count (arc document, O1).
 |------|--------------------|------------------------|-------------------------|
 | Principle → Goal | `SUPPORTS_GOAL`, with importance | principle: goals this principle supports | goal: principles that support this goal |
 | Principle → Choice | `INFORMS_CHOICE` | principle: choices this principle informs | choice: principles that inform this choice |
+| Choice → Principle | `CONFLICTS_WITH_PRINCIPLE` (the type two principles in tension also hold; each view names its kind) | choice: principles this choice went against | principle: choices that went against this principle |
 | Principle ↔ Habit | `INSPIRES_HABIT` and `EMBODIES_PRINCIPLE` (two facts, §3) | both pages read both | — |
 | Task → Goal | `CONTRIBUTES_TO_GOAL`, several goals per task, counted | task: goals this task contributes to | goal: contributing tasks |
 | Event → Goal | `CONTRIBUTES_TO_GOAL` (counted) and `CELEBRATES_GOAL` | event: its goals | goal: contributing events, and separately celebrating events |
@@ -325,3 +334,6 @@ integration test and a census mode that re-verifies the live graph.
   registered residuals each have a live case file.
 - 2026-11-24 — O2 settled: `GUIDED_BY_PRINCIPLE` retired with the PathStep's instance channels
   (ADR-091 § S2 amendment); all six types of §7 are gone.
+- 2026-12-24 — A choice that went against a principle (#1920; ruled 2026-12-22 and 2026-12-24):
+  `CONFLICTS_WITH_PRINCIPLE` from the choice to the principle, declared at both ends and headed on
+  both pages (§3, §6); one choice and one principle hold it or `INFORMS_CHOICE`, never both.

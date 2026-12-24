@@ -1,6 +1,6 @@
 ---
 title: "Activity Links Arc — Registered Residuals"
-updated: 2026-12-23
+updated: 2026-12-24
 status: "registered"
 registered: "2026-10-04 to 2026-10-08 (the censuses of Activity Links arc PRs 1c–5)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -60,11 +60,14 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    `adapters/persistence/neo4j/user_context_queries.py:369-372`. Registered by PR 2. (Its
    `PrinciplesPlanningService` half — `aligned_principles` read off the same goal context — is
    struck by F8-2c, which reads `principles_by_goal`.)
-12. `UserContext.decisions_against_principles` has no writer, so the sidebar's Principles dot
-   and life-path intelligence read it as 0; it waits on row 6b of
-   [the UserContext fields arc](usercontext-fields.md). `decisions_aligned_with_principles` is
-   written by the rich build since row 6 of that arc (the user's choices a principle they own
-   informs) — `core/services/user/unified_user_context.py`;
+12. ~~`UserContext.decisions_against_principles` has no writer, so the sidebar's Principles dot
+   and life-path intelligence read it as 0.~~ Struck by row 6b of
+   [the UserContext fields arc](usercontext-fields.md) (#1920): the rich build writes it as the
+   count of the user's choices marked as going against a principle they own
+   (`(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`, the mark made on the choice's page),
+   pinned by `tests/integration/routes/test_choice_against_principle_doors.py`.
+   `decisions_aligned_with_principles` is written by the rich build since row 6 of that arc (the
+   user's choices a principle they own informs) — `core/services/user/unified_user_context.py`;
    readers `ui/activities/domain_stats_config.py` (`principles_status_args`) and
    `core/services/user/intelligence/life_path_intelligence.py`. Registered by PR 3.
 13. `ContextualChoice.aligned_principles` is never passed when the daily plan builds its choices,
@@ -98,10 +101,14 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
 
 ## 3. Readers of edges nothing writes
 
-17. `cross_domain_backend.py`'s `_CHOICE_CONFLICT_COUNT_QUERY` counts
+17. ~~`cross_domain_backend.py`'s `_CHOICE_CONFLICT_COUNT_QUERY` counts
    `(choice)-[:CONFLICTS_WITH_PRINCIPLE]->(principle)`, an edge no choice writes (the registry
-   defines the type principle → principle only), so the conflict count is always 0 —
-   `adapters/persistence/neo4j/cross_domain_backend.py:368`. Registered by PR 3.
+   defines the type principle → principle only), so the conflict count is always 0.~~ Struck by
+   row 6b of [the UserContext fields arc](usercontext-fields.md) (#1920): the choice's page writes
+   the edge and the registry declares it at both ends. The statement is unchanged, and it counts
+   a different set from `decisions_against_principles`: choices created in its window that hold
+   the edge to any principle, the user's own or not (that ledger's § Row 6b, measured) —
+   `adapters/persistence/neo4j/cross_domain_backend.py`. Registered by PR 3.
 
 ## 4. Goal progress and cancel
 

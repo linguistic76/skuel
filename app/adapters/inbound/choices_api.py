@@ -22,6 +22,11 @@ is answered over HTMX with its detail view re-rendered):
     POST /api/choices/{uid}/decide                       — Decide it: select one of its options, once
     POST /api/choices/{uid}/outcome                      — Record how a decided choice turned out
 
+Principles (ownership-verified; JSON or the choice page's forms; answered the same way):
+    POST /api/choices/{uid}/principles         — One of the caller's principles informed the
+                                                 choice, or the choice went against it
+    POST /api/choices/{uid}/principles/unlink  — Take a principle out of either list
+
 Knowledge intelligence:
     GET  /api/choices/knowledge-patterns — Detected learning patterns across user choices
 """
@@ -56,6 +61,8 @@ from core.models.choice.choice_request import (
     ChoiceDecisionRequest,
     ChoiceEvaluationRequest,
     ChoiceOptionRequest,
+    ChoicePrincipleLinkRequest,
+    ChoicePrincipleUidRequest,
 )
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
 from core.models.entity_requests import (
@@ -63,6 +70,7 @@ from core.models.entity_requests import (
     LinkChoiceToGoalRequest,
     LinkChoiceToPrincipleRequest,
 )
+from core.models.enums.choice_enums import ChoicePrincipleRelation
 from core.models.enums.neo_labels import NeoLabel
 from core.utils.result_simplified import Errors, Result
 from ui.activities.choices_views import ChoiceCard, ChoiceDetailView
@@ -301,6 +309,73 @@ def create_choices_api_routes(
             return Result.fail(parsed)
         return await answer(
             request, await choices_service.evaluate_choice_outcome(uid, parsed.value)
+        )
+
+    # ================================================================
+    # PRINCIPLES — the choice page's "Informed by" and "Went against" lists
+    # ================================================================
+
+    async def answer_relinked[T](
+        request: Request, uid: str, written: Result[T]
+    ) -> Result[Choice] | FtResponse:
+        """The choice as a principle door left it, read after the write; a refusal is
+        the door's own error."""
+        if written.is_error:
+            return Result.fail(written)
+        return await answer(request, await choices_service.get_choice(uid))
+
+    @rt("/api/choices/{uid}/principles", methods=["POST"])
+    @csrf_protected
+    @boundary_handler()
+    async def link_choice_principle(request: Request, uid: str) -> Result[Choice] | FtResponse:
+        """Put one of the caller's principles in one of their choice's two lists
+        (``ChoicePrincipleLinkRequest``): it informed the choice, or the choice went
+        against it.
+
+        Not owned or missing → 404; a principle that is not the caller's own (another
+        user's, a template, a uid naming something else or nothing) → 404 and nothing
+        is written: the service that writes the edge admits its far end. A list outside
+        the two, or no principle → 400. A principle already in the other list moves:
+        one choice never holds both links to a principle. A principle already in the
+        list named changes nothing.
+        """
+        user_uid = require_authenticated_user(request)
+        ownership_error = await verify_entity_ownership(choices_service, uid, user_uid, "choice")
+        if ownership_error:
+            return ownership_error
+        parsed = await parse_body(request, ChoicePrincipleLinkRequest)
+        if parsed.is_error:
+            return Result.fail(parsed)
+        link = parsed.value
+        if link.relation is ChoicePrincipleRelation.WENT_AGAINST:
+            written = await choices_service.mark_choice_against_principle(uid, link.principle_uid)
+        else:
+            written = await choices_service.link_choice_to_principle(uid, link.principle_uid)
+        return await answer_relinked(request, uid, written)
+
+    @rt("/api/choices/{uid}/principles/unlink", methods=["POST"])
+    @csrf_protected
+    @boundary_handler()
+    async def unlink_choice_principle(request: Request, uid: str) -> Result[Choice] | FtResponse:
+        """Take a principle out of whichever of the caller's choice's two lists holds it
+        (``ChoicePrincipleUidRequest``).
+
+        Not owned or missing → 404. A principle in neither list changes nothing; a
+        habit that informs the choice is never unlinked here.
+        """
+        user_uid = require_authenticated_user(request)
+        ownership_error = await verify_entity_ownership(choices_service, uid, user_uid, "choice")
+        if ownership_error:
+            return ownership_error
+        parsed = await parse_body(request, ChoicePrincipleUidRequest)
+        if parsed.is_error:
+            return Result.fail(parsed)
+        principle_uid = parsed.value.principle_uid
+        informing = await choices_service.unlink_choice_from_principle(uid, principle_uid)
+        if informing.is_error:
+            return Result.fail(informing)
+        return await answer_relinked(
+            request, uid, await choices_service.unmark_choice_against_principle(uid, principle_uid)
         )
 
     # ================================================================
