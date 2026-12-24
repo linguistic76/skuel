@@ -12,9 +12,10 @@ container (the calendar-pinned kernel, never an ``-aura`` one), and it must be
 the app fixture's OWN container — a version match alone would also pass
 against a self-hosted sandbox on the pinned image.
 
-The app's analytics service saves its milestone report files under its
-``report_dir``, by default ``data/reports`` in the working tree. The last test
-holds the fixture to a directory outside it, so a run leaves the tree as it was.
+The app's analytics service has one file writer, staged with no caller, which
+writes under its ``report_dir``, by default ``data/reports`` in the working tree.
+The last test holds the fixture to a directory outside it, so a test that calls
+the writer leaves the tree as it was.
 
 The fixture boots at any tier; only FULL demands credentials
 (``EnvironmentValidator.REQUIRED_VARS``), so the one environment that cannot
@@ -82,7 +83,7 @@ async def test_app_driver_reaches_the_app_fixtures_own_container(
 
 
 def test_the_app_s_report_files_are_saved_outside_the_working_tree(skuel_app: FastHTMLApp) -> None:
-    """A milestone a test reaches saves its report under the run's temp directory."""
+    """A report a test hands to the writer is saved under the run's temp directory."""
     report_dir = skuel_app.state.services.analytics.report_dir.resolve()
 
     assert not report_dir.is_relative_to(Path(__file__).resolve().parents[2]), report_dir

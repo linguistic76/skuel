@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from urllib.parse import urlencode
 
 from fasthtml.common import Div, Form, Label, Option, P
 
@@ -13,6 +14,7 @@ from ui.forms import Input, Select
 from ui.layouts.base_page import BasePage, HtmlDocument
 from ui.patterns.format_date import format_date
 from ui.patterns.page_header import PageHeader
+from ui.primitives import ButtonLink
 
 if TYPE_CHECKING:
     from fasthtml.common import FT
@@ -91,8 +93,26 @@ def render_period_fields(period: AnalyticsPeriod) -> FT | str:
     return ""
 
 
+def report_download_href(report: AnalyticsSummary) -> str:
+    """The download door's link for this report: its own domain and dates.
+
+    The dates are the report's, whatever period was picked, so a file asked for
+    after midnight is still the report on the card.
+    """
+    query = urlencode(
+        {
+            "analytics_domain": report.analytics_domain.value,
+            "period": AnalyticsPeriod.CUSTOM.value,
+            "start_date": report.period_start.isoformat(),
+            "end_date": report.period_end.isoformat(),
+        }
+    )
+    return f"/ui/analytics/download?{query}"
+
+
 def render_analytics_result(report: AnalyticsSummary) -> FT:
-    """Render generated analytics result."""
+    """The result card: the report's title and period, its metric cards, a toggle
+    over its markdown and a link that downloads the markdown as a file."""
     return Div(
         Card(
             CardHeader(CardTitle(report.title)),
@@ -106,10 +126,14 @@ def render_analytics_result(report: AnalyticsSummary) -> FT:
         ),
         render_metrics_cards(report),
         Div(
-            Button(
-                "View as Markdown",
-                cls=ButtonT.ghost,
-                **{"@click": "showMarkdown = !showMarkdown"},  # fasthtml dynamic-attr splat
+            Div(
+                Button(
+                    "View as Markdown",
+                    cls=ButtonT.ghost,
+                    **{"@click": "showMarkdown = !showMarkdown"},  # fasthtml dynamic-attr splat
+                ),
+                ButtonLink("Download .md", href=report_download_href(report), cls=ButtonT.ghost),
+                cls="flex flex-wrap items-center gap-2",
             ),
             render_markdown_view(report.markdown_content),
             cls="mt-4",

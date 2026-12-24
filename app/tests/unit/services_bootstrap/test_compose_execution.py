@@ -146,7 +146,7 @@ def _expected_handler_counts(full_tier: bool) -> dict[type, int]:
         GoalHabitsChanged: 1,  # goal progress — a habit-based goal's membership trigger
         GoalCreated: 1,
         GoalUpdated: 1,
-        GoalAchieved: 4,  # invalidate + event handler + PS auto-complete + analytics report
+        GoalAchieved: 4,  # invalidate + event handler + PS auto-complete + staged milestone report
         GoalReopened: 2,  # invalidate (the vault door publishes no GoalUpdated) + progress
         GoalAbandoned: 2,
         GoalMilestoneReached: 1,
@@ -158,7 +158,7 @@ def _expected_handler_counts(full_tier: bool) -> dict[type, int]:
         HabitCompletionBulk: 1,
         HabitMissed: 2,
         HabitStreakBroken: 2,
-        HabitStreakMilestone: 3,  # invalidate + badge awarding + analytics report
+        HabitStreakMilestone: 3,  # invalidate + badge awarding + staged milestone report
         # Principles
         PrincipleCreated: 1,
         PrincipleUpdated: 1,
@@ -197,10 +197,10 @@ def _expected_handler_counts(full_tier: bool) -> dict[type, int]:
         KnowledgeCreated: 1,
         KnowledgeMastered: 5,  # invalidate + LP/PS-mastery/PS-progress chains + recs
         LearningPathStarted: 2,  # invalidate + LP progress init on enrollment
-        LearningPathCompleted: 3,  # invalidate + recommendations + analytics report
+        LearningPathCompleted: 3,  # invalidate + recommendations + staged milestone report
         LearningPathProgressUpdated: 1,
         PathStepCompleted: 2,  # invalidate + PS→LP progress chain
-        PathStepEnrolled: 1,
+        PathStepEnrolled: 2,  # invalidate + default-group enrolment
         # Knowledge substance tracking
         KnowledgeAppliedInTask: 1,
         KnowledgePracticedInEvent: 1,

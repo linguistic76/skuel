@@ -13,12 +13,19 @@ The domain and period pickers mint their values: missing or blank is the picker'
 first choice, a word outside the vocabulary a bare 400 the slot never swaps in. The
 custom range's dates are the learner's typing, so a range that does not read answers
 the form's banner (200). No refusal reaches the service.
+
+The download door (``/ui/analytics/download``) reads the same query and asks for the
+same report, and answers its markdown as a file. The result card mints its link, so a
+domain, a period or a range that does not read there is a bare 400, and a report that
+fails answers an error status and no file.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import date, datetime
+from html import unescape
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -31,7 +38,7 @@ from core.models.analytics.analytics import AnalyticsSummary
 from core.models.enums import AnalyticsDomain, AnalyticsPeriod
 from core.models.type_hints import UserUID
 from core.utils.auth_context import AuthState, auth_state_var
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorContext, Errors, Result
 from tests.helpers.settings_stub import settings_stub
 
 PAGES = ["/ui/analytics", "/ui/analytics/weekly-life-summary"]
@@ -45,7 +52,12 @@ REPORT = AnalyticsSummary(
     metrics={"total_count": 7},
     generated_at=datetime(2026, 10, 30, 9, 0),
     title="Tasks Report: Week of Oct 26, 2026",
+    markdown_content="# Tasks Report: Week of Oct 26, 2026\n\n- **Average**: —\n",
 )
+#: The two doors that answer a report: the result fragment and the file.
+VIEW = "/ui/analytics/view"
+DOWNLOAD = "/ui/analytics/download"
+DOORS = [VIEW, DOWNLOAD]
 #: The report methods ``/ui/analytics/view`` dispatches to.
 REPORT_METHODS = (
     "generate_report",
@@ -94,6 +106,11 @@ def _assert_no_report(service: MagicMock) -> None:
         getattr(service, method).assert_not_awaited()
 
 
+def _assert_no_generate_report(service: MagicMock) -> None:
+    """No report was asked for by its days yet (a closed period asks by its own method)."""
+    service.generate_report.assert_not_awaited()
+
+
 def _assert_in_shell(page: str) -> None:
     assert page.count('id="main-content"') == 1, "the page is not the shell's"
     assert 'aria-label="Main navigation"' in page
@@ -117,7 +134,7 @@ def test_each_page_lights_the_insights_section(monkeypatch: pytest.MonkeyPatch, 
 
 
 #: Every route the module registers — each a read, so each answers GET alone.
-ROUTES = [*PAGES, "/ui/analytics/period-fields", "/ui/analytics/view"]
+ROUTES = [*PAGES, "/ui/analytics/period-fields", VIEW, DOWNLOAD]
 
 
 @pytest.mark.parametrize("path", ROUTES)
@@ -266,6 +283,9 @@ def test_the_pickers_offer_each_member_of_their_vocabulary(
         ("/ui/analytics/view?analytics_domain=finance&period=week_current", "analytics_domain"),
         ("/ui/analytics/view?analytics_domain=tasks&period=fortnight", "period"),
         ("/ui/analytics/view?analytics_domain=Tasks&period=custom&start_date=2026-10-01&end_date=2026-10-30", "analytics_domain"),
+        ("/ui/analytics/download?analytics_domain=finance&period=week_current", "analytics_domain"),
+        ("/ui/analytics/download?analytics_domain=tasks&period=fortnight", "period"),
+        ("/ui/analytics/download?analytics_domain=Tasks&period=custom&start_date=2026-10-01&end_date=2026-10-30", "analytics_domain"),
         ("/ui/analytics/period-fields?period=fortnight", "period"),
     ],
 )  # fmt: skip
@@ -282,12 +302,15 @@ def test_a_picker_value_that_does_not_read_is_a_bare_400(
     _assert_no_report(service)
 
 
+@pytest.mark.parametrize("door", DOORS)
 @pytest.mark.parametrize(
     "query", ["", "?analytics_domain=&period=", "?analytics_domain=&period=&start_date=junk"]
 )
-def test_missing_pickers_read_this_weeks_tasks(monkeypatch: pytest.MonkeyPatch, query: str) -> None:
+def test_missing_pickers_read_this_weeks_tasks(
+    monkeypatch: pytest.MonkeyPatch, door: str, query: str
+) -> None:
     service = _service()
-    response = _client(monkeypatch, service).get(f"/ui/analytics/view{query}")
+    response = _client(monkeypatch, service).get(f"{door}{query}")
 
     assert response.status_code == 200
     assert REPORT.title in response.text
@@ -308,8 +331,10 @@ def test_missing_pickers_read_this_weeks_tasks(monkeypatch: pytest.MonkeyPatch, 
         (date(2026, 10, 30), "year_current", "generate_yearly_report", (2026,)),
     ],
 )  # fmt: skip
+@pytest.mark.parametrize("door", DOORS)
 def test_each_period_asks_for_its_report(
     monkeypatch: pytest.MonkeyPatch,
+    door: str,
     today: date,
     period: str,
     method: str,
@@ -320,15 +345,13 @@ def test_each_period_asks_for_its_report(
 
     monkeypatch.setattr(analytics_ui, "today_in", fixed_today)
     service = _service()
-    response = _client(monkeypatch, service).get(
-        f"/ui/analytics/view?analytics_domain=habits&period={period}"
-    )
+    response = _client(monkeypatch, service).get(f"{door}?analytics_domain=habits&period={period}")
 
     assert response.status_code == 200
     getattr(service, method).assert_awaited_once_with("user_learner", AnalyticsDomain.HABITS, *args)
 
 
-@pytest.mark.parametrize(
+TYPED_RANGES = pytest.mark.parametrize(
     ("dates", "message"),
     [
         ("", "A custom range needs both a start and an end date."),
@@ -339,6 +362,9 @@ def test_each_period_asks_for_its_report(
         ("&start_date=2026-10-01&end_date=2026-02-30", "Enter each date as YYYY-MM-DD."),
     ],
 )  # fmt: skip
+
+
+@TYPED_RANGES
 def test_a_typed_range_that_does_not_read_answers_the_forms_banner(
     monkeypatch: pytest.MonkeyPatch, dates: str, message: str
 ) -> None:
@@ -355,11 +381,11 @@ def test_a_typed_range_that_does_not_read_answers_the_forms_banner(
     _assert_no_report(service)
 
 
-def test_a_one_day_range_is_a_range(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("door", DOORS)
+def test_a_one_day_range_is_a_range(monkeypatch: pytest.MonkeyPatch, door: str) -> None:
     service = _service()
     response = _client(monkeypatch, service).get(
-        "/ui/analytics/view?analytics_domain=events&period=custom"
-        "&start_date=2026-10-30&end_date=2026-10-30"
+        f"{door}?analytics_domain=events&period=custom&start_date=2026-10-30&end_date=2026-10-30"
     )
 
     assert response.status_code == 200
@@ -393,3 +419,125 @@ def test_a_closed_period_needs_no_date_fields(monkeypatch: pytest.MonkeyPatch, q
 
     assert response.status_code == 200
     assert 'name="start_date"' not in response.text
+
+
+# ---------------------------------------------------------------------------
+# /ui/analytics/download — the report as a file
+# ---------------------------------------------------------------------------
+
+
+def test_the_download_answers_the_reports_markdown_as_a_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response = _client(monkeypatch, _service()).get(
+        f"{DOWNLOAD}?analytics_domain=tasks&period=week_current"
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/markdown; charset=utf-8"
+    assert (
+        response.headers["content-disposition"]
+        == 'attachment; filename="tasks-report-2026-10-26-to-2026-11-01.md"'
+    )
+    assert response.headers["cache-control"] == "no-store"
+    assert response.content == REPORT.markdown_content.encode("utf-8")
+    assert "—" in response.text
+
+
+def test_the_files_name_is_the_reports_domain_and_days_and_names_no_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _service()
+    service.generate_report = AsyncMock(
+        return_value=Result.ok(
+            replace(
+                REPORT,
+                analytics_domain=AnalyticsDomain.PRINCIPLES,
+                period_start=date(2026, 12, 31),
+                period_end=date(2027, 1, 2),
+            )
+        )
+    )
+    response = _client(monkeypatch, service).get(
+        f"{DOWNLOAD}?analytics_domain=principles&period=custom"
+        "&start_date=2026-12-31&end_date=2027-01-02"
+    )
+
+    disposition = response.headers["content-disposition"]
+    assert disposition == 'attachment; filename="principles-report-2026-12-31-to-2027-01-02.md"'
+    assert REPORT.user_uid not in disposition
+    assert REPORT.uid not in disposition
+
+
+def test_the_cards_link_downloads_the_report_on_the_card(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The link names the report's own domain and days, whatever period was picked."""
+    service = _service()
+    client = _client(monkeypatch, service)
+    card = client.get(f"{VIEW}?analytics_domain=tasks&period=week_last").text
+
+    link = re.search(r'<a href="([^"]*)"[^>]*>Download \.md</a>', card)
+    assert link is not None, card
+    href = unescape(link.group(1))
+    assert href == (
+        f"{DOWNLOAD}?analytics_domain=tasks&period=custom&start_date=2026-10-26&end_date=2026-11-01"
+    )
+    _assert_no_generate_report(service)
+
+    response = client.get(href)
+
+    assert response.status_code == 200
+    assert response.content == REPORT.markdown_content.encode("utf-8")
+    service.generate_report.assert_awaited_once_with(
+        "user_learner", AnalyticsDomain.TASKS, REPORT.period_start, REPORT.period_end
+    )
+
+
+def test_the_card_keeps_its_markdown_toggle_beside_the_link(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    card = _client(monkeypatch, _service()).get(f"{VIEW}?analytics_domain=tasks").text
+
+    row = re.search(r'<div class="flex flex-wrap items-center gap-2">(.*?)</div>', card, re.DOTALL)
+    assert row is not None, card
+    assert re.findall(r">([^<>]+)</(?:button|a)>", row.group(1)) == [
+        "View as Markdown",
+        "Download .md",
+    ]
+
+
+@TYPED_RANGES
+def test_a_range_that_does_not_read_is_a_bare_400_at_the_download(
+    monkeypatch: pytest.MonkeyPatch, dates: str, message: str
+) -> None:
+    service = _service()
+    response = _client(monkeypatch, service).get(
+        f"{DOWNLOAD}?analytics_domain=goals&period=custom{dates}"
+    )
+
+    assert response.status_code == 400
+    assert response.headers["content-type"].startswith("text/plain")
+    assert "content-disposition" not in response.headers
+    assert response.text == message
+    _assert_no_report(service)
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (Errors.database("calculate_task_metrics", "read failed"), 503),
+        (Errors.system("generate_report", "read failed"), 500),
+    ],
+)
+def test_a_failed_report_downloads_no_file(
+    monkeypatch: pytest.MonkeyPatch, error: ErrorContext, status: int
+) -> None:
+    service = _service()
+    service.generate_weekly_report = AsyncMock(return_value=Result.fail(error))
+    response = _client(monkeypatch, service).get(
+        f"{DOWNLOAD}?analytics_domain=tasks&period=week_current"
+    )
+
+    assert response.status_code == status
+    assert response.headers["content-type"].startswith("text/plain")
+    assert "content-disposition" not in response.headers
+    assert response.text == "Report unavailable"  # no developer text

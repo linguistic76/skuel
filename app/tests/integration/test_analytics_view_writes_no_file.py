@@ -4,13 +4,12 @@ A view of the Analytics page writes no file
 
 ``GET /ui/analytics/view`` answers the report for the picked domain and period into the
 dashboard's result slot. It reads; it saves nothing. The analytics service's one file
-writer is ``AnalyticsService._save_report``, which the milestone handlers call: a goal
-achieved at the status door saves one report under ``goals/``.
+writer is ``AnalyticsService._save_report``, staged with no caller.
 
 One learner with a task, a habit and a goal created at the real create doors. Each test
-gives the composed analytics service its own empty report directory, so the directory a
-test reads is the one the app writes to: the test that achieves the goal finds its file
-there.
+gives the composed analytics service its own empty report directory, and after its views
+hands a report to the service's writer itself: the file lands in the directory the test
+read, so the place it looked is where a file would be.
 
 The app runs bootstrapped over its own graph (``tests/integration/_activity_link_rig.py``).
 """
@@ -29,6 +28,7 @@ from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import create, signed_in_client
+from tests.integration._analytics_reports_rig import files, the_writer_fills_this_directory
 from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
@@ -50,11 +50,9 @@ class Env:
         self,
         services: Any,  # boundary: the composed Services container
         client: httpx.AsyncClient,
-        goal_uid: str,
     ) -> None:
         self.services = services
         self.client = client
-        self.goal_uid = goal_uid
 
 
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
@@ -63,14 +61,14 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
         today = today_in(current_zone())
         await create(client, "tasks", f"{MARK} task", due_date=today.isoformat())
         await create(client, "habits", f"{MARK} habit")
-        goal_uid = await create(
+        await create(
             client,
             "goals",
             f"{MARK} goal",
             start_date=(today - timedelta(days=10)).isoformat(),
             target_date=today.isoformat(),
         )
-        yield Env(skuel_app.state.services, client, goal_uid)
+        yield Env(skuel_app.state.services, client)
 
 
 @pytest.fixture
@@ -78,14 +76,8 @@ def reports(env: Env, tmp_path: Path) -> Iterator[Path]:
     """The composed analytics service's report directory for one test: new and empty."""
     with pytest.MonkeyPatch.context() as service:
         service.setattr(env.services.analytics, "report_dir", tmp_path)
-        assert _files(env, tmp_path) == []
+        assert files(env.services.analytics, tmp_path) == []
         yield tmp_path
-
-
-def _files(env: Env, reports: Path) -> list[Path]:
-    """Everything under ``reports``, folders included, which is where the app saves."""
-    assert env.services.analytics.report_dir == reports
-    return sorted(reports.rglob("*"))
 
 
 def _query(domain: AnalyticsDomain, period: AnalyticsPeriod) -> str:
@@ -112,7 +104,8 @@ async def test_no_view_of_any_domain_and_period_writes_a_file(env: Env, reports:
         await _view(env, domain, period)
 
     await env.services.event_bus.wait_for_pending_tasks(timeout_seconds=30)
-    assert _files(env, reports) == []
+    assert files(env.services.analytics, reports) == []
+    await the_writer_fills_this_directory(env.services.analytics, USER, reports)
 
 
 async def test_the_tasks_view_counts_the_seeded_task_and_writes_no_file(
@@ -121,24 +114,5 @@ async def test_the_tasks_view_counts_the_seeded_task_and_writes_no_file(
     page = await _view(env, AnalyticsDomain.TASKS, AnalyticsPeriod.CUSTOM)
 
     assert "- **Total Count**: 1" in page
-    assert _files(env, reports) == []
-
-
-async def test_a_goal_achieved_saves_one_report_and_a_view_after_it_adds_none(
-    env: Env, reports: Path
-) -> None:
-    posted = await env.client.post(
-        f"/api/goals/{env.goal_uid}/status", data={"status": "completed"}, headers=HTMX
-    )
-    assert posted.status_code == 200, posted.text
-    await env.services.event_bus.wait_for_pending_tasks(timeout_seconds=30)
-
-    saved = [path for path in _files(env, reports) if path.is_file()]
-    assert len(saved) == 1, saved
-    assert saved[0].parent == reports / AnalyticsDomain.GOALS.value
-    assert saved[0].read_text().startswith("# Goals Report - ")
-
-    for domain in AnalyticsDomain:
-        await _view(env, domain, AnalyticsPeriod.CUSTOM)
-
-    assert [path for path in _files(env, reports) if path.is_file()] == saved
+    assert files(env.services.analytics, reports) == []
+    await the_writer_fills_this_directory(env.services.analytics, USER, reports)

@@ -1,13 +1,15 @@
-"""Reading a report writes no file; the milestone handlers write one.
+"""The analytics service writes no file: not a read, not a milestone, not its construction.
 
 ``AnalyticsService.generate_report`` and its three period wrappers compute a report and
-return it. They are what the Analytics page's view door calls, and they write nothing.
-``AnalyticsService._save_report`` is the service's one file writer, and its callers are
-the three milestone handlers (goal achieved, learning path completed, habit streak
-milestone).
+return it. They are what the Analytics page's view door and download door call, and they
+write nothing. The three milestone handlers (goal achieved, learning path completed,
+habit streak milestone) are subscribed and staged: a milestone published on the bus
+generates no report and saves no file. ``AnalyticsService._save_report`` is the
+service's one file writer, staged with no caller; it makes the folder it writes to, so
+constructing the service makes no directory.
 
 Each test gives the service its own empty directory. A test that expects no file then
-hands the report to the writer itself and reads the file in that same directory: the
+hands a report to the writer itself and reads the file in that same directory: the
 directory read is the one the service writes to.
 """
 
@@ -18,6 +20,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from adapters.infrastructure.event_bus import InMemoryEventBus
+from core.events import publish_event
 from core.events.goal_events import GoalAchieved
 from core.events.habit_events import HabitStreakMilestone
 from core.events.learning_events import LearningPathCompleted
@@ -152,7 +156,7 @@ async def test_a_report_that_fails_writes_no_file(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------------------
-# The milestone handlers write one file each
+# A milestone generates no report and writes nothing
 # --------------------------------------------------------------------------------------
 
 
@@ -170,51 +174,94 @@ def _streak(days: int) -> HabitStreakMilestone:
     )
 
 
-async def _handle(service: AnalyticsService, event: object) -> None:
-    if isinstance(event, GoalAchieved):
-        await service.handle_goal_achieved(event)
-    elif isinstance(event, LearningPathCompleted):
-        await service.handle_learning_path_completed(event)
-    else:
-        await service.handle_habit_streak_milestone(event)
+def _subscribed(service: AnalyticsService) -> InMemoryEventBus:
+    """A bus the three handlers are subscribed on, as the bootstrap subscribes them."""
+    bus = InMemoryEventBus()
+    bus.subscribe(GoalAchieved, service.handle_goal_achieved)
+    bus.subscribe(LearningPathCompleted, service.handle_learning_path_completed)
+    bus.subscribe(HabitStreakMilestone, service.handle_habit_streak_milestone)
+    return bus
+
+
+def _reports_generated(service: AnalyticsService, patch: pytest.MonkeyPatch) -> list[object]:
+    """The domain of each report the service is asked for from here on."""
+    asked: list[object] = []
+    generate = service.generate_report
+
+    async def recorded(
+        user_uid: str, analytics_domain: AnalyticsDomain, period_start: date, period_end: date
+    ) -> Result[AnalyticsSummary]:
+        asked.append(analytics_domain)
+        return await generate(user_uid, analytics_domain, period_start, period_end)
+
+    patch.setattr(service, "generate_report", recorded)
+    return asked
 
 
 @pytest.mark.parametrize(
-    ("event", "folder"),
+    "event",
     [
-        (_goal_achieved(), AnalyticsDomain.GOALS),
-        (_path_completed(), AnalyticsDomain.TASKS),
-        (_streak(7), AnalyticsDomain.HABITS),
-        (_streak(30), AnalyticsDomain.HABITS),
-        (_streak(100), AnalyticsDomain.HABITS),
-        (_streak(365), AnalyticsDomain.HABITS),
+        _goal_achieved(),
+        _path_completed(),
+        _streak(7),
+        _streak(15),
+        _streak(30),
+        _streak(100),
+        _streak(365),
     ],
 )
-async def test_a_milestone_saves_one_report_in_its_domains_folder(
-    event: object, folder: AnalyticsDomain, tmp_path: Path
+async def test_a_milestone_generates_no_report_and_saves_no_file(
+    event: GoalAchieved | LearningPathCompleted | HabitStreakMilestone,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     service = _service(tmp_path)
+    bus = _subscribed(service)
+    asked = _reports_generated(service, monkeypatch)
+    assert bus.get_handler_count(type(event)) == 1
 
-    await _handle(service, event)
+    assert await publish_event(bus, event)
+    await bus.wait_for_pending_tasks(timeout_seconds=5)
 
-    saved = list(tmp_path.rglob("*.md"))
-    assert len(saved) == 1, _files(tmp_path)
-    assert saved[0].parent == tmp_path / folder.value
-    assert saved[0].read_text().startswith(f"# {folder.get_label()} Report - ")
-
-
-async def test_a_streak_that_is_no_major_milestone_saves_nothing(tmp_path: Path) -> None:
-    service = _service(tmp_path)
-
-    await service.handle_habit_streak_milestone(_streak(15))
-
+    assert asked == []
     assert _files(tmp_path) == []
+    # The recorder sees a report asked for, and the directory read is the writer's.
+    result = await service.generate_report(USER, AnalyticsDomain.GOALS, START, END)
+    assert asked == [AnalyticsDomain.GOALS]
+    _the_writer_fills_this_directory(service, result.value, tmp_path)
 
 
-@pytest.mark.parametrize("event", [_goal_achieved(), _path_completed(), _streak(7)])
-async def test_a_milestone_whose_report_fails_saves_nothing(event: object, tmp_path: Path) -> None:
-    service = _service(tmp_path, read=_Unreadable())
+# --------------------------------------------------------------------------------------
+# Constructing the service makes no directory; the writer makes its own
+# --------------------------------------------------------------------------------------
 
-    await _handle(service, event)
 
+async def test_constructing_the_service_makes_no_directory_and_the_writer_makes_its_own(
+    tmp_path: Path,
+) -> None:
+    reports = tmp_path / "not" / "made"
+    read = _NothingOwned()
+
+    service = AnalyticsService(tasks_service=read, report_dir=reports)
+
+    assert service.report_dir == reports
     assert _files(tmp_path) == []
+    result = await service.generate_report(USER, AnalyticsDomain.TASKS, START, END)
+    assert _files(tmp_path) == []
+    _the_writer_fills_this_directory(service, result.value, reports)
+
+
+async def test_the_default_directory_is_named_and_not_made(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made: list[Path] = []
+
+    def record(self: Path, *args: object, **kwargs: object) -> None:
+        made.append(self)
+
+    monkeypatch.setattr("pathlib.Path.mkdir", record)
+
+    service = AnalyticsService()
+
+    assert service.report_dir.parts[-2:] == ("data", "reports")
+    assert made == []

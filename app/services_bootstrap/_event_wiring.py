@@ -369,6 +369,7 @@ def _wire_event_subscribers(
         LearningPathStarted,
         LearningPathCompleted,
         LearningPathProgressUpdated,
+        PathStepEnrolled,
         PathStepCompleted,
     ]
     for event_type in learning_context_events:
@@ -490,13 +491,14 @@ def _wire_event_subscribers(
         "(intelligent next-step recommendations)"
     )
 
-    # Milestone achievements → Automatic report generation
+    # Milestones → the analytics service's three staged handlers, which generate and
+    # save nothing: a milestone report waits for a place its learner can open one.
     event_bus.subscribe(GoalAchieved, analytics_service.handle_goal_achieved)
     event_bus.subscribe(LearningPathCompleted, analytics_service.handle_learning_path_completed)
     event_bus.subscribe(HabitStreakMilestone, analytics_service.handle_habit_streak_milestone)
     logger.info(
         "✅ AnalyticsService subscribed to 3 milestone events "
-        "(GoalAchieved, LearningPathCompleted, HabitStreakMilestone) for auto-report generation"
+        "(GoalAchieved, LearningPathCompleted, HabitStreakMilestone); its handlers are staged"
     )
 
     # ── Substance tracking event subscriptions ──────────────────────────────

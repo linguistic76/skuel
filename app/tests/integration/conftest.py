@@ -223,9 +223,9 @@ async def skuel_app(skuel_app_container, tmp_path_factory):
     keychain the stored value is what the driver sends (and the container
     ignores); the env value fills a store-less process (CI).
 
-    The app's analytics service writes its milestone report files under a
-    session temp directory: the default is ``data/reports`` in the working tree,
-    which a test run must leave as it found it.
+    The app's analytics service is given a session temp directory as its report
+    directory: the default is ``data/reports`` in the working tree, which a test
+    that calls the service's file writer must leave as it found it.
 
     Consumers: every integration module that drives the composed app — its
     routes, its services or its driver (each takes ``skuel_app: FastHTMLApp``),
