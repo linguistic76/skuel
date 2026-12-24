@@ -1,7 +1,7 @@
 ---
 title: Choices Domain
 created: 2025-12-04
-updated: 2026-12-23
+updated: 2026-12-24
 status: current
 category: domains
 tags: [choices, activity-domain, domain]
@@ -65,7 +65,7 @@ class ChoicesService(
 |-------|------|---------|
 | `_OptionManagementMixin` | `_option_management_mixin.py` | `add_option`, `update_option`, `remove_option`, `make_decision` |
 
-Graph relationship methods (`link_choice_to_goal/habit/principle`, `unlink_choice_from_principle`, `create_semantic_choice_relationship`, `find_choices_aligned_with_principle`) are inline on `ChoicesService` directly — inlined June 2026 per the decomposition floor rule.
+Graph relationship methods (`link_choice_to_goal/habit/principle`, `unlink_choice_from_principle`, `mark_choice_against_principle`, `unmark_choice_against_principle`, `create_semantic_choice_relationship`, `find_choices_aligned_with_principle`) are inline on `ChoicesService` directly — inlined June 2026 per the decomposition floor rule.
 
 **Sub-services:**
 | Service | Purpose |
@@ -131,6 +131,7 @@ Each option in `options` list:
 | `knowledge` | `INFORMED_BY_KNOWLEDGE` | Ku | Knowledge that informed decision (YAML: `connections.informed_by_knowledge`) |
 | `goals` | `AFFECTS_GOAL` | Goal | Goals affected by choice |
 | `learning_paths` | `OPENS_LEARNING_PATH` | Lp | Learning paths opened by choice |
+| `principles_gone_against` | `CONFLICTS_WITH_PRINCIPLE` | Principle | The owner's principles this choice went against: it did something, or had the effect of, dishonouring one. Marked by the owner on the choice's page; no file field. Read from the principle as `choices_gone_against` |
 
 ### Incoming (Other → Choice)
 
@@ -172,10 +173,11 @@ Live in `adapters/inbound/choices_ui.py`: list `/choices` and detail
 `GET|POST /choices/create` and `GET|POST /choices/edit` rendered by
 `ui/activities/choices_form.py`.
 
-The detail page's Options section (`OptionsSection`, `ui/activities/choices_views.py`)
-and its Outcome section (`OutcomeSection`) carry four controls, each a door in
-`adapters/inbound/choices_api.py` that verifies the owner, reads JSON or the form through
-`parse_body`, and answers the page with its detail view re-rendered:
+The detail page's Options section (`OptionsSection`, `ui/activities/choices_views.py`),
+its Outcome section (`OutcomeSection`) and its Principles section (`PrinciplesSection`)
+carry six controls, each a door in `adapters/inbound/choices_api.py` that verifies the
+owner, reads JSON or the form through `parse_body`, and answers the page with its detail
+view re-rendered:
 
 | Control | Door | Body |
 |---|---|---|
@@ -183,6 +185,11 @@ and its Outcome section (`OutcomeSection`) carry four controls, each a door in
 | Remove an option (×) | `POST /api/choices/{uid}/options/{option_uid}/remove` | none |
 | Decide | `POST /api/choices/{uid}/decide` | `ChoiceDecisionRequest` |
 | How did it turn out? | `POST /api/choices/{uid}/outcome` | `ChoiceEvaluationRequest` |
+| Add principle (to "Informed by" or "Went against") | `POST /api/choices/{uid}/principles` | `ChoicePrincipleLinkRequest` |
+| Remove (a principle, from either list) | `POST /api/choices/{uid}/principles/unlink` | `ChoicePrincipleUidRequest` |
+
+The Principles section is shown whatever the choice's status
+([§ Mark a Principle the Choice Went Against](#mark-a-principle-the-choice-went-against)).
 
 Add and remove show while `Choice.options_open()`; remove only where removing leaves two
 options. The decide form shows on a pending choice with two options or more: one radio
@@ -394,7 +401,53 @@ shows on both pages whichever door made it. Choice create has no principle field
 `@context(choice) @link(principle:…)` is parsed and dropped (both registered in the
 [Activity Links registered residuals](../roadmap/activity-links-registered-residuals.md#1-link-doors-and-the-dsl), item 18).
 `unlink_choice_from_principle(uid, principle_uid)` removes the link and leaves a habit's informing
-link to the same choice alone; no HTTP route calls it.
+link to the same choice alone; the choice page's Remove button calls it
+(`POST /api/choices/{uid}/principles/unlink`).
+
+### Mark a Principle the Choice Went Against
+
+```python
+result = await choices_service.mark_choice_against_principle(
+    choice_uid=choice.uid,
+    principle_uid=principle.uid,
+)
+```
+
+Writes `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the choice did something, or had the
+effect of, dishonouring a principle its owner holds. The owner marks it on the choice's page at
+any time once the choice exists, decided or not, and only against a principle they own; the edge
+has no properties (no reason, note or severity). `unmark_choice_against_principle` removes it.
+
+**A principle is in one list at a time.** A choice cannot be informed by a principle and go
+against the same one: the statement that writes either edge deletes the other between the same
+choice and principle (`RelationshipName.replaces_reverse()`; the two edges run opposite ways).
+The rule holds at every writer of either edge, the latest write winning: the choice page's door,
+`POST /api/choices/link-principle`, the principle's `POST /api/principles/link`, a choice file's
+`connections.informing_principles`, a principle file's `connections.informs_choice` and an Edge
+file; a backend's generic `create_relationship`, `create_relationships_batch` and
+`create_relationship_with_properties` carry it too, though no door hands them either type.
+Each of those statements first takes the write lock of every node it touches in ascending uid
+order (`build_uid_ordered_lock`, `adapters/persistence/neo4j/endpoint_queries.py`), so two
+writers of the same pair never wait on each other in a ring. A new statement that merges an
+edge of a type it is handed composes `build_reverse_delete` and the ordered lock, or says in
+`tests/unit/test_choice_principle_one_link.py` why it is never handed either type. No file field marks a choice, so a
+file that still names the principle as informing removes an app-written mark on its next ingest.
+
+**The page.** The choice's detail page has one "Principles" section with two lists, "Informed by"
+and "Went against" (each list's accessible name is its registry heading, "Principles that
+inform this choice" and "Principles this choice went against", the names the list card shows),
+each row a link to the principle with a Remove button, and one form: a
+principle picker (the owner's principles), a select for the list, "Add principle". The form posts
+`POST /api/choices/{uid}/principles` (`principle_uid`, `relation` = `informed_by` or
+`went_against`); Remove posts `POST /api/choices/{uid}/principles/unlink` (`principle_uid`), which
+removes whichever of the two links the pair holds. Both answer the re-rendered detail content to
+an HTMX caller and JSON otherwise; each control takes the section out of that answer
+(`hx-select`) and swaps the section alone, so text typed into another form of the page stays.
+Both answer not found for a choice or a principle that is
+not the caller's own. `POST /api/choices/link-principle` stays beside them: the JSON door for the
+informing link, its body naming both uids, built by the link-route factory like the goal's and
+the habit's `link-principle`; no page calls it. The page's doors name the choice in the path, take the
+list as a word, and answer the page.
 
 ## Cross-Domain Mappings
 
@@ -402,6 +455,7 @@ link to the same choice alone; no HTTP route calls it.
 |-------|--------------|---------------|
 | `knowledge` | Ku | `INFORMED_BY_KNOWLEDGE` |
 | `informing_principles` | Principle | `INFORMS_CHOICE` (incoming) |
+| `principles_gone_against` | Principle | `CONFLICTS_WITH_PRINCIPLE` |
 | `goals` | Goal | `AFFECTS_GOAL` |
 
 ## Query Intent
@@ -418,6 +472,7 @@ link to the same choice alone; no HTTP route calls it.
 - `pending_choice_uids` - UIDs of the choices awaiting a decision (`Choice.is_pending()`)
 - `resolved_choice_uids` - UIDs of every choice the user has decided (`Choice.is_decided()`), with no window, at both depths (each build lists it from its one read of every choice the user owns)
 - `decisions_aligned_with_principles` - How many of the user's choices, decided or not, a principle they own informs (rich build; the numerator of `principle_integration_score`)
+- `decisions_against_principles` - How many of the user's choices, decided or not, are marked as going against a principle they own, whatever that principle's status (rich build). A choice with one principle in each list is in both counts; marking a principle that informed the choice moves that link, so it can lower the aligned count as it raises this one
 - `entities_rich["choices"]` - Full choice data with graph context
 
 ## Scoring Weights

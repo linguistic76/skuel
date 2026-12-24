@@ -1012,9 +1012,10 @@ class UserContextPopulator:
         """
         Populate principle-choice integration fields.
 
-        The counts, the satisfaction averages, the integration score and
+        The counts, the satisfaction averages, the integration score,
         ``decisions_aligned_with_principles`` (the score's numerator: the user's choices
-        a principle they own informs) come from the
+        a principle they own informs) and ``decisions_against_principles`` (the user's
+        choices that went against a principle they own) come from the
         principle-choice-outcomes statement, over every link: one
         ``PrincipleChoiceOutcomes`` per principle that informs a choice. The aligned
         choice list comes from the principles row's ``guided_choices``, a display
@@ -1024,8 +1025,8 @@ class UserContextPopulator:
             context: UserContext to populate
             principles_rich: Rich principle data from MEGA-QUERY
             rich_data: The merged map's ``rich`` section (``principle_choice_outcomes``,
-                ``choices_owned``, ``choices_principle_informed``); empty for an
-                unknown user
+                ``choices_owned``, ``choices_principle_informed``,
+                ``choices_against_a_principle``); empty for an unknown user
         """
         principle_guided_choice_counts: dict[str, int] = {}
         principle_choice_satisfaction_avg: dict[str, float] = {}
@@ -1043,6 +1044,9 @@ class UserContextPopulator:
             choices_informed / choices_owned if choices_owned > 0 else 0.0
         )
         context.decisions_aligned_with_principles = choices_informed
+        context.decisions_against_principles = coerce_int(
+            rich_data.get("choices_against_a_principle")
+        )
 
         principle_aligned_choices: list[str] = []
         for principle_item in principles_rich:

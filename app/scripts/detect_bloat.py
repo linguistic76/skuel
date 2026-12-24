@@ -465,15 +465,6 @@ _GOAL_PRINCIPLE_UNLINK = PlannedEntry(
     since=date(2026, 10, 5),
     blocked_by="Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs",
 )
-# Activity links arc (2026-10): a principle's informing link to a choice is unlinked at
-# the service; the page controls that call it are the arc after (R8).
-_CHOICE_PRINCIPLE_UNLINK = PlannedEntry(
-    Readiness.DELAYED,
-    "service-level unlink of a principle from a choice; waits on the link/unlink page "
-    "controls arc (docs/roadmap/activity-links-follow-ons.md § 1)",
-    since=date(2026, 10, 5),
-    blocked_by="Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs",
-)
 # Activity links arc (2026-10, PR 4): a task's or an event's contribution to a goal is
 # unlinked at the service; the page controls that call it are the arc after (R8).
 _GOAL_CONTRIBUTION_UNLINK = PlannedEntry(
@@ -1067,7 +1058,6 @@ PLANNED_METHODS: dict[str, PlannedEntry] = {
     # --- Choices: gravity links (inlined from _relationship_mixin into facade) ---
     "core/services/choices_service.py::link_choice_to_habit": _CHOICES_GRAVITY,
     "core/services/choices_service.py::create_semantic_choice_relationship": _CHOICES_SEMANTIC,
-    "core/services/choices_service.py::unlink_choice_from_principle": _CHOICE_PRINCIPLE_UNLINK,
     # --- Choices: fast-path decision screening ---
     "core/services/choices/_analytics_mixin.py::get_quick_decision_metrics": (
         _CHOICES_QUICK_METRICS

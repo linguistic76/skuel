@@ -409,7 +409,7 @@ Facade-specific public methods — what each facade adds on top of the shared Ba
 
 ### ChoicesService
 
-**Facade-specific public methods:** 43
+**Facade-specific public methods:** 45
 
 | Method | Async |
 |--------|-------|
@@ -447,11 +447,13 @@ Facade-specific public methods — what each facade adds on top of the shared Ba
 | `link_choice_to_habit()` | ✅ |
 | `link_choice_to_principle()` | ✅ |
 | `make_decision()` | ✅ |
+| `mark_choice_against_principle()` | ✅ |
 | `remove_option()` | ✅ |
 | `remove_subchoice_relationship()` | ✅ |
 | `suggest_learning_aligned_choices()` | ✅ |
 | `track_choice_learning_outcomes()` | ✅ |
 | `unlink_choice_from_principle()` | ✅ |
+| `unmark_choice_against_principle()` | ✅ |
 | `update()` | ✅ |
 | `update_choice()` | ✅ |
 | `update_for_user()` | ✅ |

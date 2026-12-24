@@ -11,7 +11,7 @@ Module Organization:
 - activity_enums: Priority, Confidence, ActivityType, dual-track assessment levels
 - goal_enums: GoalType, GoalTimeframe, MeasurementType, HabitEssentiality
 - habit_enums: HabitPolarity, HabitCategory, HabitDifficulty, CompletionStatus
-- choice_enums: ChoiceType
+- choice_enums: ChoiceType, ChoicePrincipleRelation
 - event_enums: EventType, AttendanceStatus
 - principle_enums: TriggerType, PrincipleCategory, PrincipleSource, PrincipleStrength, AlignmentLevel,
                    PrincipleLinkType
@@ -56,7 +56,7 @@ from .activity_enums import (
 from .askesis_enums import AggregationPeriod, IntegrationSuccess, QueryComplexity, RelevanceRing
 
 # Choice enums
-from .choice_enums import ChoiceType
+from .choice_enums import ChoicePrincipleRelation, ChoiceType
 
 # Curriculum enums - learning path and step classification
 from .curriculum_enums import LpType, PublicationState, StepDifficulty
@@ -209,6 +209,7 @@ __all__ = [
     "AnalyticsPeriod",
     "BatchFileStatus",
     "CacheStrategy",
+    "ChoicePrincipleRelation",
     "ChoiceType",
     "CompletionStatus",
     "Confidence",

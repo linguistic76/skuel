@@ -732,7 +732,10 @@ def _LinkHabitForm(goal: Goal, target: str) -> FT:
     return Form(
         P("Link a habit", cls="text-sm font-medium mb-2"),
         Div(
-            Div(EntityPicker("habit_uid", "habit", required=True), cls="sm:flex-1"),
+            Div(
+                EntityPicker("habit_uid", "habit", required=True, aria_label="Habit to link"),
+                cls="sm:flex-1",
+            ),
             Select(
                 *_tier_options(HabitEssentiality.SUPPORTING),
                 name="essentiality",

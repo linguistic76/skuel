@@ -1219,6 +1219,17 @@ CHOICES_CONFIG = DomainRelationshipConfig(
             yaml_field_path="connections.informing_principles",
             page_heading="Principles that inform this choice",
         ),
+        # The choice went against a principle its owner holds. One choice holds this
+        # link or the informing one to a principle, never both
+        # (``RelationshipName.replaces_reverse``). Written at the choice page's door.
+        UnifiedRelationshipDefinition(
+            RelationshipName.CONFLICTS_WITH_PRINCIPLE,
+            "Principle",
+            "outgoing",
+            "principles_gone_against",
+            "principles_gone_against",
+            page_heading="Principles this choice went against",
+        ),
         # Outgoing: Choice → LifePath (choice serves user's life path)
         UnifiedRelationshipDefinition(
             RelationshipName.SERVES_LIFE_PATH,
@@ -1377,6 +1388,20 @@ PRINCIPLES_CONFIG = DomainRelationshipConfig(
             "incoming",
             "conflicting_principles",
             "conflicting_principles",
+        ),
+        # CONFLICTS_WITH_PRINCIPLE has two kinds of source — a principle in tension with
+        # this one (``conflicting_principles`` above) and a choice that went against it
+        # — so each view of it names its kind. The principle view stands first: the
+        # generic writers validate a type against the first view of it
+        # (``get_relationship_metadata``), and a principle's conflict is written
+        # principle to principle.
+        UnifiedRelationshipDefinition(
+            RelationshipName.CONFLICTS_WITH_PRINCIPLE,
+            "Choice",
+            "incoming",
+            "choices_gone_against",
+            "choices_gone_against",
+            page_heading="Choices that went against this principle",
         ),
         UnifiedRelationshipDefinition(
             RelationshipName.ALIGNED_WITH_PRINCIPLE,

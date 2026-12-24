@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from core.constants import SatisfactionScale
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
 from core.models.enums import Priority
-from core.models.enums.choice_enums import ChoiceType
+from core.models.enums.choice_enums import ChoicePrincipleRelation, ChoiceType
 from core.models.request_base import (
     Category,
     ClientDateTime,
@@ -183,3 +183,20 @@ class ChoiceDecisionRequest(BaseModel):
     confidence: float | None = Field(
         default=None, ge=0.0, le=1.0, description="How sure the learner is (0.0-1.0)"
     )
+
+
+class ChoicePrincipleLinkRequest(BaseModel):
+    """The body of the choice page's principle door (``POST /api/choices/{uid}/principles``,
+    JSON or the page's form): one of the caller's principles and the list it goes in."""
+
+    principle_uid: str = Field(..., min_length=1, description="UID of the caller's principle")
+    relation: ChoicePrincipleRelation = Field(
+        ..., description="Whether the principle informed the choice or the choice went against it"
+    )
+
+
+class ChoicePrincipleUidRequest(BaseModel):
+    """The body of the choice page's principle removal door
+    (``POST /api/choices/{uid}/principles/unlink``)."""
+
+    principle_uid: str = Field(..., min_length=1, description="UID of the principle to remove")

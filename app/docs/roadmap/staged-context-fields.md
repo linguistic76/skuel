@@ -1,6 +1,6 @@
 ---
 title: "Staged Context Fields"
-updated: 2026-12-22
+updated: 2026-12-24
 status: "staged — 47 UserContext fields are marked where they are declared: 27 listed here with the door each waits on, 11 in the per-domain progress design, 8 held for the exercise and entry design, 1 in the life-path milestones case file"
 registered: "2026-12-22 (UserContext fields arc, row 0)"
 ruled: "2026-12-22 — Mike, field by field: each field here stays, staged, with the meaning and the door written in its row; the two group lists and the three Activity Report copies stay because groups and reports are to be established"
@@ -46,7 +46,7 @@ keyword sites, the same sites the census of that day recorded for each field.
 | `preferred_tone` | the same setting |
 | `preferred_guidance` | the same setting |
 | `current_principle_focus` | a principle focus, after the task focus and the goal focus have a writer ([ledger](usercontext-fields.md), row 8) |
-| `principle_conflicts` | a reader of a principle's stored `conflicting_principles` and of the `CONFLICTS_WITH_PRINCIPLE` edge |
+| `principle_conflicts` | a reader of a principle's stored `conflicting_principles` and of the `CONFLICTS_WITH_PRINCIPLE` edge between two principles (the edge of that type from a choice is a different fact, counted by `decisions_against_principles`, which is written) |
 
 Three readings of 2026-12-22 were confirmed by Mike the same day: the fields stay staged, and each
 is his to adjust later. They cover `current_principle_focus`, the three Askesis preferences, and

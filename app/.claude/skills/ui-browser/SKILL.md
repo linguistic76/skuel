@@ -177,6 +177,20 @@ Never mint the header by hand.
 <div hx-get="/self-update" hx-target="this">Updates itself</div>
 ```
 
+### 6. Inheritance — What an Element Takes From Its Ancestors
+
+htmx hands most attributes down: an element that sends a request and does not carry
+`hx-target`, `hx-swap`, `hx-select` or `hx-disabled-elt` itself uses the nearest ancestor's. A
+form's attributes therefore reach every element inside it that sends a request of its own. A
+relative selector is resolved from the element that sends the request, so a form's
+`hx-disabled-elt="find button[type=submit]"`, inherited by a search box inside it, finds
+nothing and htmx 1.9 throws before the request is sent.
+
+`hx-disinherit` on an ancestor stops it (`"*"` for every attribute, or a list of names); the
+ancestor keeps the attributes for its own request. `EntityPicker` carries `hx-disinherit="*"` on
+its root, so its search takes nothing from the form around it. A widget that sends its own
+request inside someone else's form does the same.
+
 ---
 
 ## HTMX & Alpine.js Pattern Recipes

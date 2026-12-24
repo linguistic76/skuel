@@ -145,6 +145,7 @@ _PARTIALS: dict[str, dict[str, Any]] = {
             ],
             "choices_owned": 3,
             "choices_principle_informed": 2,
+            "choices_against_a_principle": 1,
         },
     },
     "knowledge": {
@@ -227,6 +228,7 @@ def test_merge_folds_shared_sections_and_takes_owned_ones_whole() -> None:
         "tasks",
     ]
     assert sorted(merged["rich"]) == [
+        "choices_against_a_principle",
         "choices_owned",
         "choices_principle_informed",
         "knowledge",

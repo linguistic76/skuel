@@ -419,10 +419,14 @@ relationships:
           - {direction: incoming, target: Principle, context_field: supporting_principles, method: supporting_principles}
   CONFLICTS_WITH_PRINCIPLE:
     contract:
+      - config: Choice
+        definitions:
+          - {direction: outgoing, target: Principle, context_field: principles_gone_against, method: principles_gone_against}
       - config: Principle
         roles: [bidirectional]
         definitions:
           - {direction: incoming, target: Principle, context_field: conflicting_principles, method: conflicting_principles}
+          - {direction: incoming, target: Choice, context_field: choices_gone_against, method: choices_gone_against}
   ALIGNED_WITH_PRINCIPLE:
     contract:
       - config: Task
@@ -984,6 +988,7 @@ labels:
         - INSPIRED_BY_CHOICE
         - IMPLEMENTS_CHOICE
         - INFORMS_CHOICE
+        - CONFLICTS_WITH_PRINCIPLE
         - SERVES_LIFE_PATH
         - IMPACTS_HABIT
         - SCHEDULES_EVENT

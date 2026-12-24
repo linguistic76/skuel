@@ -45,6 +45,7 @@ def EntityPicker(
     exclude_uid: str | None = None,
     exclude_descendants_of: str | None = None,
     required: bool = False,
+    aria_label: str | None = None,
 ) -> FT:
     """Render a searchable single-entity picker for a cross-domain UID field.
 
@@ -69,6 +70,8 @@ def EntityPicker(
         required: Whether the underlying form field is required. The hidden
             input gets ``required`` so HTML5 validation fires if no entity
             is picked.
+        aria_label: The search box's accessible name, for a picker no visible
+            ``<label>`` names.
 
     Returns:
         A ``Div`` ready for use as a ``FormGenerator``
@@ -116,6 +119,7 @@ def EntityPicker(
         aria_expanded="false",
         role="combobox",
         **{  # type: ignore[arg-type]  # fasthtml dynamic-attr splat
+            **({"aria-label": aria_label} if aria_label else {}),
             "x-on:focus": "onFocus()",
             "x-on:keydown": "onKeydown($event)",
             "x-on:input": "onInput()",
@@ -162,6 +166,11 @@ def EntityPicker(
         results_panel,
         cls="relative w-full",
         **{
+            # htmx hands a form's hx-swap, hx-select and hx-disabled-elt down to the
+            # search request, where each breaks it (the list replaced, nothing selected
+            # from the rows, a "find" that finds nothing inside an input): the search
+            # takes nothing from the form around the picker.
+            "hx-disinherit": "*",
             "x-data": "entityPicker",
             "x-on:click.outside": "open = false",
             "x-on:keydown.escape": "if (open) { open = false; $event.stopPropagation() }",

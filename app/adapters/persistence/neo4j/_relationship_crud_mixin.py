@@ -33,7 +33,9 @@ from adapters.persistence.neo4j.endpoint_queries import (
     PUBLISHED_UIDS_BATCH_PARAMS,
     PUBLISHED_UIDS_BATCH_QUERY,
     build_guarded_link_query,
+    build_reverse_delete,
     build_uid_anchor,
+    build_uid_ordered_lock,
 )
 from adapters.persistence.neo4j.query.cypher._helpers import validate_identifier
 from adapters.persistence.neo4j.query.cypher.crud_queries import (
@@ -557,6 +559,10 @@ class _RelationshipCrudMixin[T: DomainModelProtocol]:
             - RelationshipRegistry validation is AUTOMATIC (no manual checks needed)
             - For batch operations, use create_relationships_batch() for better performance
             - Relationship properties are optional but recommended for graph analytics
+            - A type whose edge takes the place of another link between the same two
+              nodes (``RelationshipName.replaces_reverse``) deletes that link in the
+              statement that merges its own, after taking both nodes' write locks in
+              uid order (``build_uid_ordered_lock``)
 
         See Also:
             - delete_relationship(): Remove relationships
@@ -597,11 +603,19 @@ class _RelationshipCrudMixin[T: DomainModelProtocol]:
 
         props = properties or {}
 
+        # A link that takes another's place between the same two nodes deletes it in
+        # this statement, under both nodes' locks taken in uid order.
+        ordered_lock = reverse_delete = ""
+        if RelationshipName(relationship_type).replaces_reverse() is not None:
+            ordered_lock = build_uid_ordered_lock("[$from_uid, $to_uid]")
+            reverse_delete = build_reverse_delete(RelationshipName(relationship_type), "a", "b")
         query = f"""
+        {ordered_lock}
         {build_uid_anchor("a", "$from_uid", self.label)}
         {build_uid_anchor("b", "$to_uid", self.label)}
         MERGE (a)-[r:{relationship_type}]->(b)
         SET r += $properties
+        {reverse_delete}
         RETURN r
         """
 

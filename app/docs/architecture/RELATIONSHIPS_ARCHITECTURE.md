@@ -1,6 +1,6 @@
 ---
 title: Relationships Architecture
-updated: 2026-12-20
+updated: 2026-12-24
 status: current
 category: architecture
 version: 2.0.0
@@ -146,8 +146,8 @@ relationship at least one predicate matches, so 107 entries have none.
 | Goal | `HAS_SUBGOAL`, `SUBGOAL_OF`, `SUPPORTS_GOAL` (into the goal, from a Habit, a Principle or a PathStep), `CONTRIBUTES_TO_GOAL` (into the goal, from a Task or an Event), `CELEBRATES_GOAL` (event → goal, never counted), `AFFECTS_GOAL` (choice → goal), `ALIGNED_WITH_PATH` |
 | Habit | `HAS_SUBHABIT`, `SUBHABIT_OF`, `REQUIRES_PREREQUISITE_HABIT`, `ENABLES_HABIT`, `EMBODIES_PRINCIPLE`, `UNLOCKED_ACHIEVEMENT`, `EARNED_BADGE` |
 | Event | `HAS_SUBEVENT`, `SUBEVENT_OF`, `CONFLICTS_WITH`, `FUNDS_EVENT`, `ATTENDS`, `DEMONSTRATES_PRINCIPLE` (event → principle), `REINFORCES_HABIT` (into the habit, from a Task or an Event) |
-| Principle | `HAS_SUBPRINCIPLE`, `SUBPRINCIPLE_OF`, `SUPPORTS_PRINCIPLE`, `SUPPORTS_GOAL` (principle → goal), `INFORMS_CHOICE` (principle → choice), `REFLECTS_ON`, `REVEALS_CONFLICT` |
-| Choice | `HAS_SUBCHOICE`, `SUBCHOICE_OF`, `INFORMED_BY_KNOWLEDGE`, `AFFECTS_GOAL`, `IMPACTS_HABIT`, `INFORMS_CHOICE` (into the choice, from a Principle, a Habit or a PathStep) |
+| Principle | `HAS_SUBPRINCIPLE`, `SUBPRINCIPLE_OF`, `SUPPORTS_PRINCIPLE`, `SUPPORTS_GOAL` (principle → goal), `INFORMS_CHOICE` (principle → choice), `CONFLICTS_WITH_PRINCIPLE` (principle ↔ principle; and into the principle from a Choice that went against it), `REFLECTS_ON`, `REVEALS_CONFLICT` |
+| Choice | `HAS_SUBCHOICE`, `SUBCHOICE_OF`, `INFORMED_BY_KNOWLEDGE`, `AFFECTS_GOAL`, `IMPACTS_HABIT`, `INFORMS_CHOICE` (into the choice, from a Principle, a Habit or a PathStep), `CONFLICTS_WITH_PRINCIPLE` (choice → a principle it went against; one choice and principle hold this or `INFORMS_CHOICE`, never both) |
 | User / Ownership | `OWNS` (THE universal ownership edge, ADR-086), `MEMBER_OF`, `SHARES_WITH`, `SHARED_WITH_GROUP`, `ULTIMATE_PATH` |
 | Curriculum | `ORGANIZES`, `REQUIRES_PREREQUISITE`, `HAS_NARROWER`, `HAS_BROADER` |
 | Life Path | `SERVES_LIFE_PATH`, `ULTIMATE_PATH`, `ALIGNMENT_SNAPSHOT` |

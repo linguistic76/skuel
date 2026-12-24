@@ -287,7 +287,7 @@ async def test_the_choice_page_lists_the_principle_under_its_heading(
 
     assert response.status_code == 200, response.text[:500]
     assert pair.principle_title in under_heading(response.text, CHOICE_HEADING)
-    assert response.text.count(pair.principle_title) == 1, "the principle is listed once"
+    assert response.text.count(f">{pair.principle_title}<") == 1, "the principle is listed once"
 
 
 @pytest.mark.parametrize("door", DOORS, ids=_DOOR_IDS)

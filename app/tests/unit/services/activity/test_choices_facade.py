@@ -153,6 +153,35 @@ class TestChoicesServiceRelationships:
         )
 
     @pytest.mark.asyncio
+    async def test_mark_choice_against_principle_calls_relationships(
+        self, choices_service: ChoicesService
+    ) -> None:
+        """mark_choice_against_principle writes through the 'principles_gone_against' view."""
+        choices_service.relationships.create_relationship = AsyncMock(return_value=Result.ok(True))
+
+        await choices_service.mark_choice_against_principle("choice_abc", "principle_xyz")
+
+        choices_service.relationships.create_relationship.assert_called_once_with(
+            "principles_gone_against",
+            "choice_abc",
+            "principle_xyz",
+            far_end=PRINCIPLE_FAR_END,
+        )
+
+    @pytest.mark.asyncio
+    async def test_unmark_choice_against_principle_calls_relationships(
+        self, choices_service: ChoicesService
+    ) -> None:
+        """unmark_choice_against_principle deletes through the 'principles_gone_against' view."""
+        choices_service.relationships.delete_relationship = AsyncMock(return_value=Result.ok(True))
+
+        await choices_service.unmark_choice_against_principle("choice_abc", "principle_xyz")
+
+        choices_service.relationships.delete_relationship.assert_called_once_with(
+            "principles_gone_against", "choice_abc", "principle_xyz"
+        )
+
+    @pytest.mark.asyncio
     async def test_link_choice_to_goal_calls_relationships(
         self, choices_service: ChoicesService
     ) -> None:

@@ -46,6 +46,17 @@ class TestBasicRendering:
         assert a != b
 
 
+class TestTheSearchTakesNothingFromTheFormAroundIt:
+    """htmx hands a form's hx-swap, hx-select and hx-disabled-elt down to the picker's
+    search request, where each breaks it: the root stops all of them."""
+
+    def test_the_root_stops_inheritance(self):
+        html = render(EntityPicker(name="habit_uid", target_type="habit"))
+        root = html[: html.index(">") + 1]
+        assert 'x-data="entityPicker"' in root
+        assert 'hx-disinherit="*"' in root
+
+
 class TestTargetTypeRouting:
     """Each target_type bakes its own /api/picker/search URL."""
 

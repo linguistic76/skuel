@@ -55,6 +55,8 @@ FACADE_LINK_KEYS: list[tuple[str, DomainRelationshipConfig, str]] = [
     ("link_choice_to_habit", CHOICES_CONFIG, "impacted_habits"),
     ("link_choice_to_principle", CHOICES_CONFIG, "informing_principles"),
     ("unlink_choice_from_principle", CHOICES_CONFIG, "informing_principles"),
+    ("mark_choice_against_principle", CHOICES_CONFIG, "principles_gone_against"),
+    ("unmark_choice_against_principle", CHOICES_CONFIG, "principles_gone_against"),
     ("link_principle_to_knowledge", PRINCIPLES_CONFIG, "knowledge"),
 ]
 
