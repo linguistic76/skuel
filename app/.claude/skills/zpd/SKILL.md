@@ -93,9 +93,11 @@ class ZPDService:
 > **Not the same as `PrerequisiteChecker`.** ZPD's `_compute_readiness_scores` is a per-proximal-KU
 > zone assessment (curriculum-graph positioning) and is **deliberately separate** from
 > `PrerequisiteChecker.check_prerequisites` (the per-task/goal one-off readiness + learning-requirements
-> lens — see [PREREQUISITE_CHECKER_PATTERN.md](/docs/patterns/PREREQUISITE_CHECKER_PATTERN.md)). They share the
-> 0.7 mastery threshold and the same `knowledge_mastery` data, but serve different use cases — the
-> #254/#255 mastery-gap consolidation did **not** fold ZPD into it.
+> lens — see [PREREQUISITE_CHECKER_PATTERN.md](/docs/patterns/PREREQUISITE_CHECKER_PATTERN.md)). They do not
+> share a rule: `PrerequisiteChecker` counts a required Ku met when the learner has mastered it
+> (`context.mastered_knowledge_uids`, the `MASTERED` edge), while ZPD counts a `PREREQUISITE_FOR`
+> prerequisite met when the learner has engaged with it (`engaged_uids`) and reads no `MASTERED`
+> edge. The #254/#255 mastery-gap consolidation did **not** fold ZPD into it.
 
 ### Backend Layer (Cypher queries)
 

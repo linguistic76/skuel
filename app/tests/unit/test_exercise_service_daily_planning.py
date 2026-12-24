@@ -33,6 +33,7 @@ from core.utils.zone_context import current_zone
 class _StubContext:
     unsubmitted_exercises: list[Any] = field(default_factory=list)
     pending_revised_exercises: list[Any] = field(default_factory=list)
+    mastered_knowledge_uids: set[str] = field(default_factory=set)
     knowledge_mastery: dict[str, float] = field(default_factory=dict)
 
 
@@ -45,13 +46,19 @@ def _make_service() -> tuple[ExerciseService, AsyncMock]:
 def _make_context(
     unsubmitted: list[dict[str, str | None]] | None = None,
     revisions: list[dict[str, object]] | None = None,
-    mastery: dict[str, float] | None = None,
+    mastered: set[str] | None = None,
+    scores: dict[str, float] | None = None,
 ) -> _StubContext:
-    """Minimal RichUserContext stand-in carrying only what the two methods read."""
+    """Minimal RichUserContext stand-in: what the two methods read, and the scores.
+
+    A required Ku is met when it is in ``mastered``. The scores decide nothing, and
+    each test's scores point the other way.
+    """
     return _StubContext(
         unsubmitted_exercises=unsubmitted or [],
         pending_revised_exercises=revisions or [],
-        knowledge_mastery=mastery or {},
+        mastered_knowledge_uids=mastered or set(),
+        knowledge_mastery=scores or {},
     )
 
 
@@ -101,7 +108,7 @@ class TestGetActionableExercises:
 
     @pytest.mark.anyio
     async def test_unmastered_prereqs_populate_blocking_kus(self) -> None:
-        """A required KU below 0.7 mastery shows up as a blocking_kus entry."""
+        """A required KU the learner has not mastered shows up as a blocking_kus entry."""
         service, backend = _make_service()
         backend.get_required_knowledge.return_value = Result.ok(
             [
@@ -111,7 +118,9 @@ class TestGetActionableExercises:
         )
         ctx = _make_context(
             unsubmitted=[{"uid": "ex_1", "title": "Essay", "due_date": None}],
-            mastery={"ku_basics": 0.9, "ku_advanced": 0.4},  # only advanced is blocking
+            # basics is mastered at a low score; advanced is studied to a high one
+            mastered={"ku_basics"},
+            scores={"ku_basics": 0.4, "ku_advanced": 0.9},
         )
 
         result = await service.get_actionable_exercises_for_user(ctx)
@@ -120,7 +129,7 @@ class TestGetActionableExercises:
         assert cx.blocking_kus == ("ku_advanced",)
         assert cx.readiness_score == 0.5  # 1 of 2 mastered
         assert cx.is_blocked is True
-        assert cx.is_ready is False  # 0.5 < 0.7
+        assert cx.is_ready is False  # half is under the share that makes it ready
 
     @pytest.mark.anyio
     async def test_prereq_lookup_failure_degrades_to_ready(self) -> None:
@@ -153,7 +162,7 @@ class TestGetActionableExercises:
                 {"uid": "ex_blocked", "title": "Blocked", "due_date": None},
                 {"uid": "ex_ready", "title": "Ready", "due_date": None},
             ],
-            mastery={"ku_x": 0.1},
+            scores={"ku_x": 0.9},
         )
 
         result = await service.get_actionable_exercises_for_user(ctx)
@@ -234,7 +243,7 @@ class TestGetPendingRevisions:
                     "original_exercise_uid": "ex_orig_xyz",
                 }
             ],
-            mastery={"ku_grammar": 0.3},
+            scores={"ku_grammar": 0.9},
         )
 
         result = await service.get_pending_revisions_for_user(ctx)

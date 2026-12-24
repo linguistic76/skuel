@@ -1,6 +1,6 @@
 ---
 title: UnifiedRelationshipService - Configuration-Driven Relationships
-updated: 2026-11-29
+updated: 2026-12-24
 category: patterns
 related_skills:
 - base-analytics-service
@@ -450,6 +450,8 @@ for ku in result.value.required_knowledge:
 
 ```python
 # Entities under 0.5 readiness, with why. The entity's key is its domain's singular.
+# Readiness is half the share of prerequisite tasks completed and half the share of
+# required Kus the user has mastered (context.mastered_knowledge_uids).
 blocked = await service.get_blocked_for_user(context, limit=10)
 for item in blocked.value:
     print(f"{item['task'].title}: {item['blocking_reasons']}")

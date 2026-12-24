@@ -1,6 +1,6 @@
 ---
 title: Context-First Relationship Pattern
-updated: 2026-12-22
+updated: 2026-12-24
 category: patterns
 related_skills:
 - neo4j-cypher-patterns
@@ -165,9 +165,10 @@ Human-readable strings explaining what blocks engagement come from `check_prereq
 (`max_blocking_reasons=3` by default), not a local helper:
 
 ```python
-# Example PrerequisiteResult.blocking_reasons:
-["Missing knowledge: ku_python-basics_abc123 (mastery: 45%)",
- "Incomplete prerequisite: task_setup-env_xyz789"]
+# Example PrerequisiteResult.blocking_reasons (a required Ku the user has not mastered,
+# a required task not completed; no score is quoted):
+["Missing knowledge: ku.python.basics",
+ "Incomplete prerequisite: task_3f9a0c41d2e87b65"]
 ```
 
 
@@ -197,7 +198,7 @@ class ContextualEntity:
     enriched_at: datetime = field(default_factory=datetime.now)
 
     # Convenience methods
-    def is_ready(self, threshold=0.7) -> bool: ...
+    def is_ready(self, threshold=PrerequisiteReadiness.SHARE_MET_WHEN_READY) -> bool: ...
     def is_relevant(self, threshold=0.5) -> bool: ...
     def is_high_priority(self, threshold=0.7) -> bool: ...
     def has_blockers(self) -> bool: ...
@@ -268,15 +269,14 @@ def from_entity_and_context(
 ) -> "ContextualTask":
 ```
 
-**Standard scoring path:** Readiness from prerequisite knowledge/tasks, relevance from goal alignment, urgency from deadline + overdue status, priority from 3D weighted sum.
+**Standard scoring path:** Readiness from prerequisite knowledge/tasks (the share met: a required Ku is met when the learner has mastered it, a required task when it is completed — [PREREQUISITE_CHECKER_PATTERN.md](PREREQUISITE_CHECKER_PATTERN.md)), relevance from goal alignment, urgency from deadline + overdue status, priority from 3D weighted sum.
 
-**Additional fields populated:** `can_start` (readiness >= 0.7), `is_overdue` (uid in `context.overdue_task_uids`), `contributes_to_goals`, `applies_knowledge`, `blocking_reasons`.
+**Additional fields populated:** `can_start` (readiness >= `PrerequisiteReadiness.SHARE_MET_WHEN_READY`), `is_overdue` (uid in `context.overdue_task_uids`), `contributes_to_goals`, `applies_knowledge`, `blocking_reasons`.
 
-**Call sites (4):**
+**Call sites (3):**
 - `tasks_planning_service.get_task_dependencies_for_user()` — default weights
-- `tasks_planning_service.get_actionable_tasks_for_user()` — default weights, filter readiness >= 0.7
+- `tasks_planning_service.get_actionable_tasks_for_user()` — default weights, a task under `PrerequisiteReadiness.SHARE_MET_WHEN_READY` is left out (the read takes the Kus a task applies as its knowledge prerequisites)
 - `tasks_planning_service.get_learning_tasks_for_user()` — `readiness_override=0.8, priority_override=learning_impact`
-- `planning_mixin.get_actionable_tasks_for_user()` — default weights with overdue boost
 
 ### `ContextualKnowledge.from_entity_and_context()`
 
@@ -295,7 +295,7 @@ def from_entity_and_context(
 ) -> "ContextualKnowledge":
 ```
 
-**Standard scoring path:** Mastery from `context.knowledge_mastery`, prerequisites check (all >= 0.7), readiness = 1.0 if met else 0.3, relevance = 1.0 - mastery (gap-based), third dimension = `dependent_count/5` (impact). **Supports 2D or 3D weights** — `dims[:len(weights)]` truncation handles both.
+**Standard scoring path:** Mastery (how well) from `context.knowledge_mastery`, prerequisites check (every prerequisite in `context.mastered_knowledge_uids`: the learner has mastered it, whatever it scores), readiness = 1.0 if met else 0.3, relevance = 1.0 - mastery (gap-based), third dimension = `dependent_count/5` (impact). **Supports 2D or 3D weights** — `dims[:len(weights)]` truncation handles both.
 
 **Call sites (3):**
 - `ps_context_service.get_ready_to_learn_for_user()` — `weights=(0.5, 0.3, 0.2)`
@@ -323,11 +323,10 @@ def from_entity_and_context(
 
 **Additional fields populated:** `current_progress`, `days_to_deadline`, `is_at_risk`, `contributing_tasks`, `contributing_habits`, `knowledge_required`, `learning_gaps`.
 
-**Call sites (4):**
+**Call sites (3):**
 - `goals_planning_service.get_advancing_goals_for_user()` — default 4D weights
-- `goals_planning_service.get_stalled_goals_for_user()` — `readiness_override=_calculate_readiness_score_static(knowledge_uids, [], ctx), priority_override=0.7*(1-progress)`
+- `goals_planning_service.get_stalled_goals_for_user()` — readiness is the check's own (the share of the goal's required Kus the user has mastered), `priority_override=0.7*(1-progress)`
 - `goals_planning_service.get_achievable_goals_for_user()` — `readiness_override=1.0, priority_override=min(1.0, progress*1.2)` (relevance: the factory's own — 1.0 for an active goal)
-- `planning_mixin.get_advancing_goals_for_user()` — standard with at-risk check
 
 ### `ContextualHabit.from_entity_and_context()`
 

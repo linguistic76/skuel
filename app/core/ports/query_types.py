@@ -3949,9 +3949,14 @@ class LearningVelocityRow(TypedDict):
 
 
 class PrereqMasteryResult(TypedDict, total=False):
-    """Return shape for query_user_mastery_for_prereqs()."""
+    """Return shape for query_user_mastery_for_prereqs(): one edge a user holds to a node.
+
+    ``edge`` is the edge's name, ``MASTERED`` or ``IN_PROGRESS``; it says whether the
+    user has mastered the node. ``score`` says how well and may be absent on either.
+    """
 
     ku_uid: str | None
+    edge: str | None
     score: float | None
     confidence: float | None
     last_practiced: str | None

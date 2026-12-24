@@ -622,8 +622,9 @@ async def test_goal_learning_requirements_mastery_is_real_with_context(
 
     Same seeded REQUIRES_KNOWLEDGE edge as above; the only difference is whether the lens
     is handed real mastery. Context-free → the KU is an open gap (the pre-fix behaviour);
-    with the KU mastered → no gap, ready_to_start flips true. Proves the lens reads actual
-    ``knowledge_mastery`` end-to-end over the real graph, not a stub.
+    with the KU mastered → no gap, ready_to_start flips true. Proves the lens reads the Kus
+    the user has mastered (``mastered_knowledge_uids``) end-to-end over the real graph, not
+    a stub, and that the score they hold for one decides nothing.
     """
     await _seed_goal_graph(neo4j_driver)
     svc = _harness(rel_backend)
@@ -634,8 +635,21 @@ async def test_goal_learning_requirements_mastery_is_real_with_context(
     assert [g["uid"] for g in bare.value["knowledge_requirements"]["knowledge_gaps"]] == [GL_KU]
     assert bare.value["learning_analysis"]["ready_to_start"] is False
 
-    # With the KU mastered in the user's context: gap closes, ready_to_start flips true.
-    ctx = SimpleNamespace(knowledge_mastery={GL_KU: 0.9}, completed_task_uids=set())
+    # Studied to 0.9 and not mastered: still an open gap.
+    studying = SimpleNamespace(
+        mastered_knowledge_uids=set(), knowledge_mastery={GL_KU: 0.9}, completed_task_uids=set()
+    )
+    open_gap = await svc.get_goal_learning_requirements(
+        GL_GOAL, depth=1, min_confidence=0.7, user_context=studying
+    )
+    assert open_gap.is_ok, open_gap
+    assert [g["uid"] for g in open_gap.value["knowledge_requirements"]["knowledge_gaps"]] == [GL_KU]
+
+    # With the KU mastered in the user's context, at a low score: gap closes,
+    # ready_to_start flips true.
+    ctx = SimpleNamespace(
+        mastered_knowledge_uids={GL_KU}, knowledge_mastery={GL_KU: 0.4}, completed_task_uids=set()
+    )
     res = await svc.get_goal_learning_requirements(
         GL_GOAL, depth=1, min_confidence=0.7, user_context=ctx
     )

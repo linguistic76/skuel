@@ -884,7 +884,11 @@ class UnifiedRelationshipService[
         entity: Model,
         context: UserContext,
     ) -> float:
-        """Calculate readiness score (0-1) based on prerequisites met."""
+        """Calculate readiness score (0-1) based on prerequisites met.
+
+        Half of it is the share of prerequisite tasks completed and half the share of
+        required Kus the learner has mastered.
+        """
         try:
             entity_uid = getattr(entity, "uid", None)
             if not entity_uid:
@@ -917,9 +921,8 @@ class UnifiedRelationshipService[
             tasks_met = sum(1 for t in prereq_tasks if t in completed_tasks)
             task_score = tasks_met / len(prereq_tasks) if prereq_tasks else 1.0
 
-            # Check knowledge prerequisites
-            mastery = getattr(context, "knowledge_mastery", {}) or {}
-            knowledge_met = sum(1 for k in prereq_knowledge if mastery.get(k, 0) >= 0.7)
+            # Check knowledge prerequisites: met when the learner has mastered the Ku
+            knowledge_met = sum(1 for k in prereq_knowledge if k in context.mastered_knowledge_uids)
             knowledge_score = knowledge_met / len(prereq_knowledge) if prereq_knowledge else 1.0
 
             # Weighted average
@@ -1004,14 +1007,11 @@ class UnifiedRelationshipService[
                 if self.config.get_relationship_by_method(key):
                     result = await self.get_related_uids(key, entity_uid)
                     if result.is_ok:
-                        mastery = getattr(context, "knowledge_mastery", {}) or {}
-                        for ku_uid in result.value:
-                            current_mastery = mastery.get(ku_uid, 0)
-                            if current_mastery < 0.7:
-                                reasons.append(
-                                    f"Requires knowledge mastery: {ku_uid} "
-                                    f"(70% needed, you have {int(current_mastery * 100)}%)"
-                                )
+                        reasons.extend(
+                            f"Requires knowledge mastery: {ku_uid}"
+                            for ku_uid in result.value
+                            if ku_uid not in context.mastered_knowledge_uids
+                        )
                         break
 
         except (ValueError, TypeError, AttributeError, KeyError) as e:

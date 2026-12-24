@@ -168,13 +168,14 @@ def _to_prereq_mastery_rows(
     """Project raw rows onto PrereqMasteryResult (KeyError on alias drift).
 
     Every field is optional here and that is deliberate: the query is an
-    OPTIONAL MATCH under a UNION, so a prerequisite the user has never touched
-    comes back as a row of nulls rather than as no row. Nulls are preserved —
+    OPTIONAL MATCH under a UNION, so a user holding no edge of one kind comes back
+    as a row of nulls rather than as no row. Nulls are preserved —
     "never practised" must stay distinguishable from "practised, scored 0".
     """
     return [
         {
             "ku_uid": _opt_str(row["ku_uid"]),
+            "edge": _opt_str(row["edge"]),
             "score": _opt_float(row["score"]),
             "confidence": _opt_float(row["confidence"]),
             "last_practiced": _opt_str(row["last_practiced"]),
@@ -531,12 +532,17 @@ class _KnowledgeContextMixin:
     async def query_user_mastery_for_prereqs(
         self, user_uid: UserUID, prereq_uids: list[str]
     ) -> Result[list[PrereqMasteryResult]]:
-        """Query user MASTERED + IN_PROGRESS state for prerequisite KUs."""
+        """The MASTERED and IN_PROGRESS edges a user holds to the given nodes.
+
+        One row per edge, naming it (``edge``); a node held by both edges has two
+        rows. A user holding no edge of one kind comes back as one row of nulls for it.
+        """
         query = """
         MATCH (u:User {uid: $user_uid})
         OPTIONAL MATCH (u)-[m:MASTERED]->(k:Entity)
         WHERE k.uid IN $prereq_uids
         RETURN k.uid as ku_uid,
+               type(m) as edge,
                m.mastery_score as score,
                m.confidence_level as confidence,
                m.last_practiced as last_practiced
@@ -545,6 +551,7 @@ class _KnowledgeContextMixin:
         OPTIONAL MATCH (u)-[ip:IN_PROGRESS]->(k:Entity)
         WHERE k.uid IN $prereq_uids
         RETURN k.uid as ku_uid,
+               type(ip) as edge,
                ip.progress as score,
                coalesce(ip.difficulty_rating, 0.5) as confidence,
                ip.last_accessed as last_practiced

@@ -569,16 +569,16 @@ _PS_PREREQUISITE_ANALYSIS = PlannedEntry(
     "a learner's gap analysis on a target step and the read under it: "
     "PsService.analyze_knowledge_gaps -> PsGraphService.get_prerequisite_chain -> "
     "find_prerequisites -> the backend's find_prerequisite_chain, with "
-    "query_user_mastery_for_prereqs for the learner's scores. No route reaches it. /stats' "
+    "query_user_mastery_for_prereqs for the learner's edges (completed is the MASTERED edge, "
+    "in progress an IN_PROGRESS edge alone). No route reaches it. /stats' "
     "prerequisite_count reads PsService.get_prerequisite_chain, the live chain behind the "
     "prerequisites door, which shares a name with the graph service's method and no code. "
     "What this read holds that the live one does not: an edge's confidence and validity "
     "window. Before it gets a door it must walk REQUIRES_STEP as well as REQUIRES_KNOWLEDGE, "
     "keep more than a chain's last node, keep a Ku (the read hands one over as its model; "
     "the service drops it), compose the publication gate, stop reporting a failed source "
-    "read as not-found, keep its steps as models (the chain makes each a dict of its "
-    "fields), and take "
-    "completed as the learner's MASTERED edge, where it reads score >= 0.8. Wire it when a "
+    "read as not-found, and keep its steps as models (the chain makes each a dict of its "
+    "fields). Wire it when a "
     "page shows a learner what stands between them and a step (Mike ruled staged 2026-11-07)",
     since=date(2026, 11, 7),
 )
@@ -703,7 +703,10 @@ _RELATIONSHIPS_DAILY_PLANNING = PlannedEntry(
     "generic UserContext planning surface on UnifiedRelationshipService — "
     "get_blocked_for_user has no live caller after the phantom-dispatch repair "
     "(the facade services now supply domain-specific planning methods directly); "
-    "wire a cross-domain blocked-item surface or delete (Mike ruled PLANNED 2026-06-13)",
+    "wire a cross-domain blocked-item surface or delete (Mike ruled PLANNED 2026-06-13). "
+    "Before it gets a caller: a thing held back by knowledge alone never reads as blocked "
+    "(half its readiness is the share of prerequisite tasks done, 1.0 with none, and "
+    "blocked is under 0.5), and a reason names a uid where a title would read better",
     since=date(2026, 6, 13),
 )
 _RELATIONSHIPS_HIERARCHY = PlannedEntry(

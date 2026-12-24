@@ -5,8 +5,9 @@ After the consolidation, ``ContextualGoal`` and ``ContextualTask`` source readin
 ``PrerequisiteChecker.check_prerequisites`` split, and carry the richer
 ``learning_requirements`` display payload built by ``build_learning_requirements``
 (which delegates to the same split). These tests prove that single source tells the
-truth against the user's ``knowledge_mastery`` — gaps close when a required KU is
-mastered — and that the flat fields agree with the rich payload (no parallel systems).
+truth against the Kus the user has mastered (``mastered_knowledge_uids``) — gaps close
+when a required KU is mastered, whatever it scores — and that the flat fields agree
+with the rich payload (no parallel systems).
 """
 
 import pytest
@@ -17,12 +18,17 @@ from core.services.user.unified_user_context import UserContext
 REQUIRED = ["ku_a", "ku_b"]
 
 
-def _context(mastery: dict[str, float]) -> UserContext:
-    """Minimal UserContext carrying a knowledge-mastery map + one active goal."""
+def _context(mastered: set[str], scores: dict[str, float] | None = None) -> UserContext:
+    """Minimal UserContext: the Kus the user has mastered, their scores, one active goal.
+
+    The scores decide nothing. Each test's scores point the other way: low on a mastered
+    Ku, high on one that is not.
+    """
     return UserContext(
         user_uid="user_test",
         active_goal_uids={"goal_test"},
-        knowledge_mastery=mastery,
+        mastered_knowledge_uids=mastered,
+        knowledge_mastery=scores or {},
     )
 
 
@@ -32,7 +38,7 @@ class TestContextualGoalLearningRequirements:
         goal = ContextualGoal.from_entity_and_context(
             uid="goal_test",
             title="Learn Rust",
-            context=_context({}),
+            context=_context(set(), {"ku_a": 0.9, "ku_b": 0.95}),
             required_knowledge_uids=REQUIRED,
         )
         reqs = goal.learning_requirements
@@ -45,7 +51,7 @@ class TestContextualGoalLearningRequirements:
 
     def test_gap_closes_when_mastered(self):
         """Mastering the required KUs closes the gap and flips ready_to_start."""
-        ctx = _context({"ku_a": 0.9, "ku_b": 0.8})
+        ctx = _context({"ku_a", "ku_b"}, {"ku_a": 0.4, "ku_b": 0.2})
         goal = ContextualGoal.from_entity_and_context(
             uid="goal_test",
             title="Learn Rust",
@@ -58,11 +64,11 @@ class TestContextualGoalLearningRequirements:
         assert knowledge["total_mastered"] == 2
         assert knowledge["knowledge_gaps"] == []
         assert reqs["learning_analysis"]["ready_to_start"] is True
-        # Below-threshold mastery (0.7) does NOT count as mastered.
+        # A Ku the user studied to 0.95 and has not mastered does NOT count.
         partial = ContextualGoal.from_entity_and_context(
             uid="goal_test",
             title="Learn Rust",
-            context=_context({"ku_a": 0.9, "ku_b": 0.5}),
+            context=_context({"ku_a"}, {"ku_a": 0.4, "ku_b": 0.95}),
             required_knowledge_uids=REQUIRED,
         )
         partial_reqs = partial.learning_requirements
@@ -71,7 +77,7 @@ class TestContextualGoalLearningRequirements:
 
     def test_flat_gaps_agree_with_rich_payload(self):
         """learning_gaps (flat field) is the SAME split as the rich payload — one source."""
-        ctx = _context({"ku_a": 0.9})  # ku_b is the only gap
+        ctx = _context({"ku_a"}, {"ku_a": 0.4, "ku_b": 0.9})  # ku_b is the only gap
         goal = ContextualGoal.from_entity_and_context(
             uid="goal_test",
             title="Learn Rust",
@@ -90,7 +96,7 @@ class TestContextualGoalLearningRequirements:
         goal = ContextualGoal.from_entity_and_context(
             uid="goal_test",
             title="Stretch",
-            context=_context({}),
+            context=_context(set()),
             required_knowledge_uids=[],
         )
         reqs = goal.learning_requirements
@@ -106,7 +112,7 @@ class TestContextualTaskLearningRequirements:
         unmastered = ContextualTask.from_entity_and_context(
             uid="task_test",
             title="Ship feature",
-            context=_context({}),
+            context=_context(set(), {"ku_a": 0.9, "ku_b": 0.9}),
             prerequisite_knowledge=REQUIRED,
         )
         assert unmastered.can_start is False
@@ -119,7 +125,7 @@ class TestContextualTaskLearningRequirements:
         mastered = ContextualTask.from_entity_and_context(
             uid="task_test",
             title="Ship feature",
-            context=_context({"ku_a": 0.9, "ku_b": 0.9}),
+            context=_context({"ku_a", "ku_b"}, {"ku_a": 0.4}),
             prerequisite_knowledge=REQUIRED,
         )
         assert mastered.can_start is True
@@ -134,7 +140,7 @@ class TestContextualTaskLearningRequirements:
         task = ContextualTask.from_entity_and_context(
             uid="task_test",
             title="Ship feature",
-            context=_context({"ku_a": 0.9}),  # ku_b missing
+            context=_context({"ku_a"}, {"ku_a": 0.4, "ku_b": 0.9}),  # ku_b missing
             prerequisite_knowledge=REQUIRED,
         )
         assert set(task.learning_gaps) == {"ku_b"}

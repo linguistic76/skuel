@@ -252,7 +252,7 @@ past `context.available_minutes_daily`.
 | 2.3 Pending revisions | `exercises.get_pending_revisions_for_user(context)` | all returned (the service's `limit` defaults to 3) | `est_time_minutes` | yes |
 | 2.5 Unsubmitted exercises | `exercises.get_actionable_exercises_for_user(context)` — empty since ADR-091 (`/docs/roadmap/assigned-exercises-after-adr-091.md`) | all returned (same default) | `est_time_minutes` | yes |
 | 2.7 Entries awaiting a report | `report.get_pending_submissions(user_uid, pipelines=Pipeline.awaiting_report())` → `awaiting_report` | all returned | 0 (out of the user's hands) | no |
-| 3 Tasks | `tasks.get_actionable_tasks_for_user(context, limit=5)` | 2 overdue + 3 others | 30 | yes |
+| 3 Tasks | `tasks.get_actionable_tasks_for_user(context, limit=5)` — a task is left out under `PrerequisiteReadiness.SHARE_MET_WHEN_READY` of its prerequisites met (the tasks it depends on, completed; the Kus it applies, mastered) | 2 overdue + 3 others | 30 | yes |
 | 4 Daily habits | `context.daily_habits` pending today and not already in slot 1 | first 3 | 15 | yes |
 | 5 Learning | see below | up to 3 | `context.estimated_minutes(uid, 30)` — a path step in progress answers with its own estimate | yes |
 | 6 Goals | `goals.get_advancing_goals_for_user(context, limit=2)` | all returned | 0 | no |
@@ -287,8 +287,9 @@ the available minutes, and takes the first branch that applies:
 Only branch 3 fills `contextual_knowledge`; branches 1 and 2 add UIDs to `learning` alone.
 
 **Exercises** come from `ExerciseService`, which reads `context.unsubmitted_exercises` /
-`context.pending_revised_exercises` and joins prerequisite mastery, so each `ContextualExercise`
-carries `blocking_kus` and `readiness_score`. The pending revisions are the ones still to do under
+`context.pending_revised_exercises` and joins each exercise's required Kus with
+`context.mastered_knowledge_uids` (a required Ku is met when the learner has mastered it, whatever
+it scores), so each `ContextualExercise` carries `blocking_kus` and `readiness_score`. The pending revisions are the ones still to do under
 the rule the `/search` card and the review queue's Waiting view read (`build_revision_state`: not
 turned in, not closed by its teacher's approval), newest first before the cut at five — so when
 the day holds fewer than are pending, the plan names the newest.
