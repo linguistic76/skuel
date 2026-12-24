@@ -6,9 +6,10 @@ Both builds sort the user's active habits into three lists: ``daily_habits`` (re
 daily, weekdays or weekends), ``weekly_habits`` (weekly or every two weeks) and
 ``keystone_habits`` (marked as an identity habit). Each test reads a context the builder
 made, at the standard depth and at the rich one, over habits created at the real door, or
-a reader of the lists: the workload score and the capacity warning's count, the dashboard's
-counts, a prioritised habit's keystone mark, the daily plan's fourth slot, the schedule's
-daily items and the minutes the schedule has for them.
+a reader of the lists: the workload score (which counts the daily habits pending today,
+``pending_daily_habits``), the dashboard's counts, a prioritised habit's keystone mark, the
+daily plan's fourth slot, the schedule's daily items and the minutes the schedule has for
+them.
 
 The module stands on one Wednesday at noon, on which the habits are created: the two
 readers that offer a habit for today offer it only when it recurs on the day and is not
@@ -28,8 +29,9 @@ The learner's habits (every one active unless it says otherwise):
                       field leaves it)  -> neither cadence list
     another user's   (daily, marked)   -> nothing: it is not this learner's
 
-The learner's day is the default 60 minutes, so its four daily habits fill it:
-4 / (60 // 15). The score at its cap takes none of those minutes from the schedule.
+The learner's day is the default 60 minutes. Three of its four daily habits recur on the
+Wednesday and none is done, so three items are left of the day: 3 / (60 // 15). The score
+takes none of those minutes from the schedule.
 
 The app runs bootstrapped over its own graph (``tests/integration/_activity_link_rig.py``).
 """
@@ -260,19 +262,23 @@ async def test_the_two_depths_hold_the_same_lists(env: Env) -> None:
 
 
 @DEPTHS
-async def test_the_workload_score_counts_the_daily_habits(
+async def test_the_workload_score_counts_the_daily_habits_pending_today(
     env: Env, build: Callable[[Env], Awaitable[UserContext]]
 ) -> None:
-    """No task and no event today: four daily habits over 60 // 15 items is exactly 1.0."""
+    """No task and no event today. Of the four daily habits, "weekends" does not recur on
+    a Wednesday: three are pending, and three over 60 // 15 items is 0.75."""
     context = await build(env)
 
     assert (len(context.active_task_uids), len(context.today_event_uids)) == (0, 0)
     assert context.available_minutes_daily == 60
     assert len(context.daily_habits) == 4
-    assert context.current_workload_score == 4 / (60 // 15)
-    # the search banner's warning counts the same four items
-    workload = context.get_capacity_warnings()["workload"]
-    assert (workload["level"], workload["active_items"]) == ("at_capacity", 4)
+    assert context.pending_daily_habits == [
+        uid for uid in context.daily_habits if uid != env.uids["weekends"]
+    ]
+    assert context.items_left_today() == 3
+    assert context.current_workload_score == 3 / (60 // 15)
+    # under the search banner's threshold: no workload warning
+    assert "workload" not in context.get_capacity_warnings()
 
 
 async def test_the_dashboard_counts_each_list_and_reports_the_score(env: Env) -> None:
@@ -283,7 +289,7 @@ async def test_the_dashboard_counts_each_list_and_reports_the_score(env: Env) ->
     assert dashboard["habits"]["daily_count"] == len(DAILY)
     assert dashboard["habits"]["weekly_count"] == len(WEEKLY)
     assert dashboard["habits"]["keystone_count"] == len(KEYSTONE)
-    assert dashboard["capacity"]["current_workload"] == 1.0
+    assert dashboard["capacity"]["current_workload"] == 0.75
 
 
 async def test_the_daily_plan_adds_daily_habits_its_first_slot_left_out(env: Env) -> None:
@@ -339,11 +345,12 @@ async def test_the_schedule_recommends_the_first_three_daily_habits(env: Env) ->
     assert {rec.rationale for rec in habits} == {"Maintain your 0-day streak"}
 
 
-async def test_the_day_the_habits_fill_still_has_its_minutes_for_them(env: Env) -> None:
-    """Four daily habits put the score at its cap, and the schedule recommends rest; the
-    score takes none of the day's 60 minutes, so each habit it offers fits them."""
+async def test_the_day_the_habits_take_still_has_its_minutes_for_them(env: Env) -> None:
+    """Three daily habits pending put the score at 0.75, under the schedule's threshold
+    for rest; the score takes none of the day's 60 minutes, so each habit it offers fits
+    them."""
     context = await _rich(env)
-    assert context.current_workload_score == 1.0
+    assert context.current_workload_score == 0.75
     intelligence = env.services.context_intelligence.create(context)
 
     free = await intelligence._calculate_available_minutes(8)
@@ -352,10 +359,10 @@ async def test_the_day_the_habits_fill_still_has_its_minutes_for_them(env: Env) 
 
     assert free.is_ok and free.value == 60
     assert recommendations.is_ok, recommendations
-    assert recommendations.value[0].recommendation_type == "rest"
+    assert [rec for rec in recommendations.value if rec.recommendation_type == "rest"] == []
     habits = [rec for rec in recommendations.value if rec.entity_type == EntityType.HABIT.value]
     assert [rec.fits_available_time for rec in habits] == [True, True, True]
     assert card.status_code == 200, card.text
-    assert "Take a Break" in card.text
+    assert "Take a Break" not in card.text
     assert card.text.count("fits your time") == 3
     assert "longer than the time you have" not in card.text

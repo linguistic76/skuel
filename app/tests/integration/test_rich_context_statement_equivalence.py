@@ -740,8 +740,11 @@ async def test_the_rich_context_carries_every_section(
     assert context.daily_habits == ["habit.eq.active"]
     assert context.weekly_habits == []
     assert context.keystone_habits == ["habit.eq.active"]
-    # two open tasks, today's event and the daily habit, over 60 // 15 items
-    assert context.current_workload_score == (2 + 1 + 1) / (60 // 15)
+    # kept at noon today, so not pending
+    assert context.pending_daily_habits == []
+    # the task due today and the overdue one, and today's event, over 60 // 15 items
+    assert context.items_left_today() == 2 + 1
+    assert context.current_workload_score == (2 + 1) / (60 // 15)
     assert context.knowledge_mastery == {"ku.eq.a": 0.9, "ku.eq.b": 0.4}
     assert context.mastered_knowledge_uids == {"ku.eq.a"}
     assert context.in_progress_knowledge_uids == {"ku.eq.b"}
@@ -902,8 +905,9 @@ async def test_the_standard_context_sorts_the_same_habits_by_cadence(
     assert standard.value.keystone_habits == ["habit.eq.active"]
     assert standard.value.daily_habits == rich.value.daily_habits
     assert standard.value.keystone_habits == rich.value.keystone_habits
+    assert standard.value.pending_daily_habits == rich.value.pending_daily_habits == []
     assert standard.value.current_workload_score == rich.value.current_workload_score
-    assert standard.value.current_workload_score == (2 + 1 + 1) / (60 // 15)
+    assert standard.value.current_workload_score == (2 + 1) / (60 // 15)
 
 
 @pytest.mark.asyncio

@@ -320,10 +320,13 @@ The same rows sort the active habits at both depths (`populate_habit_kinds`): `d
 holds those recurring daily, on weekdays or on weekends, `weekly_habits` those recurring weekly
 or every two weeks, and `keystone_habits` those marked as an identity habit (the row's
 `is_identity_habit`). A habit of another recurrence, or of none, is in neither cadence list.
-Each list keeps the order of `active_habit_uids`. The workload score counts `daily_habits`
-beside the active tasks and today's events. The daily plan and the schedule-aware
-recommendations read the list as candidates and offer the habits in it that are pending today
-([USER_CONTEXT_INTELLIGENCE.md](../intelligence/USER_CONTEXT_INTELLIGENCE.md)).
+Each list keeps the order of `active_habit_uids`. From the same rows the sort writes
+`pending_daily_habits`: the habits of `daily_habits` that recur today in the user's zone and
+hold no completion today, by the calendar's own day test (`recurs_on`,
+`core/models/habit/occurrence.py`, which `CalendarService` projects its chips through). The
+workload score counts `pending_daily_habits`. The daily plan and the schedule-aware
+recommendations read `daily_habits` as candidates and offer the habits in it that are pending
+today ([USER_CONTEXT_INTELLIGENCE.md](../intelligence/USER_CONTEXT_INTELLIGENCE.md)).
 
 Goal pace is derived the same way, at both depths (`populate_goal_pace`). Both statements return
 one row per goal the user owns (`GoalPaceRow`: its progress as a fraction, its stored start date
@@ -362,7 +365,12 @@ that asks whether reads the two sets; a reader that asks how well (the average, 
 the life-path knowledge score) reads the map.
 
 The builder's last step (`UserContextBuilder._finalize_context`, called by both builds) derives
-the workload score and, beside it, two flags. `is_overwhelmed` is true when the score is at its
+the workload score and, beside it, two flags. The score counts what is left of today
+(`UserContext.items_left_today`, the one count): the tasks due today that are still open and
+the overdue ones, today's events that are not marked completed, and the daily habits pending
+today. A task due later is not counted, however many are open; an event whose time has passed
+unmarked is. The count is divided by the day's capacity (`available_minutes_daily // 15`,
+never less than one item) and capped at 1.0. `is_overwhelmed` is true when the score is at its
 cap, 1.0, at both depths. `is_blocked` is true when `blocked_knowledge_uids` is not empty: a Ku
 the user has not mastered has a prerequisite the user has not mastered
 (`UserContext.unmet_prerequisites_by_ku` holds the rule; a mastered Ku is never blocked, whatever

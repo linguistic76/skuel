@@ -15,7 +15,7 @@ Architecture:
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
 from typing import TYPE_CHECKING, Any, Final
 
 from core.models.enums.entity_enums import EntityStatus
@@ -32,6 +32,7 @@ from core.models.habit.adherence import (
     last_kept_day,
     stamp_day,
 )
+from core.models.habit.occurrence import recurs_on
 from core.models.pathways.enrollment import current_learning_path, enrollment_completed
 from core.models.pathways.knowledge_standing import knowledge_standing, standing_row_by_ku
 from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
@@ -140,6 +141,22 @@ def habits_at_risk(rows: Iterable[HabitAdherenceRow], rates: dict[str, float]) -
         ):
             at_risk.append(row["uid"])
     return at_risk
+
+
+def habit_pending_on(row: HabitAdherenceRow, day: date, zone: tzinfo) -> bool:
+    """Whether the habit recurs on ``day`` in ``zone`` and holds no completion on it.
+
+    Recurring is the calendar's own day test (``recurs_on``), from the habit's
+    pattern, its inception and the last day of its schedule. Done is a completion
+    among the row's stamps that fell on ``day``. The stamps cover the trailing
+    adherence window, which ends with today: the answer is whole for a day inside it.
+    """
+    return recurs_on(
+        row["recurrence_pattern"],
+        began_on=inception_day(row["started_at"], row["created_at"], zone),
+        ends_on=day_named(row["recurrence_end_date"], zone),
+        day=day,
+    ) and day not in completion_days(row["completion_stamps"], zone)
 
 
 class UserContextPopulator:
@@ -380,20 +397,26 @@ class UserContextPopulator:
 
     def populate_habit_kinds(self, context: UserContext, rows: Iterable[HabitAdherenceRow]) -> None:
         """
-        Sort the active habits into ``daily_habits`` / ``weekly_habits`` / ``keystone_habits``.
+        Sort the active habits into ``daily_habits`` / ``weekly_habits`` / ``keystone_habits``,
+        and the daily ones still to do today into ``pending_daily_habits``.
 
         A habit recurring daily, on weekdays or on weekends is daily; one recurring
         weekly or every two weeks is weekly; any other recurrence, or none, joins
         neither. A habit marked as an identity habit is keystone, whatever its
-        recurrence. Each list keeps the order of ``active_habit_uids``.
+        recurrence. A daily habit is pending when it recurs today, in the current
+        zone, and is not done today (``habit_pending_on``). Each list keeps the
+        order of ``active_habit_uids``.
 
         Args:
             context: UserContext whose ``active_habit_uids`` are already populated
             rows: One row per active habit, as both builds read them (an active
                 habit with no row joins no list)
         """
+        zone = current_zone()
+        today = today_in(zone)
         row_by_uid = {row["uid"]: row for row in rows}
         daily: list[str] = []
+        pending: list[str] = []
         weekly: list[str] = []
         keystone: list[str] = []
         for habit_uid in context.active_habit_uids:
@@ -402,11 +425,14 @@ class UserContextPopulator:
                 continue
             if row["recurrence_pattern"] in _DAILY_CADENCES:
                 daily.append(habit_uid)
+                if habit_pending_on(row, today, zone):
+                    pending.append(habit_uid)
             elif row["recurrence_pattern"] in _WEEKLY_CADENCES:
                 weekly.append(habit_uid)
             if row["is_identity_habit"] is True:
                 keystone.append(habit_uid)
         context.daily_habits = daily
+        context.pending_daily_habits = pending
         context.weekly_habits = weekly
         context.keystone_habits = keystone
 

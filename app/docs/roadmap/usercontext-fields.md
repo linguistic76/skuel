@@ -55,6 +55,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-23 | To "one meaning of mastered: mastered = holds a MASTERED edge, in progress = holds an IN_PROGRESS edge, at both depths; a small PR of its own after row 7" (the fifteenth question put to him in this arc): "Go with your recommendation for Q15". Mastered is holding a `MASTERED` edge and in progress is holding an `IN_PROGRESS` edge, at both depths; the score stays on the rich context as its own fact. Row 7 measured the two readings the builds then held ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)) and changed neither. Built after row 7 (#1914): one definition beside the model, `core/models/pathways/knowledge_standing.py`, read by both builds ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). His words settle mastered and in progress; a Ku holding both edges is mastered and only mastered, and its score on the rich context is its `MASTERED` edge's: the arc's readings, his to reverse. `recently_mastered_uids` follows with no edit. |
 | 2026-12-24 | To six recommendations put to him together, the sixteenth to the twenty-first questions of this arc: "let's go with your recommendations for Q16-Q21". The first of the six, in words: learning counts toward Momentum only when it raises it. The learning factor of the Momentum on the Insights card "Am I living toward my life path?" is averaged in when it is at or above the average of the other factors, and left out otherwise, so mastering knowledge never lowers the number. Built between rows 7 and 8 (#1916): [§ Momentum: mastering knowledge never lowers it, measured](#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916). |
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the sixth of the six recommendations put to him together, in words: a prerequisite is met when the learner has mastered it. Every reader that decides whether a prerequisite is met asks whether the learner holds the `MASTERED` edge to it; the score on an edge says how well and never whether, so a Ku mastered at a low score is met and a Ku studied to a high one is not. Built between rows 7 and 8 (#1917): [§ A prerequisite is met when mastered, measured](#a-prerequisite-is-met-when-mastered-measured-2026-12-24-1917). |
+| 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the fourth of the six recommendations put to him together, in words: the workload score counts what is left of today: the tasks due today or overdue (not every open task), today's events, and the daily habits due today and not yet done; over the same capacity (the day's minutes at fifteen an item), capped at 1.0 as before. This replaces what rows 3 and 4a left the score counting. Built between rows 7 and 8 (#1919): [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919). |
 | 2026-12-24 | To two recommendations put to him together: "let's go with both of your recommendations". The first of the two, in words: a task's knowledge prerequisites are the Kus it requires (`REQUIRES_KNOWLEDGE`). Applying knowledge is how a learner comes to master it, so the Kus a task applies never withhold it from the daily plan. Built between rows 7 and 8 (#1918): [§ A task's prerequisites are what it requires, measured](#a-tasks-prerequisites-are-what-it-requires-measured-2026-12-24-1918). |
 | 2026-12-24 | By the same answer ("let's go with both of your recommendations"), the second of the two, in words: ZPD's "prerequisites met" stays as it is, counted from what the learner has engaged with, because its zone is built from lived engagement on purpose. Only its wording changes, to "prerequisites engaged", when ZPD is next changed. Nothing is built for it. |
 
@@ -108,10 +109,13 @@ What the rulings make of the 84 that are not live:
 | Held for a design already owed | 8 |
 | Identity, kept (`username`, `email`, `user_role`: copied off the User the build holds) | 3 |
 
-When the arc ends the class holds 147 fields: 146 of the 161 (94 with a writer and a reader, 2
-internal, 47 staged or held, 3 identity) and one the census did not count, `completed_event_uids`,
+When the arc ends the class holds 148 fields: 146 of the 161 (94 with a writer and a reader, 2
+internal, 47 staged or held, 3 identity) and two the census did not count. `completed_event_uids`,
 which row 6 adds because "attended" is the count of completed events and no field of the 161
-carries them ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2).
+carries them ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2); and
+`pending_daily_habits`, which #1919 adds because the workload score counts the daily habits
+still to do today and no field carried them ([§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919)).
+The measured sections below state the count as it stood when each was written (146, then 147).
 
 ## Every field that is not already live
 
@@ -549,7 +553,8 @@ Where the census differs from this ledger as it was written:
    (`core/models/habit/adherence.py`). The create door defaults a habit to daily; a vault file
    without the field stores none. No live habit is in that state.
 4. A weekdays habit and a weekends habit are in `daily_habits` on every day of the week, as
-   ruled, so the workload counts a weekdays habit on a Sunday.
+   ruled, so the workload counts a weekdays habit on a Sunday. (Since #1919 the workload
+   counts a daily habit only on a day it recurs and is not yet done: [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919).)
 5. "`keystone_habits` has no writer" was a registered residual of the
    [habit completion bundle](habit-completion-persistence-bundle.md). It is closed there.
 6. **Measured, and ruled since (2026-12-22).** The default day is 60 minutes, which the
@@ -567,7 +572,8 @@ Where the census differs from this ledger as it was written:
    took the share out). What
    the score should count was raised to Mike, who ruled that this row stands and that the
    question is row 4a's. Row 4 derives `is_overwhelmed` from a score of 1.0 or more and follows
-   the score.
+   the score. What the score counts was ruled again on 2026-12-24: what is left of today
+   ([§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919)).
 
 **Lesson:** a field written for the first time is the first run of every branch its default kept
 closed. Before this row the only tests that set any of the three built a context by hand for the
@@ -1007,7 +1013,8 @@ ruled rule was built: rows 4b, #1902 and #1903 merged between.
 
 - **The class holds 146 fields.** The `# STAGED:` marks cover the same 47. No field, statement,
   key or populator line was added, and `calculate_current_workload` is unchanged: the score
-  counts the active tasks, today's events and the daily habits, as row 3 left it.
+  counts the active tasks, today's events and the daily habits, as row 3 left it. (Since
+  #1919 it counts what is left of today: [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919)).
 - **The rule built.** In `ScheduleIntelligenceMixin._calculate_available_minutes`, the one
   place the schedule's free minutes are computed: the horizon (eight hours from now) less the
   minutes the user's events take of it, capped at the day's minutes
@@ -1157,7 +1164,8 @@ Where the census differs from this ledger as it was written:
    100%"; the banner says "1 active items"; the card reads every habit as 15 minutes and
    every task as 30; a completed event dated today still counts in the score; and the daily
    plan warns "Very full schedule" to a user with nothing, whose plan is 60 minutes of
-   learning on a 60-minute day.
+   learning on a 60-minute day. Three of these are closed by the ruling of 2026-12-24 (the
+   open tasks due later, the banner's "1 active items", the completed event): [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919).
 
 **Lesson:** the question named the number, and the wrong answer came from one reader of it.
 Both given candidates changed what is counted or what is charged; measured through every
@@ -2581,9 +2589,12 @@ statement changes: one function reads the fields it read before.
   once from a worktree of `c1b77c6e0` and once from the branch; no service composed, the
   guard refused no statement). No user has designated a life path, so the card shows each of
   them "You haven't designated a life path yet" and no Momentum, before and after. The
-  function's own number is 0.15 for one user (four active habits, none on a streak, all four
-  at risk, a workload score of 1.0) and 0.75 for the other two, the same on both trees. No
-  user holds a recently mastered Ku.
+  function's own number is 0.275 for one user (four active habits, none on a streak, all four
+  at risk, a workload score of 0.25 over that user's 300-minute day) and 0.75 for the other
+  two, the same on both trees. No user holds a recently mastered Ku. (Corrected in #1919,
+  re-measured with each user's own node: the figure first written here, 0.15 at a workload
+  score of 1.0, was read by a tool that built the context for a stand-in user with the
+  default 60-minute day: [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919), "A figure corrected".)
 - **The tests.** `tests/unit/test_life_path_momentum.py` (533): the table for a learner with
   no habit and no load, none to six Kus; a low average that one Ku raises; the factor at the
   average exactly; each of the other three factors alone and each held against the learning
@@ -2970,6 +2981,213 @@ the graph's. All 18 changes to the read failed a unit test; run against the grap
 alone, five passed, and four of them were states the doors can write and the graph file did
 not seed (a task waiting on a completed task, a task of the learner's own under a goal). Run
 each tier's mutations against that tier alone before calling its seeds whole.
+
+## The workload score counts what is left of today, measured (2026-12-24, #1919)
+
+`main` was at `c847baf22`. Built between row 7 and row 8, on the ruling of 2026-12-24
+([§ The rulings](#the-rulings)). One field is added, `pending_daily_habits`, written at both
+depths: the class holds 148 fields and the same 47 staged marks. No statement changes: the
+statement file is byte-equal, and both builds read the rows they read before.
+
+- **The census.** The sum sat in two places, both on the class:
+  `UserContext.calculate_current_workload` and `get_capacity_warnings`, which repeated it as
+  `active_items` and printed "(N active items)". No third place in `core/`, `adapters/`, `ui/`
+  or `services_bootstrap/` adds the three lists. The score has one writer, the builder's
+  `_finalize_context`, which both builds call. Its readers are the ones in
+  [§ Row 3, measured](#row-3-measured-2026-12-22-1899) (the second table) with row 4's
+  `is_overwhelmed`: the schedule (rest at 0.9 or more, energy "low" above 0.7), the life-path
+  Momentum's workload factor, the `/search` banner (0.8 and 1.0), the dashboard's and the
+  summary's numbers, Askesis' two prompt lines and its alert line at 1.0, and the readers no
+  route reaches (Askesis' state readers at 0.5, 0.7 and 0.8, `assess_goal_feasibility` at 0.8,
+  the profile-hub stats). No threshold and no reader's text is changed but the banner's.
+  Seven test files held the old sum and are re-seeded
+  (`tests/unit/test_blocked_and_overwhelmed.py`, `test_search_response_enrichment.py` and
+  `test_schedule_time_slot.py`; in `tests/integration/`,
+  `test_habits_by_cadence_reach_their_readers.py`,
+  `test_schedule_free_minutes_are_what_the_events_leave.py`,
+  `test_rich_context_statement_equivalence.py` and
+  `test_unified_user_context_query_methods.py`). The others named for the census pass
+  under both rules, because their tasks are made at the door with no date and so are due
+  the day they are made: `test_blocked_and_overwhelmed_reach_their_readers.py` now says so
+  and holds it in its premise. As the orchestrator read it, with four differences. The live
+  user it read at 1.0 is at 0.25 ("A figure corrected", below). The cadence graph file
+  counted a weekends habit on its Wednesday. `SEARCH_MODELS.md` typed the warnings field
+  `dict[str, Any]`, which the model has not been since it took `CapacityWarnings`. And no
+  reply holds the class's fields: the dashboard, summary and health maps are built key by
+  key (`tests/unit/services/test_context_view_keys.py` passes unedited) and no route returns
+  the search response as JSON, so no reply gained a key and the renamed warning key
+  (`active_items` to `items_left_today`, no alias) reaches no client: the banner reads the
+  message alone.
+- **The rule.** `UserContext.items_left_today()` is the one count, read by the score and by
+  the warning (its count and its text). Each item counts one.
+
+  | Kind | Counted | Edges, each seeded |
+  |---|---|---|
+  | Tasks | `today_task_uids` that are in `active_task_uids`, and `overdue_task_uids`; a task on both counts once | a task due today and completed or cancelled is not left (the due-today list holds it, the open list does not); a blocked task due today is left (blocked is an open status); a blocked task past its day is not (the overdue list holds draft, scheduled and active); a task scheduled today and due later is not (the list is by due date alone); an open task due later is not, however many there are |
+  | Events | `today_event_uids` less `completed_event_uids` | a cancelled event is not in the list; one marked completed is not left; one whose time has passed and which nobody marked is |
+  | Habits | `pending_daily_habits`: the habits of `daily_habits` that recur today in the user's zone and hold no completion today | below |
+
+  The count is divided by `available_minutes_daily // 15`, never less than one item, and
+  capped at 1.0, as before: a zero-minute day reads 1.0 with one item and 0.0 with none. The
+  banner says "(4 items left today)" and "(1 item left today)".
+- **How the habits left today are known, and held to the calendar.** No calendar read is
+  added to either build. The calendar's own projection of a habit's days moved, whole, out of
+  `CalendarService._generate_habit_occurrences` into one function beside the model,
+  `core/models/habit/occurrence.py` (`occurrence_days`, and `recurs_on` for one day). The
+  method keeps its signature and calls it, so the chips, `habit_items_for_day` and the
+  populator read one definition. The populator asks it of the row both builds already read
+  (`HabitAdherenceRow`): the pattern, the inception (`inception_day`: the start, else the
+  creation) and the end date, then whether a completion among the row's window stamps fell
+  on today in the zone (`habit_pending_on`). The window ends with the first instant after
+  today, so a completion at 23:30 is among the stamps of a build at 23:45.
+  The move changed no answer: 169,785 cases (each recurrence pattern and no pattern, seven
+  creation instants, three starts, five end dates, 147 windows: 120 single days, 18 weeks,
+  four months, a three-year and a seven-year range, two at `date.max` and one reversed) give
+  157,264 occurrence dates and 139,755 single-day answers, one digest over all of them, equal
+  on `c847baf22` and on the branch; the function called directly equals the method in every
+  case; with the biweekly parity changed the digest differs (156,935 dates).
+  `tests/unit/services/test_calendar_habit_occurrences.py` passes unedited.
+  At the real doors, one learner per habit state, four instants in `America/Vancouver`
+  (00:15, noon and 23:45 on a Wednesday, noon on the Saturday), both depths: the context's
+  pending set equals `pending_habit_uids(CalendarService.habit_items_for_day(...))` among
+  the daily habits in each of the 63 state-and-instant pairs asked (a state is not asked
+  before the instant its completion is recorded), and each equals the verdict written
+  beside the state.
+
+  | Habit state | Left today |
+  |---|---|
+  | daily, never done; done yesterday at noon; done at 23:30 yesterday (a Wednesday in UTC) | yes |
+  | daily, done today at 09:00; twice today; at 00:30 today; at 23:30 today, read at 23:45 (a Thursday in UTC) | no |
+  | weekdays, on the Wednesday; weekends, on the Saturday | yes |
+  | weekdays, on the Saturday; weekends, on the Wednesday | no |
+  | daily, ended yesterday; daily, starts tomorrow | no |
+  | daily, ends today; starts today; starts at 23:30 today (a Thursday in UTC) | yes |
+  | paused; weekly; no recurrence stored | never a daily habit, so never counted |
+
+- **The same seeds, before and after** (one learner each, made at the real doors, read at
+  Wednesday noon at both depths, which agree on every row; a 60-minute day unless said;
+  "before" is `c847baf22`'s own count and score for the seed, "after" the branch's, each
+  asserted from a table written by hand).
+
+  | Seed | Before: items, score | After: items, score |
+  |---|---|---|
+  | one task due today, open | 1, 0.25 | 1, 0.25 |
+  | one task due today, completed; cancelled | 0, 0.0 | 0, 0.0 |
+  | one task due three days ago, open | 1, 0.25 | 1, 0.25 |
+  | one task due tomorrow | 1, 0.25 | 0, 0.0 |
+  | one task blocked, due today | 1, 0.25 | 1, 0.25 |
+  | one task blocked, past due | 1, 0.25 | 0, 0.0 |
+  | one task scheduled today, due next week | 1, 0.25 | 0, 0.0 |
+  | twenty tasks due next week | 20, 1.0 | 0, 0.0 |
+  | twenty tasks scheduled next week, no due date | 20, 1.0 | 0, 0.0 |
+  | one event today at 15:00; one from 08:00 to 09:00, unmarked | 1, 0.25 | 1, 0.25 |
+  | one event today, completed | 1, 0.25 | 0, 0.0 |
+  | one event today, cancelled; one tomorrow | 0, 0.0 | 0, 0.0 |
+  | four daily habits, none done | 4, 1.0 | 4, 1.0 |
+  | four daily habits, all done today | 4, 1.0 | 0, 0.0 |
+  | a 300-minute day: 20 tasks due next week, 1 due today, 1 overdue, 1 completed today, 1 event, 2 daily habits of which 1 is done | 25, 1.0 | 4, 0.2 |
+  | five tasks due today | 5, 1.0; "(5 active items)" | 5, 1.0; "(5 items left today)" |
+  | five tasks due today and five due next week | 10, 1.0; "(10 active items)" | 5, 1.0; "(5 items left today)" |
+  | a zero-minute day, one task due today | 1, 1.0; "(1 active items)" | 1, 1.0; "(1 item left today)" |
+  | a 75-minute day, four tasks due today | 4, 0.8; "near … (4 active items)" | 4, 0.8; "near … (4 items left today)" |
+
+  On the three rows that fall from 1.0 to 0.0 or 0.2 every reader's threshold is crossed at
+  once: `is_overwhelmed` and the Askesis alert line go, the schedule stops leading with rest
+  and its energy guess is "medium", the banner is gone, the Momentum's workload factor goes
+  from 0.25 to 0.75 (0.65 on the mixed day). The dashboard was read at its door for three of
+  the learners and the banner at `/search/results` for the learner with five tasks due
+  today and five due later.
+- **The door-made backlog stays counted.** The task door dates a task made with neither date
+  to the day it is made, and an update may not clear both. So twenty tasks made with no date
+  are twenty due today on the day they are made (1.0 before and after) and twenty overdue
+  from the next day on (made three days ago: 1.0 before and after). Twenty the learner dated
+  next week, by due date or by scheduled date, are 1.0 before and 0.0 after. What the ruling
+  takes out of the score is the open task the learner dated later; a backlog nobody dated
+  is overdue and is still counted.
+- **The three live users** (the guarded build of both contexts through the driver alone,
+  each with the user's own node for the day's minutes and the zone; from a worktree of
+  `c847baf22` and from the branch; no service composed, the guard refused no statement;
+  2026-12-24, 14:05 and 14:38 UTC, a Thursday in `America/Vancouver`).
+
+  | User | Day, capacity | Before: open tasks + today's events + daily habits, score | After: tasks due today + overdue, events, habits pending, score | `is_overwhelmed`, banner |
+  |---|---|---|---|---|
+  | 0 | 300 minutes, 20 | 1 + 0 + 4, 0.25 | 0 + 1, 0, 4, 0.25 | False, none; before and after |
+  | 1, 2 | 60 minutes, 4 | 0 + 0 + 0, 0.0 | 0, 0, 0, 0.0 | False, none; before and after |
+
+  Both depths agree for each. No threshold is crossed and no page shows a new number: the
+  one open task is overdue, there is no event today, and none of the four daily habits
+  (no start or end date) is done today. The first difference a live user will see: each
+  habit done today takes 0.05 off user 0's score until the next day.
+- **A figure corrected.** [§ Momentum](#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916)
+  said one live user's Momentum was 0.15 at "a workload score of 1.0". That tool built the
+  context for a stand-in user, so the day was the default 60 minutes and five items filled
+  it. Read with the user's own node (a 300-minute day) on `c847baf22`: a score of 0.25 and a
+  Momentum of 0.275; the stand-in reproduces 1.0 and 0.15 in the same run. The sentence is
+  corrected there. The ledger's other live figures that turn on the day's minutes or the
+  zone were re-read against this run and hold: rows 3, 4 and 4a give that user 300 minutes
+  and 0.25 (0.05 before row 3) and the others 60 and 0.0; row 4b's plan (205 minutes,
+  utilization 0.683) is over 300; row 5 names the zone the three share. The remaining live
+  entries compare two trees through one tool, or count nodes and edges, and do not turn on
+  either.
+- **The cost to each build.** No statement text changed
+  (`git diff origin/main -- adapters/persistence/neo4j/user_context_queries.py` is empty), so
+  no plan is re-made and no read is added. The populator's sort does more per daily habit:
+  four daily habits with thirty stamps each take 0.08 ms (0.001 ms on `c847baf22`), a hundred
+  2.1 ms (0.012), five hundred 10.6 ms (0.061). The count itself, for 200 open tasks and 20
+  events, takes 0.005 ms (0.0005). The live user with the most daily habits holds four..
+- **The tests.** `tests/unit/test_workload_counts_what_is_left_of_today.py` (123): the count's
+  table, the score's, the warning's key and text, the populator's states, zones and order.
+  `tests/unit/models/test_habit_occurrence.py` (17): each pattern over one week, the stored
+  string and the enum, the inception and the end. `tests/integration/test_workload_counts_what_is_left_of_today.py`
+  (93): the seeds above at the real doors at both depths, the calendar comparison, the late
+  completion, the warning payloads, the dashboard and the search banner. Red on `c847baf22`
+  (a detached worktree, the files copied in): 97 of the 123 fail (the 26 that pass are
+  capacity rows whose tasks are all due today, equal under both rules); the occurrence file
+  cannot be collected; 87 of the 93 fail (the six are the premises and the dashboard's row
+  of five tasks due today). Of the edited files, 2 of 55, 4 of 48 and 2 of 24 unit tests
+  fail there, and 14 of 88, 4 of 13, 2 of 11, 1 of 4 and 2 of 12 graph tests.
+- **Mutations and controls.** 47 one-line changes (25 to the count, the score and the
+  warning, 14 to the populator's rule, 8 to the projection), the file restored after each,
+  also on SIGTERM and SIGINT. Against the unit files 45 failed a test at first. One named a
+  missing seed (the inception read on the UTC day: a habit starting at 23:30 today, now
+  seeded in both tiers, and it fails). One is equivalent: `recurs_on` asking the projection
+  for the day and the day after still tests membership of the one day. The 35 that change
+  what a door answers were then run against the graph file alone: 34 failed, and the 35th
+  (the warning counting the old sum) named a missing seed (five tasks due today beside five
+  due later, read at the banner's door), now added, and it fails. Five controls, each an
+  instrument broken on purpose (the context's rule ignoring completions, so the calendar
+  comparison must fail; a completion seeded a day early; a seeded task left open; a wrong
+  expectation in the table; the module's zone set to UTC): each failed. The differential's
+  control is above.
+- **Found and not fixed.**
+  - *A blocked task past its day is in no count.* `overdue_task_uids` holds draft, scheduled
+    and active tasks, so the seeded blocked task due three days ago reads 0 items; due today
+    it reads 1. Whether the overdue list should hold a blocked task needs a decision (it
+    changes the list for its other readers).
+  - *A task scheduled today and due later is not counted*: `today_task_uids` is by due date
+    alone. The seeded task scheduled for the Wednesday and due the week after reads 0 items.
+  - *A backlog nobody dated is overdue from its second day* (above), by the door's rule.
+  - *An event whose time has passed stays counted until midnight unless it is marked
+    completed*, as ruled; nothing marks one.
+  - *Adherence's cadence test and the calendar's projection are two definitions.*
+    `_on_cadence` (`core/models/habit/adherence.py`) names weekdays and weekends and answers
+    yes for every other pattern on every day. Against `recurs_on` for a habit begun earlier
+    with no end, over 731 days: equal on every day for daily, weekdays and weekends; unequal
+    on 626 days for weekly, 679 for biweekly, 707 for monthly, 723 for quarterly, 729 for
+    yearly and on all 731 for a one-time, a custom and an unstored pattern. Adherence takes
+    its expected count from elsewhere, so this is a difference in what "on cadence" means,
+    measured and not merged.
+  - *A paused daily habit is on the calendar's pending list and in no context list*: the
+    calendar reads active and paused habits, the context's `daily_habits` only active ones.
+    The comparison above is among `daily_habits`.
+  - *`Habit.should_do_today` is a third answer to "due today"* (active, and an interval
+    since the last completion from the weekly target), read by four sites of the habits
+    planner. Not measured against the calendar here.
+
+**Lesson:** a live figure is read through whatever user the tool built the context for. The
+score divides by a preference on the User node, and a tool that builds for a stand-in reads
+the default day, so its 1.0 was the instrument's and the user's own was 0.25. A live tool
+reads the node the door reads, and prints the divisor beside the figure.
 
 ## Left out, on purpose
 

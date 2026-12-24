@@ -12,9 +12,11 @@ offered for.
 Two learners, each built by the real builder over what the real doors stored, on the
 default 60-minute day:
 
-    full   four open tasks, two due today and two due next week. Four items fill the
-           day (4 / (60 // 15)), so the score is at its cap; no event is in the horizon,
-           so the day's 60 minutes are free and each task due today (30 minutes) fits.
+    full   four open tasks, two due today and two due next week, and two daily habits.
+           The two tasks due today and the two habits are left of today, and four items
+           fill the day (4 / (60 // 15)), so the score is at its cap; no event is in the
+           horizon, so the day's 60 minutes are free and each task due today (30
+           minutes) and each habit (15) fits.
     busy   one task due today, one daily habit, and one event from 12:20 to 20:00. The
            event leaves 20 of the horizon's minutes: the habit (15) fits, the task (30)
            does not. The score is 3 / 4 and takes nothing more.
@@ -102,6 +104,8 @@ async def env(skuel_app: FastHTMLApp, at_noon_on_the_wednesday: None) -> AsyncIt
         "full today 1": f"{FULL_MARK} due today 1",
         "full later 0": f"{FULL_MARK} due next week 0",
         "full later 1": f"{FULL_MARK} due next week 1",
+        "full habit 0": f"{FULL_MARK} daily habit 0",
+        "full habit 1": f"{FULL_MARK} daily habit 1",
         "busy task": f"{BUSY_MARK} due today",
         "busy habit": f"{BUSY_MARK} daily habit",
         "busy event": f"{BUSY_MARK} long event",
@@ -115,8 +119,16 @@ async def env(skuel_app: FastHTMLApp, at_noon_on_the_wednesday: None) -> AsyncIt
                 full, "tasks", titles[name], due_date=next_week if "later" in name else today
             )
             for name in titles
-            if name.startswith("full")
+            if name.startswith(("full today", "full later"))
         }
+        for name in ("full habit 0", "full habit 1"):
+            uids[name] = await create(
+                full,
+                "habits",
+                titles[name],
+                recurrence_pattern=RecurrencePattern.DAILY.value,
+                target_days_per_week=7,
+            )
         uids["busy task"] = await create(busy, "tasks", titles["busy task"], due_date=today)
         uids["busy habit"] = await create(
             busy,
@@ -161,16 +173,20 @@ async def test_the_premise_each_day_is_what_the_module_says(env: Env) -> None:
 
     assert (full.available_minutes_daily, busy.available_minutes_daily) == (60, 60)
     assert set(full.active_task_uids) == {
-        env.uids[name] for name in env.uids if name.startswith("full")
+        env.uids[name] for name in env.uids if name.startswith(("full today", "full later"))
     }
     assert set(full.today_task_uids) == {env.uids["full today 0"], env.uids["full today 1"]}
-    assert (full.today_event_uids, full.daily_habits, full.overdue_task_uids) == ([], [], [])
+    assert (full.today_event_uids, full.overdue_task_uids) == ([], [])
+    assert set(full.daily_habits) == {env.uids["full habit 0"], env.uids["full habit 1"]}
+    assert full.pending_daily_habits == full.daily_habits
+    assert full.items_left_today() == 4
     assert (full.current_workload_score, full.is_overwhelmed) == (1.0, True)
 
     assert busy.active_task_uids == [env.uids["busy task"]]
     assert busy.today_task_uids == [env.uids["busy task"]]
     assert busy.today_event_uids == [env.uids["busy event"]]
     assert busy.daily_habits == [env.uids["busy habit"]]
+    assert busy.pending_daily_habits == [env.uids["busy habit"]]
     assert (busy.current_workload_score, busy.is_overwhelmed) == (0.75, False)
 
 
@@ -183,6 +199,10 @@ async def test_a_day_at_its_cap_has_its_sixty_minutes_and_each_task_due_today_fi
     assert _fit(offered, EntityType.TASK) == {
         env.uids["full today 0"]: True,
         env.uids["full today 1"]: True,
+    }
+    assert _fit(offered, EntityType.HABIT) == {
+        env.uids["full habit 0"]: True,
+        env.uids["full habit 1"]: True,
     }
     # the score still recommends rest, ahead of the work
     assert offered[0].recommendation_type == "rest"
@@ -205,7 +225,7 @@ async def test_the_card_says_what_fits(env: Env) -> None:
     assert full.status_code == 200, full.text
     assert env.titles["full today 0"] in full.text and env.titles["full today 1"] in full.text
     assert "Take a Break" in full.text
-    assert (full.text.count(FITS), full.text.count(TOO_LONG)) == (2, 0)
+    assert (full.text.count(FITS), full.text.count(TOO_LONG)) == (4, 0)
 
     assert busy.status_code == 200, busy.text
     assert env.titles["busy task"] in busy.text and env.titles["busy habit"] in busy.text

@@ -233,19 +233,23 @@ class TestWorkloadQueryMethods:
     """Test workload and capacity methods"""
 
     def test_calculate_current_workload(self):
-        """Should calculate workload based on active items"""
+        """Should calculate workload from what is left of today"""
         context = UserContext(
             user_uid=seed_user_uid("test"),
             username="testuser",
-            active_task_uids=["task.1", "task.2", "task.3"],  # 3 tasks
+            active_task_uids=["task.1", "task.2", "task.3", "task.later"],
+            today_task_uids=["task.1", "task.2"],  # 2 due today
+            overdue_task_uids=["task.3"],  # 1 overdue
             today_event_uids=["event.1", "event.2"],  # 2 events
-            daily_habits=["habit.1"],  # 1 habit
+            daily_habits=["habit.1", "habit.done"],
+            pending_daily_habits=["habit.1"],  # 1 habit not yet done
             available_minutes_daily=300,  # 5 hours = 20 items @ 15min each
         )
 
         workload = context.calculate_current_workload()
 
         # 6 items / 20 capacity = 0.3
+        assert context.items_left_today() == 6
         assert workload == pytest.approx(0.3, abs=0.01)
 
     def test_calculate_current_workload_overloaded(self):
@@ -254,8 +258,10 @@ class TestWorkloadQueryMethods:
             user_uid=seed_user_uid("test"),
             username="testuser",
             active_task_uids=["task.1", "task.2", "task.3", "task.4", "task.5"],
+            today_task_uids=["task.1", "task.2", "task.3", "task.4", "task.5"],
             today_event_uids=["event.1", "event.2", "event.3"],
             daily_habits=["habit.1", "habit.2"],
+            pending_daily_habits=["habit.1", "habit.2"],
             available_minutes_daily=60,  # 1 hour = 4 items @ 15min each
         )
 

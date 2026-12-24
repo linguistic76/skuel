@@ -175,8 +175,10 @@ its events read fails.
 as fitting the time the user has, or not (`fits_available_time`; the card's "fits your time"
 and "longer than the time you have"). That time is the horizon (eight hours from now) less the
 minutes the user's events take of it, capped at `context.available_minutes_daily`
-(`_calculate_available_minutes`). The workload score takes none of it. The score is read
-twice, for what it is: at 0.9 or more the list leads with a rest recommendation, and above 0.7
+(`_calculate_available_minutes`). The workload score takes none of it. The score is what is
+left of today over the day's capacity (`UserContext.items_left_today`: the tasks due today or
+overdue, today's events not completed, the daily habits pending today). It is read twice, for
+what it is: at 0.9 or more the list leads with a rest recommendation, and above 0.7
 the energy guess is "low". A user whose score is at its cap is offered rest and, beside it,
 the work that fits the day.
 
@@ -211,7 +213,7 @@ reads four factors off the context, each between 0 and 1:
 | Factor | What it is | Who has it |
 |--------|------------|------------|
 | Habits | the share of the active habits on a streak of 3 or more | a learner with an active habit |
-| Workload | 0.75 with no load down to 0.25 at capacity (`current_workload_score`) | every learner |
+| Workload | 0.75 with nothing left of today down to 0.25 at capacity (`current_workload_score`) | every learner |
 | At risk | 1.0 less 0.2 for each habit needing reinforcement, never below 0 | a learner with such a habit |
 | Learning | 0.2 for each recently mastered Ku (`recently_mastered_uids`), capped at 1.0 | every learner |
 

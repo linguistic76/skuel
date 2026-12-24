@@ -13,15 +13,17 @@ Askesis hands the model, the next best action, the state score, the state analys
 order with the Insights card that shows it.
 
 Seven learners, each on the default 60-minute day (four items fill it) with no event
-today and no habit. Tasks are created at the real door; the four Kus and the knowledge
-edges are written raw, as the content-vault sync and the progress recorder leave them.
+today and no habit. Tasks are created at the real door with no date, so each is due the
+day it is made, which the module's held clock keeps today: each is an item left of today.
+The four Kus and the knowledge edges are written raw, as the content-vault sync and the
+progress recorder leave them.
 One Ku requires a prerequisite; a second Ku requires a prerequisite of its own.
 
-    under              three open tasks                               -> 0.75, neither flag
-    cap                four open tasks                                -> 1.0, overwhelmed
+    under              three tasks due today                          -> 0.75, neither flag
+    cap                four tasks due today                           -> 1.0, overwhelmed
     blocked            the Ku in progress, its prerequisite untouched -> blocked
     met                the Ku in progress, its prerequisite mastered  -> neither flag
-    both               four open tasks and the Ku in progress         -> overwhelmed and blocked
+    both               four tasks due today and the Ku in progress    -> overwhelmed and blocked
     ahead              the second Ku mastered, its prerequisite untouched -> neither flag
     ahead_and_blocked  the second Ku mastered and the first in progress,
                        neither prerequisite touched -> blocked, on the first Ku alone
@@ -75,7 +77,7 @@ KU_PREREQ = f"ku.{MARK}.prereq"
 KU_AHEAD = f"ku.{MARK}.ahead"
 KU_GAP = f"ku.{MARK}.gap"
 
-# name -> (open tasks, in progress on the Ku, has mastered its prerequisite,
+# name -> (tasks due today, in progress on the Ku, has mastered its prerequisite,
 #          has mastered the second Ku and never its prerequisite)
 LEARNERS: dict[str, tuple[int, bool, bool, bool]] = {
     "under": (3, False, False, False),
@@ -205,6 +207,9 @@ async def test_the_premise_each_learner_is_seeded_as_named(
     context = await build(env, name)
 
     assert len(context.active_task_uids) == tasks
+    # each task is due the day it was made, today: all of them are left of today
+    assert sorted(context.today_task_uids) == sorted(context.active_task_uids)
+    assert context.items_left_today() == tasks
     assert (context.today_event_uids, context.daily_habits) == ([], [])
     assert context.available_minutes_daily == 60
     assert context.mastered_knowledge_uids == (

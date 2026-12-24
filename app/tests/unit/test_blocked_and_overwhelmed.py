@@ -39,8 +39,10 @@ def _finalized(
     return context
 
 
-def _tasks(count: int) -> list[str]:
-    return [f"task.t{n}" for n in range(count)]
+def _due_today(count: int) -> dict[str, Any]:  # boundary: UserContext keyword fields
+    """``count`` open tasks, each due today: each is one item left of today."""
+    uids = [f"task.t{n}" for n in range(count)]
+    return {"active_task_uids": uids, "today_task_uids": list(uids)}
 
 
 @BOTH_CLASSES
@@ -60,9 +62,7 @@ def _tasks(count: int) -> list[str]:
 def test_overwhelmed_is_the_workload_score_at_its_cap(
     context_class: type[UserContext], tasks: int, minutes: int, score: float, overwhelmed: bool
 ) -> None:
-    context = _finalized(
-        context_class, active_task_uids=_tasks(tasks), available_minutes_daily=minutes
-    )
+    context = _finalized(context_class, available_minutes_daily=minutes, **_due_today(tasks))
 
     assert context.current_workload_score == score
     assert context.is_overwhelmed is overwhelmed
@@ -71,12 +71,14 @@ def test_overwhelmed_is_the_workload_score_at_its_cap(
 
 @BOTH_CLASSES
 def test_overwhelmed_counts_what_the_score_counts(context_class: type[UserContext]) -> None:
-    """A task, an event today and two daily habits fill the default day as four tasks do."""
+    """A task due today, an event today and two daily habits pending today fill the
+    default day as four tasks due today do."""
     context = _finalized(
         context_class,
-        active_task_uids=_tasks(1),
         today_event_uids=["event.e"],
         daily_habits=["habit.a", "habit.b"],
+        pending_daily_habits=["habit.a", "habit.b"],
+        **_due_today(1),
     )
 
     assert context.current_workload_score == 1.0
@@ -132,9 +134,7 @@ def test_a_blocked_task_does_not_make_the_learner_blocked(
 
 @BOTH_CLASSES
 def test_the_two_flags_are_independent(context_class: type[UserContext]) -> None:
-    context = _finalized(
-        context_class, active_task_uids=_tasks(4), ku_prerequisites={"ku.t.a": {"ku.t.b"}}
-    )
+    context = _finalized(context_class, ku_prerequisites={"ku.t.a": {"ku.t.b"}}, **_due_today(4))
 
     assert (context.is_overwhelmed, context.is_blocked) == (True, True)
 
@@ -148,8 +148,8 @@ def test_the_build_overwrites_a_flag_set_by_hand(context_class: type[UserContext
         context_class,
         is_overwhelmed=False,
         is_blocked=False,
-        active_task_uids=_tasks(4),
         ku_prerequisites={"ku.t.a": {"ku.t.b"}},
+        **_due_today(4),
     )
     assert (busy.is_overwhelmed, busy.is_blocked) == (True, True)
 
@@ -191,10 +191,10 @@ async def test_the_alerts_reach_the_model_on_the_context_aware_branch(
     """
     context = _finalized(
         RichUserContext,
-        active_task_uids=_tasks(tasks),
         ku_prerequisites=prerequisites,
         mastered_knowledge_uids={"ku.t.m"},
         current_ps_uids={"ps.t.step"},  # past the enrollment gate
+        **_due_today(tasks),
     )
     processor, llm = _make_processor(context)
     processor.response_generator = ResponseGenerator()

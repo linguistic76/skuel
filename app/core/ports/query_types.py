@@ -233,12 +233,13 @@ class WorkloadWarning(TypedDict):
     """Workload capacity warning entry.
 
     Producer: ``UserContext.get_capacity_warnings`` (reads the
-    builder-computed ``current_workload_score``).
+    builder-computed ``current_workload_score``). ``items_left_today`` is the
+    count the score was derived from (``UserContext.items_left_today``).
     """
 
     level: Literal["high", "at_capacity"]
     score: float
-    active_items: int
+    items_left_today: int
     message: str
 
 
@@ -1332,7 +1333,9 @@ class HabitAdherenceRow(TypedDict):
     ``core.models.habit.adherence.habit_adherence``; the statements carry the
     completions, never a rate, because the rate is derived at read time. It sorts
     the habit into the context's ``daily_habits`` / ``weekly_habits`` /
-    ``keystone_habits`` from the same row.
+    ``keystone_habits`` from the same row, and a daily habit into
+    ``pending_daily_habits`` when it recurs today and none of the row's completions
+    fell on today.
 
     Fields:
         uid: The habit
