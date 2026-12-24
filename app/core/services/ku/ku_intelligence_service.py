@@ -146,7 +146,7 @@ class KuIntelligenceService(
         Reads the six activity channels out of UserContext and scores them with
         the shared per-user weight table. The weights and caps live in
         ``core.services.knowledge.user_substance`` and nowhere else — this
-        service owns the presentation (mastery band, prompts, status line), not
+        service owns the presentation (where the learner stands, prompts, status line), not
         the arithmetic.
 
         Requires a RICH context. The channel maps this reads are populated by
@@ -174,14 +174,11 @@ class KuIntelligenceService(
         if callable(global_substance_score):
             global_substance_score = global_substance_score()
 
-        # Mastery level from UserContext (0.0-1.0 float from [:MASTERED] relationships)
-        mastery_score = user_context.knowledge_mastery.get(ku_uid, 0.0)
-        if mastery_score >= 0.8:
+        # Where the learner stands with this Ku: the context's two sets, never the score
+        if ku_uid in user_context.mastered_knowledge_uids:
             mastery_level = "mastered"
-        elif mastery_score >= 0.5:
+        elif ku_uid in user_context.in_progress_knowledge_uids:
             mastery_level = "in_progress"
-        elif mastery_score > 0.0:
-            mastery_level = "started"
         else:
             mastery_level = "unstarted"
 

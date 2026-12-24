@@ -567,11 +567,18 @@ async def test_every_section_reads_what_the_one_statement_read(
         [
             {
                 "uid": "ku.eq.a",
+                "edge": "MASTERED",
                 "score": 0.9,
                 "mastered_at": _SEEDED_AT.isoformat(),
                 "confidence": 0.8,
             },
-            {"uid": "ku.eq.b", "score": 0.4, "mastered_at": None, "confidence": 1.0},
+            {
+                "uid": "ku.eq.b",
+                "edge": "IN_PROGRESS",
+                "score": 0.4,
+                "mastered_at": None,
+                "confidence": 1.0,
+            },
         ]
     )
     assert uids["ku_view_data"] == [
@@ -890,6 +897,27 @@ async def test_the_standard_context_sorts_the_same_habits_by_cadence(
     assert standard.value.keystone_habits == rich.value.keystone_habits
     assert standard.value.current_workload_score == rich.value.current_workload_score
     assert standard.value.current_workload_score == (2 + 1 + 1) / (60 // 15)
+
+
+@pytest.mark.asyncio
+async def test_the_standard_context_holds_the_same_two_knowledge_sets(
+    neo4j_driver: AsyncDriver, every_section_seeded: None
+) -> None:
+    """CONSOLIDATED_QUERY reads the two knowledge edges the rich statement reads, each row
+    naming its own, so the two builds hold the same mastered and in-progress Kus. The
+    standard score map holds the mastered Ku's score."""
+    builder = UserContextBuilder(UserContextQueryExecutor(Neo4jQueryExecutor(neo4j_driver)))
+    user = User(uid=_USER_UID, title="eq", email="eq@test.com")
+
+    standard = await builder.build_user_context(_USER_UID, user)
+    rich = await builder.build_rich_user_context(_USER_UID, user)
+
+    assert standard.is_ok and rich.is_ok
+    assert standard.value.mastered_knowledge_uids == {"ku.eq.a"}
+    assert standard.value.in_progress_knowledge_uids == {"ku.eq.b"}
+    assert standard.value.mastered_knowledge_uids == rich.value.mastered_knowledge_uids
+    assert standard.value.in_progress_knowledge_uids == rich.value.in_progress_knowledge_uids
+    assert standard.value.knowledge_mastery == {"ku.eq.a": 0.9}
 
 
 @pytest.mark.asyncio

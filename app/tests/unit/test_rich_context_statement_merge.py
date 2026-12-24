@@ -148,7 +148,10 @@ _PARTIALS: dict[str, dict[str, Any]] = {
         },
     },
     "knowledge": {
-        "uids": {"knowledge_mastery": [{"uid": "ku1", "score": 0.9}], "ku_view_data": []},
+        "uids": {
+            "knowledge_mastery": [{"uid": "ku1", "edge": "MASTERED", "score": 0.9}],
+            "ku_view_data": [],
+        },
         "rich": {
             "knowledge": [
                 {

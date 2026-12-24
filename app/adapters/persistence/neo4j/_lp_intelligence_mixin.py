@@ -486,9 +486,9 @@ class _LpIntelligenceMixin:
         MATCH (mastered)-[r:ENABLES_KNOWLEDGE]->(next:Entity)
 
         // Check if user hasn't started this yet. "Started" spans both live
-        // states: MASTERED is the terminal state of VIEWED → IN_PROGRESS →
-        // MASTERED and its writers DELETE the IN_PROGRESS edge, so the two are
-        // mutually exclusive — neither arm alone covers "already engaged".
+        // states, so the predicate names both edges: either one means already
+        // engaged. A learner can hold both to one Ku — the Ku page's Understood
+        // writer leaves the IN_PROGRESS edge, the other MASTERED writers delete it.
         WHERE NOT exists((:User {{uid: $user_uid}})-[:IN_PROGRESS|MASTERED]->(next))
           AND {published}
 

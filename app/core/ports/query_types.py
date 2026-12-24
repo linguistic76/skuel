@@ -2836,6 +2836,30 @@ class EnrollmentRow(TypedDict):
     enrolled_at: object
 
 
+class KnowledgeEdgeRow(TypedDict):
+    """One ``MASTERED`` or ``IN_PROGRESS`` edge the user holds to a Ku, as the rich
+    knowledge statement projects it.
+
+    The populator writes the context's two knowledge sets and its score, date and
+    confidence maps from the rows (``core.models.pathways.knowledge_standing``). A Ku
+    holding both edges has two rows.
+
+    Fields:
+        uid: The Ku
+        edge: The edge's name, ``MASTERED`` or ``IN_PROGRESS``
+        score: How well: the edge's mastery score or progress, or the statement's default
+        mastered_at: When the edge says the Ku was mastered, in whatever shape it holds
+            it, or None
+        confidence: The edge's confidence, or the statement's default
+    """
+
+    uid: str
+    edge: str
+    score: float
+    mastered_at: Any  # boundary: the edge's stamp as stored, a string or a driver temporal
+    confidence: float
+
+
 class MasteredPathStepItem(TypedDict):
     """Shape for UserContext.mastered_path_steps items — a step the learner has
     mastered (``(User)-[:MASTERED]->(PathStep)``, derived when its last Ku was
@@ -4702,6 +4726,9 @@ class KuUserSubstanceResult(TypedDict):
 
     Measures how much a specific user has applied a Ku's knowledge in their life,
     per the Knowledge Substance Philosophy.
+
+    ``mastery_level`` is where the user stands with the Ku, read from the context's two
+    knowledge sets: ``mastered``, ``in_progress`` or ``unstarted``.
 
     See: /docs/architecture/knowledge_substance_philosophy.md
     """

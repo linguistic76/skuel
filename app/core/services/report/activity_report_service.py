@@ -294,11 +294,11 @@ class ActivityReportService:
 
         # Curriculum track — knowledge units
         if include_all or "knowledge" in (domains or []):
-            mastered_uids = [uid for uid, score in mastery_scores.items() if score >= 0.8]
-            in_progress_uids = [uid for uid, score in mastery_scores.items() if score < 0.8]
+            # Whether a Ku is mastered or in progress is the context's two sets; the score
+            # beside each item says how well.
             snapshot["domains"]["knowledge"] = {
-                "mastered_count": len(mastered_uids),
-                "in_progress_count": len(in_progress_uids),
+                "mastered_count": len(context.mastered_knowledge_uids - unread_kus),
+                "in_progress_count": len(context.in_progress_knowledge_uids - unread_kus),
                 "items": [
                     {
                         "title": ku_rich[uid]["ku"].title if uid in ku_rich else uid,

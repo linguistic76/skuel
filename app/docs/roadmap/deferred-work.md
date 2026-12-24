@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Deferred Work
@@ -217,7 +217,7 @@ renders them as a table in Obsidian, and a session derives the same table with
 
 ## Hub Methods Build — Registered Residuals
 
-[Hub Methods Build — Registered Residuals](hub-methods-residuals.md) — The defects the F8 rows (the hub methods, realized) found beside the hub and registered, each at its file and line: a ready-to-learn read that treats every Ku with a mastery level as mastered, an application read that turns a failed backend into an empty list, the lateral-relationship writer that publishes no `EntityLinksChanged`, and a next-action figure that is a constant 0 stay open; the event hydration that could not succeed is struck (the rich context holds models).
+[Hub Methods Build — Registered Residuals](hub-methods-residuals.md) — The defects the F8 rows (the hub methods, realized) found beside the hub and registered, each at its file and line: an application read that turns a failed backend into an empty list, the lateral-relationship writer that publishes no `EntityLinksChanged`, and a next-action figure that is a constant 0 stay open; the event hydration that could not succeed is struck (the rich context holds models), and so is the ready-to-learn read that treated every Ku with a mastery level as mastered (it reads the mastered set).
 
 ## Life-Path Milestones — the Context Field Nothing Writes
 

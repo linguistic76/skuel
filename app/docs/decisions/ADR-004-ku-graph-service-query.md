@@ -1,6 +1,6 @@
 ---
 title: "ADR-004: Ready-to-Learn Knowledge Unit Query"
-updated: 2026-09-21
+updated: 2026-12-24
 status: current
 category: decisions
 tags: [004, adr, decisions, graph, query]
@@ -299,7 +299,7 @@ ORDER BY readiness DESC, enables_count DESC
 (`find_ready_to_learn(mastered_uids, domain, limit)` → `ReadyToLearnResult` rows, scoped by
 `build_knowledge_read_clause`); its one service caller is
 `/core/services/ps/ps_context_service.py:51` (`PsContextService.get_ready_to_learn_for_user`),
-which takes the mastered uids from `UserContext.knowledge_mastery` and converts each row to a
+which takes the mastered uids from `UserContext.mastered_knowledge_uids` and converts each row to a
 `ContextualKnowledge` (the caller left `core/services/ku/` with the Ku → Article → Lesson →
 PathStep rename chain).
 

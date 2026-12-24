@@ -1,6 +1,6 @@
 ---
 title: "Hub Methods Build — Registered Residuals"
-updated: 2026-12-20
+updated: 2026-12-24
 status: "registered"
 registered: "2026-10-08 to 2026-10-09 (the F8 rows — the hub methods, realized)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -20,14 +20,20 @@ second door in [askesis-intelligence-doors.md](askesis-intelligence-doors.md).
 
 ## Readers that mean something other than what they read
 
-1. **`get_ready_to_learn_for_user` treats the KEYS of `knowledge_mastery` as mastered.**
+1. ~~**`get_ready_to_learn_for_user` treats the KEYS of `knowledge_mastery` as mastered.**
    `core/services/ps/ps_context_service.py:77` (and the same line again at `:148`, in
    `get_learning_gaps_for_user`) — `mastered_uids = list(context.knowledge_mastery.keys())`, then
    `find_ready_to_learn(mastered_uids, …)`. The map holds every Ku with a mastery level,
    IN_PROGRESS ones included, so a Ku the user is studying is never offered as ready to learn,
    and a Ku whose only prerequisite is in progress is offered as if it were met. The populated
    analogue is `context.mastered_knowledge_uids`. Third source of the daily plan's learning slot
-   and of hub method 1; found by F8-6 part 1.
+   and of hub method 1; found by F8-6 part 1.~~ Struck by the one meaning of mastered
+   ([UserContext fields § One meaning of mastered](usercontext-fields.md)):
+   both reads hand on `sorted(context.mastered_knowledge_uids)`, the Kus the user holds a
+   `MASTERED` edge to. A Ku in study is offered once its prerequisites are mastered, and a Ku
+   whose prerequisite is only in study is not.
+   `tests/integration/test_one_meaning_of_mastered_reaches_the_doors.py` holds both through the
+   learn-next card and the daily plan's learning slot.
 
 ## Reads that swallow their own failure
 

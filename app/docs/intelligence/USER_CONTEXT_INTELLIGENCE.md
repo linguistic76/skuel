@@ -1,7 +1,7 @@
 ---
 related_skills:
 - user-context-intelligence
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 # UserContextIntelligence — the Hub Methods
 
@@ -153,7 +153,9 @@ capacity-checked item that would push the total past `context.available_minutes_
 learning slot takes the first source that answers: the ZPD assessment's top three **learn**
 actions (`top_recommended_actions(3, action_type="learn")` — filtered before the cut, so three
 blocking gaps at `UNBLOCK_PRIORITY` cannot empty the slot; an unblock target is not scheduled as
-learning), vector search of the Ku index, `ps.get_ready_to_learn_for_user`; a candidate's minutes come from
+learning), vector search of the Ku index, `ps.get_ready_to_learn_for_user` (the published
+knowledge the user has not mastered, `mastered_knowledge_uids`, with at least 70% of its
+prerequisites mastered: a Ku in study is offered, a Ku that needs one still in study is not); a candidate's minutes come from
 `context.estimated_minutes(uid, default)` (a path step in progress answers with its own
 estimate). A slot whose read fails contributes nothing; the plan is still `Result.ok`.
 

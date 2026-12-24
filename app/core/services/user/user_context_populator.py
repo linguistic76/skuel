@@ -33,6 +33,7 @@ from core.models.habit.adherence import (
     stamp_day,
 )
 from core.models.pathways.enrollment import current_learning_path, enrollment_completed
+from core.models.pathways.knowledge_standing import knowledge_standing, standing_row_by_ku
 from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
 from core.models.search.scoring import score_priority_level
 from core.models.user import UserPreferences
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
         EventStandingRow,
         GoalPaceRow,
         HabitAdherenceRow,
+        KnowledgeEdgeRow,
         RichEntityItem,
     )
     from core.services.user import UserContext
@@ -194,30 +196,26 @@ class UserContextPopulator:
         context.habit_completion_rates = habit_adherence_rates(habit_rows)
         self.populate_habit_kinds(context, habit_rows)
 
-        # Knowledge - extract mastery scores, timestamps, and confidence
-        knowledge_mastery_list = uids_data.get("knowledge_mastery", [])
-        context.knowledge_mastery = {
-            item["uid"]: item["score"]
-            for item in knowledge_mastery_list
+        # Knowledge - one row per edge the user holds to a Ku. Mastered and in
+        # progress are the edge (knowledge_standing); the score, the date and the
+        # confidence say how well, each read off the Ku's one standing row.
+        knowledge_edge_rows: list[KnowledgeEdgeRow] = [
+            item
+            for item in uids_data.get("knowledge_mastery", [])
             if item and item.get("uid") is not None
-        }
-        context.mastered_knowledge_uids = set(
-            uid for uid, score in context.knowledge_mastery.items() if score >= 0.8
-        )
-        context.in_progress_knowledge_uids = set(
-            uid for uid, score in context.knowledge_mastery.items() if 0 < score < 0.8
-        )
-        # Extract mastery timestamps from relationship metadata
+        ]
+        standing = knowledge_standing((row["uid"], row["edge"]) for row in knowledge_edge_rows)
+        context.mastered_knowledge_uids = standing.mastered
+        context.in_progress_knowledge_uids = standing.in_progress
+        standing_rows = standing_row_by_ku(knowledge_edge_rows)
+        context.knowledge_mastery = {uid: row["score"] for uid, row in standing_rows.items()}
         context.mastery_timestamps = {
-            item["uid"]: item["mastered_at"]
-            for item in knowledge_mastery_list
-            if item and item.get("uid") is not None and item.get("mastered_at")
+            uid: row["mastered_at"] for uid, row in standing_rows.items() if row.get("mastered_at")
         }
-        # Extract mastery confidence scores from relationship metadata
         context.mastery_confidence_scores = {
-            item["uid"]: item["confidence"]
-            for item in knowledge_mastery_list
-            if item and item.get("uid") is not None and item.get("confidence") is not None
+            uid: row["confidence"]
+            for uid, row in standing_rows.items()
+            if row.get("confidence") is not None
         }
 
         # KU Tracking - view counts, recently viewed, marked as read (MVP - Phase B)
@@ -690,11 +688,11 @@ class UserContextPopulator:
 
         # Knowledge
         knowledge_data = data.get("knowledge", {})
-        context.mastered_knowledge_uids = knowledge_data.get("mastered_uids", set())
-        knowledge_mastery = knowledge_data.get("knowledge_mastery", {})
-        context.in_progress_knowledge_uids = set(
-            uid for uid, score in knowledge_mastery.items() if 0 < score < 0.8
-        )
+        # Mastered and in progress are the edge at this depth too; the score map
+        # holds the mastered Kus' scores.
+        standing = knowledge_standing(knowledge_data.get("knowledge_edges", []))
+        context.mastered_knowledge_uids = standing.mastered
+        context.in_progress_knowledge_uids = standing.in_progress
         context.enrolled_path_uids = knowledge_data.get("enrolled_path_uids", [])
         context.knowledge_mastery = knowledge_data.get("knowledge_mastery", {})
         context.ku_view_counts = knowledge_data.get("ku_view_counts", {})

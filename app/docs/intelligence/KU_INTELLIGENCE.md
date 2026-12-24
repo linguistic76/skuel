@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-11
+updated: 2026-12-24
 ---
 
 # KuIntelligenceService - Usage, Organization & Per-User Substance
@@ -63,7 +63,7 @@ The total is capped at 1.0. The result (`KuUserSubstanceResult`, `/core/ports/qu
 | `user_substance_score` | Per-user score, 0.0–1.0 |
 | `global_substance_score` | The Ku node's own substance score, or `None` |
 | `breakdown` | Per-channel contribution |
-| `mastery_level` | `mastered` (≥ 0.8) / `in_progress` (≥ 0.5) / `started` (> 0) / `unstarted`, from `user_context.knowledge_mastery` |
+| `mastery_level` | Where the learner stands with the Ku: `mastered` (in `user_context.mastered_knowledge_uids`: they hold a `MASTERED` edge to it) / `in_progress` (in `in_progress_knowledge_uids`: an `IN_PROGRESS` edge and no `MASTERED` edge) / `unstarted`. The score is not read |
 | `is_ready_to_learn` | `user_substance_score >= 0.05` |
 | `recommendations` | Up to 3 prompts for channels the learner has not used yet |
 | `status_message` | One line by score band (≥ 0.7, ≥ 0.4, ≥ 0.1, below) |

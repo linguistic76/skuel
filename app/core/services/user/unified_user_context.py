@@ -300,8 +300,12 @@ class UserContext:
     life_path_prerequisites: dict[str, set[str]] = field(default_factory=dict)
     life_path_goal_uids: set[str] = field(default_factory=set)
 
-    # Knowledge mastery
-    knowledge_mastery: dict[str, float] = field(default_factory=dict)  # uid -> mastery %
+    # Knowledge. Mastered: the user holds a MASTERED edge to the Ku. In progress: an
+    # IN_PROGRESS edge and no MASTERED edge. Both at both depths, sharing no Ku
+    # (core.models.pathways.knowledge_standing). knowledge_mastery says how well, never
+    # whether: the score of each Ku in either set at rich depth, of each mastered Ku at
+    # standard depth.
+    knowledge_mastery: dict[str, float] = field(default_factory=dict)  # uid -> score, 0.0-1.0
     mastered_knowledge_uids: set[str] = field(default_factory=set)
     in_progress_knowledge_uids: set[str] = field(default_factory=set)
     current_ps_uids: set[str] = field(default_factory=set)  # Path steps user is studying
@@ -683,19 +687,19 @@ class UserContext:
 
     @property
     def mastery_average(self) -> float:
-        """Compute average mastery across all knowledge units"""
+        """The average score across the knowledge units the score map holds."""
         if not self.knowledge_mastery:
             return 0.0
         return sum(self.knowledge_mastery.values()) / len(self.knowledge_mastery)
 
     @property
     def concepts_needing_review(self) -> list[str]:
-        """Get knowledge units that need review (mastery 0.4-0.8 range)"""
-        return [
-            uid
-            for uid, mastery in self.knowledge_mastery.items()
-            if 0.4 <= mastery < 0.8  # Not mastered but not completely forgotten
-        ]
+        """The scored knowledge units worth a review: a score from 0.4 up to 0.8.
+
+        A how-well reading of the score, whichever edge holds it: a mastered Ku scored
+        in the range is listed.
+        """
+        return [uid for uid, mastery in self.knowledge_mastery.items() if 0.4 <= mastery < 0.8]
 
     # =========================================================================
     # CONTEXT VALIDATION METHODS

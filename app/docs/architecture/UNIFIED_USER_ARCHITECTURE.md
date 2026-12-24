@@ -1,6 +1,6 @@
 ---
 title: User Architecture — User Model, Auth, Roles, and UserContext
-updated: 2026-12-23
+updated: 2026-12-24
 status: current
 category: architecture
 tags:
@@ -349,6 +349,17 @@ task is in both lists, and a reader that wants open work checks `active_task_uid
 `task_priorities` is the rich build's (`populate_entities_rich`): each open task's `priority` as
 a number, through `score_priority_level` (HIGH 1.0, MEDIUM 0.5, LOW 0.25, and 0.5 for a task that
 states none). It is empty on a standard context.
+
+**Mastered and in progress are the edge, at both depths.** `mastered_knowledge_uids` holds the Kus
+the user holds a `MASTERED` edge to; `in_progress_knowledge_uids` holds the Kus the user holds an
+`IN_PROGRESS` edge to and no `MASTERED` edge, so the two sets share no Ku (a Ku holding both edges
+is mastered, and only mastered). The one definition is `core/models/pathways/knowledge_standing.py`;
+both statements project each knowledge row with its edge's name, and both populators call it. The
+score says how well, never whether: `knowledge_mastery` holds each Ku's score (at rich depth the
+Kus of either set, a both-edge Ku by its `MASTERED` edge; at standard depth the mastered Kus), and
+`mastery_timestamps` and `mastery_confidence_scores` stand beside it on the rich context. A reader
+that asks whether reads the two sets; a reader that asks how well (the average, the review list,
+the life-path knowledge score) reads the map.
 
 The builder's last step (`UserContextBuilder._finalize_context`, called by both builds) derives
 the workload score and, beside it, two flags. `is_overwhelmed` is true when the score is at its

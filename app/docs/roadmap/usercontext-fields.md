@@ -1,6 +1,6 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
-updated: 2026-12-23
+updated: 2026-12-24
 status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6 and 7 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1913); rows 6b and 8 each wait on a design"
 registered: 2026-12-22
 ---
@@ -51,7 +51,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-22 | To "Should 'blocked' leave out knowledge the learner has already mastered? I recommend yes, as a small PR of its own.": "Go with your recommendation." A learner is blocked by what stands between them and something they are still learning, so a Ku they have mastered is not blocked, whatever its prerequisites. Built between rows 4a and 5 (#1905): `UserContext.unmet_prerequisites_by_ku` leaves a mastered Ku out, and the blocked set, `is_blocked` and each reader of the three follow it ([§ Row 4, measured](#row-4-measured-2026-12-22-1900), "Blocked leaves out mastered knowledge"). |
 | 2026-12-23 | To "Should opening an Analytics view save a report file?": "As per your recommendation." A page view writes nothing; a report is saved when the learner asks for one. Built between rows 6 and 7 (#1911): the view door reads and saves nothing ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "An Analytics page view writes no report file"). Not ruled: the door by which a learner asks, the three milestone handlers' files, the files already on disk. |
 | 2026-12-23 | To "what should 'in the period' mean on the Analytics page": ""in the period" would show someting that has started and does not have an end date ie it is "ongoing." For example, for something ongoing the start date is relevant, the end date isn't. "in the period" doesn't show something something that is undated. ie doesn't have any meaning for somethign undated." Built between rows 6 and 7 (#1912): a thing is in a period when its life overlaps it, one rule in `core/services/analytics/period.py` ([§ Row 6, measured](#row-6-measured-2026-12-23-1908), "What 'in the period' means on the Analytics page"). His words settle the ongoing thing and the undated thing; what the entry lists as the arc's readings (a thing with an end date, a finished thing, in play, the made-day start, carried forward past its end date) are his to reverse. On a choice's "Reviewed": a review is attention paid on a date, with notes kept as a log on the choice. `Choice` holds no such log, so the "Reviewed" figure is removed and waits for one. |
-| 2026-12-23 | To "one meaning of mastered: mastered = holds a MASTERED edge, in progress = holds an IN_PROGRESS edge, at both depths; a small PR of its own after row 7" (the fifteenth question put to him in this arc): "Go with your recommendation for Q15". Mastered is holding a `MASTERED` edge and in progress is holding an `IN_PROGRESS` edge, at both depths; the score stays on the rich context as its own fact. Row 7 measured the two readings the builds hold today ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)) and changes neither: the one meaning is built in a PR of its own after row 7, and `recently_mastered_uids` follows it with no edit. |
+| 2026-12-23 | To "one meaning of mastered: mastered = holds a MASTERED edge, in progress = holds an IN_PROGRESS edge, at both depths; a small PR of its own after row 7" (the fifteenth question put to him in this arc): "Go with your recommendation for Q15". Mastered is holding a `MASTERED` edge and in progress is holding an `IN_PROGRESS` edge, at both depths; the score stays on the rich context as its own fact. Row 7 measured the two readings the builds then held ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)) and changed neither. Built after row 7 (#1914): one definition beside the model, `core/models/pathways/knowledge_standing.py`, read by both builds ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). His words settle mastered and in progress; a Ku holding both edges is mastered and only mastered, and its score on the rich context is its `MASTERED` edge's: the arc's readings, his to reverse. `recently_mastered_uids` follows with no edit. |
 
 ### Three readings of his answers, confirmed
 
@@ -235,7 +235,7 @@ Each is marked `# STAGED:` too, naming
 | 5 | Goals and tasks | `goal_deadlines` and `at_risk_goals` are written at both depths, `this_week_task_uids` at both, `task_priorities` at the rich depth. One rule says whether a goal is behind its pace and whether it is at risk (`core/models/goal/pace.py`); its readers are the populator, `Goal.is_on_track()` and `Goal.expected_progress_percentage()`, the "Behind schedule" line of `_PredictiveMixin._identify_risk_factors` (the list `assess_goal_risk` and `predict_goal_success` answer with), the "Slow progress rate" line of `GoalsProgressService.identify_risk_factors` (the completion forecast's list), and `predict_future_state` through the field. The "right now" card offers, of the tasks due today, the open ones, highest priority first, then three. `this_week_task_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). [§ Row 5, measured](#row-5-measured-2026-12-23-1906). | nothing | done #1906 |
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. [§ Row 6, measured](#row-6-measured-2026-12-23-1908). | nothing | done #1908 |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`: the edge is already named, one statement already counts it (the choice signals' conflict count, always 0 today: [registered residual 17](activity-links-registered-residuals.md)), and no door writes it. This row gives a choice the door (beside the one that records a principle informing it) and the control on the choice's page, writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own, and strikes residuals 12 and 17. A short design goes to Mike first: when the mark can be made (at the decision, after the outcome, both), whether one choice may honour and dishonour the same principle, and where the control sits. | the design | open |
-| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). `completed_path_uids` and `current_learning_path_uid` are written at both depths from one row per enrollment and the held steps, by one rule (`core/models/pathways/enrollment.py`); `recently_mastered_uids` at the rich depth, from the mastered set and the dates the context already holds ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)). | nothing | done #1913 |
+| 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). `completed_path_uids` and `current_learning_path_uid` are written at both depths from one row per enrollment and the held steps, by one rule (`core/models/pathways/enrollment.py`); `recently_mastered_uids` at the rich depth, from the mastered set and the dates the context already holds ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)). Since #1914 the mastered set and the in-progress set are the edge at both depths ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). | nothing | done #1913 |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
 | 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 4a, 4b, 6b | open |
 
@@ -2123,21 +2123,23 @@ mutation fails nothing, the seed set is missing the thing only that line counts.
   report pipeline's writer), `achieved_at` (`UserProgressBackend.record_mastery`, which no code calls), and only `last_practiced`
   on an edge the pathways progress door writes (`UserBackend.record_knowledge_mastery`). The
   field reads `mastered_at`, the one the context already holds as `mastery_timestamps`. A
-  mastery the pathways progress door wrote is in the rich mastered set and never recently
+  mastery the pathways progress door wrote is in the mastered set and never recently
   mastered; no page calls that door.
-- **Two readings of "mastered", measured, and ruled.** On one seeded learner with eight
+- **Two readings of "mastered", measured, and ruled.** This is what the two builds held when
+  this row was measured; [§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)
+  replaced both readings with the edge. On one seeded learner with eight
   `MASTERED` Ku edges and four `IN_PROGRESS` ones: the standard build's
-  `mastered_knowledge_uids` holds 8 (every `MASTERED` edge, whatever its score) and the rich
-  build's holds 5 (a score of 0.8 or more, over both kinds of edge). Four Kus scored 0.4 to 0.7
-  are in the standard set and not the rich one; one Ku holding only an `IN_PROGRESS` edge at
-  `progress` 0.9 is in the rich set and not the standard one. At standard depth those four are
-  in the mastered set and the in-progress set at once. `is_blocked` is false at standard depth
-  and true at rich, where the learner is blocked by a Ku they marked Understood. The profile
-  hub's `knowledge_mastered` reads 8 or 5 by the depth it is given. A learner whose path was
-  completed by Understood clicks has an empty rich mastered set. **A Ku marked Understood on
-  its page (score 0.7) is therefore never recently mastered today.** Mike ruled the one
-  meaning on 2026-12-23 ([§ The rulings](#the-rulings)); it is built in a PR of its own after
-  this row, and `recently_mastered_uids` follows it with no edit, because it reads the set and
+  `mastered_knowledge_uids` held 8 (every `MASTERED` edge, whatever its score) and the rich
+  build's held 5 (a score of 0.8 or more, over both kinds of edge). Four Kus scored 0.4 to 0.7
+  were in the standard set and not the rich one; one Ku holding only an `IN_PROGRESS` edge at
+  `progress` 0.9 was in the rich set and not the standard one. At standard depth those four were
+  in the mastered set and the in-progress set at once. `is_blocked` was false at standard depth
+  and true at rich, where the learner was blocked by a Ku they marked Understood. The profile
+  hub's `knowledge_mastered` read 8 or 5 by the depth it was given. A learner whose path was
+  completed by Understood clicks had an empty rich mastered set, and a Ku marked Understood on
+  its page (score 0.7) was never recently mastered. Mike ruled the one meaning on 2026-12-23
+  ([§ The rulings](#the-rulings)); it was built after this row (#1914), and
+  `recently_mastered_uids` followed it with no edit, because it reads the set and
   not the scores (a unit test gives the populator a set that disagrees with the scores).
 - **A path can be completed by status while not every step is mastered** (measured: a path of
   two steps, one teaching one Ku and one teaching none; the learner marks the Ku Understood, the
@@ -2196,6 +2198,168 @@ mutation fails nothing, the seed set is missing the thing only that line counts.
 the first seeds the step most recently started was also the first by uid, so the line that
 reads a step's start could return a constant with every test green; one mutation found it, and
 the seeds now name the newest step with the last uid.
+
+## One meaning of mastered, measured (2026-12-24, #1914)
+
+`main` was at `ede96b30e`. Built between row 7 and row 8, on the ruling of 2026-12-23
+([§ The rulings](#the-rulings)).
+
+- **The census.** `mastered_knowledge_uids` is named on 54 lines of 26 files under `core`,
+  `adapters` and `ui`, `in_progress_knowledge_uids` on 16, `knowledge_mastery` on 55 by word.
+  The type probe, with the three stripped from the class at once: 145 errors in 55 files, 84 of
+  them production reads (40 of the mastered set, 11 of the in-progress set, 33 of the score
+  map); a control, `enrolled_path_uids` stripped beside them, showed 18 lines of its own. The
+  probe names the line that reads the map, not a cut made later on a copy of it: the activity
+  snapshot's two counts were found by reading each of the 33 sites to its end.
+- **The rule.** Mastered is holding a `MASTERED` edge to the Ku. In progress is holding an
+  `IN_PROGRESS` edge to it and no `MASTERED` edge. Both at both depths, so the two sets share
+  no Ku and the two builds hold the same two sets. The score says how well and never whether:
+  a `MASTERED` edge scored 0.4 is mastered, an `IN_PROGRESS` edge at `progress` 0.9 is in
+  progress. One definition beside the model, `core/models/pathways/knowledge_standing.py`
+  (`knowledge_standing`, `mastered_edge`, `standing_row_by_ku`), called by both populators.
+- **A Ku holding both edges** is mastered and only mastered, and its score, date and
+  confidence on the rich context are its `MASTERED` edge's, whatever order the two rows arrive
+  in. Three sequences at the doors leave both edges on one Ku, and each is seeded: Studying
+  then Understood, Understood then Studying (both on the Ku page), and the pathways progress
+  door then Understood.
+- **The carrier.** No new statement and no new key on the reply: each knowledge row names its
+  edge (`edge: type(mastered)`). `KNOWLEDGE_QUERY` already matched both edges and grew by 136
+  characters to 4,876. `CONSOLIDATED_QUERY`'s knowledge match takes `IN_PROGRESS` beside
+  `MASTERED` and grew by 69 to 10,312; its executor hands on `knowledge_edges`, a list of
+  (uid, edge) pairs, where it handed on `mastered_uids`. The registry's largest statement is
+  still `tasks_and_goals` (12,327) and the plan-cache guard passes for every statement. No new
+  key returns a node.
+- **What stays the score's.** `knowledge_mastery`, `mastery_timestamps` and
+  `mastery_confidence_scores` are untouched as fields. At rich depth the map holds each Ku of
+  either set once; at standard depth it holds the mastered Kus, as before. The readers that
+  ask how well read the map and are unchanged: `mastery_average`, the profile hub's averages,
+  the life-path knowledge score, the task score's gap, the two synergy reads, the path-step
+  substance result, `concepts_needing_review` (0.4 to 0.8), `get_steps_to_reinforce_for_user`,
+  and the snapshot's item scores. So are the five "prerequisite met at 0.7" readers and the
+  Tasks and Habits planning fallback, below. The ZPD's `assess_zone` reads neither set nor the
+  map (it reads `life_path_alignment_score` and `life_path_uid`); its answer is identical for
+  every seeded learner.
+- **Each reader, before and after.** Three learners seeded at the doors (`clicks`: Understood
+  on two Kus, Studying on a third that requires one of them; `page`: the two Ku-page orders
+  that leave both edges, beside a Ku in study and one requiring a both-edge Ku; `mix`: the
+  pathways progress door at 0.3 and 0.9, the report writer at 0.4, 0.8 and 0.95, Understood,
+  a goal requiring six Kus), a fourth with no edge. Every reader was dumped on `ede96b30e` and
+  on the branch from the same seed (63 readers of the rich context, 50 of the standard one and 17
+  doors for each learner; 13 more readers and two more doors for `mix`, which holds a goal and a
+  task); a reader not in the table answered the same on both. The last five
+  rows are the readers the build moved onto the sets; their figures are the test file's seed,
+  where six Kus require the Ku `clicks` has in study.
+
+  | Reader | Depth | Before | After |
+  |---|---|---|---|
+  | `mastered_knowledge_uids` | rich | `clicks` none, `page` none, `mix` 4 (the Kus scored 0.8 or more, one of them only in progress at 0.9) | `clicks` 2, `page` 2, `mix` 7: every `MASTERED` edge |
+  | `in_progress_knowledge_uids` | rich | every Ku scored under 0.8: `clicks` 3, `page` 4, `mix` 7 (the Understood Kus among them) | `clicks` 1, `page` 2, `mix` 4 |
+  | `mastered_knowledge_uids` | standard | every `MASTERED` edge | the same |
+  | `in_progress_knowledge_uids` | standard | the mastered Kus scored under 0.8, in both sets at once; no Ku in study (`clicks`: the two Understood Kus) | the Kus in study (`clicks`: the one) |
+  | `known_or_engaged_ku_uids()`, the scope entity extraction links within | standard | the mastered Kus (`clicks` 2, `page` 2, `mix` 7) | gains the Kus in study (3, 4, 11) |
+  | `is_blocked`, `blocked_knowledge_uids`, `unmet_prerequisites_by_ku()`, the card "What unlocks the most?" (`GET /insights/hub/unblock-first`), Askesis' key blocker and its alert line "Blocked by prerequisites" | rich | `clicks` and `page` blocked by a Ku they marked Understood; `mix` blocked by an Understood Ku | `clicks` and `page` not blocked, the card reads "No prerequisite is holding anything you're learning back right now."; `mix` blocked by the Ku still in study at 0.9 |
+  | `ready_to_learn_uids`, `get_ready_to_learn()`, the schedule-aware recommendations, the card "What can I do right now?" | rich | the Understood Kus offered again (`clicks`: both) | what is not mastered with every prerequisite mastered (`clicks`: the Ku in study) |
+  | `recently_mastered_uids` | rich | `clicks` none (an Understood Ku scores 0.7) | `clicks` 2: a Ku marked Understood is recently mastered |
+  | Momentum on the card "Am I living toward my life path?" (the arithmetic is as row 7 left it; the card's overall figure moves with it) | rich | `clicks` 0.75 with no recently mastered Ku (overall 27%), `page` 0.75 with none, `mix` 0.5125 with two (overall 45%) | `clicks` 0.575 with two (overall 25%), `page` 0.575 with two, `mix` 0.8125 with six (overall 50%) |
+  | The grounding line Askesis and the journal open with | both | `clicks` rich "0 concepts mastered, 3 in progress", standard "2 concepts mastered, 2 in progress" | "2 concepts mastered, 1 in progress" at both depths |
+  | Askesis' next best action and state score (no model call) | rich | `clicks`: "Unblock your progress", 0.8 | "Build learning foundation", 0.9 |
+  | `goal_knowledge_mastered`, `goal_completion_from_graph`, the goal's knowledge completion, a task's missing knowledge | rich | `mix`: 2 of the goal's 6 Kus, 0.3333, missing 4 | 4 of 6, 0.6667, missing 2 |
+  | `get_life_path_gaps()`, the critical path, the alignment card's knowledge gaps (its knowledge score reads the map and is unchanged) | rich | an Understood Ku is a gap | it is not; a Ku in study at 0.9 is |
+  | The profile hub's `knowledge_mastered` (no route), the learning state's two counts | rich | `clicks` 0 mastered | 2 |
+  | The life-path vision's action themes | rich | `clicks` none | "knowledge", "mastery" |
+  | `PsContextService.get_ready_to_learn_for_user`: the card "What should I learn next?" (`GET /insights/hub/learn-next`), the daily plan's learning slot, `GET /api/context/learning/adaptive-path` | rich | read the keys of the score map as mastered, so no Ku in study was ever offered. `clicks`: the card led with an untouched Ku at 84% and the daily plan's learning slot held two Kus the learner had not touched; the adaptive path counted 0 mastered and offered the two Understood Kus | reads the mastered set. `clicks`: the card leads with the Ku in study at 97% and the daily plan's learning slot holds it first; the adaptive path counts 2 mastered and offers the Ku in study |
+  | The same read, what needs a Ku still in study | rich | `clicks`: the six Kus that require the Ku in study were offered as ready, their prerequisite counted as met | none of the six is offered; the Ku in study is |
+  | `PsContextService.get_learning_gaps_for_user` | rich | a goal's Ku in study counted as met | counted as a gap until mastered |
+  | The Ku substance result's `mastery_level` (`KuIntelligenceService.calculate_user_substance`) | both | a cut of the score: `mastered` at 0.8, `in_progress` at 0.5, `started` above 0, `unstarted` | `mastered`, `in_progress` or `unstarted`, by the two sets. Nothing reads the label as a string |
+  | The admin's activity snapshot, `mastered_count` and `in_progress_count` of its knowledge section (`ActivityReportService.create_snapshot`) | rich | a cut of the score at 0.8 (`clicks`: 0 and 3) | the two sets (`clicks`: 2 and 1). No page renders the two counts and no model reads them: the admin's fragment renders the six Activity domains, the counts ride in the hidden `snapshot_context` when no domain is ticked and are stored with the written report (`metadata.snapshot`); the learner's report page renders the stored section's titles. A stored snapshot keeps the counts it was written with; the live graph holds two reports and neither holds a snapshot |
+
+- **The three live users** (the guarded build of both contexts through the driver alone, on
+  `ede96b30e` twice and on the branch; no service composed, the guard refused no statement).
+  No user holds a `MASTERED` or `IN_PROGRESS` edge to a Ku, graph-wide. All 146 compared fields
+  are equal on the two trees for each user at each depth: nobody sees a change today.
+- **The tests.** The rule's table (`tests/unit/models/test_knowledge_standing.py`, 134 tests:
+  each line of the rule, every order five edges can arrive in, the both-edge row in both
+  orders). Both builders over a faked executor and the readers that hand the sets on
+  (`tests/unit/test_one_meaning_of_mastered.py`, 28). Against a graph
+  (`tests/integration/test_one_meaning_of_mastered_reaches_the_doors.py`, 27): four learners
+  seeded at the doors (Understood, Studying, the pathways progress door, the report writer, the
+  goal create door), each at both depths, the three sequences that leave both edges, and each
+  door in the table's last five rows. The statement equivalence file gains one test: the
+  standard context holds the same two sets as the rich one. Assertions whose meaning changed in
+  tests that were there: three in row 7's builders file and seven in its graph file (a Ku
+  mastered at 0.4 or 0.7 is mastered and, dated inside the window, recently mastered; the card
+  of its seeded learner reads Momentum 78% where it read 57%), the snapshot's unit test (it
+  sets the two sets on its context), and the standard read's key (`knowledge_edges`). On
+  `ede96b30e` they are red: the rule's file does not import; 21 of 28 fail in the builders'
+  file and 19 of 27 against the graph (the eight that pass there are the check of what the
+  doors left, the learner with no edge, the shape of the score map, three of the label's six
+  cases and `mix`'s snapshot, whose two counts are the same under the cut); 2 of 11 in the
+  equivalence file, 3 of 22 and 7 of 70 in row 7's two files, 1 of 36 in the snapshot's, 1 of
+  11 in the standard read's. 45 one-line changes to the rule, the two populators, the two
+  statements, the executor and the four readers each fail a test: 36 a unit test, the nine to
+  the statements and the executor a test against the graph. Eleven changed seeds each fail a
+  test against the graph. Two of those first passed and named what was missing: the label read
+  as "in progress at 0.5 or more" survived the unit file until it seeded a Ku in study at 0.2,
+  and "the Ku in study requires nothing" passed until the blocked test asserted the
+  prerequisite it depends on. The 58 integration files that read the context, the two sets or
+  the knowledge edges pass, each run alone.
+- **Found and not fixed.**
+  - *The writers leave both edges.* `KuBackend.mark_mastered`
+    (`adapters/persistence/neo4j/backends/curriculum_backends.py:513`, the Understood button)
+    leaves an `IN_PROGRESS` edge in place, and `KuBackend.mark_in_progress` (`:492`, the
+    Studying button) writes one on a Ku already mastered; the other `MASTERED` writers delete
+    it. Measured: `both-su`, `both-us` and `p09-then-u` each hold both. The readers above read
+    such a Ku as mastered; the stored edges are untouched.
+  - *A Ku in study scores the 0.1 default.* `mark_in_progress` stores `progress_score`; the
+    rich statement reads `progress`. Measured: `clicks`' Ku in study is 0.1 on the score map.
+  - *The Studying cap counts a mastered Ku's leftover edge* (`count_studying_kus`, read by
+    `POST /api/ku/{uid}/mark-studying` in `adapters/inbound/ku_ui.py`) and refuses the sixth
+    with a 200 that says nothing. Measured while seeding: a sixth Studying click wrote no edge.
+  - *"Prerequisite met" is a score of 0.7 in five readers,* not the mastered set:
+    `PrerequisiteChecker.check_prerequisites`
+    (`core/services/infrastructure/prerequisite_checker.py:145`),
+    `ContextualKnowledge.from_entity_and_context` (`core/models/context_types.py:485`, `:506`),
+    `ExerciseService._compute_prereq_readiness` (`core/services/exercises/exercise_service.py:450`),
+    `GoalsPlanningService._calculate_readiness_score_static`
+    (`core/services/goals/goals_planning_service.py:365`) and `UnifiedRelationshipService`
+    (`core/services/relationships/unified_relationship_service.py:922`, `:1010`). Two measured
+    cases where they and the set disagree: a Ku mastered at 0.4 (`r04`: met by the set, missing
+    by the five) and a Ku in study at 0.9 (`p09`: the reverse). None of the five is changed.
+  - *The planning fallback is a how-well rule that can now name an Understood Ku.* With nothing
+    in progress, `TasksPlanningService.get_learning_tasks_for_user`
+    (`core/services/tasks/tasks_planning_service.py:392`) and
+    `HabitsPlanningService.get_learning_habits_for_user`
+    (`core/services/habits/habits_planning_service.py:321`) take the Kus scored 0.3 to 0.8 as
+    "building". At rich depth an Understood Ku (0.7) was in the in-progress set and is now
+    mastered; for a learner with nothing in study the fallback still names it.
+  - *Standard depth's score map holds the mastered Kus only,* so `mastery_average` differs by
+    depth (`clicks`: 0.7 standard, 0.5 rich). Unchanged.
+  - *Ties in the ready-to-learn read have no last order.* `find_ready_to_learn`
+    (`adapters/persistence/neo4j/_knowledge_context_mixin.py:429`) orders by readiness, then by
+    how many Kus need the Ku, and stops. Measured for `page`: four Kus tied at 0.840, and the
+    card "What should I learn next?" led with a different one of them on the two trees and at
+    limit 6 and limit 10 on one tree (stable across runs of one tree). No test asserts which
+    tied Ku leads.
+  - *The momentum arithmetic* (row 7's find) stands; the table has what it now reads.
+  - *`PsGraphService`'s prerequisite gap analysis* (`core/services/ps/ps_graph_service.py:239`)
+    sorts a prerequisite into completed or in progress at a score of 0.8, from a graph read of
+    its own and not from the context.
+  - *The window's "mastered" is a stamp.* `populate_ku_window_entities` lists a Ku as mastered
+    in the window by its `mastered_at`, not by the set; no writer stamps an `IN_PROGRESS` edge,
+    so it names the same Kus. The generated activity report counts "KUs mastered" from that
+    label and counts a Ku only viewed in the window as "in progress"
+    (`core/services/report/progress_report_generator.py:1114`); both figures are in the prompt
+    the FULL tier hands a model.
+  - *The learner's report page reads a stored snapshot's knowledge section as "0 total"*
+    (`render_domain_summary_card`: the section holds no `count`).
+  - *`GET /api/context/learning/adaptive-path` lists `mastered_knowledge` in set order,* which
+    differs between runs.
+
+**Lesson:** a census of a field's read sites names the line that reads it, not the rule made
+from it. The activity snapshot copies the score map on one line and cuts the copy at 0.8 a
+hundred and thirty lines later; read at the first line it was a "how well" reader, and it was
+filed as one until a grep for the cut itself found it. Each site is read to the end of what it
+does with the value.
 
 ## Left out, on purpose
 
