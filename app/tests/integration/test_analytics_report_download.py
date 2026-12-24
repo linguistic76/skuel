@@ -11,12 +11,14 @@ report's own domain and dates.
 One learner with a task, a habit, a goal, a principle and a choice created at the real
 create doors. For each of the 36 pairs of domain and period, the view's card, the
 download asked with the view's own query and the download the card links to are one
-report: the same markdown but for the minute it was made, under one file name. Each test
+report: the same markdown under one file name. Each test
 gives the composed analytics service its own empty report directory, and after its
 downloads hands a report to the service's writer itself: the file lands in the directory
 the test read.
 
-The app runs bootstrapped over its own graph (``tests/integration/_activity_link_rig.py``).
+The app runs bootstrapped over its own graph (``tests/integration/_activity_link_rig.py``),
+with the process clock held on the run's instant (``tests/helpers/run_clock.py``): a view
+and the downloads compared with it are asked on one day and at one minute.
 """
 
 from __future__ import annotations
@@ -33,8 +35,8 @@ import pytest_asyncio
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from core.models.enums import AnalyticsDomain, AnalyticsPeriod
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
+from tests.helpers.run_clock import RUN_INSTANT, RUN_TODAY
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import create, signed_in_client
 from tests.integration._analytics_reports_rig import (
@@ -42,7 +44,6 @@ from tests.integration._analytics_reports_rig import (
     files,
     period_of,
     the_writer_fills_this_directory,
-    without_its_minute,
 )
 from tests.integration._app_boot import NEEDS_THE_APP
 
@@ -52,7 +53,11 @@ if TYPE_CHECKING:
 
     import httpx
 
-pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    NEEDS_THE_APP,
+    pytest.mark.usefixtures("held_run_clock"),
+]
 
 MARK = "zzzardl"
 USER = seed_user_uid(MARK)
@@ -60,6 +65,9 @@ HTMX = {"HX-Request": "true"}
 VIEW = "/ui/analytics/view"
 DOWNLOAD = "/ui/analytics/download"
 VIEWS = [(domain, period) for domain in AnalyticsDomain for period in AnalyticsPeriod]
+# The custom range each test types: thirty days either side of the day the run is on.
+TYPED_START = RUN_TODAY - timedelta(days=30)
+TYPED_END = RUN_TODAY + timedelta(days=30)
 
 
 class Env:
@@ -70,22 +78,12 @@ class Env:
     ) -> None:
         self.analytics = services.analytics
         self.client = client
-        # The custom range each test types: thirty days either side of the day it was made.
-        self.typed_start = today_in(current_zone()) - timedelta(days=30)
-        self.typed_end = self.typed_start + timedelta(days=60)
-
-    def query(self, domain: AnalyticsDomain, period: AnalyticsPeriod) -> str:
-        """The view's query for the pair, with the typed range where the period is custom."""
-        query = f"analytics_domain={domain.value}&period={period.value}"
-        if period is AnalyticsPeriod.CUSTOM:
-            query += f"&start_date={self.typed_start}&end_date={self.typed_end}"
-        return query
 
 
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
     async with signed_in_client(skuel_app, USER, MARK) as client:
-        today = today_in(current_zone())
+        today = RUN_TODAY
         await create(client, "tasks", f"{MARK} task", due_date=today.isoformat())
         await create(client, "habits", f"{MARK} habit")
         await create(
@@ -107,6 +105,14 @@ def reports(env: Env, tmp_path: Path) -> Iterator[Path]:
         service.setattr(env.analytics, "report_dir", tmp_path)
         assert files(env.analytics, tmp_path) == []
         yield tmp_path
+
+
+def _query(domain: AnalyticsDomain, period: AnalyticsPeriod) -> str:
+    """The view's query for the pair, with the typed range where the period is custom."""
+    query = f"analytics_domain={domain.value}&period={period.value}"
+    if period is AnalyticsPeriod.CUSTOM:
+        query += f"&start_date={TYPED_START}&end_date={TYPED_END}"
+    return query
 
 
 async def _downloaded(env: Env, path: str) -> tuple[str, str]:
@@ -138,7 +144,9 @@ def _link(card: str) -> str:
 
 def _is_the_period(period: AnalyticsPeriod, start: date, end: date, asked_on: date) -> bool:
     """Whether the days are the period picked on ``asked_on``: the week from its Monday,
-    the whole month, the whole year, or the one before it."""
+    the whole month, the whole year, the one before it, or the range typed."""
+    if period is AnalyticsPeriod.CUSTOM:
+        return (start, end) == (TYPED_START, TYPED_END)
     if period in (AnalyticsPeriod.WEEK_CURRENT, AnalyticsPeriod.WEEK_LAST):
         whole = start.weekday() == 0 and end == start + timedelta(days=6)
         holds = asked_on if period is AnalyticsPeriod.WEEK_CURRENT else asked_on - timedelta(7)
@@ -159,18 +167,13 @@ async def test_each_download_is_the_report_its_view_shows_and_writes_no_file(
     assert len(VIEWS) == 36
 
     for domain, period in VIEWS:
-        query = env.query(domain, period)
-        asked_on = today_in(current_zone())
+        query = _query(domain, period)
         card = await _card(env, query)
         shown = card_markdown(card)
         start, end = period_of(shown)
-        if period is AnalyticsPeriod.CUSTOM:
-            assert (start, end) == (env.typed_start, env.typed_end)
-        else:
-            # The day can turn between the two reads of it; the period is right for either.
-            assert _is_the_period(period, start, end, asked_on) or _is_the_period(
-                period, start, end, today_in(current_zone())
-            ), (domain, period, start, end)
+        assert _is_the_period(period, start, end, RUN_TODAY), (domain, period, start, end)
+        # The report was made at the held instant, so the three answers share its minute.
+        assert f"**Generated**: {RUN_INSTANT.astimezone(current_zone()):%Y-%m-%d %H:%M}" in shown
         assert shown.startswith(f"# {domain.get_label()} Report - ")
         name = f"{domain.value}-report-{start}-to-{end}.md"
 
@@ -184,7 +187,7 @@ async def test_each_download_is_the_report_its_view_shows_and_writes_no_file(
 
         for file_name, text in (asked_as_viewed, from_the_card):
             assert file_name == name
-            assert without_its_minute(text) == without_its_minute(shown), (domain, period)
+            assert text == shown, (domain, period)
 
     assert files(env.analytics, reports) == []
     await the_writer_fills_this_directory(env.analytics, USER, reports)
@@ -193,11 +196,11 @@ async def test_each_download_is_the_report_its_view_shows_and_writes_no_file(
 async def test_the_file_counts_what_the_learner_owns_and_names_no_user(
     env: Env, reports: Path
 ) -> None:
-    query = env.query(AnalyticsDomain.TASKS, AnalyticsPeriod.CUSTOM)
+    query = _query(AnalyticsDomain.TASKS, AnalyticsPeriod.CUSTOM)
     response = await env.client.get(f"{DOWNLOAD}?{query}")
     name, text = await _downloaded(env, f"{DOWNLOAD}?{query}")
 
-    assert name == f"tasks-report-{env.typed_start}-to-{env.typed_end}.md"
+    assert name == f"tasks-report-{TYPED_START}-to-{TYPED_END}.md"
     assert "- **Total Count**: 1" in text
     assert text.endswith("*Generated by SKUEL Analytics Service*")
     for header in response.headers.values():
@@ -240,7 +243,7 @@ async def test_a_report_that_fails_answers_an_error_and_no_file(
     async def unreadable(*_: object) -> Result[dict[str, Any]]:  # boundary: a metrics dict
         return Result.fail(Errors.database("calculate_task_metrics", "the read failed"))
 
-    query = env.query(AnalyticsDomain.TASKS, AnalyticsPeriod.WEEK_CURRENT)
+    query = _query(AnalyticsDomain.TASKS, AnalyticsPeriod.WEEK_CURRENT)
     assert (await env.client.get(f"{DOWNLOAD}?{query}")).status_code == 200
     monkeypatch.setattr(env.analytics.metrics, "calculate_task_metrics", unreadable)
 
@@ -254,13 +257,13 @@ async def test_a_report_that_fails_answers_an_error_and_no_file(
 
 
 async def test_the_door_answers_get_alone(env: Env) -> None:
-    query = env.query(AnalyticsDomain.TASKS, AnalyticsPeriod.WEEK_CURRENT)
+    query = _query(AnalyticsDomain.TASKS, AnalyticsPeriod.WEEK_CURRENT)
 
     assert (await env.client.post(f"{DOWNLOAD}?{query}")).status_code == 405
 
 
 async def test_a_signed_out_request_downloads_nothing(env: Env) -> None:
-    query = env.query(AnalyticsDomain.TASKS, AnalyticsPeriod.WEEK_CURRENT)
+    query = _query(AnalyticsDomain.TASKS, AnalyticsPeriod.WEEK_CURRENT)
     session = dict(env.client.cookies)
     env.client.cookies.clear()
     try:

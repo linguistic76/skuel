@@ -2432,9 +2432,10 @@ the end changes when a cached context is dropped.
   and the recorder and the directory both show it.
 - **Tests.** `tests/integration/test_analytics_report_download.py`: for each of the 36 pairs
   of domain and period, the view's card, the download asked with the view's own query and the
-  download the card links to are one report (the same markdown but for the minute it was made,
-  under one file name), the period is the one picked on the day it was asked, and the
-  directory is empty after all 108 answers; the seeded task is counted and no header names the
+  download the card links to are one report (the same markdown under one file name, the
+  process clock held on the run's instant so the three are asked on one day and at one
+  minute), the period is the one picked on that day, and the directory is empty after all 108
+  answers; the seeded task is counted and no header names the
   user; five values that do not read; a report whose read fails; POST; signed out.
   `tests/unit/adapters/test_analytics_pages_in_shell.py` runs the view door's period and
   refusal cases at both doors and holds the headers, the name, the link and the two failure
@@ -2453,13 +2454,13 @@ the end changes when a cached context is dropped.
   red. One turns none and cannot: the media type written without its charset, which
   Starlette adds to a `text/` type, so the header sent is the same. One first survived the
   integration file while the unit file caught it, and named a missing question (the lesson).
-  18 controls, each an instrument broken on purpose: the directory read not the one the
+  19 controls, each an instrument broken on purpose: the directory read not the one the
   service holds (3), the writer not called (2), the recorder on another method (2), the
   subscription check answering yes to everything, a bus holding no handler, the goal paused
   where it is achieved, a good value where a bad one is asked, the report not failing, the
   download asked for another domain than the view, the request still signed in, no task
-  seeded, a GET where a POST is asked, the cache not warm, the step read where it is
-  started. Each failed; none stayed green.
+  seeded, a GET where a POST is asked, the clock not held, the cache not warm, the step
+  read where it is started. Each failed; none stayed green.
 - **The rider: starting a step drops the cached context.** `PsMasteryService.mark_in_progress`
   publishes `PathStepEnrolled`, which was subscribed to the default-group enrolment and to
   nothing that drops the cache. Reproduced before the fix, through the cached read the pages

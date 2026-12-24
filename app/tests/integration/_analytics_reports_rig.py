@@ -18,8 +18,6 @@ from core.models.enums import AnalyticsDomain
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The report's two lines that name the minute it was made.
-_GENERATED = re.compile(r"^\*\*Generated\*\*: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", re.MULTILINE)
 _PERIOD = re.compile(r"^\*\*Period\*\*: (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$", re.MULTILINE)
 _CARD_MARKDOWN = re.compile(
     r'<div class="whitespace-pre-wrap leading-relaxed text-foreground">(.*?)</div>', re.DOTALL
@@ -67,10 +65,3 @@ def period_of(markdown: str) -> tuple[date, date]:
     period = _PERIOD.search(markdown)
     assert period is not None, markdown[:300]
     return date.fromisoformat(period.group(1)), date.fromisoformat(period.group(2))
-
-
-def without_its_minute(markdown: str) -> str:
-    """The report with the minute it was made taken out: two answers to one request
-    made either side of a minute are the same report."""
-    assert len(_GENERATED.findall(markdown)) == 1, markdown[:300]
-    return _GENERATED.sub("**Generated**:", markdown)
