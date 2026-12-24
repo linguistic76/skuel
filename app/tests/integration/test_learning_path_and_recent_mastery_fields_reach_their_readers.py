@@ -551,15 +551,12 @@ async def test_an_owned_path_is_no_enrollment_at_either_depth(env: Env) -> None:
 async def test_recently_mastered_is_the_mastered_set_dated_inside_the_window(env: Env) -> None:
     context = await _rich(env, "main")
 
-    assert context.mastered_knowledge_uids == _kus(
-        "path-recent", "report-high-recent", "report-cert-recent", "report-high-old"
+    assert context.mastered_knowledge_uids == _kus("path-recent", *MASTERIES)
+    # the score does not decide: the Ku page's Understood (0.7) and a report's low
+    # score (0.4) are mastered, and recently
+    assert context.recently_mastered_uids == _kus(
+        "report-high-recent", "report-cert-recent", "report-low-recent", "under-recent"
     )
-    assert context.recently_mastered_uids == _kus("report-high-recent", "report-cert-recent")
-    # stamped in the window and outside the mastered set: the Ku page's Understood (0.7)
-    # and a report's low score
-    for name in ("under-recent", "report-low-recent"):
-        assert ku(name) in context.mastery_timestamps
-        assert ku(name) not in context.mastered_knowledge_uids
     # in the mastered set with no ``mastered_at``: the pathways progress door's mastery
     assert ku("path-recent") not in context.mastery_timestamps
 
@@ -567,10 +564,10 @@ async def test_recently_mastered_is_the_mastered_set_dated_inside_the_window(env
 @pytest.mark.parametrize(
     ("window", "expected"),
     [
-        ("7d", {"report-high-recent"}),
-        ("14d", {"report-high-recent", "report-cert-recent"}),
-        ("30d", {"report-high-recent", "report-cert-recent"}),
-        ("90d", {"report-high-recent", "report-cert-recent", "report-high-old"}),
+        ("7d", {"report-high-recent", "report-low-recent", "under-recent"}),
+        ("14d", {"report-high-recent", "report-low-recent", "under-recent", "report-cert-recent"}),
+        ("30d", {"report-high-recent", "report-low-recent", "under-recent", "report-cert-recent"}),
+        ("90d", set(MASTERIES)),
     ],
 )
 async def test_the_window_is_the_one_the_rich_build_was_asked_for(
@@ -592,8 +589,10 @@ async def test_the_standard_build_writes_no_recently_mastered(env: Env) -> None:
 async def test_each_learner_has_only_their_own_recent_mastery(env: Env) -> None:
     assert (await _rich(env, "other")).recently_mastered_uids == _kus("report-high-old")
     assert ku("report-high-old") not in (await _rich(env, "main")).recently_mastered_uids
-    # an Understood click completes a path and masters nothing recently
-    for user in ("done", "alldone", "empty", "owner"):
+    # the Understood click that completes a path is a recent mastery
+    assert (await _rich(env, "done")).recently_mastered_uids == _kus("p1-k")
+    assert (await _rich(env, "alldone")).recently_mastered_uids == _kus("u1-k")
+    for user in ("empty", "owner"):
         assert (await _rich(env, user)).recently_mastered_uids == set()
 
 
@@ -669,23 +668,23 @@ async def test_askesis_reads_the_current_path(env: Env) -> None:
 async def test_the_life_path_card_reads_the_recently_mastered(env: Env) -> None:
     """main has no habit and no task: momentum is the workload factor (0.75) averaged
     with the learning factor, 0.2 for each recently mastered Ku. The factor is in the
-    average only when the learner has one, so two Kus bring momentum down from 0.75."""
+    average only when the learner has one."""
     context = await _rich(env, "main")
-    assert len(context.recently_mastered_uids) == 2
+    assert len(context.recently_mastered_uids) == 4
     hub = env.services.context_intelligence.create(context)
     alignment = await hub.calculate_life_path_alignment()
     assert alignment.is_ok, alignment
-    assert alignment.value.momentum_score == pytest.approx((0.75 + 2 * 0.2) / 2)
+    assert alignment.value.momentum_score == pytest.approx((0.75 + 4 * 0.2) / 2)
 
     card = await (await _fresh(env, "main")).get("/insights/hub/alignment")
     assert card.status_code == 200, card.text[:300]
-    assert re.search(r"Momentum\s*(<[^>]+>\s*)*57%", card.text), card.text[:1500]
+    assert re.search(r"Momentum\s*(<[^>]+>\s*)*78%", card.text), card.text[:1500]
 
-    # a week's window holds one of the two: (0.75 + 0.2) / 2
+    # a week's window holds three of the four: (0.75 + 0.6) / 2
     week = env.services.context_intelligence.create(await _rich(env, "main", "7d"))
     week_alignment = await week.calculate_life_path_alignment()
     assert week_alignment.is_ok, week_alignment
-    assert week_alignment.value.momentum_score == pytest.approx((0.75 + 0.2) / 2)
+    assert week_alignment.value.momentum_score == pytest.approx((0.75 + 3 * 0.2) / 2)
 
 
 async def test_the_profile_hub_counts_the_completed_paths(env: Env) -> None:

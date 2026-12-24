@@ -89,7 +89,8 @@ async def test_the_rich_context_knowledge_read(graph, context_executor) -> None:
 async def test_the_standard_context_knowledge_read(graph, context_executor) -> None:
     result = await context_executor.execute_consolidated_query(USER)
     assert result.is_ok
-    assert result.value["knowledge"]["mastered_uids"] == {KU}
+    assert result.value["knowledge"]["knowledge_edges"] == [(KU, "MASTERED")]
+    assert set(result.value["knowledge"]["knowledge_mastery"]) == {KU}
 
 
 @pytest.mark.asyncio

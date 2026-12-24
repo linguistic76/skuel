@@ -34,7 +34,7 @@ from core.utils.result_simplified import Errors, Result
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from core.ports.query_types import CurrentPathStepItem, EnrollmentRow
+    from core.ports.query_types import CurrentPathStepItem, EnrollmentRow, KnowledgeEdgeRow
 
     Build = Callable[
         [list[EnrollmentRow], Result[list[CurrentPathStepItem]]], Awaitable[UserContext]
@@ -224,11 +224,12 @@ async def test_a_reply_with_no_enrollment_rows_reads_as_no_enrollment() -> None:
 
 
 def _mastery(
-    uid: str, score: float, days_ago: float | None
-) -> dict[str, Any]:  # boundary: one projected knowledge row
+    uid: str, score: float, days_ago: float | None, edge: str = "MASTERED"
+) -> KnowledgeEdgeRow:
     """A knowledge row as the rich build's knowledge statement projects it."""
     return {
         "uid": uid,
+        "edge": edge,
         "score": score,
         "mastered_at": None if days_ago is None else NOW - days_ago * DAY,
         "confidence": 1.0,
@@ -240,8 +241,8 @@ KNOWLEDGE = [
     _mastery("ku.high_ten", 0.8, 10),
     _mastery("ku.high_old", 0.95, 45),
     _mastery("ku.high_undated", 0.9, None),
-    _mastery("ku.understood_recent", 0.7, 5),
-    _mastery("ku.low_recent", 0.4, 5),
+    _mastery("ku.low_twenty", 0.4, 20),
+    _mastery("ku.studied_recent", 0.9, 5, edge="IN_PROGRESS"),
 ]
 
 
@@ -266,10 +267,11 @@ async def test_recently_mastered_is_the_mastered_set_dated_inside_the_window() -
         "ku.high_ten",
         "ku.high_old",
         "ku.high_undated",
+        "ku.low_twenty",
     }
     # stamped in the window and not in the mastered set: not recently mastered
-    assert context.mastery_timestamps["ku.understood_recent"] == NOW - 5 * DAY
-    assert context.recently_mastered_uids == {"ku.high_recent", "ku.high_ten"}
+    assert context.mastery_timestamps["ku.studied_recent"] == NOW - 5 * DAY
+    assert context.recently_mastered_uids == {"ku.high_recent", "ku.high_ten", "ku.low_twenty"}
 
 
 async def test_the_window_is_the_one_the_rich_build_was_asked_for() -> None:
@@ -282,6 +284,7 @@ async def test_the_window_is_the_one_the_rich_build_was_asked_for() -> None:
         "ku.high_recent",
         "ku.high_ten",
         "ku.high_old",
+        "ku.low_twenty",
     }
 
 
@@ -291,7 +294,7 @@ async def test_the_standard_build_writes_no_recently_mastered() -> None:
             "habits": {"active_uids": [], "habit_streaks": {}, "adherence": []},
             "goals": {"active_uids": [], "pace": []},
             "knowledge": {
-                "mastered_uids": {"ku.high_recent"},
+                "knowledge_edges": [("ku.high_recent", "MASTERED")],
                 "knowledge_mastery": {"ku.high_recent": 0.95},
             },
         },

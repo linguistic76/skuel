@@ -71,6 +71,7 @@ from core.constants import KnowledgeLinkConfidence
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.pipeline import ReportSource
 from core.models.habit.adherence import adherence_window_bounds
+from core.models.pathways.knowledge_standing import mastered_edge
 from core.models.search_request import REVISION_STATE_TO_DO
 from core.models.type_hints import UserUID
 from core.ports.query_types import (
@@ -800,6 +801,8 @@ OPTIONAL MATCH (user)-[mastered:MASTERED|IN_PROGRESS]->(ku:Entity:Ku)
 WITH user,
      collect(CASE WHEN ku IS NOT NULL THEN {
          uid: ku.uid,
+         // Which edge the row is: mastered or in progress is the edge, never the score
+         edge: type(mastered),
          // MASTERED carries mastery_score; IN_PROGRESS carries progress (0.0-1.0)
          // from record_knowledge_progress / UserProgressBackend.record_progress.
          // The constants are the last resort for an edge with neither.
@@ -859,7 +862,7 @@ WITH user, knowledge_mastery_data, knowledge_rich,
 
 RETURN {
     uids: {
-        knowledge_mastery: [item IN knowledge_mastery_data WHERE item.uid IS NOT NULL | {uid: item.uid, score: item.score, mastered_at: item.mastered_at, confidence: item.confidence}],
+        knowledge_mastery: [item IN knowledge_mastery_data WHERE item.uid IS NOT NULL | {uid: item.uid, edge: item.edge, score: item.score, mastered_at: item.mastered_at, confidence: item.confidence}],
         ku_view_data: [item IN ku_view_data WHERE item.uid IS NOT NULL | {uid: item.uid, view_count: item.view_count, time_spent_seconds: item.time_spent_seconds, last_viewed_at: item.last_viewed_at}],
         ku_marked_as_read_uids: [uid IN ku_marked_as_read_uids WHERE uid IS NOT NULL],
         ku_bookmarked_uids: [uid IN ku_bookmarked_uids WHERE uid IS NOT NULL]
@@ -1427,13 +1430,14 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      collect(CASE WHEN goal.status = $status_completed THEN goal.uid END) as completed_goal_uids,
      collect(CASE WHEN goal IS NOT NULL THEN {uid: goal.uid, progress: coalesce(goal.progress_percentage, 0.0) / 100.0, start_date: goal.start_date, target_date: goal.target_date, goal_type: goal.goal_type} END) as goal_data
 
-// Knowledge - parallel collection with mastery scores (:Ku — a mastered
-// PathStep carries the same edge and is not a knowledge unit)
-OPTIONAL MATCH (user)-[mastered:MASTERED]->(ku:Entity:Ku)
+// Knowledge - both edges, each row naming its own (:Ku — a PathStep carries
+// the same edges and is not a knowledge unit). The score is read off a
+// MASTERED row only.
+OPTIONAL MATCH (user)-[mastered:MASTERED|IN_PROGRESS]->(ku:Entity:Ku)
 WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
-     collect(CASE WHEN ku IS NOT NULL THEN {uid: ku.uid, score: coalesce(mastered.mastery_score, 1.0)} END) as knowledge_data
+     collect(CASE WHEN ku IS NOT NULL THEN {uid: ku.uid, edge: type(mastered), score: coalesce(mastered.mastery_score, 1.0)} END) as knowledge_data
 
 // KU Tracking - view counts, time spent, marked as read, bookmarked (Phase B)
 OPTIONAL MATCH (user)-[viewed:VIEWED]->(viewed_ku:Entity)
@@ -1612,7 +1616,7 @@ def empty_context_data() -> dict[str, Any]:
             "pace": [],
         },
         "knowledge": {
-            "mastered_uids": set(),
+            "knowledge_edges": [],
             "enrolled_path_uids": [],
             "enrollments": [],
             "knowledge_mastery": {},
@@ -2070,11 +2074,11 @@ class UserContextQueryExecutor:
                     ],
                 },
                 "knowledge": {
-                    "mastered_uids": {
-                        item["uid"]
+                    "knowledge_edges": [
+                        (item["uid"], item["edge"])
                         for item in (record["knowledge_data"] or [])
                         if item and item.get("uid") is not None
-                    },
+                    ],
                     "enrolled_path_uids": [
                         uid for uid in (record["enrolled_path_uids"] or []) if uid
                     ],
@@ -2084,7 +2088,7 @@ class UserContextQueryExecutor:
                     "knowledge_mastery": {
                         item["uid"]: item["score"]
                         for item in (record["knowledge_data"] or [])
-                        if item and item.get("uid") is not None
+                        if item and item.get("uid") is not None and mastered_edge(item["edge"])
                     },
                     "ku_view_counts": {
                         item["uid"]: item["view_count"]

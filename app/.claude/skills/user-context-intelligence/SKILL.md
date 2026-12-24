@@ -280,7 +280,9 @@ the available minutes, and takes the first branch that applies:
 2. `vector_search` is wired → `learning_aware_search(label="Ku", ...)`, three results from the
    Ku index (published Kus only — never another user's task, goal or entry); an empty or failed
    search falls to branch 3.
-3. `ps.get_ready_to_learn_for_user(context, limit=3)`.
+3. `ps.get_ready_to_learn_for_user(context, limit=3)`: the published knowledge outside
+   `context.mastered_knowledge_uids` with at least 70% of its prerequisites in it. A Ku in study
+   is offered; a Ku that needs one still in study is not.
 
 Only branch 3 fills `contextual_knowledge`; branches 1 and 2 add UIDs to `learning` alone.
 

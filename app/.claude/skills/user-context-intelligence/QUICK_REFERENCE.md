@@ -423,6 +423,12 @@ item is `{"entity": <the node's model>, "graph_context": {...}}` (`RichEntityIte
 names each key's model, `core/ports/query_types.py`). A node the mapper refused is in no list:
 `unread_rich_nodes` names it.
 
+Mastered and in progress are the edge, at both depths: `mastered_knowledge_uids` holds the Kus the
+user holds a `MASTERED` edge to, `in_progress_knowledge_uids` the Kus they hold an `IN_PROGRESS`
+edge to and no `MASTERED` edge, and the two share no Ku (`core/models/pathways/knowledge_standing.py`).
+`knowledge_mastery` says how well, never whether: a mixin that asks whether a Ku is mastered reads
+the set, and a stub context sets the sets themselves, not a score that implies them.
+
 ### Rich-only fields and their accessors
 
 | Field | Strict accessor | Graceful accessor |

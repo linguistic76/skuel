@@ -316,6 +316,8 @@ class TestSnapshotUnreadNodes:
         context.knowledge_units_rich = {item["uid"]: item for item in stored["rich"]["knowledge"]}
         context.unread_rich_nodes = stored["unread_rich_nodes"]
         context.knowledge_mastery = {"ku.t.refused": 0.9, "ku.t.read": 0.4}
+        context.mastered_knowledge_uids = {"ku.t.refused"}
+        context.in_progress_knowledge_uids = {"ku.t.read"}
 
         result = await service.create_snapshot(context, domains=["knowledge"])
 
@@ -323,6 +325,13 @@ class TestSnapshotUnreadNodes:
         assert (knowledge["mastered_count"], knowledge["in_progress_count"]) == (0, 1)
         assert [item["title"] for item in knowledge["items"]] == ["Breath"]
         assert [node["uid"] for node in result.value["unread_nodes"]] == ["ku.t.refused"]
+
+        # the unread Ku is counted in neither set, whichever one holds it
+        context.mastered_knowledge_uids = {"ku.t.read"}
+        context.in_progress_knowledge_uids = {"ku.t.refused"}
+        swapped = (await service.create_snapshot(context, domains=["knowledge"])).value
+        counts = swapped["domains"]["knowledge"]
+        assert (counts["mastered_count"], counts["in_progress_count"]) == (1, 0)
 
     @pytest.mark.asyncio
     async def test_a_context_that_read_every_node_lists_none(self, service):

@@ -59,7 +59,8 @@ class PsContextService:
         Get knowledge units the user is ready to learn (prerequisites met).
 
         Context-First Pattern:
-        - Filters by user's current mastery (knowledge_mastery field)
+        - Leaves out what the user has mastered (mastered_knowledge_uids); a Ku in
+          progress is still offered
         - Ranks by readiness, mastery gap and dependent count — goals are not read
         - Enriches with application opportunities
 
@@ -73,8 +74,7 @@ class PsContextService:
         """
         from core.models.context_types import ContextualKnowledge
 
-        # Get mastered knowledge UIDs from context
-        mastered_uids = list(context.knowledge_mastery.keys())
+        mastered_uids = sorted(context.mastered_knowledge_uids)
 
         results = await self.repo.find_ready_to_learn(mastered_uids, domain, limit)
 
@@ -144,8 +144,7 @@ class PsContextService:
             self.logger.debug("No active goals for learning gap analysis")
             return Result.ok([])
 
-        # Get mastered knowledge UIDs from context
-        mastered_uids = list(context.knowledge_mastery.keys())
+        mastered_uids = sorted(context.mastered_knowledge_uids)
 
         results = await self.repo.find_learning_gaps(target_goals, mastered_uids, limit)
 

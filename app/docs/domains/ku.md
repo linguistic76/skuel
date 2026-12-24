@@ -1,7 +1,7 @@
 ---
 title: KU (Knowledge Unit) Domain
 created: 2025-12-04
-updated: 2026-12-23
+updated: 2026-12-24
 status: current
 category: domains
 tags:
@@ -188,8 +188,9 @@ Per-user substance for a Ku has no JSON door of its own; the PathStep analogue i
 
 The knowledge statement of the MEGA-QUERY (`RICH_CONTEXT_STATEMENTS`) fills these on `UserContext`:
 
-- `knowledge_mastery` — `dict[str, float]`, uid → mastery score (`mastery_confidence_scores` carries the confidence beside it)
-- `mastered_knowledge_uids` — `set[str]`: in the rich build, the Kus whose score (a `MASTERED` edge's `mastery_score`, or an `IN_PROGRESS` edge's `progress`) is 0.8 or more; in the standard build, every Ku the user holds a `MASTERED` edge to, whatever its score (the two readings, measured: [UserContext fields § Row 7](../roadmap/usercontext-fields.md))
+- `knowledge_mastery` — `dict[str, float]`, uid → score: how well, never whether. At rich depth each Ku in either set below (a `MASTERED` edge's `mastery_score`, an `IN_PROGRESS` edge's `progress`; a Ku holding both edges by its `MASTERED` edge); at standard depth the mastered Kus only (`mastery_confidence_scores` carries the confidence beside it)
+- `mastered_knowledge_uids` — `set[str]`: the Kus the user holds a `MASTERED` edge to, whatever the edge's score, at both depths
+- `in_progress_knowledge_uids` — `set[str]`: the Kus the user holds an `IN_PROGRESS` edge to and no `MASTERED` edge, at both depths; the two sets share no Ku (one definition: `core/models/pathways/knowledge_standing.py`; measured: [UserContext fields § One meaning of mastered](../roadmap/usercontext-fields.md))
 - `recently_mastered_uids` — `set[str]`, the Kus of `mastered_knowledge_uids` whose `mastered_at` is at or after the start of the rich build's window (RICH build only; the standard build has no window and leaves it empty)
 - `knowledge_units_rich` — `dict[str, RichKnowledgeUnitItem]`, full KU data with graph context (RICH build only)
 
