@@ -59,13 +59,17 @@ self.addEventListener('activate', (event) => {
 // The runtime cache holds what the signed-in account fetched, under the URL
 // alone. It is emptied whenever the session may have changed hands, so no
 // account is answered offline with what another fetched:
-//   - a request to the sign-out path, when it is seen and again when its
-//     answer arrives;
-//   - a POST to a sign-in path, when it is seen and again at the next
-//     navigation (the redirect that follows a sign-in);
+//   - a request to the sign-out path, when it is seen and again once the
+//     server has answered it;
+//   - a POST to a sign-in path, when it is seen and again once the server has
+//     answered it;
 //   - the sign-in page being shown, which a browser holding a session never
 //     is (it is redirected away).
-// Only a request to this origin is a door. The static cache is never emptied.
+// The worker answers a GET to the sign-out path, so it sees that answer
+// arrive. It answers no other method and no sign-in: from such a request
+// until the next navigation (the redirect it is answered with) nothing is
+// kept, and that navigation empties the cache again. Only a request to this
+// origin is a door. The static cache is never emptied.
 const SIGN_OUT_PATH = '/logout';
 const SIGN_IN_PATHS = ['/login/submit', '/register/submit'];
 const SIGN_IN_PAGE_PATH = '/login';
@@ -73,11 +77,23 @@ const SIGN_IN_PAGE_PATH = '/login';
 // How many times the runtime cache was emptied. networkFirst() keeps no
 // answer whose request began before the latest one.
 let emptied = 0;
-let signInSeen = false;
+// Doors seen and left to the browser, each owed an emptying at a navigation.
+let doorsUnanswered = 0;
+// The latest emptying. Nothing is read from the cache before it has ended.
+let emptying = Promise.resolve();
+// An emptying that failed may have left another account's answers behind:
+// nothing is read from the cache until one succeeds, tried at each navigation.
+let emptyFailed = false;
 
+// Never rejects: a storage failure must not turn the server's answer to a
+// sign-in or a sign-out into a network error.
 function emptyRuntimeCache() {
   emptied += 1;
-  return caches.delete(RUNTIME_CACHE);
+  emptying = caches.delete(RUNTIME_CACHE).then(
+    () => { emptyFailed = false; },
+    () => { emptyFailed = true; },
+  );
+  return emptying;
 }
 
 function showsSignInPage(request, response) {
@@ -92,17 +108,16 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   const door = url.origin === self.location.origin ? url.pathname : null;
 
-  if (door === SIGN_OUT_PATH) {
+  if (door === SIGN_OUT_PATH && request.method === 'GET') {
     event.waitUntil(emptyRuntimeCache());
-    if (request.method === 'GET') {
-      event.respondWith(networkFirst(request).finally(emptyRuntimeCache));
-    }
+    event.respondWith(networkFirst(request).finally(emptyRuntimeCache));
     return;
   }
-
-  // The browser sends the sign-in itself: the worker answers no POST.
-  if (request.method === 'POST' && SIGN_IN_PATHS.includes(door)) {
-    signInSeen = true;
+  // The browser sends these itself: the worker answers no sign-in, and a
+  // sign-out only as a GET.
+  if (door === SIGN_OUT_PATH ||
+      (request.method === 'POST' && SIGN_IN_PATHS.includes(door))) {
+    doorsUnanswered += 1;
     event.waitUntil(emptyRuntimeCache());
     return;
   }
@@ -110,8 +125,8 @@ self.addEventListener('fetch', (event) => {
   // Only handle GET requests
   if (request.method !== 'GET') return;
 
-  if (signInSeen && request.mode === 'navigate') {
-    signInSeen = false;
+  if (request.mode === 'navigate' && (doorsUnanswered > 0 || emptyFailed)) {
+    doorsUnanswered = Math.max(0, doorsUnanswered - 1);
     event.waitUntil(emptyRuntimeCache());
   }
 
@@ -161,11 +176,12 @@ async function networkFirst(request) {
     if (showsSignInPage(request, response)) await emptyRuntimeCache();
     if (storable(response)) {
       const cache = await caches.open(RUNTIME_CACHE);
-      if (emptied === before) cache.put(request, response.clone());
+      if (emptied === before && doorsUnanswered === 0) cache.put(request, response.clone());
     }
     return response;
   } catch {
-    const cached = await caches.match(request);
+    await emptying;
+    const cached = emptyFailed ? undefined : await caches.match(request);
     if (cached) return cached;
 
     // Navigation requests get the offline fallback page

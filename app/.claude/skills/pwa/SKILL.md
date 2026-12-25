@@ -46,12 +46,14 @@ cache, whenever the session may have changed hands (ADR-050, amendment 2026-12-2
 
 - a request to `/logout` on this origin, any method: when it is seen and again when it is answered;
 - a `POST` to `/login/submit` or `/register/submit`: when it is seen (the worker does not answer
-  it) and again at the next navigation, the redirect a sign-in is answered with;
+  it) and again at the next navigation, the redirect a sign-in is answered with; nothing is kept
+  in between (the same for a sign-out under any method but `GET`, which the browser sends too);
 - the sign-in page `/login` answered ok and not redirected: only a browser with no session is
   shown it.
 
 `networkFirst()` keeps no answer whose request began before the latest emptying, so one in
-flight is not put back. The signed-in account keeps offline reading of its own pages. Three
+flight is not put back, and reads nothing from the cache while an emptying is under way or
+after one that failed (until one succeeds, tried at each navigation). The signed-in account keeps offline reading of its own pages. Three
 costs to it, accepted:
 
 - Any sign-in attempt empties the cache, a wrong password included.

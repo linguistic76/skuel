@@ -4109,13 +4109,17 @@ changes; `static/service-worker.js` is the one source file edited.
   query-string URLs, `/manifest.json`, public pages. It keeps no redirect (a navigation's is
   opaque and not ok) and no 401.
 - **The mechanism.** The worker watches the session doors and empties its own runtime cache:
-  at any request to `/logout` on its own origin (when seen, and again when answered; it
-  answers the `GET` as before and leaves other methods to the browser), at a `POST` to either
-  sign-in path (when seen, without answering it, and again at the next navigation, the
-  redirect a sign-in is answered with), and when `/login` is answered ok and not redirected.
-  It compares the request's origin with `self.location.origin`, then the path. A count is
-  raised at each emptying; `networkFirst` reads it before the fetch and keeps the answer only
-  if it has not moved. `CACHE_VERSION` is `skuel-v47`. The worker sees a sign-in `POST` sent
+  at a `GET` to `/logout` on its own origin (when seen, and again when answered; it answers
+  the `GET` as before), at any other method to that path and at a `POST` to either sign-in
+  path (when seen, without answering it, and again at the next navigation, the redirect such
+  a request is answered with), and when `/login` is answered ok and not redirected. It
+  compares the request's origin with `self.location.origin`, then the path. A count is raised
+  at each emptying; `networkFirst` reads it before the fetch and keeps the answer only if it
+  has not moved. A door left to the browser is counted until a navigation follows it, and
+  while one is counted no answer is kept. Nothing is read from the cache before the latest
+  emptying has ended, nor after one that failed until one succeeds (tried at each
+  navigation); a failed emptying leaves the server's answer as it was. `CACHE_VERSION` is
+  `skuel-v47`. The worker sees a sign-in `POST` sent
   from a page it does not control, a hard-reloaded one included (both engines): MDN's page on
   the fetch event says it fires for "implicit network requests to load pages", and "if
   `respondWith()` is not called in the handler, then the user agent automatically makes the
@@ -4153,13 +4157,13 @@ changes; `static/service-worker.js` is the one source file edited.
   the rig holding an answer for 1.5 seconds: kept on `main`, not kept on the branch. The
   sign-in's interleaving was driven on the stand-in only: an answer of the earlier session
   that lands after the `POST` is seen is not kept; one fetched after the `POST` and before the
-  redirect is kept until the redirect's navigation and gone after it. One corner is not
-  closed, and was driven: if another tab navigates under the earlier session between the
-  `POST` and its answer, that navigation is taken for the redirect, and what the tab fetches
-  after it is kept (the page and the fragment were both answered offline afterwards). It
-  needs the earlier session still live, a sign-in sent from a page left open, and the other
-  tab's navigation inside the sign-in's round trip. `FetchEvent.resultingClientId` might tell
-  the two navigations apart; not measured.
+  redirect is not kept; one asked for before the redirect and answered after it is not kept.
+  One corner is not closed, and was driven: if a tab navigates under a live session between
+  another tab's sign-in `POST` and its answer, that navigation is taken for the redirect, and
+  what the tab fetches after it is kept (the page and the fragment were both answered offline
+  afterwards). It needs a session live in the browser, a sign-in sent from another tab, and
+  the first tab's navigation inside the sign-in's round trip.
+  `FetchEvent.resultingClientId` might tell the two navigations apart; not measured.
 - **The upgrade.** A browser holding the `skuel-v46` worker and A's answers (12 or 13 of them)
   makes one online navigation to the sign-in page, which does not register the worker: after
   it only `skuel-v47-static` exists, and A's pages asked for offline are the offline page
@@ -4167,26 +4171,31 @@ changes; `static/service-worker.js` is the one source file edited.
   in-scope page" as an update trigger. A browser that never comes online again keeps the old
   worker and its cache.
 - **Each rule and what holds it.** On the stand-in, `tests/js/service-worker-session-doors.test.js`
-  (28 cases) and `tests/js/service-worker-no-store.test.js` (2), through a loader whose
-  `caches` holds what is put, answers `match` and records each `delete`, and whose `fetch` can
-  fail and can be held (`tests/js/helpers/load-service-worker.js`). In a real browser, the
+  (37 cases) and `tests/js/service-worker-no-store.test.js` (2), through a loader whose
+  `caches` holds what is put, answers `match` and records each `delete` (which can be made to
+  fail and can be held), and whose `fetch` can fail and can be held (`tests/js/helpers/load-service-worker.js`). In a real browser, the
   walk, one line a rule and engine.
-  1. *After a sign-out nothing is answered from the cache*: six cases (a navigation's
-     sign-out, a `POST` and a `HEAD` to the path, a sign-out pressed with no network, and the
-     two of rule 5); walked in both engines (three pages the offline page, the fragment a 503,
+  1. *After a sign-out nothing is answered from the cache*: ten cases (a navigation's
+     sign-out, nothing read once it is sent, a `POST` and a `HEAD` to the path and what is
+     fetched after each, a sign-out pressed with no network, and the two of rule 5); walked in both engines (three pages the offline page, the fragment a 503,
      no kept answer holding A's content).
   2. *After another account signs in, nothing of the earlier one*: a case for each sign-in
-     path, one for an answer in flight and two for the redirect, and the sign-in page shown;
-     walked in both engines with A's session revoked and its
+     path, one for an answer in flight, one for what is fetched before the redirect, one for
+     the redirect, one for two sign-ins sent before either is answered, and the sign-in page
+     shown; walked in both engines with A's session revoked and its
      cookie dropped.
   3. *The signed-in account keeps offline reading*: the case that reads back with no door
-     passed, nine requests that are not doors (a `POST` elsewhere, a `GET` to a sign-in path,
+     passed, the pages opened after a sign-in staying, nine requests that are not doors (a `POST` elsewhere, a `GET` to a sign-in path,
      paths that only begin like a door, and each door's path on another origin), and the
      three ways the sign-in page is asked for without being shown (a redirect, a followed
      redirect, no network); walked in both engines.
   4. *The static cache is untouched*: two cases; walked (the 13 static files held before the
      first emptying, 14 in Firefox, all held after the fourth).
-  5. *No answer fetched before an emptying is kept after it*: the cases above; walked.
+  5. *No answer fetched before an emptying is kept after it*: the cases above, and four for
+     an emptying that fails or is slow (the sign-in page and the sign-out's answer are still
+     delivered; nothing is read from a cache that could not be emptied, and reading returns
+     once it has been; nothing is read while an emptying is under way); the two of the table
+     walked.
   6. *Old caches go at activation*: one case, seeded with `skuel-v46` caches; walked (caches
      of an older name, made by hand before the worker is first registered, are gone once it is
      active).
@@ -4196,18 +4205,27 @@ changes; `static/service-worker.js` is the one source file edited.
   `clear_current_user` and compared with the worker's list; no other code sets the session's
   user or clears the session; the handler at the sign-in page's path redirects a signed-in
   reader.
-- **Red on old source, mutations, controls.** On `main`'s worker 13 of the 28 cases fail, each
-  for the kept answer it names, and 2 of the pin's 11; the other 15 and the two `no-store`
+- **Red on old source, mutations, controls.** On `main`'s worker 20 of the 37 cases fail, each
+  for the kept answer it names, and 2 of the pin's 11; the other 17 and the two `no-store`
   cases are controls and pass. The walk on `main`: rules 1, 2 and 5 and the sign-in page FAIL
-  in both engines, rules 3, 4 and 6 PASS. On the branch all seven lines PASS in both. 38
-  mutations, one at a time, and every one fails a test at once: 17 of a line of the rule, 14
-  that make a control fail on purpose (every one of the 30 stand-in cases failed under at
+  in both engines, rules 3, 4 and 6 PASS. On the branch all seven lines PASS in both. 50
+  mutations, one at a time, and every one fails a test at once: 26 of a line of the rule, 17
+  that make a control fail on purpose (every one of the 39 stand-in cases failed under at
   least one), 7 of the pin (a door added on the server, a door dropped from the worker, a
   session begun or ended past the helpers, the sign-out moved, a sign-in that also answers a
   `GET`, the sign-in page shown to a signed-in reader). The walk's own race check lied once:
   it asked the cache for the held answer with a bare URL, which never matches an entry stored
   with `Vary: HX-Request`, so it read "not kept" on `main` too; it was found by running the
   walk on `main`, and corrected before either result here was taken.
+- **Found by the review, and fixed in this change.** The first worker pushed (`5d00e0abb`)
+  remembered a sign-in as one mark, cleared at the next navigation: two sign-ins sent before
+  either was answered left the first account's answers for the second. A sign-out sent as a
+  `POST` or a `HEAD` was emptied once, when seen, so an answer fetched before the server
+  ended the session stayed. And a `caches.delete` that failed turned the server's answer to
+  the sign-in page into the offline page, and the sign-out's into an error. Doors left to the
+  browser are counted now and nothing is kept while one is; an emptying cannot fail the
+  answer. 8 of the 39 cases fail on that first worker. The app itself sends a sign-out only
+  as a `GET` navigation.
 - **CI.** The `js` path filter did not name `static/service-worker.js`, so a change to the
   worker alone would have run none of its vitest cases; it is added.
 - **Browsers.** Run: headless Chrome 159 and headless Firefox 162 on Linux, on
@@ -4258,9 +4276,10 @@ changes; `static/service-worker.js` is the one source file edited.
      cache readable until that browser next reaches the server (the sign-in page shown, or a
      sign-in sent, empties it). The ruled rule does not ask for more.
   5. *The two-tab corner* of rule 5 above.
-  6. *The count and the sign-in mark are in the worker's memory.* If a browser stopped the worker between a
-     sign-in `POST` and its redirect, the second emptying would not happen (the first one
-     has); not measured, and a browser stops a worker only when it is idle.
+  6. *The counts and the failed-emptying mark are in the worker's memory.* If a browser
+     stopped the worker between a sign-in `POST` and its redirect, the second emptying would
+     not happen (the first one has), and a cache that could not be emptied would be read
+     again; not measured, and a browser stops a worker only when it is idle.
   7. *The fetch handler has two branches that do the same thing* (an HTML or HTMX request, and
      "everything else", both `networkFirst`); left as it is.
 

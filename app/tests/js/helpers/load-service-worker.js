@@ -4,7 +4,8 @@
  * The worker's real source runs in Node against stand-ins for its three
  * globals; Node supplies Request and Response.
  *
- *   caches  holds what is put, answers match(), and records each delete().
+ *   caches  holds what is put, answers match(), and records each delete();
+ *           delete() can be made to fail (a storage error) and can be held.
  *           A handle writes to the cache it was opened on: a put through a
  *           handle taken before a delete lands in a cache no name reaches any
  *           more, and a handle opened after a delete makes the cache anew. Both
@@ -42,10 +43,13 @@ export function loadWorker(source = SOURCE) {
   const stores = new Map();
   const answers = new Map();
   const gates = new Map();
+  let storageGate;
 
   const worker = {
     handlers,
     offline: false,
+    /** While true, caches.delete() rejects and deletes nothing. */
+    storageFails: false,
     /** Every name passed to caches.delete(), in order. */
     deleted: [],
     /** Every request the worker sent to the network, as "METHOD /path". */
@@ -61,6 +65,13 @@ export function loadWorker(source = SOURCE) {
       let release;
       gates.set(new URL(path, ORIGIN).href, new Promise((resolve) => { release = resolve; }));
       return release;
+    },
+
+    /** Hold every caches.delete() begun from now; the returned function lets them through. */
+    holdStorage() {
+      let release;
+      storageGate = new Promise((resolve) => { release = resolve; });
+      return () => { storageGate = undefined; release(); };
     },
 
     cacheNames: () => [...stores.keys()],
@@ -134,6 +145,8 @@ export function loadWorker(source = SOURCE) {
     keys: async () => [...stores.keys()],
     delete: async (name) => {
       worker.deleted.push(name);
+      await storageGate;
+      if (worker.storageFails) throw new DOMException('the delete failed', 'UnknownError');
       return stores.delete(name);
     },
   };
