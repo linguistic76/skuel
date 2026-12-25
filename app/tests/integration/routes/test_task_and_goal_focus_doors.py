@@ -43,6 +43,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.relationship_names import RelationshipName
 from core.models.templates.relative_offset import RelativeOffset
 from core.models.templates.task_template import TaskTemplate
+from core.utils.result_simplified import Errors, Result
 from core.utils.timestamp_helpers import now_utc
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
@@ -785,6 +786,46 @@ async def test_the_fragment_writes_nothing(env: Env) -> None:
 # ---------------------------------------------------------------------------
 # The header and the other readers, with a real value
 # ---------------------------------------------------------------------------
+
+
+async def test_a_task_with_no_stored_status_is_no_focus_and_its_section_says_so(env: Env) -> None:
+    """A vault file's empty ``status:`` line leaves the node with none: not an open task."""
+    await _clear_all(env)
+    task = await create(env.main, "tasks", "focus task whose status line was emptied")
+    await _focus(env.main, TASK, task)
+    async with env.driver.session() as session:
+        await (
+            await session.run("MATCH (n:Entity {uid: $uid}) REMOVE n.status", uid=task)
+        ).consume()
+    await env.services.user.invalidate_context(UIDS["main"], immediate=True)
+
+    assert "Only an open task can be your focus." in await _section(env.main, TASK, task)
+    assert await _read(env) == _both(None, None)
+    assert (await _press(env.main, TASK, task)).status_code == 422
+    cleared = await _press(env.main, TASK, task, clear=True)
+    assert cleared.status_code == 200, cleared.text[:300]
+    assert cleared.json()["status"] is None
+    assert await _edges(env) == []
+
+
+async def test_a_read_that_fails_is_not_answered_as_not_found(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A database failure is not an access decision: the section answers its status."""
+    task = await create(env.main, "tasks", "focus task behind a failing read")
+    path = f"/tasks/{task}/focus"
+
+    async def fails(*_args: object, **_kwargs: object) -> Result[None]:
+        return Result.fail(Errors.database("read", "the graph did not answer"))
+
+    with monkeypatch.context() as patched:
+        patched.setattr(env.services.user, "get_focus_state", fails)
+        assert (await env.main.get(path, headers=HTMX)).status_code == 503
+    with monkeypatch.context() as patched:
+        patched.setattr(env.services.tasks, "verify_ownership", fails)
+        assert (await env.main.get(path, headers=HTMX)).status_code == 503
+    assert (await env.main.get(path, headers=HTMX)).status_code == 200
+    assert (await env.clients["other"].get(path, headers=HTMX)).status_code == 404
 
 
 async def test_the_header_shows_the_new_focus_on_its_next_load(env: Env) -> None:

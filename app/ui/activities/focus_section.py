@@ -78,7 +78,8 @@ def FocusSection(entity_type: EntityType, uid: str, status: EntityStatus) -> FT 
 def FocusSectionContent(entity_type: EntityType, state: FocusState) -> FT | str:
     """What the region shows for one thing: the state the graph holds, and its control."""
     words = _WORDS[entity_type]
-    if EntityStatus(state["status"]).is_terminal():
+    status = state["status"]
+    if status is not None and EntityStatus(status).is_terminal():
         return ""
     if not state["eligible"]:
         return P(words.not_eligible, cls="text-sm text-muted-foreground py-3")

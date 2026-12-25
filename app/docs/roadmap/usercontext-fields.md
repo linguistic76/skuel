@@ -3923,7 +3923,10 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
   finished thing: no region. A press swaps the inside of the region alone, so nothing typed
   elsewhere on the page is lost, and the answer is what the graph holds: a stale tab's button,
   pressed after the focus was set in another tab, shows this task as the focus, and the other
-  tab's section names it on its next load. Measured in a
+  tab's section names it on its next load. A node that holds no status (a vault file whose
+  `status:` line was emptied) is not open: its section says so, where the first build answered
+  500 (the review's find). A read that fails answers its own status (503 for the graph), never
+  "not found" (the review's find). Measured in a
   headless browser at 375px and 1440px over the pages a throwaway test-container session
   served, light, and dark at 375px for four states (32 shots, handed to Mike with the pull
   request): no page overflows sideways; each button is 44px high at 375px and 40px at 1440px;
@@ -3940,22 +3943,24 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
   unknown). User 0 holds 1 open task and 2 active goals; users 1 and 2 hold none. Both fields
   are `None` for all three at both depths, on `main` and on the branch: nothing a live user
   sees moves until a button is pressed.
-- **Tests.** `tests/integration/routes/test_task_and_goal_focus_doors.py` (31),
+- **Tests.** `tests/integration/routes/test_task_and_goal_focus_doors.py` (33),
   `tests/integration/test_focus_edge_has_one_writer.py` (11),
   `tests/integration/test_focus_follows_a_vault_line.py` (1) and
   `tests/unit/test_task_and_goal_focus.py` (46). On old source every one of the four files
-  fails at import (no `FOCUSES_ON`, no `FOCUS_KINDS`). Sixty-two
+  fails at import (no `FOCUSES_ON`, no `FOCUS_KINDS`). Sixty-five
   mutations, one for each line of the rule (the lock, the delete of the older edge, each label
   match, the owner match, the status lists, the read's key at each depth, the populator's two
   membership tests, the clear's uid and label match, the cache drop, each door's method and
-  token, the two refusals, the rationale, the section's states): 56 failed a test on the first
-  run. Three survived for a seed the tests lacked, were given it, and fail one now: any client
+  token, the two refusals, the rationale, the section's states, the two fixes the review asked
+  for): 59 failed a test on the first run. Three survived for a seed the tests lacked, were given it, and fail one now: any client
   error answered as nothing owned (the seed above), the clear matching no label (a goal's
   clear handed the focus task's uid), and the page's read naming a focus of the other kind (a
-  goal focus alone, read from a task's page). Three survive and are equivalent: each door and
-  the fragment without the route's own owner check, because the statement matches the owner
-  itself; the statement-level test holds that match, and the route's check keeps the doors on
-  the one ownership path every other door takes.
+  goal focus alone, read from a task's page). One more survived until the review's fix gave the
+  fragment a second answer to tell apart (its owner check gone: a failed owner read must answer
+  its own status). Two survive and are equivalent: each of the two doors without the route's
+  own owner check, because the statement matches the owner itself; the statement-level test
+  holds that match, and the route's check keeps the doors on the one ownership path every
+  other door takes.
 - **Found and not fixed.**
   1. *The life path's designation can leave two `ULTIMATE_PATH` edges*
      (`LifePathBackend`, the statement that merges the edge): it reads the older edge with no
@@ -3991,6 +3996,15 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
   8. *`RELATIONSHIPS_ARCHITECTURE.md` counted the enum's members by hand* (59 of 166 with a
      trait, 107 without, where `main` held 60 and 106); corrected here to the generated
      contract's figures, and still a hand count.
+  9. *A build already running when a write drops the cache is cached after it* (the review's
+     find; read, not run). Readers that miss together share one rich build; a drop removes the
+     cached context and not the build in flight, so a build that read the graph before the
+     write is cached when it settles and served for up to five minutes. It is every write's,
+     not the focus's: the header "shows the new focus on its next load" outside that window.
+  10. *Deleting a goal drops no cached context* (the review's find; read, not run): the goal's
+     delete door reaches the shared `delete_for_user`, which publishes nothing, where a task's
+     publishes `TaskDeleted`. A cached context lists the deleted goal among the active goals,
+     and so as the primary goal if it was one, for up to five minutes.
 
 **Lesson:** a check before the write moves a race out of a test's reach, not out of the code.
 Through the doors the task's delete never landed under a waiting move in 60 rounds, twice,

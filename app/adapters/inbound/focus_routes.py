@@ -18,10 +18,14 @@ from fasthtml.common import FT, FtResponse
 from starlette.responses import Response
 
 from adapters.inbound.auth import require_authenticated_user
-from adapters.inbound.boundary import boundary_handler
+from adapters.inbound.boundary import boundary_handler, status_for_error
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
-from adapters.inbound.route_factories import verify_entity_ownership
+from adapters.inbound.route_factories import (
+    is_not_found,
+    require_owned_entity,
+    verify_entity_ownership,
+)
 from core.models.enums.entity_enums import EntityType
 from core.ports.query_types import FocusState
 from core.utils.result_simplified import Result
@@ -75,14 +79,18 @@ def _register(
         """HTMX fragment: where this task or goal stands with the caller's focus.
 
         Writes nothing. A uid that is not the caller's own task or goal is 404,
-        identical to a missing one, and HTMX leaves the page as it is.
+        identical to a missing one, and HTMX leaves the page as it is. A read that
+        failed answers its own status, never "not found".
         """
         user_uid = require_authenticated_user(request)
-        if await verify_entity_ownership(owner, uid, user_uid, domain):
-            return Response("Not found", status_code=404)
+        _, refusal = await require_owned_entity(owner, uid, user_uid, "Focus")
+        if refusal:
+            return refusal
         state = await user_service.get_focus_state(user_uid, entity_type, uid)
         if state.is_error:
-            return Response("Not found", status_code=404)
+            error = state.expect_error()
+            words = "not found" if is_not_found(error) else "unavailable"
+            return Response(f"Focus {words}", status_code=status_for_error(error))
         return FocusSectionContent(entity_type, state.value)
 
     @rt(f"/api/{domain}/{{uid}}/focus", methods=["POST"])

@@ -1269,13 +1269,14 @@ class UserBackend(Neo4jSessionRunner):
         )
         if record is None:
             return Result.ok(None)
+        status = record["status"]
         focus_uid = record["focus_uid"]
         is_focus = focus_uid == entity_uid
         elsewhere = focus_uid is not None and not is_focus
         return Result.ok(
             FocusState(
                 uid=entity_uid,
-                status=str(record["status"]),
+                status=None if status is None else str(status),
                 eligible=bool(record["eligible"]),
                 is_focus=is_focus,
                 other_uid=str(focus_uid) if elsewhere else None,

@@ -636,14 +636,16 @@ class FocusState(TypedDict):
     The read behind the focus section of a task's and a goal's page, and the body
     the focus doors answer (``POST /api/tasks/{uid}/focus`` and its siblings).
 
-    ``eligible``: the thing's status is one a focus may hold (an open task, an
-    active goal). ``is_focus``: it is eligible and the user's focus of its kind.
+    ``status``: the stored status, ``None`` when the node holds none (a vault file
+    whose ``status:`` line is empty). ``eligible``: the status is one a focus may
+    hold (an open task, an active goal). ``is_focus``: it is eligible and the
+    user's focus of its kind.
     ``other_uid`` / ``other_title``: the user's focus of that kind when it is a
     different, eligible thing; both ``None`` otherwise.
     """
 
     uid: str
-    status: str
+    status: str | None
     eligible: bool
     is_focus: bool
     other_uid: str | None

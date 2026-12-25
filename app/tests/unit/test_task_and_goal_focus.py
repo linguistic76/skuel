@@ -341,6 +341,11 @@ def test_a_thing_that_is_not_open_says_why_and_offers_no_button() -> None:
     assert "Only an open task can be your focus." in task
     assert "Only an active goal can be your primary goal." in goal
     assert "<button" not in task + goal
+    # A node that holds no status is not open either.
+    assert (
+        to_xml(FocusSectionContent(TASK, _state(status=None, eligible=False, is_focus=False)))
+        == task
+    )
 
 
 # ---------------------------------------------------------------------------
