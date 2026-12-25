@@ -202,9 +202,10 @@ is the answer). That store is one for every tab and every account on the origin.
 the ten newest copies (one an address) and knows of no session.
 
 `static/js/skuel.js` removes the copies where a session may change hands (a document that
-holds a sign-in form is shown, that form is sent, a link to `/logout` is followed), reloads a
-page the browser's back/forward cache restores after such a moment, and sets
-`hx-history="false"` on a tab left open through one, which htmx reads as "save no copy of this
+holds a sign-in form is shown, that form is sent and its answer loads, a link to `/logout` is
+followed), reloads a page the browser's back/forward cache restores after such a moment, and
+sets `hx-history="false"` on a page that is no longer of the live session (a tab left open
+through one, a restored page about to reload), which htmx reads as "save no copy of this
 page". A new push or replace needs nothing for this. Do not turn the copies off
 (`historyCacheSize: 0`, `hx-history="false"` on a page): Back in a filtered list then asks the
 server twice and shows nothing new with no network. **See:**

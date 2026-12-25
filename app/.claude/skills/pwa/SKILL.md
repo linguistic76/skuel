@@ -82,13 +82,18 @@ and account; htmx keeps the ten newest and knows of no session), and the browser
 cache. `static/js/skuel.js` makes both follow the account (ADR-050, second amendment of
 2026-12-25), at the same doors, read from the page:
 
-- a document that holds a form posting to `/login/submit` or `/register/submit` is shown, or
-  that form is sent, or a link to `/logout` is followed: the snapshots are removed and a new
-  random mark is written to `localStorage['skuel-session-mark']`;
+- a document that holds a form posting to `/login/submit` or `/register/submit` is shown, that
+  form is sent, the document that answers it loads (a note in the tab's `sessionStorage`), or
+  a link to `/logout` is followed: the snapshots are removed and a new random mark is written
+  to `localStorage['skuel-session-mark']`. A page that loads where no mark is kept writes the
+  first one;
 - a page restored from the back/forward cache (`pageshow`, `persisted`) under another mark than
-  the one it loaded with is hidden and reloaded; under the same mark it is shown as it is;
-- a tab that sees the mark change (`storage` event) sets `hx-history="false"` on its document,
-  so it writes no more snapshots. It is not reloaded: typed text would be lost.
+  the one it loaded with, or under none, is hidden and reloaded; under the same mark it is
+  shown as it is;
+- a page whose mark is no longer the mark sets `hx-history="false"` on its document, so it
+  writes no more snapshots: a tab that sees the mark change (`storage` event; it is not
+  reloaded, typed text would be lost), a restored page on its way to its reload, and the page
+  a sign-out is followed from.
 
 Back and Forward inside a session make no request, online or offline, as before.
 
@@ -103,7 +108,7 @@ or `Clear-Site-Data: "cache"` to keep a page out of the back/forward cache: both
 and neither does it (the ADR amendment has them).
 
 What it does not reach (a session ended only on the server; a sign-out followed offline; a tab
-left open; one frame in Chrome): [PWA Architecture § The page's own memory follows the
+left open; a page in flight across a sign-in posted over a live session; one frame in Chrome): [PWA Architecture § The page's own memory follows the
 account](/docs/architecture/PWA_ARCHITECTURE.md#the-pages-own-memory-follows-the-account).
 
 A non-ok answer (404, 401, 403, 405) is passed through as it is and never cached. Every answer

@@ -434,8 +434,9 @@ cache follows the account, `/docs/decisions/ADR-050-pwa-mobile-strategy.md` (ame
 **So does the page's own memory.** htmx keeps copies of pages in `localStorage` for Back and
 Forward, and the browser keeps whole pages in its back/forward cache; neither knows a session
 has ended. `static/js/skuel.js` removes htmx's copies and writes a new random mark when a
-document that holds a sign-in form is shown, when that form is sent and when a link to
-`/logout` is followed, and reloads a page the back/forward cache restores under another mark,
+document that holds a sign-in form is shown, when that form is sent, when the document that
+answers it loads and when a link to `/logout` is followed, and reloads a page the back/forward
+cache restores under another mark,
 so the server answers for the session that is live now. Three forms post to a sign-in route
 (the sign-in page, the registration page, the landing), and each of their pages sends a
 signed-in reader on: a page that shows a sign-in form to a signed-in reader would drop a live

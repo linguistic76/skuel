@@ -4382,7 +4382,9 @@ worker precaches it.
   theme, a collapsed sidebar per sidebar, the calendar's hidden types, the Askesis mode and
   model and a chat shell's remembered choice. Only the snapshots hold an account's content;
   the others are preferences and are left as they are. Nothing is written to
-  `sessionStorage` or IndexedDB, and Alpine's `$persist` is not used. Ways a page is shown again without
+  `sessionStorage` or IndexedDB, and Alpine's `$persist` is not used. (This change adds two
+  entries, neither holding anything of an account: the mark in `localStorage`, and a
+  one-character note in the tab's `sessionStorage` between a sign-in sent and its answer.) Ways a page is shown again without
   the server: the back/forward cache (whole pages, Back and Forward); htmx's snapshots (a
   `popstate` inside pushed history); and the browser's HTTP cache, which with the
   back/forward cache off answered Back with a stored page only for the same cookie (signed
@@ -4397,11 +4399,15 @@ worker precaches it.
   (measured on a two-route app); none does today (read by grep, not pinned). Pinned for the
   landing, both ways (`tests/unit/adapters/test_root_landing.py`).
 - **The mechanism.** `skuel.js` keeps a random mark in `localStorage` and passes a door when a
-  document that holds a sign-in form is shown, when that form is sent and when a link to the
-  sign-out is followed: at a door it removes htmx's key and writes a new mark. A page the
+  document that holds a sign-in form is shown, when that form is sent, when the document
+  that answers it loads (a note in the tab's `sessionStorage`) and when a link to the
+  sign-out is followed: at a door it removes htmx's key and writes a new mark, the old one
+  removed first. A page that loads where no mark is kept writes the first. A page the
   back/forward cache restores compares the mark with the one it loaded with and, when they
-  differ, hides itself and reloads. A tab that sees the mark change (`storage` event) sets
-  `hx-history="false"` on its document. The mark is 128 bits from `crypto.getRandomValues`.
+  differ or none is kept, hides itself and reloads. A page whose mark is no longer the mark
+  sets `hx-history="false"` on its document: a tab that sees the mark change (`storage`
+  event), a restored page on its way to its reload, the page a sign-out is followed from.
+  The mark is 128 bits from `crypto.getRandomValues`.
   The doors are read from the page (a form's `action`, a link's `href`), so the script names
   three paths, the worker's three, held to the routes by the worker test's derivation, moved
   to `tests/helpers/session_doors.py` so both tests read one. What the documentation says of
@@ -4417,9 +4423,11 @@ worker precaches it.
   *`Clear-Site-Data: "cache"` on the sign-out's answer* (the header confirmed sent): both
   engines still restored A's page. *Asking the server at each restore*: a request at every
   Back, and "someone is signed in" leaves A's page on B's screen.
-- **Each rule and what holds it.** The walk is 21 cases an engine, each printed PASS or FAIL.
-  On `main`'s script the 8 ordinary cases and rule 5's two pass and the other 11 fail, in
-  both engines; on this change 21 of 21 pass in each (13 minutes for the two engines).
+- **Each rule and what holds it.** The walk is 23 cases an engine, each printed PASS or FAIL.
+  On `main`'s script the 8 ordinary cases and rule 5's two pass and the other 13 fail, in
+  both engines (the two cases added in the review among them; of those, one fails on the
+  first head pushed and the other passes there, as below); on this change 23 of 23 pass in
+  each (14 minutes for the two engines).
   1. *After a sign-out the key holds nothing of the session, and no navigation shows a
      snapshot*: vitest (the key removed at each door, whatever the page does with the event);
      walked: the key absent after the sign-out; Back three times shows the sign-in page
@@ -4430,7 +4438,10 @@ worker precaches it.
      showed A's list on `main` and now asks the server (`HX-History-Restore-Request`) and
      shows B's; a sign-in page left open signs B in over A's live session; A's session is
      revoked on the server, the next page lands on the sign-in page, B signs in; a tab A left
-     open is used after B signed in and writes no snapshot.
+     open is used after B signed in and writes no snapshot; with the sign-in's answer held
+     five seconds, a page A's tab loads meanwhile stops writing snapshots once B is signed
+     in, and its Back does not show A's page; B goes Back four entries at once, into A's
+     document at the entry before its push, and no snapshot of A is written.
   3. *Back and Forward inside a session are as they were*: walked, and able to fail: in a
      filtered list Back and Forward each show the list the learner left with 0 requests;
      between two pages each is a restore from the back/forward cache (`persisted` true) with
@@ -4439,9 +4450,10 @@ worker precaches it.
      registration and a reload are the other ordinary cases. Timed back to back on the prototype:
      37, 33 and 14 ms with the change against 42, 34 and 12 ms without.
   4. *A page restored after its session ended is reloaded; one restored while its session
-     is live is not*: vitest (reload and hide when the mark differs, neither when it is the
-     same, neither on a `pageshow` that restores nothing, reload on every restore where
-     `localStorage` is refused); walked: Forward in one tab after a sign-out in another shows
+     is live is not*: vitest (reload, hide and no more snapshots when the mark differs or is
+     gone, none of the three when it is the same, none on a `pageshow` that restores nothing,
+     reload on every restore where `localStorage` is refused or reads and does not write);
+     walked: Forward in one tab after a sign-out in another shows
      the sign-in page; the sign-out followed with no network, then Back three times, shows
      the offline page each time; `localStorage` refused (a Firefox preference; in Chrome the
      page's `localStorage` made to throw by a script run before each document): each restore
@@ -4450,16 +4462,17 @@ worker precaches it.
      preference keys through each door); walked (the four keys as they were; the static
      cache holding at least what it held); #1923's walk run on this tree, unchanged: 16 PASS
      (its sixth rule read `skuel-v48-static` and `skuel-v48-runtime` as the caches left).
-- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 13 of the 20 vitest
+- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 19 of the 26 vitest
   cases fail and the 7 that pass are the controls (nothing but a door is a door, nor the same
   path on another origin; a live session's page is not reloaded; a `pageshow` that restores
   nothing is left alone; the sign-in page a session was begun from is not reloaded; another
-  key's `storage` event changes nothing; no error where storage is refused). 36 mutations of
+  key's `storage` event changes nothing; no error where storage is refused). 54 mutations of
   the new lines: the first run of 33 killed 31, and the two survivors each named a case that
   could not fail (the refused-storage case read no error from jsdom; no case ran the script
   in a document already loaded); a third survivor, later, named a line that did nothing (a
-  null check before `new URL`, removed). 36 of 36 are killed now, which is also each control
-  failing once. Of the Python pins' 16 tests, 2 fail on `main`'s script (the door list, the
+  null check before `new URL`, removed); a fourth, in the review's fix, named a case not
+  written (a sign-in's answer is taken once, also where no mark was kept). 54 of 54 are
+  killed now, which is also each control failing once. Of the Python pins' 16 tests, 2 fail on `main`'s script (the door list, the
   htmx key); each comparison is run against samples that must fail (a door added on the
   server, a door dropped from the script, a sign-in page that does not redirect, one on no
   layout, a sign-in path that is no form's action, htmx keeping its snapshots in
@@ -4476,7 +4489,24 @@ worker precaches it.
   `persisted`), the two-tab case and the offline case each printed FAIL, in both engines.
   The first whole run on this change ended in a shell syntax error after both engines had
   printed 21 PASS, because the script was edited while it ran; it was run again whole on the
-  final tree (21 PASS in each engine, exit 0).
+  first head pushed (21 PASS in each engine, exit 0) and whole on the final tree (23 PASS in
+  each, exit 0), with #1923's walk after it (16 PASS).
+- **Found by the review, and fixed in this change.** Three findings on the first head pushed
+  (`d9d6a7154`), each a way an earlier account's page could outlast the door. *A page loaded
+  while a sign-in is unanswered.* The door was passed when the form was sent, before the
+  server changed the session; a page another tab loaded as the earlier account before the
+  answer took the new mark and was kept as the new session's. Walked with the sign-in's
+  answer held five seconds: on that head, in both engines, A's tab went on writing snapshots
+  and its Back showed A's page from the back/forward cache while B was signed in. The
+  document that answers a sign-in now passes the door again. *A stale restored page could
+  write a snapshot before its reload*, and so could the page a sign-out is followed from, on
+  its way out: read in htmx (a `popstate` into a pushed entry saves the outgoing page
+  first), not reproduced in either engine (the walk's case, Back four entries at once into
+  such an entry, passes on that head too: the reload won each time); both pages now set
+  `hx-history="false"` first, two lines, held by vitest. *A store that reads and does not
+  write* (a full quota) kept the old mark through every door, so Back after a sign-out
+  passed the comparison: the old mark is removed before the new one is written, and a page
+  that finds no mark reloads. 7 of the 26 vitest cases fail on that head.
 - **Browsers.** Run: headless Chrome 159.0.8154.112 and headless Firefox 162.0.2 on Linux, on
   `http://localhost`. Not run: Safari (WebKit) on any device, any mobile browser, https, a
   hardware Back gesture, an installed PWA window, "reopen closed tab" and a session restored
@@ -4499,8 +4529,9 @@ worker precaches it.
 - **What it costs the signed-in account.** Online, nothing measured: Back and Forward make
   the requests they made (none) in the time they took. A sign-in page shown removes the
   snapshots, so after a sign-out and a sign-in the first Back into a pushed address asks the
-  server. Where `localStorage` is refused every restore from the back/forward cache is a
-  reload. A learner who signs in again in one tab while another tab is open: the open tab
+  server. Where `localStorage` is refused, or reads and does not write, every restore from
+  the back/forward cache is a reload. The first page loaded after this script arrives
+  removes the snapshots once, there being no mark yet. A learner who signs in again in one tab while another tab is open: the open tab
   stops writing snapshots until it is next loaded, and its Back inside a filtered list asks
   the server.
 - **Found and not fixed.**
@@ -4531,6 +4562,12 @@ worker precaches it.
   8. *The `Vary: Cookie` that keeps the HTTP cache to one account* is Starlette's, added only
      when the session is read through `request.session`. No handler takes FastHTML's
      `session` parameter today; nothing fails if one starts to.
+  9. *A page still on its way when a sign-in over a live session is answered.* A page another
+     tab asked for as the earlier account, and which is parsed only after the sign-in's
+     answer has loaded, loads under the new mark and is taken for the new session's. It needs
+     a sign-in page left open, a second tab, and a navigation in flight across the sign-in's
+     whole round trip. Not driven. Closing it needs the server to say which session a page
+     was rendered for, which is a change to what the server sends.
 
 **Lesson:** a check that says "no error" has to read where the errors go. jsdom hands a
 listener's exception to its console and `dispatchEvent` returns normally, so a case that

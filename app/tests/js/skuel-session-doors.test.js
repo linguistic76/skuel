@@ -6,7 +6,7 @@
  * browser keeps whole pages in its back/forward cache; neither knows a session
  * has ended. skuel.js removes the snapshots and writes a new session mark at a
  * session door, reloads a page the back/forward cache restores under another
- * mark, and stops a page left open in another tab from writing snapshots.
+ * mark, and stops a page whose mark is no longer the mark from writing snapshots.
  *
  * Each test builds its own jsdom window and evaluates the real file in it, so
  * one page's listeners and mark never reach the next test. jsdom cannot
@@ -28,6 +28,7 @@ const source = readFileSync(
 
 const SNAPSHOTS = 'htmx-history-cache';
 const MARK = 'skuel-session-mark';
+const SIGN_IN_SENT = 'skuel-sign-in-sent';
 const PREFERENCES = {
   'skuel-theme': 'dark',
   'activity-sidebar-collapsed': 'true',
@@ -51,10 +52,18 @@ const NOT_DOORS =
   '<a id="no-address-link" href="https://[">Broken</a>';
 
 /**
- * One page: the body, what localStorage held before it loaded, whether storage is
- * refused, and whether the script runs only once the document has loaded.
+ * One page: the body, what localStorage held before it loaded, whether a sign-in
+ * was sent from its tab, whether storage is refused or reads and does not write,
+ * and whether the script runs only once the document has loaded.
  */
-function page({ body = '', stored = {}, refused = false, loaded = false } = {}) {
+function page({
+  body = '',
+  stored = {},
+  signInSent = false,
+  refused = false,
+  unwritable = false,
+  loaded = false,
+} = {}) {
   const reloads = [];
   const errors = [];
   const virtualConsole = new VirtualConsole();
@@ -67,13 +76,22 @@ function page({ body = '', stored = {}, refused = false, loaded = false } = {}) 
     virtualConsole,
   });
   const storage = window.localStorage;
+  const tab = window.sessionStorage;
   for (const [key, value] of Object.entries(stored)) storage.setItem(key, value);
+  if (signInSent) tab.setItem(SIGN_IN_SENT, '1');
   if (refused) {
-    Object.defineProperty(window, 'localStorage', {
-      get() {
-        throw new window.DOMException('The operation is insecure.', 'SecurityError');
-      },
-    });
+    for (const store of ['localStorage', 'sessionStorage']) {
+      Object.defineProperty(window, store, {
+        get() {
+          throw new window.DOMException('The operation is insecure.', 'SecurityError');
+        },
+      });
+    }
+  }
+  if (unwritable) {
+    window.Storage.prototype.setItem = () => {
+      throw new window.DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    };
   }
   window.Alpine = { data() {}, store() {} };
   if (loaded) {
@@ -87,6 +105,7 @@ function page({ body = '', stored = {}, refused = false, loaded = false } = {}) 
   return {
     window,
     storage,
+    tab,
     reloads,
     errors,
     root: window.document.documentElement,
@@ -145,6 +164,36 @@ describe('a session door removes the snapshots and writes a new mark', () => {
     expect(storage.getItem(MARK)).not.toBe(shown);
   });
 
+  it('when the document that answers a sign-in sent from this tab loads', () => {
+    const during = { [SNAPSHOTS]: 'written while the sign-in was unanswered', [MARK]: 'mark-at-send' };
+    const { send, tab } = page({ body: SIGN_IN_FORM });
+    expect(tab.getItem(SIGN_IN_SENT)).toBeNull();
+    send('door');
+    expect(tab.getItem(SIGN_IN_SENT)).not.toBeNull();
+
+    const landing = page({ stored: { ...during, ...PREFERENCES }, signInSent: true });
+
+    expect(landing.storage.getItem(SNAPSHOTS)).toBeNull();
+    expect(landing.storage.getItem(MARK)).not.toBe('mark-at-send');
+    expect(landing.tab.getItem(SIGN_IN_SENT)).toBeNull();
+    expect(preferences(landing.storage)).toEqual(PREFERENCES);
+    landing.restore();
+    expect(landing.reloads).toHaveLength(0);
+  });
+
+  it('and that answer is taken once, also where no mark was kept', () => {
+    expect(page({ signInSent: true }).tab.getItem(SIGN_IN_SENT)).toBeNull();
+  });
+
+  it('when a page loads where no mark is kept yet', () => {
+    const { storage, restore, reloads } = page({ stored: { [SNAPSHOTS]: 'from before any mark' } });
+
+    expect(storage.getItem(SNAPSHOTS)).toBeNull();
+    expect(storage.getItem(MARK)).toMatch(/^[0-9a-f]{32}$/);
+    restore();
+    expect(reloads).toHaveLength(0);
+  });
+
   it('when a link to the sign-out is followed, from anything inside the link', () => {
     const { storage, click } = page({ body: NAVBAR, stored: A_SESSION });
 
@@ -155,14 +204,25 @@ describe('a session door removes the snapshots and writes a new mark', () => {
     expect(preferences(storage)).toEqual(PREFERENCES);
   });
 
+  it('and the page a sign-out is followed from writes no snapshot on its way out', () => {
+    const { click, root } = page({ body: NAVBAR, stored: A_SESSION });
+    expect(root.getAttribute('hx-history')).toBeNull();
+
+    click('icon');
+
+    expect(root.getAttribute('hx-history')).toBe('false');
+  });
+
   it('and nothing else does: a page with no sign-in form, another form sent, another link', () => {
-    const { storage, send, click } = page({ body: OTHER_FORM + NAVBAR, stored: A_SESSION });
+    const { window, storage, send, click } = page({ body: OTHER_FORM + NAVBAR, stored: A_SESSION });
 
     send('other');
     click('elsewhere');
 
     expect(storage.getItem(SNAPSHOTS)).toBe(A_SESSION[SNAPSHOTS]);
     expect(storage.getItem(MARK)).toBe('mark-of-a');
+    expect(window.sessionStorage.getItem(SIGN_IN_SENT)).toBeNull();
+    expect(window.document.documentElement.getAttribute('hx-history')).toBeNull();
   });
 
   it('nor does the same path on another origin, a longer path, or no address at all', () => {
@@ -216,13 +276,23 @@ describe('a session door removes the snapshots and writes a new mark', () => {
 });
 
 describe('a page the back/forward cache restores', () => {
-  it('reloads, hidden, when the mark is not the one it loaded with', () => {
+  it('reloads, hidden and writing no snapshot, when the mark is not the one it loaded with', () => {
     const { storage, restore, reloads, root } = page({ stored: A_SESSION });
     storage.setItem(MARK, 'mark-of-the-next-session');
 
     restore();
 
     expect(root.hidden).toBe(true);
+    expect(root.getAttribute('hx-history')).toBe('false');
+    expect(reloads).toHaveLength(1);
+  });
+
+  it('reloads when the mark it loaded with is gone', () => {
+    const { storage, restore, reloads } = page({ stored: A_SESSION });
+    storage.removeItem(MARK);
+
+    restore();
+
     expect(reloads).toHaveLength(1);
   });
 
@@ -232,6 +302,7 @@ describe('a page the back/forward cache restores', () => {
     restore();
 
     expect(root.hidden).toBe(false);
+    expect(root.getAttribute('hx-history')).toBeNull();
     expect(reloads).toHaveLength(0);
   });
 
@@ -243,17 +314,6 @@ describe('a page the back/forward cache restores', () => {
 
     expect(root.hidden).toBe(false);
     expect(reloads).toHaveLength(0);
-  });
-
-  it('that loaded before any mark was written is of the live session until a door is passed', () => {
-    const { storage, restore, reloads } = page();
-
-    restore();
-    expect(reloads).toHaveLength(0);
-
-    storage.setItem(MARK, 'the-first-mark');
-    restore();
-    expect(reloads).toHaveLength(1);
   });
 
   it('reloads after its own sign-out link was followed', () => {
@@ -295,6 +355,36 @@ describe('a page left open in another tab', () => {
     otherTabWrote('skuel-theme', 'light');
 
     expect(root.getAttribute('hx-history')).toBeNull();
+  });
+});
+
+describe('a browser whose localStorage reads and does not write', () => {
+  it('is left with no mark at a door, and the page reloads when it is restored', () => {
+    const { storage, click, restore, reloads, errors } = page({
+      body: NAVBAR,
+      stored: A_SESSION,
+      unwritable: true,
+    });
+
+    restore();
+    expect(reloads).toHaveLength(0);
+
+    click('icon');
+    expect(storage.getItem(MARK)).toBeNull();
+    expect(storage.getItem(SNAPSHOTS)).toBeNull();
+    restore();
+    expect(reloads).toHaveLength(1);
+    expect(errors).toEqual([]);
+  });
+
+  it('reloads every page the back/forward cache restores when no mark was ever kept', () => {
+    const { send, restore, reloads, errors } = page({ body: SIGN_IN_FORM, unwritable: true });
+
+    send('door');
+    restore();
+
+    expect(reloads).toHaveLength(1);
+    expect(errors).toEqual([]);
   });
 });
 
