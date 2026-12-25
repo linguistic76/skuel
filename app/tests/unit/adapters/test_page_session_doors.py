@@ -3,7 +3,7 @@
 ``static/js/skuel.js`` removes htmx's history snapshots and writes a new session mark
 when a session may have changed hands: when a document that holds a sign-in form is
 shown, when that form is sent, and when a link to the sign-out is followed. It knows a
-sign-in form and a sign-out link by the path each leads to. Four things outside the
+sign-in form and a sign-out link by the path each leads to. Five things outside the
 script decide whether that is enough, and each is read from source here:
 
 1. the paths are the routes where a session begins or ends (the derivation the service
@@ -13,7 +13,11 @@ script decide whether that is enough, and each is read from source here:
 3. every page that shows a sign-in form sends a signed-in reader on, so a door at
    "shown" is never passed inside a live session, and is built on a layout that loads
    the script;
-4. htmx still keeps its snapshots where the script removes them.
+4. htmx still keeps its snapshots where the script removes them;
+5. the pages the script leaves as they are when the back/forward cache restores them
+   hold nothing of a session: a page with a sign-in form by 3, and each password page
+   the script names because its handlers answer only with a page ``AuthComponents``
+   builds, or a redirect, and that module does not read who is signed in.
 
 Each check is run once against a sample that must fail.
 
@@ -285,6 +289,85 @@ def test_htmx_keeps_its_snapshots_where_the_script_removes_them() -> None:
 
 
 # ---------------------------------------------------------------------------
+# 5. The password pages are of no session
+# ---------------------------------------------------------------------------
+
+_NO_SESSION_RE = re.compile(r"^[ \t]*const NO_SESSION_PATHS = \[(?P<body>[^\]]*)\];$", re.MULTILINE)
+_STRING_RE = re.compile(r"""(['"])(?P<value>[^'"]+)\1""")
+NO_SESSION_BUILDERS = "AuthComponents"
+NO_SESSION_BUILDERS_FILE = "ui/auth/components.py"
+READS_WHO_IS_SIGNED_IN = "auth_context"
+
+
+def no_session_paths(script: str) -> set[str]:
+    declared = _NO_SESSION_RE.search(script)
+    if declared is None:
+        return set()
+    return {match["value"] for match in _STRING_RE.finditer(declared["body"])}
+
+
+def _is_of_no_session(value: ast.AST | None) -> bool:
+    """``AuthComponents.<builder>(...)``, or a redirect."""
+    if called_name(value) == "RedirectResponse":
+        return True
+    return (
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and isinstance(value.func.value, ast.Name)
+        and value.func.value.id == NO_SESSION_BUILDERS
+    )
+
+
+def no_session_page_problems(
+    script: str, routes: list[tuple[str, str]], builders: str
+) -> list[str]:
+    paths = no_session_paths(script)
+    if not paths:
+        return [f"{SCRIPT} declares no NO_SESSION_PATHS"]
+
+    problems: list[str] = []
+    answered: set[str] = set()
+    for where, text in routes:
+        if not any(path in text for path in paths):
+            continue
+        for function in _functions(text):
+            for path in {path for path, _methods in routes_of(function)} & paths:
+                answered.add(path)
+                problems.extend(
+                    f"{where}: {function.name} ({path}) returns something that is neither a "
+                    f"page {NO_SESSION_BUILDERS} builds nor a redirect (line {node.lineno}): "
+                    f"{SCRIPT} leaves that page as it is when the back/forward cache restores "
+                    f"it, so it must hold nothing of a session"
+                    for node in own_nodes(function)
+                    if isinstance(node, ast.Return) and not _is_of_no_session(node.value)
+                )
+    problems.extend(
+        f"{SCRIPT} names {path} as a page of no session and no route answers there"
+        for path in sorted(paths - answered)
+    )
+    if READS_WHO_IS_SIGNED_IN in builders:
+        problems.append(
+            f"{NO_SESSION_BUILDERS_FILE} reads who is signed in ({READS_WHO_IS_SIGNED_IN}): "
+            f"a page it builds may hold something of a session, and {SCRIPT} leaves the "
+            f"password pages as they are when the back/forward cache restores them"
+        )
+    return problems
+
+
+def test_the_password_pages_hold_nothing_of_a_session() -> None:
+    script = SKUEL_JS.read_text(encoding="utf-8")
+    # Floor: the forgotten-password page, the reset page and the reset's answer.
+    assert len(no_session_paths(script)) >= 3, no_session_paths(script)
+
+    problems = no_session_page_problems(
+        script,
+        _sources("adapters/inbound"),
+        (APP_ROOT / NO_SESSION_BUILDERS_FILE).read_text(encoding="utf-8"),
+    )
+    assert not problems, "\n".join(problems)
+
+
+# ---------------------------------------------------------------------------
 # Each check fails on a sample that must fail
 # ---------------------------------------------------------------------------
 
@@ -465,5 +548,86 @@ def test_a_page_problem_is_named(ui: str, routes: str, names: str) -> None:
 )
 def test_an_htmx_history_problem_is_named(script: str, htmx: str, names: str) -> None:
     problems = htmx_history_problems(script, htmx)
+
+    assert any(names in problem for problem in problems), problems
+
+
+_NO_SESSION_SCRIPT = "    const NO_SESSION_PATHS = ['/forgot-password', '/reset-password'];\n"
+_NO_SESSION_ROUTES = """
+def create_routes(rt):
+    @rt("/forgot-password", methods=["GET"])
+    def forgot_password_page(request):
+        return AuthComponents.render_forgot_password_form()
+
+    @rt("/forgot-password", methods=["POST"])
+    def forgot_password_submit(request):
+        if refused:
+            return AuthComponents.render_forgot_password_form(error_message="no")
+        return AuthComponents.render_password_reset_sent(email)
+
+    @rt("/reset-password")
+    def reset_password_page(request):
+        if is_authenticated(request):
+            return RedirectResponse("/today", status_code=303)
+        return AuthComponents.render_reset_password_page(token=token)
+"""
+_NO_SESSION_BUILDERS_SAMPLE = "def _auth_card(*children):\n    return Div(*children)\n"
+
+
+def test_the_password_page_samples_agree() -> None:
+    assert no_session_paths(_NO_SESSION_SCRIPT) == {"/forgot-password", "/reset-password"}
+    assert not no_session_page_problems(
+        _NO_SESSION_SCRIPT, [("sample.py", _NO_SESSION_ROUTES)], _NO_SESSION_BUILDERS_SAMPLE
+    )
+
+
+@pytest.mark.parametrize(
+    ("script", "routes", "builders", "names"),
+    [
+        pytest.param(
+            "    const SIGN_OUT_PATH = '/logout';\n",
+            _NO_SESSION_ROUTES,
+            _NO_SESSION_BUILDERS_SAMPLE,
+            "declares no NO_SESSION_PATHS",
+            id="the script names no password page",
+        ),
+        pytest.param(
+            _NO_SESSION_SCRIPT,
+            _NO_SESSION_ROUTES.replace(
+                "return AuthComponents.render_password_reset_sent(email)",
+                "return BasePage(render_sent(current_user), request=request)",
+            ),
+            _NO_SESSION_BUILDERS_SAMPLE,
+            "forgot_password_submit (/forgot-password)",
+            id="a password page answers with a page of the app",
+        ),
+        pytest.param(
+            _NO_SESSION_SCRIPT.replace("'/reset-password'", "'/reset-password', '/today'"),
+            _NO_SESSION_ROUTES,
+            _NO_SESSION_BUILDERS_SAMPLE,
+            "names /today as a page of no session and no route answers there",
+            id="the script names a page no password route answers",
+        ),
+        pytest.param(
+            _NO_SESSION_SCRIPT.replace("'/reset-password'", "'/reset-password', '/today'"),
+            _NO_SESSION_ROUTES
+            + '\n    @rt("/today")\n    def today(request):\n        return BasePage(today_view(request))\n',
+            _NO_SESSION_BUILDERS_SAMPLE,
+            "today (/today)",
+            id="the script names a signed-in page",
+        ),
+        pytest.param(
+            _NO_SESSION_SCRIPT,
+            _NO_SESSION_ROUTES,
+            "from core.utils.auth_context import current_auth_state\n",
+            "reads who is signed in",
+            id="the builders read who is signed in",
+        ),
+    ],
+)
+def test_a_password_page_problem_is_named(
+    script: str, routes: str, builders: str, names: str
+) -> None:
+    problems = no_session_page_problems(script, [("sample.py", routes)], builders)
 
     assert any(names in problem for problem in problems), problems

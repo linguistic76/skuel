@@ -4404,7 +4404,9 @@ worker precaches it.
   sign-out is followed: at a door it removes htmx's key and writes a new mark, the old one
   removed first. A page that loads where no mark is kept writes the first. A page the
   back/forward cache restores compares the mark with the one it loaded with and, when they
-  differ or none is kept, hides itself and reloads. A page whose mark is no longer the mark
+  differ or none is kept, hides itself and reloads; a restored page of no session (one that
+  holds a sign-in form, or a password page the script names) is left as the browser shows
+  it and passes no door. A page whose mark is no longer the mark
   sets `hx-history="false"` on its document: a tab that sees the mark change (`storage`
   event), a restored page on its way to its reload, the page a sign-out is followed from.
   The mark is 128 bits from `crypto.getRandomValues`.
@@ -4423,11 +4425,11 @@ worker precaches it.
   *`Clear-Site-Data: "cache"` on the sign-out's answer* (the header confirmed sent): both
   engines still restored A's page. *Asking the server at each restore*: a request at every
   Back, and "someone is signed in" leaves A's page on B's screen.
-- **Each rule and what holds it.** The walk is 23 cases an engine, each printed PASS or FAIL.
-  On `main`'s script the 8 ordinary cases and rule 5's two pass and the other 13 fail, in
-  both engines (the two cases added in the review among them; of those, one fails on the
-  first head pushed and the other passes there, as below); on this change 23 of 23 pass in
-  each (14 minutes for the two engines).
+- **Each rule and what holds it.** The walk is 34 cases an engine, each printed PASS or FAIL:
+  19 ordinary flows and 15 rule cases. On `main`'s script the 19 ordinary cases and rule 5's
+  two pass and the other 13 fail, in both engines (the two rule cases added in the review
+  among them; of those, one fails on the first head pushed and the other passes there, as
+  below); on this change 34 of 34 pass in each (about 20 minutes for the two engines).
   1. *After a sign-out the key holds nothing of the session, and no navigation shows a
      snapshot*: vitest (the key removed at each door, whatever the page does with the event);
      walked: the key absent after the sign-out; Back three times shows the sign-in page
@@ -4447,8 +4449,15 @@ worker precaches it.
      between two pages each is a restore from the back/forward cache (`persisted` true) with
      0 requests; offline the filtered list's Back and Forward work; two tabs of one account,
      a wrong password then the right one from the sign-in page and from the landing form, a
-     registration and a reload are the other ordinary cases. Timed back to back on the prototype:
-     37, 33 and 14 ms with the change against 42, 34 and 12 ms without.
+     registration and a reload are the other ordinary cases of the first eight. Timed back to
+     back on the prototype: 37, 33 and 14 ms with the change against 42, 34 and 12 ms without.
+     Eleven more were added in the review (below): Back to each page of no session after a
+     plain visit and after a refused attempt (the sign-in page, the registration page, the
+     landing, the forgotten-password page, the reset-password page) shows its form, on
+     screen; Back to the sign-in page a session was begun from shows what `main` shows (in
+     both engines the browser asked the server again and was sent on to the landing); and
+     after that Back and three times Forward, the snapshot and the mark are as they were and
+     Back and Forward in the filtered list ask the server nothing.
   4. *A page restored after its session ended is reloaded; one restored while its session
      is live is not*: vitest (reload, hide and no more snapshots when the mark differs or is
      gone, none of the three when it is the same, none on a `pageshow` that restores nothing,
@@ -4462,22 +4471,28 @@ worker precaches it.
      preference keys through each door); walked (the four keys as they were; the static
      cache holding at least what it held); #1923's walk run on this tree, unchanged: 16 PASS
      (its sixth rule read `skuel-v48-static` and `skuel-v48-runtime` as the caches left).
-- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 19 of the 27 vitest
-  cases fail and the 8 that pass are the controls (nothing but a door is a door, nor the same
+- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 22 of the 34 vitest
+  cases fail and the 12 that pass are the controls (nothing but a door is a door, nor the same
   path on another origin; a live session's page is not reloaded; a `pageshow` that restores
-  nothing is left alone; the sign-in page a session was begun from is not reloaded; another
-  key's `storage` event changes nothing; the mark's `storage` event removes no snapshot; no
-  error where storage is refused). 56 mutations of
+  nothing is left alone; the sign-in page a session was begun from is not reloaded; a
+  restored page with a sign-in form, and one at each of the three password addresses, is
+  left as it is; another key's `storage` event changes nothing; the mark's `storage` event
+  removes no snapshot; no error where storage is refused). 71 mutations of
   the new lines: the first run of 33 killed 31, and the two survivors each named a case that
   could not fail (the refused-storage case read no error from jsdom; no case ran the script
   in a document already loaded); a third survivor, later, named a line that did nothing (a
   null check before `new URL`, removed); a fourth, in the review's fix, named a case not
-  written (a sign-in's answer is taken once, also where no mark was kept). 56 of 56 are
-  killed now, which is also each control failing once. Of the Python pins' 16 tests, 2 fail on `main`'s script (the door list, the
-  htmx key); each comparison is run against samples that must fail (a door added on the
-  server, a door dropped from the script, a sign-in page that does not redirect, one on no
-  layout, a sign-in path that is no form's action, htmx keeping its snapshots in
-  `sessionStorage`), and eleven changes to the real tree are each caught (each of the three
+  written (a sign-in's answer is taken once, also where no mark was kept). 71 of 71 are
+  killed now, which is also each control failing once. Of the Python pins' 23 tests, 3 fail
+  on `main`'s script (the door list, the htmx key, the password pages); each comparison is
+  run against samples that must fail (a door added on the server, a door dropped from the
+  script, a sign-in page that does not redirect, one on no layout, a sign-in path that is no
+  form's action, htmx keeping its snapshots in `sessionStorage`, a password page that answers
+  with a page of the app, a page of no session that no route answers, the auth builders
+  reading who is signed in), and fifteen changes to the real tree are each caught (the
+  script naming a signed-in page, or one no route answers, as a page of no session; the
+  forgotten-password page answering with a page of the app; the auth builders reading who
+  is signed in; each of the three
   pages no longer redirecting a signed-in reader; the layouts no longer loading the script;
   the landing form posting elsewhere while a button posts to the sign-in; a third route
   beginning a session; the script dropping a door, moving the sign-out, removing another
@@ -4490,8 +4505,16 @@ worker precaches it.
   `persisted`), the two-tab case and the offline case each printed FAIL, in both engines.
   The first whole run on this change ended in a shell syntax error after both engines had
   printed 21 PASS, because the script was edited while it ran; it was run again whole on the
-  first head pushed (21 PASS in each engine, exit 0) and whole on the final tree (23 PASS in
-  each, exit 0), with #1923's walk after it (16 PASS).
+  first head pushed (21 PASS in each engine, exit 0), whole before each later push, and
+  whole on the final tree (34 PASS in each, exit 0), with #1923's walk after it (16 PASS).
+  The first whole run with the eleven added flows passed in Chrome and stopped in Firefox at
+  its first sign-in: the walk's own wrong passwords, by then four an engine for one
+  account, had locked that account (five in fifteen minutes). The two added refused
+  sign-ins use a name that is no account, and the walk was run again whole.
+  The guard for pages of no session fails both ways: with it removed, Back to each refused
+  attempt prints FAIL in Firefox (the page hidden), and with every restored page taken for
+  one of no session the rule cases that reload an earlier account's page print FAIL in both
+  engines.
 - **Found by the review, and fixed in this change.** Three findings on the first head pushed
   (`d9d6a7154`), each a way an earlier account's page could outlast the door. *A page loaded
   while a sign-in is unanswered.* The door was passed when the form was sent, before the
@@ -4507,7 +4530,8 @@ worker precaches it.
   `hx-history="false"` first, two lines, held by vitest. *A store that reads and does not
   write* (a full quota) kept the old mark through every door, so Back after a sign-out
   passed the comparison: the old mark is removed before the new one is written, and a page
-  that finds no mark reloads. 7 of the 27 vitest cases fail on that head.
+  that finds no mark reloads. 11 of the 34 vitest cases fail on that head (7 for these
+  three, 4 for the regression below).
   The second round, on `85897877c`, raised three narrower ones, items 9, 10 and 11 of the
   list below. For the third (a snapshot being written as a door is passed) a line was
   pushed (`c2b551c04`): the tab that sees the mark change removed the snapshots once more.
@@ -4520,7 +4544,28 @@ worker precaches it.
   The second finding showed a sentence of this change to be inexact (the first request
   after a session ended on the server "lands on the sign-in page": a JSON call does not),
   corrected in the ADR and `PWA_ARCHITECTURE.md`. The third round's other finding is the
-  sign-out form of item 9.
+  sign-out form of item 9. The fourth round, on `6e1ee6726`, raised two more, items 12 and
+  13 of the list below, and the second led to the regression that follows.
+- **A regression of this change, found in the review's fourth round and fixed.** A wrong
+  password on the sign-in page, then the registration page, then Back: on `main` both
+  engines show the sign-in form again; on every head of this change up to `6e1ee6726`
+  Firefox showed a blank page. The page that answered the wrong password answered a POST;
+  Firefox keeps such a page in its back/forward cache (Chrome does not); the registration
+  page is a door, so the restored page found its mark changed, hid itself and called
+  `location.reload()`, and Firefox held the reload behind its question whether to send the
+  form again. The same for a refused registration, a refused password request and a
+  refused reset, each followed by a page with a sign-in form and Back. It was not found by
+  the walk: the eight ordinary flows had no Back to a page of no session in them. It was
+  found by taking the fourth round's second finding (a reload replays a POST) to the flows a
+  learner takes. The fix: a restored page of no session is left as the browser shows it. A
+  page that holds a sign-in form is one (the pin already held that each sends a signed-in
+  reader on); the three password addresses are the others, named in the script and held
+  by a new check (their handlers answer only with a page `AuthComponents` builds or a
+  redirect, and that module does not read who is signed in). Such a page passes no door when
+  restored, so going Back to the sign-in page while signed in costs the session nothing.
+  The five refused-attempt cases print FAIL in Firefox on `6e1ee6726`'s script and PASS on
+  `main`'s and on this change's, in both engines. One push past the four review rounds
+  was ruled for this fix alone (2026-12-25), with a fifth round on it.
 - **Browsers.** Run: headless Chrome 159.0.8154.112 and headless Firefox 162.0.2 on Linux, on
   `http://localhost`. Not run: Safari (WebKit) on any device, any mobile browser, https, a
   hardware Back gesture, an installed PWA window, "reopen closed tab" and a session restored
@@ -4544,7 +4589,8 @@ worker precaches it.
   the requests they made (none) in the time they took. A sign-in page shown removes the
   snapshots, so after a sign-out and a sign-in the first Back into a pushed address asks the
   server. Where `localStorage` is refused, or reads and does not write, every restore from
-  the back/forward cache is a reload. The first page loaded after this script arrives
+  the back/forward cache is a reload (a page of no session aside). The first page loaded
+  after this script arrives
   removes the snapshots once, there being no mark yet. A learner who signs in again in one tab while another tab is open: the open tab
   stops writing snapshots until it is next loaded, and its Back inside a filtered list asks
   the server.
@@ -4609,6 +4655,32 @@ worker precaches it.
       push in one tab within milliseconds of a door in another. Removing the snapshots at
       that event was built and taken out (above). Refusing a snapshot by the mark it was
       written under needs htmx's own store wrapped, which is patching htmx.
+  12. *Back inside a pushed list, in a tab left open across a sign-out, changes the address
+      and leaves the list* (raised in the review; read, not driven). The snapshots are gone,
+      so htmx asks the server, which answers 401; the vendored htmx reports a failed
+      history-miss load as `htmx:historyCacheMissLoadError`, not `htmx:responseError`, and
+      the script's 401 handler hears only the second. Nothing is shown that was not already
+      on that tab's screen. Hearing the first event too and going to the sign-in page is a
+      handful of lines in `static/js/skuel.js`, and would also take a tab left open off the
+      earlier account's page at its first Back.
+  13. *A signed-in page that answered a POST, restored after its session ended, is hidden
+      behind the browser's resend question in Firefox* (raised in the review as "reload
+      replays a POST"). The forms sent without htmx that can answer with a full page, read
+      from source: no session (`/login/submit`, `/register/submit`, `/forgot-password`,
+      `/reset-password/submit`), now left as they are, the first four walked; signed in:
+      `/lifepath/vision` when the vision cannot be saved, `/lifepath/designate` when the
+      designation is refused, `/activity-reports/for` when the period is refused
+      (`/api/invoices` answers JSON; the pathways filter is sent by htmx). Measured: Firefox
+      restores a page that answered a POST from its back/forward cache and Chrome does not
+      (Chrome shows its own "Confirm Form Resubmission" page, or the kept answer, as on
+      `main`). So in Firefox a stale one of the three signed-in pages is hidden and its
+      reload waits behind the question: nothing of the account is shown; yes sends the
+      earlier account's form under the session that is live now (the CSRF check was not
+      read for that case), no leaves the page blank. Not driven: none of the three was made
+      to fail on the rig. A fresh `GET` of the same address in place of the reload would end
+      the question for every such page; it changes how every stale page is reloaded, so it
+      is a change of its own. One page of no session is still reloaded: the card
+      `/login/submit` answers with when the sign-in itself throws holds no sign-in form.
 
 **Lesson:** a check that says "no error" has to read where the errors go. jsdom hands a
 listener's exception to its console and `dispatchEvent` returns normally, so a case that

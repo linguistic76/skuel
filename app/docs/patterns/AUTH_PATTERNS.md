@@ -439,7 +439,9 @@ answers it loads and when a link to `/logout` is followed, and reloads a page th
 cache restores under another mark,
 so the server answers for the session that is live now. Three forms post to a sign-in route
 (the sign-in page, the registration page, the landing), and each of their pages sends a
-signed-in reader on: a page that shows a sign-in form to a signed-in reader would drop a live
+signed-in reader on (which is also why the script leaves such a page, and the password
+pages, as the browser shows them when Back restores one: they hold nothing of an account):
+a page that shows a sign-in form to a signed-in reader would drop a live
 session's copies each time it is shown. `tests/unit/adapters/test_page_session_doors.py`
 derives those pages and the routes and fails on either. Not reached: a session ended only on
 the server until this browser's next request, and a sign-out followed with no network, which

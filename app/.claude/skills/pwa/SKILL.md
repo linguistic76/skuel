@@ -89,7 +89,10 @@ cache. `static/js/skuel.js` makes both follow the account (ADR-050, second amend
   first one;
 - a page restored from the back/forward cache (`pageshow`, `persisted`) under another mark than
   the one it loaded with, or under none, is hidden and reloaded; under the same mark it is
-  shown as it is;
+  shown as it is. A page of no session is never hidden or reloaded and passes no door: one
+  that holds a sign-in form, and the password pages the script names (`NO_SESSION_PATHS`).
+  A new page a signed-out reader reaches by POST and that holds no sign-in form belongs in
+  that list, and `tests/unit/adapters/test_page_session_doors.py` holds what may be in it;
 - a page whose mark is no longer the mark sets `hx-history="false"` on its document, so it
   writes no more snapshots: a tab that sees the mark change (`storage` event; it is not
   reloaded, typed text would be lost, and it removes nothing: the snapshots may by then be

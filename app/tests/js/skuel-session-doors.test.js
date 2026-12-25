@@ -54,7 +54,7 @@ const NOT_DOORS =
 /**
  * One page: the body, what localStorage held before it loaded, whether a sign-in
  * was sent from its tab, whether storage is refused or reads and does not write,
- * and whether the script runs only once the document has loaded.
+ * whether the script runs only once the document has loaded, and its address.
  */
 function page({
   body = '',
@@ -63,6 +63,7 @@ function page({
   refused = false,
   unwritable = false,
   loaded = false,
+  at = '/tasks',
 } = {}) {
   const reloads = [];
   const errors = [];
@@ -71,7 +72,7 @@ function page({
     (/navigation/i.test(error.message) ? reloads : errors).push(error.message);
   });
   const { window } = new JSDOM(`<!DOCTYPE html><html><head></head><body>${body}</body></html>`, {
-    url: 'https://skuel.test/tasks',
+    url: 'https://skuel.test' + at,
     runScripts: 'outside-only',
     virtualConsole,
   });
@@ -316,6 +317,49 @@ describe('a page the back/forward cache restores', () => {
     expect(reloads).toHaveLength(0);
   });
 
+  it('that holds a sign-in form is left as it is, whatever the mark, and passes no door', () => {
+    const { storage, restore, reloads, root } = page({ body: SIGN_IN_FORM, stored: A_SESSION });
+    storage.setItem(MARK, 'mark-of-the-next-session');
+    storage.setItem(SNAPSHOTS, 'written by the next session');
+
+    restore();
+
+    expect(root.hidden).toBe(false);
+    expect(root.getAttribute('hx-history')).toBeNull();
+    expect(reloads).toHaveLength(0);
+    expect(storage.getItem(MARK)).toBe('mark-of-the-next-session');
+    expect(storage.getItem(SNAPSHOTS)).toBe('written by the next session');
+
+    storage.removeItem(MARK);
+    restore();
+    expect(reloads).toHaveLength(0);
+  });
+
+  it.each(['/forgot-password', '/reset-password?token=t', '/reset-password/submit'])(
+    'at %s, a password page, is left as it is, whatever the mark',
+    (at) => {
+      const { storage, restore, reloads, root } = page({ stored: A_SESSION, at });
+      storage.setItem(MARK, 'mark-of-the-next-session');
+
+      restore();
+
+      expect(root.hidden).toBe(false);
+      expect(reloads).toHaveLength(0);
+    },
+  );
+
+  it.each(['/forgot-password/sent', '/reset', '/account/forgot-password'])(
+    'at %s, which is no password page, reloads',
+    (at) => {
+      const { storage, restore, reloads } = page({ stored: A_SESSION, at });
+      storage.setItem(MARK, 'mark-of-the-next-session');
+
+      restore();
+
+      expect(reloads).toHaveLength(1);
+    },
+  );
+
   it('reloads after its own sign-out link was followed', () => {
     const { click, restore, reloads } = page({ body: NAVBAR, stored: A_SESSION });
 
@@ -390,9 +434,8 @@ describe('a browser whose localStorage reads and does not write', () => {
   });
 
   it('reloads every page the back/forward cache restores when no mark was ever kept', () => {
-    const { send, restore, reloads, errors } = page({ body: SIGN_IN_FORM, unwritable: true });
+    const { restore, reloads, errors } = page({ body: NAVBAR, unwritable: true });
 
-    send('door');
     restore();
 
     expect(reloads).toHaveLength(1);

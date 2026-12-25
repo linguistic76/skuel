@@ -66,6 +66,7 @@
     const HISTORY_SNAPSHOTS = 'htmx-history-cache';
     const SESSION_MARK = 'skuel-session-mark';
     const SIGN_IN_SENT = 'skuel-sign-in-sent';
+    const NO_SESSION_PATHS = ['/forgot-password', '/reset-password', '/reset-password/submit'];
 
     // The mark says only "a door was passed since": 128 random bits, derived from
     // nothing about the account, the session or the clock. No mark (`null`, or
@@ -139,6 +140,19 @@
         return leadsTo(form, 'action', SIGN_IN_PATHS);
     }
 
+    function holdsASignInForm() {
+        return Array.prototype.some.call(document.forms, isSignInForm);
+    }
+
+    // Two kinds of document hold nothing of an account. One that holds a
+    // sign-in form: each page that shows one sends a signed-in reader on
+    // instead. And the password pages: their handlers answer with what the
+    // request typed and nothing of a session. Both are held by
+    // tests/unit/adapters/test_page_session_doors.py, which derives the pages.
+    function isOfNoSession() {
+        return holdsASignInForm() || NO_SESSION_PATHS.indexOf(window.location.pathname) !== -1;
+    }
+
     // A document that passes a door for the session it is itself part of, or for
     // none, keeps up with the mark it writes, so the back/forward cache may show
     // it again.
@@ -152,7 +166,7 @@
     if (answersASignIn() || !markAtLoad) passTheDoorAndKeepUp();
 
     function whenShown() {
-        if (Array.prototype.some.call(document.forms, isSignInForm)) passTheDoorAndKeepUp();
+        if (holdsASignInForm()) passTheDoorAndKeepUp();
     }
 
     if (document.readyState === 'loading') {
@@ -182,10 +196,14 @@
 
     // Hidden first: the reload's answer can be slow, and the restored page would
     // stay on screen until it arrives. Where no mark is kept (localStorage
-    // refused, or read and not written) every restored page is reloaded.
+    // refused, or read and not written) every restored page is reloaded. A
+    // restored document of no session is left as the browser shows it, and
+    // passes no door: it has nothing to hide, and reloading one that answered a
+    // refused sign-in has the browser ask to send that form again, behind a
+    // hidden page.
     window.addEventListener('pageshow', function(event) {
         var mark = sessionMark();
-        if (event.persisted && (!mark || mark !== markAtLoad)) {
+        if (event.persisted && (!mark || mark !== markAtLoad) && !isOfNoSession()) {
             noMoreSnapshots();
             document.documentElement.hidden = true;
             window.location.reload();
