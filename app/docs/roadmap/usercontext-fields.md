@@ -8,7 +8,9 @@ registered: 2026-12-22
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
 **Status:** open. Rows 0 to 8 and 6b are done; row 9, the record, is left. One pull request per row
-([Working Through an Arc](../development/ARC_WORKFLOW.md)).
+([Working Through an Arc](../development/ARC_WORKFLOW.md)). Beside the rows, a security fix found in
+row 8's review: the offline cache follows the signed-in account (#1923,
+[§ measured](#the-offline-cache-follows-the-account-measured-2026-12-25-1923)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -3814,11 +3816,14 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
   - *A task deleted while the move waits.* The door asks the domain for the owner first, so
     through the doors the delete did not land under the move in any local run. In CI it did,
     at the first round, on the first two heads: see the lesson. At the statements (the move
-    beside the backend's delete, 36 rounds in the test and 180, twice, as a probe) the server
-    ends the move with `EntityNotFound`, or lets it read the deleted node as one with no
-    properties; neither is a deadlock and neither is sent again. The backend answers both as
-    nothing owned, which the door answers as not found. On the final statement the move
-    answered moved in 18 rounds and nothing owned in 18 in the test's run, and in the probe's
+    beside the backend's delete, 36 rounds in the test and 180, twice, as a probe) two server
+    answers were allowed for: the move ended with `EntityNotFound`, or the deleted node read as
+    one with no properties; neither is a deadlock and neither is sent again, and the backend
+    answers both as nothing owned, which the door answers as not found. Of the two, one was
+    seen on the final statement (measured in #1922's review, on its final head): in 360 probe
+    rounds `EntityNotFound` was raised 0 times; the deleted task was read as a node with no uid
+    135 and 110 times of 180, as no row 2 and 2, and as a row 43 and 68. On the final statement
+    the move answered moved in 18 rounds and nothing owned in 18 in the test's run, and in the probe's
     moved in 102 and 87 and nothing owned in 78 and 93; never an error, and no edge left
     behind. A statement was ended for a deadlock and sent again 5, 46 and 35 times (13 and 5
     before the thing's lock was taken early: the lock is held longer, against the delete's
@@ -3979,16 +3984,29 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
   page). Three survived as equivalent, each route without its own owner check, because the
   statement matches the owner itself. On the final build there are 68 (the clear's and the
   service's rewritten for the statements that answer their own state, and the thing's lock),
-  and 66 fail a test:
-  the fragment without its owner check is one of them now, since a failed owner read must
-  answer its own status. Two survive and are equivalent, the two doors without the route's
+  and 65 fail a test (measured in #1922's review, on its final head; this sentence first said
+  66): the fragment without its owner check is one of them now, since a failed owner read must
+  answer its own status. Three survive. Two are equivalent, the two doors without the route's
   check: the statement-level test holds the owner match, and the route's check keeps the
-  doors on the one ownership path every other door takes. A stale assertion made one run of
+  doors on the one ownership path every other door takes. The third is the catch of
+  `EntityNotFound` in `UserBackend._focus_state`, which the move no longer meets since it
+  takes the thing's lock; the catch stays (the clear and the page read share the function and
+  were not probed under a delete). A stale assertion made one run of
   the mutations lie: a door test left failing by the last fix "killed" every mutation the
   unit file did not, and five verdicts were re-run after it was corrected (two of them the
   survivors above).
 
-- **Found and not fixed.**
+- **Found and not fixed.** First, measured in #1922's review, on its final head, and
+  fixed in #1923 ([§ The offline cache follows the account, measured](#the-offline-cache-follows-the-account-measured-2026-12-25-1923)):
+  *the offline cache keeps an account's pages for whoever comes next.* In
+  `static/service-worker.js` every GET outside `/static/` goes through `networkFirst`, which
+  keeps each ok response whose `Cache-Control` does not say `no-store` in the runtime cache
+  and, when the network fails, answers from `caches.match(request)`. Nothing clears the runtime
+  cache at sign-out, and the cache key is the URL: no account is part of it. So on one
+  browser, offline, whoever comes next can be shown what the earlier account opened: its
+  lists, every detail page, every HTMX fragment, and the answers at URLs every account shares
+  (`/api/personal-header`, which since this row carries the focus task's title). `/logout`
+  ends the session in the graph and clears the cookie; it says nothing to the worker.
   1. *The life path's designation can leave two `ULTIMATE_PATH` edges*
      (`LifePathBackend`, the statement that merges the edge): it reads the older edge with no
      lock held, so two designations at once each see none. Measured on its exact shape, 40
@@ -4038,6 +4056,10 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
      completing the focus task from its card on a list page replaces the card and not the
      header, which names the task as the focus until the page is loaded again; reopening it
      the other way round.
+  12. *The state read's filter on the user's focus is held by no test* (measured in #1922's
+     review, on its final head): with the line removed (`_focus_state_read`,
+     `WHERE f.status IN $statuses`) the doors file's 34 tests pass. What it would break is
+     another task's page naming a finished focus under "Your focus now:".
 
 **Lesson:** a check before the write moves a race out of a test's reach, not out of the code.
 Through the doors the task's delete never landed under a waiting move in 60 local rounds,
@@ -4047,6 +4069,205 @@ the statements it landed in two rounds of three, and the server's answer there
 then found, at its first round, the interleaving the laptop never showed: the write, the
 delete, and a second statement that read the answer. A concurrency test names the layer it
 runs at, the statement is run bare at least once, and a door's answer comes from its write.
+
+## The offline cache follows the account, measured (2026-12-25, #1923)
+
+`main` was at `806bded07`. A security fix built after row 8, on the ruling of 2026-12-25 ("RE
+the security find on main: let's go with your recommendation"): the worker's runtime cache is
+cleared at sign-out and when a different account signs in, and the signed-in account keeps
+offline reading of its own pages. No context field, no statement, no server code and no model
+changes; `static/service-worker.js` is the one source file edited.
+
+- **The defect, as measured.** The composed app from `main` on `http://localhost`, over a
+  throwaway test-container graph with two seeded accounts, in headless Chrome 159 and headless
+  Firefox 162, the worker registered and controlling; "offline" is the app's listener taken
+  down. Account A signs in and opens `/tasks`, its task's page, `/insights` and the header
+  fragment: the runtime cache holds 22 answers (21 in Firefox). A signs out: the cache holds
+  the same 22 (21). Offline, the three pages and the fragment (a 200) each show A's content.
+  Then A's session is ended without a sign-out (its graph session revoked, its cookie dropped)
+  and B signs in: offline, B asking A's task page, `/tasks`, `/insights` and the header
+  fragment is shown A's content each time. B's own pages answer offline with B's content. The
+  same in both engines.
+- **Where the orchestrator's brief was wrong.** A task's page is `/tasks/detail?uid=…` with fragments such as
+  `/tasks/detail/content?uid=…`, each a query-string URL kept under its own key, not a path
+  uid. `/logout` answers `GET`, `HEAD` and `POST`, each a 303, not `GET` alone. The app sends
+  `Vary: Cookie` on these answers and it separates nothing in the Cache API: the `Request` a
+  worker holds exposes no `Cookie` header, so one account's entry matches another's request.
+  `PWA_ARCHITECTURE.md` listed 6 of the 10 precached files and named `bootstrap.py` as the
+  home of the PWA routes; both are corrected. The three `no-store` answers are as it
+  says.
+- **The census.** A session begins at two doors, the only callers of `set_current_user`:
+  `POST /login/submit` and `POST /register/submit`, both sent by a native form (a navigation).
+  It ends in a browser at `/logout` (three links: two in the navbar, one in `auth_api.py`), at
+  `AuthContextMiddleware` clearing a cookie whose graph session is missing, revoked, expired
+  or another user's (on whatever request comes next), and at the cookie's 30-day age or a
+  development restart with a new key. It is ended from elsewhere by a password reset, a role
+  change, a deactivation and a hard delete; none of those tells the browser anything until its
+  next request. `/login` redirects a reader who is signed in, so the form is only shown to a
+  browser with no session; a sign-in page left open can still post over a live session. The
+  worker keeps every ok answer that does not say `no-store`: pages, HTMX fragments,
+  query-string URLs, `/manifest.json`, public pages. It keeps no redirect (a navigation's is
+  opaque and not ok) and no 401.
+- **The mechanism.** The worker watches the session doors and empties its own runtime cache:
+  at any request to `/logout` on its own origin (when seen, and again when answered; it
+  answers the `GET` as before and leaves other methods to the browser), at a `POST` to either
+  sign-in path (when seen, without answering it, and again at the next navigation, the
+  redirect a sign-in is answered with), and when `/login` is answered ok and not redirected.
+  It compares the request's origin with `self.location.origin`, then the path. A count is
+  raised at each emptying; `networkFirst` reads it before the fetch and keeps the answer only
+  if it has not moved. `CACHE_VERSION` is `skuel-v47`. The worker sees a sign-in `POST` sent
+  from a page it does not control, a hard-reloaded one included (both engines): MDN's page on
+  the fetch event says it fires for "implicit network requests to load pages", and "if
+  `respondWith()` is not called in the handler, then the user agent automatically makes the
+  original network request".
+- **Why not `Clear-Site-Data`.** On a 303 over `http://localhost`, both engines: `"cache"`
+  leaves both caches, `localStorage` and the registration as they were; `"storage"` deletes
+  both caches, clears `localStorage` and unregisters the worker, and in Chrome the navigation
+  did not finish in 20 seconds when the answer passed through the worker (in Firefox it did);
+  `"cookies"` touches none of them. MDN: `"cache"` is "locally cached data (the browser cache,
+  see HTTP caching)", `"storage"` is "all DOM storage", service worker registrations included.
+  The W3C draft: the header is "only respected on responses fetched over network, and not
+  those served by a service worker". A page message was not built: the sign-in pages do not
+  register the worker. An account marker on every answer was not built: more code on both
+  sides, and it still needs the sign-out watch and the count.
+- **The sign-in page, the third door.** Asked for by the orchestrator as one measurement and
+  included because all four of its conditions held: it is one constant, a five-line function
+  and one line in `networkFirst`; the worker tells the page shown from a signed-in reader sent
+  on, in both engines (B signed in asks for `/login`, lands on `/today`, and keeps its
+  answers; B's session revoked, one online visit lands on `/login?next=%2Ftasks`, and no kept
+  answer holds B's content); rules 3, 4 and 5 hold with it in the walk; and it has its own
+  stand-in cases (four) and mutations (seven in the worker, one in the pin). Not widened to
+  any other signed-out page.
+- **Rule 5, the race.** Today's worker opens the cache after the answer arrives, so a late
+  answer makes a deleted cache anew (a put through a handle taken before the delete lands in
+  a cache no name reaches; one opened after it makes the cache again: both engines). On a
+  stand-alone site, 10 rounds a cell, the same in both engines:
+
+  | The worker | An answer in flight when the sign-out passes | An answer fetched after the sign-out is sent and before it is answered |
+  |---|---|---|
+  | empties once, no count | kept 10 of 10 | kept 10 of 10 |
+  | and compares the count before it keeps | kept 0 of 10 | kept 10 of 10 |
+  | and empties again when the sign-out is answered | kept 0 of 10 | kept 0 of 10 |
+
+  The last row is what was built. On the real app the walk drives both once an engine, with
+  the rig holding an answer for 1.5 seconds: kept on `main`, not kept on the branch. The
+  sign-in's interleaving was driven on the stand-in only: an answer of the earlier session
+  that lands after the `POST` is seen is not kept; one fetched after the `POST` and before the
+  redirect is kept until the redirect's navigation and gone after it. One corner is not
+  closed, and was driven: if another tab navigates under the earlier session between the
+  `POST` and its answer, that navigation is taken for the redirect, and what the tab fetches
+  after it is kept (the page and the fragment were both answered offline afterwards). It
+  needs the earlier session still live, a sign-in sent from a page left open, and the other
+  tab's navigation inside the sign-in's round trip. `FetchEvent.resultingClientId` might tell
+  the two navigations apart; not measured.
+- **The upgrade.** A browser holding the `skuel-v46` worker and A's answers (12 or 13 of them)
+  makes one online navigation to the sign-in page, which does not register the worker: after
+  it only `skuel-v47-static` exists, and A's pages asked for offline are the offline page
+  (both engines, the new worker served in place of the old). web.dev lists "a navigation to an
+  in-scope page" as an update trigger. A browser that never comes online again keeps the old
+  worker and its cache.
+- **Each rule and what holds it.** On the stand-in, `tests/js/service-worker-session-doors.test.js`
+  (28 cases) and `tests/js/service-worker-no-store.test.js` (2), through a loader whose
+  `caches` holds what is put, answers `match` and records each `delete`, and whose `fetch` can
+  fail and can be held (`tests/js/helpers/load-service-worker.js`). In a real browser, the
+  walk, one line a rule and engine.
+  1. *After a sign-out nothing is answered from the cache*: six cases (a navigation's
+     sign-out, a `POST` and a `HEAD` to the path, a sign-out pressed with no network, and the
+     two of rule 5); walked in both engines (three pages the offline page, the fragment a 503,
+     no kept answer holding A's content).
+  2. *After another account signs in, nothing of the earlier one*: a case for each sign-in
+     path, one for an answer in flight and two for the redirect, and the sign-in page shown;
+     walked in both engines with A's session revoked and its
+     cookie dropped.
+  3. *The signed-in account keeps offline reading*: the case that reads back with no door
+     passed, nine requests that are not doors (a `POST` elsewhere, a `GET` to a sign-in path,
+     paths that only begin like a door, and each door's path on another origin), and the
+     three ways the sign-in page is asked for without being shown (a redirect, a followed
+     redirect, no network); walked in both engines.
+  4. *The static cache is untouched*: two cases; walked (the 13 static files held before the
+     first emptying, 14 in Firefox, all held after the fourth).
+  5. *No answer fetched before an emptying is kept after it*: the cases above; walked.
+  6. *Old caches go at activation*: one case, seeded with `skuel-v46` caches; walked (caches
+     of an older name, made by hand before the worker is first registered, are gone once it is
+     active).
+
+  The pin, `tests/unit/adapters/test_service_worker_session_doors.py` (11): the routes that
+  begin or end a session are derived from the handlers that call `set_current_user` or
+  `clear_current_user` and compared with the worker's list; no other code sets the session's
+  user or clears the session; the handler at the sign-in page's path redirects a signed-in
+  reader.
+- **Red on old source, mutations, controls.** On `main`'s worker 13 of the 28 cases fail, each
+  for the kept answer it names, and 2 of the pin's 11; the other 15 and the two `no-store`
+  cases are controls and pass. The walk on `main`: rules 1, 2 and 5 and the sign-in page FAIL
+  in both engines, rules 3, 4 and 6 PASS. On the branch all seven lines PASS in both. 38
+  mutations, one at a time, and every one fails a test at once: 17 of a line of the rule, 14
+  that make a control fail on purpose (every one of the 30 stand-in cases failed under at
+  least one), 7 of the pin (a door added on the server, a door dropped from the worker, a
+  session begun or ended past the helpers, the sign-out moved, a sign-in that also answers a
+  `GET`, the sign-in page shown to a signed-in reader). The walk's own race check lied once:
+  it asked the cache for the held answer with a bare URL, which never matches an entry stored
+  with `Vary: HX-Request`, so it read "not kept" on `main` too; it was found by running the
+  walk on `main`, and corrected before either result here was taken.
+- **CI.** The `js` path filter did not name `static/service-worker.js`, so a change to the
+  worker alone would have run none of its vitest cases; it is added.
+- **Browsers.** Run: headless Chrome 159 and headless Firefox 162 on Linux, on
+  `http://localhost`. Not run: Safari (WebKit) on any device, any mobile browser, an installed
+  PWA window, and a device in airplane mode (the listener going down fails a fetch the same
+  way; `navigator.onLine` stays true). For WebKit the Service Worker specification is what is
+  known: a navigation's fetch event is dispatched by the registration whose scope holds the
+  URL, whatever the method. The first person to use SKUEL on an iPhone should walk four
+  steps, with two accounts, and again from the installed app:
+  1. Sign in as the first account; open Tasks, one task's page and Insights.
+  2. Sign out. Turn airplane mode on and ask for each of the three addresses again: each must
+     show the "You're offline" page, none the first account's content.
+  3. Turn airplane mode off and sign in as the second account. Turn it on and ask for the
+     first account's task page, Tasks and Insights: the offline page each time.
+  4. Turn it off; as the second account open Tasks and Insights. Turn it on and open them
+     again: the second account's own content.
+- **What it costs the signed-in account** (accepted): any sign-in attempt empties the cache, a
+  wrong password included; a Sign out pressed with no network empties it though the server
+  never ended the session; any request from this origin to `/logout` empties it.
+- **Found and not fixed.**
+  1. *htmx's history cache keeps the earlier account's page* (`localStorage`, key
+     `htmx-history-cache`). A changes a list filter on `/tasks` (the list answers with
+     `HX-Push-Url`, and htmx stores a snapshot of the page before it pushes): the key holds
+     40,284 characters with A's content, in both engines, after A signs out and after B signs
+     in. Not driven: whether any ordinary navigation shows it to the next account (by
+     reading, a snapshot is replaced when the next account leaves the same URL by a push, so
+     reading it takes the browser's developer tools or a script on the origin). htmx's own
+     documentation names the remedy: `hx-history="false"` "can be used to prevent sensitive
+     data entering the localStorage cache", and `historyCacheSize` "can be set to `0`".
+     Either changes what Back does inside a filtered list.
+  2. *Back after a sign-out restores the earlier account's page from memory.* A opens
+     `/tasks`, signs out, Back is pressed: Chrome and Firefox each restore the page from the
+     back/forward cache (`pageshow` with `persisted` true, a mark left in the page still
+     there), online and offline. Chrome with that cache switched off: online, Back reaches
+     the server and lands on the sign-in page; offline, on `main` it was A's page from the
+     worker's cache (rule 1 makes that the offline page; not walked again with that cache
+     off). The worker cannot reach
+     the back/forward cache; `no-store` on signed-in pages or a reload on `pageshow` each
+     can, and each is a decision.
+  3. *The sign-out is a `GET`* (and answers `HEAD` and `POST`), so anything on this origin
+     that requests `/logout` ends the session, and now empties the cache: the cookie is
+     `SameSite=strict`, so a request from another site carries none. Read, not run: a lesson
+     body is rendered through `markdown` with no sanitising, so an image in a content-vault
+     file whose address is `/logout` would sign out each reader who opens it. Not every place
+     user text is rendered was read. The worker's rule is on the path under any method, so it
+     holds if the sign-out becomes a `POST`.
+  4. *A session that ended without a sign-out, on a browser that stays offline*, keeps its
+     cache readable until that browser next reaches the server (the sign-in page shown, or a
+     sign-in sent, empties it). The ruled rule does not ask for more.
+  5. *The two-tab corner* of rule 5 above.
+  6. *The count and the sign-in mark are in the worker's memory.* If a browser stopped the worker between a
+     sign-in `POST` and its redirect, the second emptying would not happen (the first one
+     has); not measured, and a browser stops a worker only when it is idle.
+  7. *The fetch handler has two branches that do the same thing* (an HTML or HTMX request, and
+     "everything else", both `networkFirst`); left as it is.
+
+**Lesson:** run a new check on the old source before trusting its PASS. The walk's race check
+passed on the fixed worker and would have passed on the broken one, because the question it
+asked the cache could never be answered yes; only the run on `main`, where a FAIL was owed
+for a different reason than the one printed, showed it.
 
 ## Left out, on purpose
 

@@ -38,6 +38,38 @@ A network-first response marked `Cache-Control: no-store` is never kept (`storab
 URL that serves each account its own content (the journal download, `/login`) cannot answer a
 later session offline.
 
+### The runtime cache follows the signed-in account
+
+The runtime cache is keyed by URL alone (`Vary: Cookie` separates nothing in the Cache API: a
+worker's `Request` exposes no `Cookie` header), so the worker empties it, and never the static
+cache, whenever the session may have changed hands (ADR-050, amendment 2026-12-25):
+
+- a request to `/logout` on this origin, any method: when it is seen and again when it is answered;
+- a `POST` to `/login/submit` or `/register/submit`: when it is seen (the worker does not answer
+  it) and again at the next navigation, the redirect a sign-in is answered with;
+- the sign-in page `/login` answered ok and not redirected: only a browser with no session is
+  shown it.
+
+`networkFirst()` keeps no answer whose request began before the latest emptying, so one in
+flight is not put back. The signed-in account keeps offline reading of its own pages. Three
+costs to it, accepted:
+
+- Any sign-in attempt empties the cache, a wrong password included.
+- A Sign out pressed with no network empties the cache although the server never ended the session.
+- Any request from this origin to `/logout` empties it.
+
+**A new route that begins or ends a session** (a handler that calls `set_current_user` or
+`clear_current_user`) must be in the worker's `SIGN_IN_PATHS` / `SIGN_OUT_PATH`:
+`tests/unit/adapters/test_service_worker_session_doors.py` derives the routes from source and
+fails when the two differ. A sign-in door is a `POST` only; the sign-in page must keep
+redirecting a signed-in reader. Do not reach for the `Clear-Site-Data` header: `"cache"` does
+not touch Cache Storage and `"storage"` deletes the static cache, `localStorage` and the
+worker's registration (measured; the ADR amendment has both).
+
+What the rule does not reach (another tab navigating inside one sign-in; a browser that stays
+offline; the back/forward cache and htmx's history snapshots): [PWA Architecture § The runtime
+cache follows the account](/docs/architecture/PWA_ARCHITECTURE.md#the-runtime-cache-follows-the-account).
+
 A non-ok answer (404, 401, 403, 405) is passed through as it is and never cached. Every answer
 a navigation can receive must carry a `Content-Type`: Chrome refuses an untyped one the worker
 passes through and shows its own "This site can't be reached (ERR_INVALID_RESPONSE)" screen
@@ -161,6 +193,12 @@ When the browser loses connectivity, a fixed yellow banner appears at the bottom
    - Uncached pages show offline fallback
 4. **HTMX:** Verify partial updates still work with SW active
 5. **Lighthouse:** Run PWA audit — should pass installability + offline
+6. **The cache follows the account:** two accounts in one browser, four steps
+   ([PWA Architecture § Testing Checklist](/docs/architecture/PWA_ARCHITECTURE.md#testing-checklist), item 6).
+   `tests/js/service-worker-session-doors.test.js` runs the worker's source against stand-ins
+   (`tests/js/helpers/load-service-worker.js`); a stand-in proves the worker's logic, not a
+   browser's, so a change to the rule is walked in a real browser too. Safari and an installed
+   PWA window have not been walked.
 
 ## Design Decisions
 

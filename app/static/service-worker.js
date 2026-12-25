@@ -2,10 +2,12 @@
  * SKUEL Service Worker
  *
  * Strategy: Network-first for HTML/HTMX (content must be fresh),
- * cache-first for static assets (CSS, JS, vendor libs).
+ * cache-first for static assets (CSS, JS, vendor libs). The runtime cache
+ * (what network-first keeps for offline reading) follows the signed-in
+ * account: see the session doors below.
  */
 
-// CACHE_VERSION names the static cache. Bump it whenever an asset served
+// CACHE_VERSION names both caches. Bump it whenever an asset served
 // under /static/ changes at the same URL, or a precached file is added or
 // removed: cacheFirst() below caches EVERY /static/ response (PRECACHE_URLS
 // membership is not the trigger — page-local bundles such as output.css and
@@ -15,7 +17,7 @@
 // the dedicated /service-worker.js route in adapters/inbound/pwa_routes.py;
 // cache invalidation is this manual bump (TECHNICAL_DEBT.md item 11).
 // What each bump purged: git log -L /CACHE_VERSION/,+1:static/service-worker.js
-const CACHE_VERSION = 'skuel-v46';
+const CACHE_VERSION = 'skuel-v47';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -54,14 +56,64 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// The runtime cache holds what the signed-in account fetched, under the URL
+// alone. It is emptied whenever the session may have changed hands, so no
+// account is answered offline with what another fetched:
+//   - a request to the sign-out path, when it is seen and again when its
+//     answer arrives;
+//   - a POST to a sign-in path, when it is seen and again at the next
+//     navigation (the redirect that follows a sign-in);
+//   - the sign-in page being shown, which a browser holding a session never
+//     is (it is redirected away).
+// Only a request to this origin is a door. The static cache is never emptied.
+const SIGN_OUT_PATH = '/logout';
+const SIGN_IN_PATHS = ['/login/submit', '/register/submit'];
+const SIGN_IN_PAGE_PATH = '/login';
+
+// How many times the runtime cache was emptied. networkFirst() keeps no
+// answer whose request began before the latest one.
+let emptied = 0;
+let signInSeen = false;
+
+function emptyRuntimeCache() {
+  emptied += 1;
+  return caches.delete(RUNTIME_CACHE);
+}
+
+function showsSignInPage(request, response) {
+  const url = new URL(request.url);
+  return url.origin === self.location.origin && url.pathname === SIGN_IN_PAGE_PATH &&
+    response.ok && !response.redirected;
+}
+
 // Fetch handler
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  const url = new URL(request.url);
+  const door = url.origin === self.location.origin ? url.pathname : null;
+
+  if (door === SIGN_OUT_PATH) {
+    event.waitUntil(emptyRuntimeCache());
+    if (request.method === 'GET') {
+      event.respondWith(networkFirst(request).finally(emptyRuntimeCache));
+    }
+    return;
+  }
+
+  // The browser sends the sign-in itself: the worker answers no POST.
+  if (request.method === 'POST' && SIGN_IN_PATHS.includes(door)) {
+    signInSeen = true;
+    event.waitUntil(emptyRuntimeCache());
+    return;
+  }
 
   // Only handle GET requests
   if (request.method !== 'GET') return;
 
-  const url = new URL(request.url);
+  if (signInSeen && request.mode === 'navigate') {
+    signInSeen = false;
+    event.waitUntil(emptyRuntimeCache());
+  }
 
   // Static assets: cache-first
   if (url.pathname.startsWith('/static/')) {
@@ -104,10 +156,12 @@ function storable(response) {
 
 async function networkFirst(request) {
   try {
+    const before = emptied;
     const response = await fetch(request);
+    if (showsSignInPage(request, response)) await emptyRuntimeCache();
     if (storable(response)) {
       const cache = await caches.open(RUNTIME_CACHE);
-      cache.put(request, response.clone());
+      if (emptied === before) cache.put(request, response.clone());
     }
     return response;
   } catch {

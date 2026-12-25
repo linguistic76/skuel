@@ -1,0 +1,290 @@
+// @vitest-environment node
+//
+// The offline cache follows the signed-in account.
+//
+// The worker keeps what a session fetched under the URL alone, so it empties
+// its runtime cache whenever the session may have changed hands: at a sign-out,
+// at a sign-in, and when the sign-in page is shown. These cases run the real
+// source against the stand-ins in helpers/load-service-worker.js. What a
+// browser does with it is walked by hand (docs/architecture/PWA_ARCHITECTURE.md
+// § The runtime cache follows the account).
+
+import { describe, expect, it } from 'vitest';
+
+import { loadWorker, SOURCE } from './helpers/load-service-worker.js';
+
+const OFFLINE_PAGE = 'precached /offline.html';
+const RUNTIME = `${SOURCE.match(/const CACHE_VERSION = '([^']+)'/)[1]}-runtime`;
+
+const redirect = (to) => () => new Response(null, { status: 303, headers: { Location: to } });
+const page = (body) => () => new Response(body, { status: 200 });
+
+/** An installed worker, with account A's session answering on the network. */
+async function workerWithSessionOfA() {
+  const worker = loadWorker();
+  await worker.lifecycle('install');
+  worker.answer('/tasks', page('tasks of A'));
+  worker.answer('/api/personal-header', page('header of A'));
+  worker.answer('/logout', redirect('/login'));
+  worker.answer('/login', () => new Response('sign in', { headers: { 'Cache-Control': 'no-store' } }));
+  return worker;
+}
+
+/** What the worker answers with no network: a page's text, a fragment's status. */
+async function offline(worker) {
+  worker.offline = true;
+  const tasks = await worker.navigate('/tasks');
+  const header = await worker.fragment('/api/personal-header');
+  worker.offline = false;
+  return { tasks: await tasks.response.text(), header: header.response.status };
+}
+
+const NOTHING_KEPT = { tasks: OFFLINE_PAGE, header: 503 };
+const A_KEPT = { tasks: 'tasks of A', header: 200 };
+
+async function openPagesOfA(worker) {
+  await worker.navigate('/tasks');
+  await worker.fragment('/api/personal-header');
+}
+
+/** The same two answers asked for by a page that is already open: no navigation. */
+async function fetchFragmentsOfA(worker) {
+  await worker.fragment('/tasks');
+  await worker.fragment('/api/personal-header');
+}
+
+describe('a sign-out empties the runtime cache', () => {
+  it('answers nothing the session fetched once the account has signed out', async () => {
+    const worker = await workerWithSessionOfA();
+    await openPagesOfA(worker);
+
+    const signOut = await worker.navigate('/logout');
+
+    expect(signOut.response.status).toBe(303);
+    expect(await offline(worker)).toEqual(NOTHING_KEPT);
+  });
+
+  it('keeps no answer that was in flight when the sign-out passed', async () => {
+    const worker = await workerWithSessionOfA();
+    const release = worker.hold('/tasks');
+    const slow = worker.navigate('/tasks');
+
+    await worker.navigate('/logout');
+    release();
+
+    expect(await (await slow).response.text()).toBe('tasks of A');
+    expect(await offline(worker)).toEqual(NOTHING_KEPT);
+  });
+
+  it('keeps no answer fetched after the sign-out was sent and before it was answered', async () => {
+    const worker = await workerWithSessionOfA();
+    const release = worker.hold('/logout');
+    const signOut = worker.navigate('/logout');
+
+    await openPagesOfA(worker);
+    expect(worker.kept('-runtime')).toEqual(['/api/personal-header', '/tasks']);
+    release();
+    await signOut;
+
+    expect(await offline(worker)).toEqual(NOTHING_KEPT);
+  });
+
+  it.each(['POST', 'HEAD'])('empties at a %s to the sign-out path and leaves it to the browser', async (method) => {
+    const worker = await workerWithSessionOfA();
+    await openPagesOfA(worker);
+
+    const signOut = await worker.send(method, '/logout');
+
+    expect(signOut.answered).toBe(false);
+    expect(await offline(worker)).toEqual(NOTHING_KEPT);
+  });
+
+  it('empties when the sign-out is pressed with no network', async () => {
+    const worker = await workerWithSessionOfA();
+    await openPagesOfA(worker);
+
+    worker.offline = true;
+    const signOut = await worker.navigate('/logout');
+
+    expect(await signOut.response.text()).toBe(OFFLINE_PAGE);
+    expect(await offline(worker)).toEqual(NOTHING_KEPT);
+  });
+});
+
+describe('a sign-in empties the runtime cache', () => {
+  it.each(['/login/submit', '/register/submit'])('empties at a POST to %s and leaves it to the browser', async (door) => {
+    const worker = await workerWithSessionOfA();
+    await openPagesOfA(worker);
+
+    const signIn = await worker.send('POST', door, { mode: 'navigate' });
+
+    expect(signIn.answered).toBe(false);
+    expect(worker.asked).not.toContain(`POST ${door}`);
+    expect(await offline(worker)).toEqual(NOTHING_KEPT);
+  });
+
+  it('keeps no answer of the earlier session that lands after the sign-in was seen', async () => {
+    const worker = await workerWithSessionOfA();
+    const release = worker.hold('/tasks');
+    const slow = worker.navigate('/tasks');
+
+    await worker.send('POST', '/login/submit', { mode: 'navigate' });
+    release();
+    await slow;
+
+    expect(worker.kept('-runtime')).toEqual([]);
+  });
+
+  it('empties again at the navigation that follows the sign-in, and keeps that page', async () => {
+    const worker = await workerWithSessionOfA();
+    worker.answer('/today', page('today of B'));
+
+    await worker.send('POST', '/login/submit', { mode: 'navigate' });
+    // Fetched under the earlier session, before the server answered the sign-in.
+    await fetchFragmentsOfA(worker);
+    expect(worker.kept('-runtime')).toEqual(['/api/personal-header', '/tasks']);
+    await worker.navigate('/today');
+
+    expect(await offline(worker)).toEqual(NOTHING_KEPT);
+    worker.offline = true;
+    expect(await (await worker.navigate('/today')).response.text()).toBe('today of B');
+  });
+
+  it('empties once after a sign-in: the pages opened next stay', async () => {
+    const worker = await workerWithSessionOfA();
+    worker.answer('/today', page('today of A'));
+
+    await worker.send('POST', '/login/submit', { mode: 'navigate' });
+    await worker.navigate('/today');
+    await openPagesOfA(worker);
+    await worker.navigate('/today');
+
+    expect(await offline(worker)).toEqual(A_KEPT);
+  });
+});
+
+describe('the sign-in page being shown empties the runtime cache', () => {
+  it('empties when the sign-in page is shown: no session is left in this browser', async () => {
+    const worker = await workerWithSessionOfA();
+
+    worker.answer('/login?next=%2Ftasks', page('sign in'));
+    await openPagesOfA(worker);
+
+    const shown = await worker.navigate('/login?next=%2Ftasks');
+
+    expect(await shown.response.text()).toBe('sign in');
+    expect(await offline(worker)).toEqual(NOTHING_KEPT);
+  });
+
+  it('keeps the cache when a signed-in reader is sent on from the sign-in page', async () => {
+    const worker = await workerWithSessionOfA();
+    worker.answer('/login', redirect('/today'));
+    await openPagesOfA(worker);
+
+    await worker.navigate('/login');
+
+    expect(await offline(worker)).toEqual(A_KEPT);
+    expect(worker.deleted).toEqual([]);
+  });
+
+  it('keeps the cache when a fetch of the sign-in page was redirected on to another page', async () => {
+    const worker = await workerWithSessionOfA();
+    worker.answer('/login', () => {
+      const followed = new Response('today of A', { status: 200 });
+      Object.defineProperty(followed, 'redirected', { value: true });
+      return followed;
+    });
+    await openPagesOfA(worker);
+
+    await worker.fragment('/login');
+
+    expect(await offline(worker)).toEqual(A_KEPT);
+    expect(worker.deleted).toEqual([]);
+  });
+
+  it('keeps the cache when the sign-in page is asked for with no network', async () => {
+    const worker = await workerWithSessionOfA();
+    await openPagesOfA(worker);
+
+    worker.offline = true;
+    const answer = await worker.navigate('/login');
+
+    expect(await answer.response.text()).toBe(OFFLINE_PAGE);
+    expect(await offline(worker)).toEqual(A_KEPT);
+    expect(worker.deleted).toEqual([]);
+  });
+});
+
+describe('nothing else empties the runtime cache', () => {
+  it('keeps the signed-in account reading its own pages offline', async () => {
+    const worker = await workerWithSessionOfA();
+    await openPagesOfA(worker);
+
+    expect(await offline(worker)).toEqual(A_KEPT);
+    expect(worker.deleted).toEqual([]);
+  });
+
+  it.each([
+    ['POST', '/api/tasks/create'],
+    ['POST', '/login'],
+    ['GET', '/login/submit'],
+    ['GET', '/register/submit'],
+    ['GET', '/logout/all'],
+    ['GET', '/api/logout'],
+    ['GET', 'https://elsewhere.test/logout'],
+    ['POST', 'https://elsewhere.test/login/submit'],
+    ['GET', 'https://elsewhere.test/login'],
+  ])('keeps the cache at a %s to %s', async (method, url) => {
+    const worker = await workerWithSessionOfA();
+    worker.answer(url, page('some other answer'));
+    await openPagesOfA(worker);
+
+    await worker.send(method, url, { mode: 'navigate' });
+    await worker.navigate('/tasks');
+
+    expect(await offline(worker)).toEqual(A_KEPT);
+    expect(worker.deleted).toEqual([]);
+  });
+});
+
+describe('the static cache', () => {
+  it('is left whole by every emptying', async () => {
+    const worker = await workerWithSessionOfA();
+    const precached = worker.kept('-static');
+    expect(precached).toContain('/offline.html');
+
+    await worker.navigate('/logout');
+    await worker.send('POST', '/login/submit', { mode: 'navigate' });
+    await worker.navigate('/login');
+
+    expect(worker.kept('-static')).toEqual(precached);
+    expect(new Set(worker.deleted)).toEqual(new Set([RUNTIME]));
+    expect(worker.deleted.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('still answers a static file from the cache after an emptying', async () => {
+    const worker = await workerWithSessionOfA();
+    await worker.navigate('/logout');
+
+    worker.offline = true;
+    const script = await worker.send('GET', '/static/js/skuel.js');
+
+    expect(await script.response.text()).toBe('precached /static/js/skuel.js');
+  });
+});
+
+describe('activation', () => {
+  it('deletes the caches of the version that kept answers across accounts', async () => {
+    const worker = loadWorker();
+    worker.seed('skuel-v46-runtime', '/tasks', 'tasks of an earlier account');
+    worker.seed('skuel-v46-static', '/static/js/skuel.js', 'an old script');
+    await worker.lifecycle('install');
+
+    await worker.lifecycle('activate');
+
+    expect(worker.cacheNames().filter((name) => name.startsWith('skuel-v46-'))).toEqual([]);
+    expect(worker.kept('-static')).toContain('/offline.html');
+    worker.offline = true;
+    expect(await (await worker.navigate('/tasks')).response.text()).toBe(OFFLINE_PAGE);
+  });
+});

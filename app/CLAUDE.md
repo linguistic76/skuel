@@ -590,13 +590,13 @@ All three load CSS through `build_head()` (pre-compiled Tailwind + vendored JS).
 | Capability | Implementation |
 |------------|---------------|
 | Installability | Web app manifest (`/manifest.json`) |
-| Offline support | Service worker (network-first HTML, cache-first static) |
+| Offline support | Service worker (network-first HTML, cache-first static); its runtime cache follows the signed-in account — emptied at sign-out, at sign-in and when the sign-in page is shown, so a route that begins or ends a session is named in the worker |
 | Offline indicator | `offlineIndicator` Alpine.js component + fixed bottom banner |
 | Push notifications | Web Push API (future) |
 
 **Key Files:** `static/manifest.json`, `static/service-worker.js`, `static/offline.html`, `ui/theme.py` (`pwa_headers()`)
 
-**See:** `/docs/decisions/ADR-050-pwa-mobile-strategy.md`
+**See:** `/docs/decisions/ADR-050-pwa-mobile-strategy.md`, `/docs/architecture/PWA_ARCHITECTURE.md § The runtime cache follows the account`
 
 ### Lateral Relationships & Vis.js Graph Visualization
 

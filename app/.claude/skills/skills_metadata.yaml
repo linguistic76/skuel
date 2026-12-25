@@ -355,7 +355,7 @@ skills:
 
   - name: pwa
     description: Progressive Web App — service worker, manifest, offline support, caching strategies
-    last_reviewed: "2026-09-29"
+    last_reviewed: "2026-12-25"
     foundation: [fasthtml]
     dependencies: []
     library_package: null  # Web standards, not a package
@@ -373,7 +373,7 @@ skills:
 
   - name: security
     description: Security posture, route checklist, and code review security checks
-    last_reviewed: "2026-12-03"
+    last_reviewed: "2026-12-25"
     foundation: []
     dependencies: [python]
     library_package: null  # Cross-cutting concern, not a single library
@@ -384,6 +384,7 @@ skills:
       - /docs/patterns/OWNERSHIP_VERIFICATION.md
     related_adrs:
       - ADR-022  # Graph-native authentication
+      - ADR-050  # PWA (the offline cache follows the signed-in account)
       - ADR-070  # Vault bridge (a vault root belongs to one account)
       - ADR-075  # Local-agent vault transport (device auth, pairing codes)
       - ADR-085  # Ownership read-enforcement contract

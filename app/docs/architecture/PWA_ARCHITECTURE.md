@@ -1,6 +1,6 @@
 ---
 title: PWA Architecture
-updated: 2026-12-12
+updated: 2026-12-25
 status: current
 category: architecture
 tags: [pwa, service-worker, offline, mobile]
@@ -65,6 +65,29 @@ Browser / Installed PWA
 
 A network-first response is kept for offline use only when it is `ok` and not marked `Cache-Control: no-store` (`storable()` in `static/service-worker.js`). A route whose URL serves each account its own content marks its answer `no-store` — the journal download `GET /journals/je-out/{filename}` (`private, no-store`) and `/login` — so no later session on the same browser is answered with it offline (`tests/js/service-worker-no-store.test.js`).
 
+### The runtime cache follows the account
+
+The runtime cache is keyed by the URL alone. The app's answers carry `Vary: Cookie`, and it separates nothing here: the `Request` a worker holds exposes no `Cookie` header, so two accounts' answers at one URL match each other. One browser can hold more than one account over time, so the worker empties the runtime cache, and only that cache, whenever the session may have changed hands (ADR-050, amendment 2026-12-25):
+
+| The moment | What the worker sees | When it empties |
+|------------|----------------------|-----------------|
+| A sign-out | A request to `/logout` on this origin, under any method | When the request is seen, and again when its answer arrives (the worker answers the GET, as it did before) |
+| A sign-in | A `POST` to `/login/submit` or `/register/submit` on this origin | When the POST is seen (the worker does not answer it: the browser sends it), and again at the next navigation, which is the redirect a sign-in is answered with |
+| No session is left | The sign-in page `/login` answered `ok` and not redirected | When the answer arrives. A signed-in reader is redirected away from that page, so a browser holding a session is never shown it |
+
+Each emptying raises a count. `networkFirst()` reads the count before it fetches and keeps the answer only if the count has not moved, so an answer that was in flight during an emptying is not put back afterwards. The count is in the worker's memory, which is enough: a fetch in flight keeps the worker alive.
+
+The signed-in account keeps reading its own pages offline. What the rule costs it: any sign-in attempt empties the cache, a wrong password included; a Sign out pressed with no network empties it although the server never ended the session; any request from this origin to `/logout` empties it. The pages come back as they are next visited online.
+
+What the rule does not reach:
+
+- **A navigation in another tab between a sign-in and its answer.** If the earlier account's session is still live in this browser, a sign-in is sent from a sign-in page left open, and before the server answers it another tab navigates under the earlier session, that navigation is taken for the sign-in's redirect; what the other tab fetches after it and before the answer is kept. Telling the two navigations apart would need the worker to answer the POST itself, or to read `FetchEvent.resultingClientId` (not measured).
+- **A session that ended without a sign-out, on a browser that stays offline.** The cache is emptied when the sign-in page is next shown or the next sign-in is sent; both need the network.
+- **A browser that holds an older worker and never comes online again** keeps that worker's cache. Online, one navigation fetches the new worker, and its `activate` deletes every cache of another version.
+- **The page's own memory.** Back after a sign-out can restore the page from the browser's back/forward cache, and htmx keeps page snapshots in `localStorage`; neither is the worker's.
+
+The list of doors is JavaScript and the routes are Python: `tests/unit/adapters/test_service_worker_session_doors.py` derives the routes that begin or end a session from the handlers that call `set_current_user` / `clear_current_user` and fails when the worker's list differs. The worker's logic is held by `tests/js/service-worker-session-doors.test.js`, which runs its source against stand-ins; what a browser does with it is walked by hand ([§ Testing Checklist](#testing-checklist), 6).
+
 ### Cache Names
 
 ```javascript
@@ -78,12 +101,7 @@ const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;    // Network-first responses
 
 ### Pre-cached Assets
 
-These are cached during the `install` event:
-
-- `/offline.html` — offline fallback page
-- `/static/css/main.css`, `/static/css/hierarchy.css`
-- `/static/js/skuel.js`
-- `/static/icons/icon-192x192.png`, `/static/icons/icon-512x512.png`
+`PRECACHE_URLS` in `static/service-worker.js` is the list, cached during the `install` event: the offline page, the shared CSS and JS, the app icons and the vendored libraries. It is not repeated here; `tests/unit/ui/test_vendored_asset_pins.py` holds it to the files on disk.
 
 ### Offline Behavior
 
@@ -109,7 +127,7 @@ PRECACHE_URLS membership is not the trigger.
 ## Web App Manifest
 
 **File:** `/static/manifest.json`
-**Served at:** `/manifest.json` (root-level route in bootstrap.py)
+**Served at:** `/manifest.json` (root-level route in `adapters/inbound/pwa_routes.py`)
 
 ```json
 {
@@ -155,7 +173,7 @@ if ('serviceWorker' in navigator) {
 }
 ```
 
-### Bootstrap Routes (`scripts/dev/bootstrap.py`)
+### Root-Level Routes (`adapters/inbound/pwa_routes.py`)
 
 Three root-level routes serve PWA files from `/static/`:
 
@@ -181,7 +199,7 @@ The service worker **must** be served from the root scope (`/`) to control the e
 | `static/icons/` | App icons (5 files) |
 | `ui/theme.py` | `pwa_headers()` function |
 | `ui/layouts/base_page.py` | PWA header integration + SW registration + offline banner |
-| `scripts/dev/bootstrap.py` | Root-level PWA routes |
+| `adapters/inbound/pwa_routes.py` | Root-level PWA routes |
 
 ## Adding New Static Assets to Offline Cache
 
@@ -205,3 +223,8 @@ Then bump `CACHE_VERSION` to force re-caching.
 3. **Offline:** DevTools -> Network -> Offline checkbox; cached pages load, uncached shows offline page
 4. **HTMX:** With SW active, HTMX partial updates still work (network-first ensures fresh content)
 5. **Lighthouse:** Run Lighthouse PWA audit — should pass installability and offline checks
+6. **The cache follows the account** (two accounts, one browser; "offline" is airplane mode or DevTools -> Network -> Offline):
+   1. Sign in as the first account; open Tasks, one task's page and Insights.
+   2. Sign out. Go offline and ask for each of the three addresses again: each shows the offline page, none shows the first account's content.
+   3. Go online and sign in as the second account. Go offline and ask for the first account's task page, Tasks and Insights: the offline page each time.
+   4. Go online; as the second account open Tasks and Insights. Go offline and open them again: the second account's own content.
