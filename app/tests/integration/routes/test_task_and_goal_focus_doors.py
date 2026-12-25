@@ -1027,6 +1027,37 @@ async def test_a_task_deleted_under_a_waiting_move_is_nothing_to_focus_on(env: E
     assert sum(answers.values()) == RACE_ROUNDS * 3
 
 
+async def test_a_move_is_decided_by_the_status_it_reads_under_the_things_lock(env: Env) -> None:
+    """A completion that holds the task while the move arrives: the move waits for it,
+    reads the finished status and writes nothing. Read before the lock, the status would
+    be the open one, and the move would take the older focus away and answer refused."""
+    race = env.clients["race"]
+    await _clear_all(env, "race")
+    held = await create(race, "tasks", "focus kept while another is completed")
+    target = await create(race, "tasks", "focus target completed under the move")
+    await _focus(race, TASK, held)
+    users = build_production_backends(env.driver)["users_backend"]
+
+    async with env.driver.session() as session:
+        completing = await session.begin_transaction()
+        await (
+            await completing.run(
+                "MATCH (t:Entity {uid: $uid}) SET t.status = $status",
+                uid=target,
+                status=EntityStatus.COMPLETED.value,
+            )
+        ).consume()
+        moving = asyncio.ensure_future(users.move_focus(UIDS["race"], target, TASK, now_utc()))
+        await asyncio.sleep(0.5)
+        assert not moving.done(), "the move waits for the task's lock"
+        await completing.commit()
+    moved = await moving
+
+    assert moved.is_ok and moved.value is not None, moved
+    assert (moved.value["eligible"], moved.value["other_uid"]) == (False, held)
+    assert await _edges(env, "race") == [("Task", held)]
+
+
 async def _upsert_as_a_vault_file(env: Env, user: str, uid: str, title: str) -> str:
     """The statement a vault sync upserts a task file's node with, in an explicit
     transaction (the vault's own kind, which no driver sends again): ``ok`` or the

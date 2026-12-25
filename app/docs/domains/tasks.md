@@ -382,11 +382,11 @@ a goal, the kind told by the far end's label in every statement that writes or r
 is the instant the edge was created (aware UTC); nothing reads it.
 
 **The write keeps it to one.** `UserBackend.move_focus` is the only statement that merges the
-type. It takes the user's write lock first, then matches the task the user owns, deletes the
-user's edge to any other task and merges the edge to this one, so two moves at once leave one
-edge. The lock is the user's and not the task's: the task's lock is what a delete and a vault
-sync's upsert of the task take, and a statement holding both in the other order deadlocks with
-them. A statement the server ends for a deadlock is sent again by the driver; a task deleted
+type. It takes the user's write lock first, then matches the task the user owns and takes its
+lock too, deletes the user's edge to any other task and merges the edge to this one, so two
+moves at once leave one edge and the status the move reads is the status it writes by. The
+user's lock comes first: the task's lock is what a delete and a vault sync's upsert of the task
+take, and a statement that takes it before the user's deadlocks with them. A statement the server ends for a deadlock is sent again by the driver; a task deleted
 while the move waits is answered as not found. No generic relationship writer can be handed the
 type: the batch builder and the properties writer refuse it by `RelationshipName.is_one_per_user_and_kind`,
 no relationship config names it, and the statements behind the link doors and a vault file's link

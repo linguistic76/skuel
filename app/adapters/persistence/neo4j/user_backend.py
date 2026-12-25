@@ -81,7 +81,7 @@ def _focus_state_read(label: NeoLabel) -> str:
     """
     return f"""OPTIONAL MATCH (u)-[:{RelationshipName.FOCUSES_ON.value}]->(f:{label.value})
         WHERE f.status IN $statuses
-        RETURN t.status AS status, t.status IN $statuses AS eligible,
+        RETURN t.uid AS uid, t.status AS status, t.status IN $statuses AS eligible,
                f.uid AS focus_uid, f.title AS focus_title
         LIMIT 1"""
 
@@ -1185,11 +1185,12 @@ class UserBackend(Neo4jSessionRunner):
         One statement, decided by the write: it takes the user node's exclusive lock
         (``LOCK_LEARNER``: the User node first, then the entity and its edges — the
         order every learner-state write takes), matches the thing through the user's
-        ``OWNS`` edge under the kind's label, and — when its status is one a focus may
-        hold (``FOCUS_KINDS``) — deletes the user's focus edges to every other node of
-        that label and merges this one, stamping ``set_at`` when the edge is created.
-        Two moves for one user wait on the one lock, so each reads the other's edge
-        and the user is left with one.
+        ``OWNS`` edge under the kind's label and takes its lock too, so the status
+        read next is the status the write is decided by, and — when that status is
+        one a focus may hold (``FOCUS_KINDS``) — deletes the user's focus edges to
+        every other node of that label and merges this one, stamping ``set_at`` when
+        the edge is created. Two moves for one user wait on the one lock, so each
+        reads the other's edge and the user is left with one.
 
         Answers the state the statement leaves, read under the same lock: the thing
         is the focus, or — ``eligible`` false — it is owned but not in such a status
@@ -1205,6 +1206,7 @@ class UserBackend(Neo4jSessionRunner):
         MATCH (u:{NeoLabel.USER.value} {{uid: $user_uid}})
         {LOCK_LEARNER}
         MATCH (u)-[:{RelationshipName.OWNS.value}]->(t:{NeoLabel.ENTITY.value}:{label.value} {{uid: $entity_uid}})
+        SET t.uid = t.uid
         WITH u, t, t.status IN $statuses AS eligible
         OPTIONAL MATCH (u)-[old:{RelationshipName.FOCUSES_ON.value}]->(other:{label.value})
         WHERE eligible AND other <> t
@@ -1287,7 +1289,8 @@ class UserBackend(Neo4jSessionRunner):
         """Run a focus statement that ends with ``_focus_state_read`` and shape its row.
 
         ``None`` for no row, and for a thing deleted under a statement that waited
-        for it: the server ends that statement with ``EntityNotFound``, which is the
+        for it: the server ends that statement with ``EntityNotFound``, or lets it
+        read the deleted node as one with no properties (no ``uid``). Either is the
         same answer — nothing of that kind is the user's under the uid.
         """
         try:
@@ -1296,7 +1299,7 @@ class UserBackend(Neo4jSessionRunner):
             if error.code != _ENTITY_NOT_FOUND:
                 raise
             return Result.ok(None)
-        if record is None:
+        if record is None or record["uid"] is None:
             return Result.ok(None)
         entity_uid = params["entity_uid"]
         status = record["status"]
