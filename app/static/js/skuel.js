@@ -36,6 +36,131 @@
         return m ? decodeURIComponent(m[1]) : '';
     };
 
+    // =========================================================================
+    // The page's own memory follows the signed-in account
+    // =========================================================================
+    // Two things in the browser keep an account's pages and neither knows that a
+    // session has ended. htmx 1.9 keeps snapshots of pages for Back and Forward in
+    // localStorage: one store for every tab and every account on this origin,
+    // holding the ten newest, and nothing in htmx removes one when a session
+    // ends. The browser keeps whole pages in its back/forward cache. So this
+    // script does what htmx and the browser do not:
+    //
+    //   - at a session door it removes htmx's snapshots and writes a new mark;
+    //   - a page the back/forward cache restores is reloaded when the mark is not
+    //     the one it loaded with, so the server answers for the session that is
+    //     live now (the sign-in page when there is none);
+    //   - a page left open in another tab writes no more snapshots once the mark
+    //     changes.
+    //
+    // The doors are the ones static/service-worker.js empties its cache at, read
+    // here from the page: a document that holds a form posting to a sign-in path
+    // is shown (only a browser with no session is shown one) or that form is
+    // sent, and a link to the sign-out path is followed. Both scripts' paths are
+    // held to the routes by tests/helpers/session_doors.py.
+    //
+    // See: docs/architecture/PWA_ARCHITECTURE.md § The page's own memory follows the account
+
+    const SIGN_OUT_PATH = '/logout';
+    const SIGN_IN_PATHS = ['/login/submit', '/register/submit'];
+    const HISTORY_SNAPSHOTS = 'htmx-history-cache';
+    const SESSION_MARK = 'skuel-session-mark';
+
+    // The mark says only "a door was passed since": 128 random bits, derived from
+    // nothing about the account, the session or the clock. `undefined` is a
+    // browser that refuses localStorage, where no mark can be kept.
+    function sessionMark() {
+        try {
+            return window.localStorage.getItem(SESSION_MARK);
+        } catch (_refused) {
+            return undefined;
+        }
+    }
+
+    // A page that loads before any door has written a mark holds `null`, which
+    // is a mark like any other: the page is of the live session until a door
+    // writes the first one.
+    var markAtLoad = sessionMark();
+
+    function sessionChangesHands() {
+        var mark = Array.from(window.crypto.getRandomValues(new Uint32Array(4)), function(part) {
+            return part.toString(16).padStart(8, '0');
+        }).join('');
+        try {
+            window.localStorage.removeItem(HISTORY_SNAPSHOTS);
+            window.localStorage.setItem(SESSION_MARK, mark);
+        } catch (_refused) {
+            // htmx keeps no snapshot either where localStorage is refused.
+        }
+    }
+
+    // A form's action and a link's href are read as attributes: a field named
+    // "action" would stand in for the property. Only this origin's paths are
+    // doors, as in the worker.
+    function leadsTo(element, attribute, paths) {
+        try {
+            var url = new URL(element.getAttribute(attribute), window.location.href);
+            return url.origin === window.location.origin && paths.indexOf(url.pathname) !== -1;
+        } catch (_notAnAddress) {
+            return false;
+        }
+    }
+
+    function isSignInForm(form) {
+        return leadsTo(form, 'action', SIGN_IN_PATHS);
+    }
+
+    // A document that holds a sign-in form belongs to no session: it keeps up
+    // with the mark it writes, so the back/forward cache may show it again.
+    function signInFormPassesTheDoor() {
+        sessionChangesHands();
+        markAtLoad = sessionMark();
+    }
+
+    function whenShown() {
+        if (Array.prototype.some.call(document.forms, isSignInForm)) signInFormPassesTheDoor();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', whenShown);
+    } else {
+        whenShown();
+    }
+
+    document.addEventListener('submit', function(event) {
+        if (isSignInForm(event.target)) signInFormPassesTheDoor();
+    }, true);
+
+    // The page the sign-out is followed from keeps the mark it loaded with, so
+    // it is reloaded if Back restores it. With no network the server never hears
+    // the sign-out and the session lives on: this covers only the offline
+    // stretch, as the worker's emptying does.
+    document.addEventListener('click', function(event) {
+        var link = event.target.closest ? event.target.closest('a[href]') : null;
+        if (link && leadsTo(link, 'href', [SIGN_OUT_PATH])) sessionChangesHands();
+    }, true);
+
+    // Hidden first: the reload's answer can be slow, and the restored page would
+    // stay on screen until it arrives. Where localStorage is refused no mark can
+    // be compared, so every restored page is reloaded.
+    window.addEventListener('pageshow', function(event) {
+        var mark = sessionMark();
+        if (event.persisted && (mark === undefined || mark !== markAtLoad)) {
+            document.documentElement.hidden = true;
+            window.location.reload();
+        }
+    });
+
+    // Fires in every other tab when a door writes the mark. htmx skips its
+    // snapshot while any element carries hx-history="false", so this page, which
+    // may now make its requests as another account, puts nothing of the earlier
+    // one back. The tab is not reloaded: text being typed in it would be lost.
+    window.addEventListener('storage', function(event) {
+        if (event.key === SESSION_MARK) {
+            document.documentElement.setAttribute('hx-history', 'false');
+        }
+    });
+
     // -------------------------------------------------------------------------
     // JSON fetch helpers
     //

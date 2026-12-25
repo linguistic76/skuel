@@ -90,9 +90,42 @@ What the rule does not reach:
 - **A session that ended without a sign-out, on a browser that stays offline.** The cache is emptied when the sign-in page is next shown or the next sign-in is sent; both need the network.
 - **A browser that holds an older worker and never comes online again** keeps that worker's cache. Online, one navigation fetches the new worker, and its `activate` deletes every cache of another version.
 - **A cache that could not be emptied, after the worker has been stopped.** The mark that keeps the worker from reading such a cache is in its memory; a worker started later reads the cache again.
-- **The page's own memory.** Back after a sign-out can restore the page from the browser's back/forward cache, and htmx keeps page snapshots in `localStorage`; neither is the worker's.
+- **The page's own memory.** The browser's back/forward cache and htmx's history snapshots are not the worker's: [§ The page's own memory follows the account](#the-pages-own-memory-follows-the-account).
 
 The list of doors is JavaScript and the routes are Python: `tests/unit/adapters/test_service_worker_session_doors.py` derives the routes that begin or end a session from the handlers that call `set_current_user` / `clear_current_user` and fails when the worker's list differs. The worker's logic is held by `tests/js/service-worker-session-doors.test.js`, which runs its source against stand-ins; what a browser does with it is walked by hand ([§ Testing Checklist](#testing-checklist), 6).
+
+### The page's own memory follows the account
+
+Two more things in the browser keep an account's pages, and neither is the worker's:
+
+- **htmx's history snapshots.** htmx 1.9 writes a copy of the page into `localStorage['htmx-history-cache']` before a swap that pushes or replaces the address, and again when a history restore begins, and shows it on Back and Forward with no request. In SKUEL that is a filtered Activity list (`HX-Push-Url`), the search results and the teacher's forms list (`HX-Replace-Url`), and the detail navigation (`hx-push-url`). The key is one store for every tab and every account on the origin. htmx keeps the ten newest snapshots, one an address, and knows of no session: nothing in it removes one when a session ends.
+- **The back/forward cache.** The browser keeps the whole page, as it was, and shows it on Back and Forward with no request.
+
+`static/js/skuel.js`, which every page loads, makes both follow the account (ADR-050, second amendment of 2026-12-25). It keeps a **session mark** in `localStorage['skuel-session-mark']`: 128 random bits from `crypto.getRandomValues`, derived from nothing about the account, the session or the clock. The mark says one thing: a session door has been passed since.
+
+| The moment | What the script sees | What it does |
+|------------|----------------------|--------------|
+| No session is left, or one is about to begin | A document that holds a form whose `action` is `/login/submit` or `/register/submit` is shown (the sign-in page, the registration page, the landing) | Removes the snapshots and writes a new mark. Each of those pages sends a signed-in reader on, so a browser holding a session is never shown one |
+| A sign-in is sent | `submit` on such a form | The same, again: a tab left open may have written since the page was shown |
+| A sign-out is followed | `click` on a link to `/logout` | The same. The page it is followed from keeps the mark it loaded with |
+| Back or Forward restores a page from the back/forward cache | `pageshow` with `persisted` true | Compares the mark with the one the page loaded with. The same: the page is shown as it is. Another: the page is hidden and reloaded, so the server answers for the session that is live now (the sign-in page when there is none; with no network, the worker's offline page) |
+| Another tab passes a door | A `storage` event for the mark | Sets `hx-history="false"` on the document, which htmx reads as "save no snapshot of this page" |
+
+Back and Forward inside a session are as they were: no door is passed, so the snapshots stay and the mark is the one each page loaded with (no request, online or offline).
+
+The page a session is begun from keeps up with the mark it writes, so the back/forward cache may show the sign-in page again. A page loaded before any mark existed holds "no mark", which is a mark like any other: it is of the live session until a door writes the first one. Where `localStorage` is refused no mark can be kept, so every page the back/forward cache restores is reloaded; htmx keeps no snapshot there either.
+
+**A tab left open is not reloaded.** When the next account signs in from another tab, a tab the earlier account left open still shows that account's page until it is next loaded, and what it then fetches is the new account's. Reloading it at the `storage` event would close that, and would also throw away whatever was being typed in a tab whenever a learner signs in again elsewhere, so the script only stops it writing snapshots.
+
+What it does not reach:
+
+- **A session that ended only on the server** (expired, or ended from another browser), with no request since. The browser has not been told, so Back still restores the pages it holds. The first request after it is answered 401 or redirected to the sign-in page, which is a door.
+- **The sign-out followed with no network.** The script removes the snapshots and Back shows the offline page, and the server never hears the sign-out: when the network returns that browser is still signed in. The same is true of the worker's emptying.
+- **One frame.** The restored page is hidden before the reload is asked for; Chrome can still paint one frame of it first.
+- **A sign-out that is not a click on a link** (the address typed, a bookmark). The sign-in page it lands on is a door; with no network nothing is.
+- **Reopening a closed tab and restoring a session.** The browser shows what it kept; neither was driven.
+
+The script's paths are held to the routes by the derivation the worker's are held to (`tests/helpers/session_doors.py`), read by `tests/unit/adapters/test_page_session_doors.py`, which also derives the pages that show a sign-in form and fails if one stops sending a signed-in reader on or is built on no layout that loads the script, and fails when the vendored htmx stops keeping its snapshots where the script removes them (htmx 2 keeps them in `sessionStorage`: decide again then). The script's logic is held by `tests/js/skuel-session-doors.test.js`; what a browser does with it is walked by hand ([§ Testing Checklist](#testing-checklist), 7).
 
 ### Cache Names
 
@@ -234,3 +267,8 @@ Then bump `CACHE_VERSION` to force re-caching.
    2. Sign out. Go offline and ask for each of the three addresses again: each shows the offline page, none shows the first account's content.
    3. Go online and sign in as the second account. Go offline and ask for the first account's task page, Tasks and Insights: the offline page each time.
    4. Go online; as the second account open Tasks and Insights. Go offline and open them again: the second account's own content.
+7. **The page's own memory follows the account** (two accounts, one browser; Back is the browser's own button or gesture):
+   1. Sign in as the first account. Open Tasks, set the Priority filter, open one task's page. Press Back, then Forward: the filtered list and the task's page, at once, as they were.
+   2. Sign out. Press Back three times: the sign-in page each time (offline: the offline page), never the first account's list or task.
+   3. Sign in as the second account. Press Back until the browser has no more history: never anything of the first account.
+   4. As the second account repeat step 1: Back and Forward show the second account's own list and page, at once.

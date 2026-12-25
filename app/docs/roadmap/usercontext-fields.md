@@ -10,7 +10,10 @@ registered: 2026-12-22
 **Status:** open. Rows 0 to 8 and 6b are done; row 9, the record, is left. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)). Beside the rows, a security fix found in
 row 8's review: the offline cache follows the signed-in account (#1923,
-[§ measured](#the-offline-cache-follows-the-account-measured-2026-12-25-1923)).
+[§ measured](#the-offline-cache-follows-the-account-measured-2026-12-25-1923)), and the two
+leftovers that fix measured and did not close: nothing of an account's pages is left in the
+browser after a sign-out (#1924,
+[§ measured](#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -4244,6 +4247,9 @@ changes; `static/service-worker.js` is the one source file edited.
   one; 1 of the 44 cases fails on it. The fix was a regression of the one before it, found
   by the review and not by the walk, which had no wrong password in it. The third round's
   findings are items 5 and 7 of the list below: not fixed, for the reasons given there.
+  The fourth round, on the final head (`bcd7612ac`), raised two costs to offline reading,
+  neither a leak; both are accepted and are items 9 and 10 of the list below (measured in
+  #1923's review, on its final head).
 - **CI.** The `js` path filter did not name `static/service-worker.js`, so a change to the
   worker alone would have run none of its vitest cases; it is added.
 - **Browsers.** Run: headless Chrome 159 and headless Firefox 162 on Linux, on
@@ -4264,7 +4270,8 @@ changes; `static/service-worker.js` is the one source file edited.
   wrong password included; a Sign out pressed with no network empties it though the server
   never ended the session; any request from this origin to `/logout` empties it.
 - **Found and not fixed.**
-  1. *htmx's history cache keeps the earlier account's page* (`localStorage`, key
+  1. Fixed in #1924 ([§ Nothing of an account's pages is left in the browser after a sign-out, measured](#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924)):
+     *htmx's history cache keeps the earlier account's page* (`localStorage`, key
      `htmx-history-cache`). A changes a list filter on `/tasks` (the list answers with
      `HX-Push-Url`, and htmx stores a snapshot of the page before it pushes): the key holds
      40,284 characters with A's content, in both engines, after A signs out and after B signs
@@ -4274,7 +4281,8 @@ changes; `static/service-worker.js` is the one source file edited.
      documentation names the remedy: `hx-history="false"` "can be used to prevent sensitive
      data entering the localStorage cache", and `historyCacheSize` "can be set to `0`".
      Either changes what Back does inside a filtered list.
-  2. *Back after a sign-out restores the earlier account's page from memory.* A opens
+  2. Fixed in #1924 ([§ Nothing of an account's pages is left in the browser after a sign-out, measured](#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924)):
+     *Back after a sign-out restores the earlier account's page from memory.* A opens
      `/tasks`, signs out, Back is pressed: Chrome and Firefox each restore the page from the
      back/forward cache (`pageshow` with `persisted` true, a mark left in the page still
      there), online and offline. Chrome with that cache switched off: online, Back reaches
@@ -4311,11 +4319,223 @@ changes; `static/service-worker.js` is the one source file edited.
      types one has the browser in hand.
   8. *The fetch handler has two branches that do the same thing* (an HTML or HTMX request, and
      "everything else", both `networkFirst`); left as it is.
+  9. *The sign-in form sent twice from one page (a double click) is counted twice* and
+     followed by one redirect (measured in #1923's review, on its final head, on the
+     stand-in): after the redirect the runtime cache held nothing of the landing page or its
+     fragment; after the next navigation it held that page and its fragment, and the count
+     was back at nought. No account is answered with another's content. The learner loses
+     the landing page offline until it is next visited online. Accepted as a cost. Not
+     driven: whether a double click reaches the worker as two POSTs in Chrome or Firefox.
+  10. *A sign-in page asked for while signed out and answered after another tab has signed in
+      empties the new account's cache* (measured in #1923's review, on its final head, on the
+      stand-in): `/today` was kept before the old answer arrived and nothing after it. It
+      empties more, never less. Accepted as a cost. A small fix is ready and was tried on a
+      patched copy of the worker, not in the tree: `networkFirst` acts on the sign-in page
+      only when no emptying has happened since its request began; with it `/today` stays, and
+      a sign-in page shown with no emptying since still empties.
 
 **Lesson:** run a new check on the old source before trusting its PASS. The walk's race check
 passed on the fixed worker and would have passed on the broken one, because the question it
 asked the cache could never be answered yes; only the run on `main`, where a FAIL was owed
 for a different reason than the one printed, showed it.
+
+## Nothing of an account's pages is left in the browser after a sign-out, measured (2026-12-25, #1924)
+
+`main` was at `aa64b8d8f`. A security fix built after #1923, which measured these two leftovers
+and did not close them. The ruling of 2026-12-25, taking the recommendation put to him:
+nothing of an account's pages is left in the browser after a sign-out; htmx's history
+snapshots are removed where a session ends or begins and Back inside a session stays as it
+is; a page that Back restores from the back/forward cache is reloaded when the session it was
+rendered for has ended. No context field, no statement, no server code and no model changes;
+`static/js/skuel.js` is the one source file edited, and `CACHE_VERSION` is bumped because the
+worker precaches it.
+
+- **The leftovers, as measured.** The composed app from `main` on `http://localhost`, over a
+  throwaway test-container graph with two seeded accounts, in headless Chrome 159 and headless
+  Firefox 162; "offline" is the app's listener taken down. Back is a real history traversal
+  (`history.back()` over the DevTools protocol, `WebDriver:Back` over Marionette), and "from
+  the back/forward cache" is read from the page: its `pageshow` reported `persisted` true and
+  the server was asked for no page. A signs in, opens `/tasks`, sets the Priority filter (the
+  list answers with `HX-Push-Url`): `localStorage['htmx-history-cache']` holds one entry for
+  `/tasks`, 42,392 characters with A's two tasks. A signs out, B signs in: the entry is still
+  there. Three things then show A's pages, in both engines:
+  1. *Back after a sign-out* restores A's filtered list from the back/forward cache, online
+     and offline.
+  2. *The snapshot is reachable.* With the back/forward cache switched off, B's third Back is
+     a `popstate` that htmx answers from the key with no request: A's unfiltered task list on
+     B's screen. With that cache on, B's second and third Back show A's pages from it.
+  3. *Forward in a second tab* after the first tab's sign-out shows A's `/goals`; a sign-in
+     page left open in one tab signs B in over A's live session and Back in A's tab shows A's
+     pages; A's session revoked on the server, the next page landing on the sign-in page and
+     B signing in there: Back shows A's pages; a tab A left open, used after B signed in,
+     writes A's page into the key again and shows A's page shell around B's list; the sign-out
+     followed with no network, then Back three times: A's pages.
+- **Where the orchestrator's brief was wrong.** `Cache-Control: no-cache` is sent on `/static/`
+  only, not on pages. Three forms post to a sign-in route (the sign-in page, the registration
+  page and the landing), not one sign-in page. A snapshot is written by more than the Activity
+  lists' filter: `HX-Push-Url` on the six lists, `HX-Replace-Url` on search and the teacher's
+  forms list, `hx-push-url` on the detail navigation, and by htmx itself at the start of each
+  history restore. No tracked text repeated the first; the second and third are stated in
+  `AUTH_PATTERNS.md`, `PWA_ARCHITECTURE.md` and the `ui-browser` skill.
+- **The census.** What this origin keeps in a browser: the session cookie (`HttpOnly`) and the
+  CSRF cookie; the worker's two caches (#1923); and `localStorage`: htmx's snapshots, the
+  theme, a collapsed sidebar per sidebar, the calendar's hidden types, the Askesis mode and
+  model and a chat shell's remembered choice. Only the snapshots hold an account's content;
+  the others are preferences and are left as they are. Nothing is written to
+  `sessionStorage` or IndexedDB, and Alpine's `$persist` is not used. Ways a page is shown again without
+  the server: the back/forward cache (whole pages, Back and Forward); htmx's snapshots (a
+  `popstate` inside pushed history); and the browser's HTTP cache, which with the
+  back/forward cache off answered Back with a stored page only for the same cookie (signed
+  out, every Back asked the server; as B, the pages A had fetched were asked from the server
+  and B's own `/today` was shown with no request). That rests on `Vary: Cookie`, which
+  Starlette's session middleware adds when the session was read through `request.session`
+  (`starlette/middleware/sessions.py`); FastHTML adds `HX-Request` and
+  `HX-History-Restore-Request`. Read on the rig: `/today`, `/tasks`, `/goals`,
+  `/tasks/content` and `/api/sidebar/badges` each answered `Vary: HX-Request,
+  HX-History-Restore-Request, Cookie`. A handler that took FastHTML's injected `session`
+  parameter instead would not be marked and its answer would carry no `Cookie` in `Vary`
+  (measured on a two-route app); none does today (read by grep, not pinned). Pinned for the
+  landing, both ways (`tests/unit/adapters/test_root_landing.py`).
+- **The mechanism.** `skuel.js` keeps a random mark in `localStorage` and passes a door when a
+  document that holds a sign-in form is shown, when that form is sent and when a link to the
+  sign-out is followed: at a door it removes htmx's key and writes a new mark. A page the
+  back/forward cache restores compares the mark with the one it loaded with and, when they
+  differ, hides itself and reloads. A tab that sees the mark change (`storage` event) sets
+  `hx-history="false"` on its document. The mark is 128 bits from `crypto.getRandomValues`.
+  The doors are read from the page (a form's `action`, a link's `href`), so the script names
+  three paths, the worker's three, held to the routes by the worker test's derivation, moved
+  to `tests/helpers/session_doors.py` so both tests read one. What the documentation says of
+  each piece is quoted in ADR-050's second amendment of the day, each quote read at its
+  source: htmx's `hx-history` page and its 2.0.5 changelog, web.dev's back/forward cache
+  article, WebKit's "Page Cache II" and WebKit bug 214361, MDN's `Clear-Site-Data` page.
+- **The remedies measured and not built**, in both engines. *htmx keeping no snapshot*
+  (`historyCacheSize` 0, or `hx-history="false"` on every page): the snapshot is closed, and
+  Back and Forward in a filtered list ask the server twice (about 70 to 85 ms against 20 to
+  40) and with no network change the address and leave the list as it was. *`no-store` on
+  every page*: Firefox still restored A's list after the sign-out; Chrome did not, and lost
+  the back/forward cache inside a session (two requests for each Back between two pages).
+  *`Clear-Site-Data: "cache"` on the sign-out's answer* (the header confirmed sent): both
+  engines still restored A's page. *Asking the server at each restore*: a request at every
+  Back, and "someone is signed in" leaves A's page on B's screen.
+- **Each rule and what holds it.** The walk is 21 cases an engine, each printed PASS or FAIL.
+  On `main`'s script the 8 ordinary cases and rule 5's two pass and the other 11 fail, in
+  both engines; on this change 21 of 21 pass in each (13 minutes for the two engines).
+  1. *After a sign-out the key holds nothing of the session, and no navigation shows a
+     snapshot*: vitest (the key removed at each door, whatever the page does with the event);
+     walked: the key absent after the sign-out; Back three times shows the sign-in page
+     online and the offline page offline.
+  2. *Once a session begins nothing of an earlier one is left, also when it ended without a
+     sign-out*: walked five ways: B signs in after A's sign-out and presses Back four times;
+     the same with the back/forward cache off, where the third Back is the `popstate` that
+     showed A's list on `main` and now asks the server (`HX-History-Restore-Request`) and
+     shows B's; a sign-in page left open signs B in over A's live session; A's session is
+     revoked on the server, the next page lands on the sign-in page, B signs in; a tab A left
+     open is used after B signed in and writes no snapshot.
+  3. *Back and Forward inside a session are as they were*: walked, and able to fail: in a
+     filtered list Back and Forward each show the list the learner left with 0 requests;
+     between two pages each is a restore from the back/forward cache (`persisted` true) with
+     0 requests; offline the filtered list's Back and Forward work; two tabs of one account,
+     a wrong password then the right one from the sign-in page and from the landing form, a
+     registration and a reload are the other ordinary cases. Timed back to back on the prototype:
+     37, 33 and 14 ms with the change against 42, 34 and 12 ms without.
+  4. *A page restored after its session ended is reloaded; one restored while its session
+     is live is not*: vitest (reload and hide when the mark differs, neither when it is the
+     same, neither on a `pageshow` that restores nothing, reload on every restore where
+     `localStorage` is refused); walked: Forward in one tab after a sign-out in another shows
+     the sign-in page; the sign-out followed with no network, then Back three times, shows
+     the offline page each time; `localStorage` refused (a Firefox preference; in Chrome the
+     page's `localStorage` made to throw by a script run before each document): each restore
+     inside a session asks the server once, and Back after a sign-out shows the sign-in page.
+  5. *The other keys, the static cache and #1923's rules are untouched*: vitest (four
+     preference keys through each door); walked (the four keys as they were; the static
+     cache holding at least what it held); #1923's walk run on this tree, unchanged: 16 PASS
+     (its sixth rule read `skuel-v48-static` and `skuel-v48-runtime` as the caches left).
+- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 13 of the 20 vitest
+  cases fail and the 7 that pass are the controls (nothing but a door is a door, nor the same
+  path on another origin; a live session's page is not reloaded; a `pageshow` that restores
+  nothing is left alone; the sign-in page a session was begun from is not reloaded; another
+  key's `storage` event changes nothing; no error where storage is refused). 36 mutations of
+  the new lines: the first run of 33 killed 31, and the two survivors each named a case that
+  could not fail (the refused-storage case read no error from jsdom; no case ran the script
+  in a document already loaded); a third survivor, later, named a line that did nothing (a
+  null check before `new URL`, removed). 36 of 36 are killed now, which is also each control
+  failing once. Of the Python pins' 16 tests, 2 fail on `main`'s script (the door list, the
+  htmx key); each comparison is run against samples that must fail (a door added on the
+  server, a door dropped from the script, a sign-in page that does not redirect, one on no
+  layout, a sign-in path that is no form's action, htmx keeping its snapshots in
+  `sessionStorage`), and eleven changes to the real tree are each caught (each of the three
+  pages no longer redirecting a signed-in reader; the layouts no longer loading the script;
+  the landing form posting elsewhere while a button posts to the sign-in; a third route
+  beginning a session; the script dropping a door, moving the sign-out, removing another
+  key; the vendored htmx keeping its snapshots in `sessionStorage`; the landing no longer
+  reading the session).
+- **The walk can fail.** Each rule case fails on `main`'s script, as above. The cases that
+  hold Back inside a session were run once against a script changed to reload on every
+  restore, with htmx told to keep no snapshot: the filtered list's Back and Forward (a
+  request each, `HX-History-Restore-Request`), Back between two pages (a request, no
+  `persisted`), the two-tab case and the offline case each printed FAIL, in both engines.
+  The first whole run on this change ended in a shell syntax error after both engines had
+  printed 21 PASS, because the script was edited while it ran; it was run again whole on the
+  final tree (21 PASS in each engine, exit 0).
+- **Browsers.** Run: headless Chrome 159.0.8154.112 and headless Firefox 162.0.2 on Linux, on
+  `http://localhost`. Not run: Safari (WebKit) on any device, any mobile browser, https, a
+  hardware Back gesture, an installed PWA window, "reopen closed tab" and a session restored
+  after a browser restart. For WebKit what is known is its own description of `pageshow`
+  ("also fired when pages are restored from the Page Cache", with `persisted`), read at its
+  source and quoted in the ADR. Claims gathered in the review and not read at their source are
+  in no tracked text: what each Chrome and Firefox version does with `Clear-Site-Data:
+  "cache"`, WebKit's treatment of `no-store` pages over https, and the HTML specification on
+  traversals inside one document. The first person to use SKUEL on an iPhone should walk
+  four steps, with two accounts, and again from the installed app:
+  1. Sign in as the first account. Open Tasks, set the Priority filter, open one task's page.
+     Swipe or press Back, then Forward: the filtered list and the task's page, at once, as
+     they were.
+  2. Sign out. Go Back three times: the sign-in page each time, never the first account's
+     list or task. Turn airplane mode on and go Back again: the "You're offline" page.
+  3. Turn airplane mode off and sign in as the second account. Go Back until there is no
+     more history: never anything of the first account.
+  4. As the second account repeat step 1: Back and Forward show the second account's own
+     list and page, at once.
+- **What it costs the signed-in account.** Online, nothing measured: Back and Forward make
+  the requests they made (none) in the time they took. A sign-in page shown removes the
+  snapshots, so after a sign-out and a sign-in the first Back into a pushed address asks the
+  server. Where `localStorage` is refused every restore from the back/forward cache is a
+  reload. A learner who signs in again in one tab while another tab is open: the open tab
+  stops writing snapshots until it is next loaded, and its Back inside a filtered list asks
+  the server.
+- **Found and not fixed.**
+  1. *A sign-out followed with no network signs nobody out.* The link is a `GET` navigation;
+     offline the worker answers with the offline page and the server never hears it. The
+     snapshots are removed and Back shows the offline page, and when the network returns that
+     browser is still signed in. Beside "the sign-out is a `GET`" (#1923's item 3): a
+     decision of its own.
+  2. *A session that ended only on the server, with no request since.* The browser has not
+     been told, so Back restores what it holds until the first request, which lands on the
+     sign-in page. Closing it needs a request at each Back. Accepted.
+  3. *A tab left open across the next account's sign-in* shows the earlier account's page
+     until it is next loaded, and a filter used in it shows the new account's list inside
+     the earlier account's page shell. It writes no snapshot. Not reloaded, by ruling: text
+     being typed in a tab would be lost whenever a learner signs in again elsewhere.
+  4. *One frame in Chrome.* The page is hidden before the reload is asked for; with the
+     answer held 1.5 seconds Chrome painted one frame of the old page before the blank one in
+     5 runs of 6 (1 to 2 ms apart), Firefox none. Hiding at `pagehide` was not tried, by
+     ruling.
+  5. *Firefox restores the `no-store` sign-in page from its back/forward cache over http.*
+     Nothing of an account is on that page. Not run over https.
+  6. *After Forward into a filtered list the Priority select reads "All"* while the list is
+     the filtered one (on `main` too, both engines): htmx's snapshot holds the markup, not
+     the select's chosen value.
+  7. *Reopening a closed tab and restoring a session after a restart* were not driven, nor
+     whether a background tab the browser has frozen is given the `storage` event when it
+     wakes (an open tab was, in both engines).
+  8. *The `Vary: Cookie` that keeps the HTTP cache to one account* is Starlette's, added only
+     when the session is read through `request.session`. No handler takes FastHTML's
+     `session` parameter today; nothing fails if one starts to.
+
+**Lesson:** a check that says "no error" has to read where the errors go. jsdom hands a
+listener's exception to its console and `dispatchEvent` returns normally, so a case that
+asserted the door "does not throw" where storage is refused passed with the guard removed;
+the mutation run found it, and the case now reads jsdom's error list.
 
 ## Left out, on purpose
 
