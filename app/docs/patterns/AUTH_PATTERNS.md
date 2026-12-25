@@ -431,6 +431,23 @@ goes through `set_current_user` / `clear_current_user` and into the worker's lis
 cache follows the account, `/docs/decisions/ADR-050-pwa-mobile-strategy.md` (amendment
 2026-12-25).
 
+**So does the page's own memory.** htmx keeps copies of pages in `localStorage` for Back and
+Forward, and the browser keeps whole pages in its back/forward cache; neither knows a session
+has ended. `static/js/skuel.js` removes htmx's copies and writes a new random mark when a
+document that holds a sign-in form is shown, when that form is sent, when the document that
+answers it loads and when a link to `/logout` is followed, and reloads a page the back/forward
+cache restores under another mark,
+so the server answers for the session that is live now. Three forms post to a sign-in route
+(the sign-in page, the registration page, the landing), and each of their pages sends a
+signed-in reader on (which is also why the script leaves such a page, and the password
+pages, as the browser shows them when Back restores one: they hold nothing of an account):
+a page that shows a sign-in form to a signed-in reader would drop a live
+session's copies each time it is shown. `tests/unit/adapters/test_page_session_doors.py`
+derives those pages and the routes and fails on either. Not reached: a session ended only on
+the server until this browser's next request, and a sign-out followed with no network, which
+the server never hears (the browser is still signed in when the network returns).
+**See:** `/docs/architecture/PWA_ARCHITECTURE.md` § The page's own memory follows the account.
+
 Server-side revocation takes effect on the target's very next request because of step 4.
 Every revoking operation commits its credential/privilege write AND the session sweep in
 ONE Cypher transaction on `SessionBackend`: `change_password_and_revoke_sessions`

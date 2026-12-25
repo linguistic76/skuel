@@ -46,3 +46,20 @@ def test_authenticated_root_is_today_for_every_role(admin: bool) -> None:
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == "/today"
+
+
+@pytest.mark.parametrize("signed_in", [False, True])
+def test_an_answer_that_read_the_session_varies_by_cookie(signed_in: bool) -> None:
+    """The browser's HTTP cache may answer Back with a stored page only under the same cookie.
+
+    ``Vary: Cookie`` is what says so, and nothing in SKUEL sets it: Starlette's session
+    middleware adds it to an answer when the session was read through ``request.session``,
+    as ``is_authenticated`` and ``require_authenticated_user`` read it. A session read
+    straight from the ASGI scope (FastHTML's injected ``session`` parameter) is not
+    marked, and that answer could be shown, with no request, to the next account.
+    """
+    client = _client()
+    if signed_in:
+        client.get("/_session")
+    response = client.get("/", follow_redirects=False)
+    assert "cookie" in response.headers["vary"].lower()

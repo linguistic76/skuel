@@ -191,7 +191,7 @@ skills:
 
   - name: ui-browser
     description: SKUEL browser interactivity — HTMX for server communication + Alpine.js for client-side state
-    last_reviewed: "2026-10-18"
+    last_reviewed: "2026-12-25"
     foundation: [fasthtml]
     dependencies: [fasthtml]
     library_package: null  # Vendored static files

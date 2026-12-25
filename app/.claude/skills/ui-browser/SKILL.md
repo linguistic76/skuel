@@ -191,6 +191,26 @@ ancestor keeps the attributes for its own request. `EntityPicker` carries `hx-di
 its root, so its search takes nothing from the form around it. A widget that sends its own
 request inside someone else's form does the same.
 
+### 7. History — What Back and Forward Show
+
+An answer that pushes or replaces the address (`HX-Push-Url` on the Activity lists'
+`list-fragment`, `HX-Replace-Url` on search and the teacher's forms list, `hx-push-url` on the
+detail navigation) makes htmx 1.9 save a copy of the page first, in
+`localStorage['htmx-history-cache']`, and Back and Forward then show the copy with no request
+(a copy that is missing is asked for with `HX-History-Restore-Request: true`, and the full page
+is the answer). That store is one for every tab and every account on the origin. htmx keeps
+the ten newest copies (one an address) and knows of no session.
+
+`static/js/skuel.js` removes the copies where a session may change hands (a document that
+holds a sign-in form is shown, that form is sent and its answer loads, a link to `/logout` is
+followed), reloads a page the browser's back/forward cache restores after such a moment, and
+sets `hx-history="false"` on a page that is no longer of the live session (a tab left open
+through one, a restored page about to reload), which htmx reads as "save no copy of this
+page". A new push or replace needs nothing for this. Do not turn the copies off
+(`historyCacheSize: 0`, `hx-history="false"` on a page): Back in a filtered list then asks the
+server twice and shows nothing new with no network. **See:**
+`/docs/architecture/PWA_ARCHITECTURE.md` § The page's own memory follows the account.
+
 ---
 
 ## HTMX & Alpine.js Pattern Recipes

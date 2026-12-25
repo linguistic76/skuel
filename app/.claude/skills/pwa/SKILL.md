@@ -71,8 +71,49 @@ not touch Cache Storage and `"storage"` deletes the static cache, `localStorage`
 worker's registration (measured; the ADR amendment has both).
 
 What the rule does not reach (another tab navigating inside one sign-in; a browser that stays
-offline; the back/forward cache and htmx's history snapshots): [PWA Architecture § The runtime
+offline): [PWA Architecture § The runtime
 cache follows the account](/docs/architecture/PWA_ARCHITECTURE.md#the-runtime-cache-follows-the-account).
+
+### The page's own memory follows the signed-in account
+
+The worker's cache is not the only thing in the browser that keeps a page. htmx 1.9 keeps
+snapshots for Back and Forward in `localStorage['htmx-history-cache']` (one store for every tab
+and account; htmx keeps the ten newest and knows of no session), and the browser keeps whole pages in its back/forward
+cache. `static/js/skuel.js` makes both follow the account (ADR-050, second amendment of
+2026-12-25), at the same doors, read from the page:
+
+- a document that holds a form posting to `/login/submit` or `/register/submit` is shown, that
+  form is sent, the document that answers it loads (a note in the tab's `sessionStorage`), or
+  a link to `/logout` is followed: the snapshots are removed and a new random mark is written
+  to `localStorage['skuel-session-mark']`. A page that loads where no mark is kept writes the
+  first one;
+- a page restored from the back/forward cache (`pageshow`, `persisted`) under another mark than
+  the one it loaded with, or under none, is hidden and reloaded; under the same mark it is
+  shown as it is. A page of no session is never hidden or reloaded and passes no door: one
+  that holds a sign-in form, and the password pages the script names (`NO_SESSION_PATHS`).
+  A new page a signed-out reader reaches by POST and that holds no sign-in form belongs in
+  that list, and `tests/unit/adapters/test_page_session_doors.py` holds what may be in it;
+- a page whose mark is no longer the mark sets `hx-history="false"` on its document, so it
+  writes no more snapshots: a tab that sees the mark change (`storage` event; it is not
+  reloaded, typed text would be lost, and it removes nothing: the snapshots may by then be
+  the next session's), a restored page on its way to its reload, and the page a sign-out is
+  followed from.
+
+Back and Forward inside a session make no request, online or offline, as before.
+
+**`skuel.js` is precached**, so a change to it needs a `CACHE_VERSION` bump. **The doors are the
+worker's doors**: `tests/unit/adapters/test_page_session_doors.py` holds the script's
+`SIGN_IN_PATHS` / `SIGN_OUT_PATH` to the routes by the worker test's derivation
+(`tests/helpers/session_doors.py`), derives the pages that show a sign-in form (each must send
+a signed-in reader on and be built on `AuthPage` or `BasePage`, which load the script), and
+fails when the vendored htmx stops keeping its snapshots where the script removes them (htmx 2
+uses `sessionStorage`: decide again at that upgrade). Do not reach for `Cache-Control: no-store`
+or `Clear-Site-Data: "cache"` to keep a page out of the back/forward cache: both were measured
+and neither does it (the ADR amendment has them).
+
+What it does not reach (a session ended only on the server; a sign-out followed offline; a tab
+left open; a page in flight across another tab's door; one frame in Chrome): [PWA Architecture § The page's own memory follows the
+account](/docs/architecture/PWA_ARCHITECTURE.md#the-pages-own-memory-follows-the-account).
 
 A non-ok answer (404, 401, 403, 405) is passed through as it is and never cached. Every answer
 a navigation can receive must carry a `Content-Type`: Chrome refuses an untyped one the worker
