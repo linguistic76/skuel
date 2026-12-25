@@ -195,9 +195,13 @@
     // Fires in every other tab when a door writes the mark. htmx skips its
     // snapshot while any element carries hx-history="false", so this page, which
     // may now make its requests as another account, puts nothing of the earlier
-    // one back. The tab is not reloaded: text being typed in it would be lost.
+    // one back; a snapshot htmx was writing here as the door was passed is
+    // removed with the event. The tab is not reloaded: text being typed in it
+    // would be lost.
     window.addEventListener('storage', function(event) {
-        if (event.key === SESSION_MARK) noMoreSnapshots();
+        if (event.key !== SESSION_MARK) return;
+        noMoreSnapshots();
+        window.localStorage.removeItem(HISTORY_SNAPSHOTS);
     });
 
     // -------------------------------------------------------------------------

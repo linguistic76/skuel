@@ -4406,7 +4406,8 @@ worker precaches it.
   back/forward cache restores compares the mark with the one it loaded with and, when they
   differ or none is kept, hides itself and reloads. A page whose mark is no longer the mark
   sets `hx-history="false"` on its document: a tab that sees the mark change (`storage`
-  event), a restored page on its way to its reload, the page a sign-out is followed from.
+  event; it also removes the snapshots once more), a restored page on its way to its reload,
+  the page a sign-out is followed from.
   The mark is 128 bits from `crypto.getRandomValues`.
   The doors are read from the page (a form's `action`, a link's `href`), so the script names
   three paths, the worker's three, held to the routes by the worker test's derivation, moved
@@ -4462,16 +4463,16 @@ worker precaches it.
      preference keys through each door); walked (the four keys as they were; the static
      cache holding at least what it held); #1923's walk run on this tree, unchanged: 16 PASS
      (its sixth rule read `skuel-v48-static` and `skuel-v48-runtime` as the caches left).
-- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 19 of the 26 vitest
+- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 20 of the 27 vitest
   cases fail and the 7 that pass are the controls (nothing but a door is a door, nor the same
   path on another origin; a live session's page is not reloaded; a `pageshow` that restores
   nothing is left alone; the sign-in page a session was begun from is not reloaded; another
-  key's `storage` event changes nothing; no error where storage is refused). 54 mutations of
+  key's `storage` event changes nothing; no error where storage is refused). 56 mutations of
   the new lines: the first run of 33 killed 31, and the two survivors each named a case that
   could not fail (the refused-storage case read no error from jsdom; no case ran the script
   in a document already loaded); a third survivor, later, named a line that did nothing (a
   null check before `new URL`, removed); a fourth, in the review's fix, named a case not
-  written (a sign-in's answer is taken once, also where no mark was kept). 54 of 54 are
+  written (a sign-in's answer is taken once, also where no mark was kept). 56 of 56 are
   killed now, which is also each control failing once. Of the Python pins' 16 tests, 2 fail on `main`'s script (the door list, the
   htmx key); each comparison is run against samples that must fail (a door added on the
   server, a door dropped from the script, a sign-in page that does not redirect, one on no
@@ -4506,7 +4507,16 @@ worker precaches it.
   `hx-history="false"` first, two lines, held by vitest. *A store that reads and does not
   write* (a full quota) kept the old mark through every door, so Back after a sign-out
   passed the comparison: the old mark is removed before the new one is written, and a page
-  that finds no mark reloads. 7 of the 26 vitest cases fail on that head.
+  that finds no mark reloads. 7 of the 26 vitest cases then written fail on that head.
+  The second round, on `85897877c`, raised three narrower ones. *A snapshot htmx is writing
+  in a tab left open at the moment another tab passes the door* could be written after the
+  removal (read: htmx reads the key, builds the snapshot and writes the array back, and the
+  `storage` event is delivered after; not driven, it needs a push in one tab within the
+  milliseconds of a door in another): the tab that sees the mark change now removes the
+  snapshots once more, one line, held by vitest only. The other two are items 9 and 10 of
+  the list below, not fixed; the second showed a sentence of this change to be inexact (the
+  first request after a session ended on the server "lands on the sign-in page": a JSON
+  call does not), corrected in the ADR and `PWA_ARCHITECTURE.md`.
 - **Browsers.** Run: headless Chrome 159.0.8154.112 and headless Firefox 162.0.2 on Linux, on
   `http://localhost`. Not run: Safari (WebKit) on any device, any mobile browser, https, a
   hardware Back gesture, an installed PWA window, "reopen closed tab" and a session restored
@@ -4541,8 +4551,9 @@ worker precaches it.
      browser is still signed in. Beside "the sign-out is a `GET`" (#1923's item 3): a
      decision of its own.
   2. *A session that ended only on the server, with no request since.* The browser has not
-     been told, so Back restores what it holds until the first request, which lands on the
-     sign-in page. Closing it needs a request at each Back. Accepted.
+     been told, so Back restores what it holds until the first page navigation or htmx
+     request, which lands on the sign-in page. Closing it needs a request at each Back.
+     Accepted.
   3. *A tab left open across the next account's sign-in* shows the earlier account's page
      until it is next loaded, and a filter used in it shows the new account's list inside
      the earlier account's page shell. It writes no snapshot. Not reloaded, by ruling: text
@@ -4567,7 +4578,19 @@ worker precaches it.
      answer has loaded, loads under the new mark and is taken for the new session's. It needs
      a sign-in page left open, a second tab, and a navigation in flight across the sign-in's
      whole round trip. Not driven. Closing it needs the server to say which session a page
-     was rendered for, which is a change to what the server sends.
+     was rendered for, which is a change to what the server sends. *The same sign-in
+     answered with a download* (raised in the review; read, not run): a sign-in returns its
+     reader to the address they asked for, `local_return_path` admits any path on this site,
+     and `/ui/analytics/download` answers with an attachment, so the sign-in page stays and
+     the door at the answer is passed only by the next page that tab loads; until then a page
+     another tab loaded while the sign-in was unanswered is taken for the new session's.
+  10. *A JSON call answered 401 is not a door* (raised in the review; read, not run). After a
+      session ended on the server, `SKUEL.getJson` and `SKUEL.postJson` show the 401 as an
+      error, and so do the pages' own `fetch` calls (two in `static/js/explore-reading.js`,
+      four in scripts written by Python); Back then restores what the browser holds, as in
+      item 2, until a page navigation or an htmx request (whose 401 the script answers by
+      going to the sign-in page). Making a 401 a door in every caller is a small change of
+      its own; in the shared helpers alone it would hold for some calls and not others.
 
 **Lesson:** a check that says "no error" has to read where the errors go. jsdom hands a
 listener's exception to its console and `dispatchEvent` returns normally, so a case that

@@ -349,12 +349,26 @@ describe('a page left open in another tab', () => {
     expect(reloads).toHaveLength(0);
   });
 
-  it('goes on writing snapshots when another key changes', () => {
-    const { otherTabWrote, root } = page({ stored: A_SESSION });
+  it('and a snapshot it wrote as the door was passed is removed with the event', () => {
+    const { otherTabWrote, storage, errors } = page({ stored: A_SESSION });
+    storage.setItem(MARK, 'mark-of-the-next-session');
+    expect(storage.getItem(SNAPSHOTS)).toBe(A_SESSION[SNAPSHOTS]);
+
+    otherTabWrote(MARK, 'mark-of-the-next-session');
+
+    expect(storage.getItem(SNAPSHOTS)).toBeNull();
+    expect(storage.getItem(MARK)).toBe('mark-of-the-next-session');
+    expect(preferences(storage)).toEqual(PREFERENCES);
+    expect(errors).toEqual([]);
+  });
+
+  it('goes on writing snapshots, and keeps the ones written, when another key changes', () => {
+    const { otherTabWrote, root, storage } = page({ stored: A_SESSION });
 
     otherTabWrote('skuel-theme', 'light');
 
     expect(root.getAttribute('hx-history')).toBeNull();
+    expect(storage.getItem(SNAPSHOTS)).toBe(A_SESSION[SNAPSHOTS]);
   });
 });
 

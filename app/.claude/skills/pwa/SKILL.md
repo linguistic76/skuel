@@ -92,8 +92,8 @@ cache. `static/js/skuel.js` makes both follow the account (ADR-050, second amend
   shown as it is;
 - a page whose mark is no longer the mark sets `hx-history="false"` on its document, so it
   writes no more snapshots: a tab that sees the mark change (`storage` event; it is not
-  reloaded, typed text would be lost), a restored page on its way to its reload, and the page
-  a sign-out is followed from.
+  reloaded, typed text would be lost; it removes the snapshots once more), a restored page on
+  its way to its reload, and the page a sign-out is followed from.
 
 Back and Forward inside a session make no request, online or offline, as before.
 
