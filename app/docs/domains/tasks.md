@@ -412,8 +412,11 @@ user's row of a statement they already run.
 | `/tasks/{uid}/focus` | GET | The detail page's focus section, loaded over HTMX; owner-verified, writes nothing |
 
 `UserService.set_focus` / `clear_focus` own the write and drop the user's cached context at once,
-so the Insights header (`GET /api/personal-header`) names the new focus on its next load. An HTMX
-caller is answered with the section; any other caller with the state as JSON.
+so the Insights header (`GET /api/personal-header`) names the new focus on its next load. Each
+write answers the state it left, read in its own statement under the lock; no read follows it.
+An HTMX caller is answered with the section; any other caller with the state as JSON. The
+section's GET answers 404 for a task that is not the caller's own and a failed read by its own
+status.
 
 **The page.** `FocusSection` (`ui/activities/focus_section.py`) sits under the badges of the task
 page and the goal page: "Make this my focus", or "This is your focus" with "Clear focus"; when

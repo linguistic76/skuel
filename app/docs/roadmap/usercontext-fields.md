@@ -3780,34 +3780,40 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
   takes the user node's write lock first (the learner-state writes' idiom and order: the user,
   then the entity), matches the thing through the user's own `OWNS` edge under the kind's label,
   reads whether its status is one a focus may hold, deletes the user's edges of the type to
-  every other node of that label, and merges the edge to this one. It answers moved, owned but
-  not in such a status (nothing written), or nothing of that kind owned under the uid.
+  every other node of that label, and merges the edge to this one. Its last clauses read the
+  state it leaves, still under the lock, and that is its answer: this thing is the focus; or
+  owned but not in such a status, nothing written, with the focus that stands; or nothing of
+  that kind owned under the uid. No read follows the write. (The first build read the state in
+  a second statement; the review found that a task deleted between the two was answered as not
+  found after the older focus was already gone.)
   - *A pair.* Two tasks set as the focus at once through the door: every round of 12 ends with
     one edge and the drivers sent nothing again; the same at 60 rounds, twice. The probe
     of the statement alone, run before the build: 160 of 160 rounds with one edge over two starts and two users, no
     deadlock.
-  - *The control.* The same statement without the lock, run as the test's control: some round
-    of 12 ends with two edges (the test fails on none). The probe of that shape, which is the
+  - *The control.* The same statement without the lock, run as the test's control: it stops at
+    the first round that ends with two edges and fails if none of 60 does. The probe of that shape, which is the
     life path's: from no focus, 39 of 40 rounds on a user with three edges and 40 of 40 on a
     user with 123 end with two.
   - *A mix, through the real doors.* The move beside the task's completion, its deletion, the
     creation of another task, a pin of it, and a vault sync's upsert of its node (an explicit
     transaction, the vault's kind, which no driver sends again): 12 rounds each in the test, and
-    60 rounds each, twice, as a probe. No request ended in an error. At 60 rounds the driver
-    sent a statement again 3 times beside the creation and 2 and 0 times beside the pin; never
-    beside the completion, the deletion or the upsert, and the upsert was never the one ended.
-    Beside the completion the move was refused (422) once in 60 rounds each time, the older
-    focus standing. The class is on `main` for every write that takes the user's lock first
+    60 rounds each, twice, as a probe, on the first build's statements and again on the final
+    ones. No request ended in an error. On the final statements the driver sent a statement
+    again 2 and 0 times beside the pin and never beside the others (on the first build's, 3 and
+    3 times beside the creation and 2 and 0 beside the pin); the upsert was never the one
+    ended. Beside the completion the move was refused (422) in 33 rounds of 60 and in 1, the
+    older focus standing: whichever of the two reaches the task first decides. The class is on `main` for every write that takes the user's lock first
     (a learner-state write beside a pin deadlocked 5 and 2 times in 40 rounds before the build, beside
     a task's creation 0 and 1): the move joins it and adds none.
   - *A task deleted while the move waits.* The door asks the domain for the owner first, so
     through the doors the delete never landed under the move in these runs. At the statements
-    (36 rounds of the move beside the backend's delete) the server ends the move with
-    `EntityNotFound`, which is not a deadlock and is not sent again; the backend catches that
-    one code and answers nothing owned, which the door answers as not found. Over three
-    runs the move answered moved in 1, 2 and 16 rounds and nothing owned in 35, 34 and 20,
-    never an error; a statement was sent again 2, 2 and 4 times. Any other client error stays
-    an error (seeded: a `set_at` no edge property takes).
+    (the move beside the backend's delete, 36 rounds in the test and 180, twice, as a probe)
+    the server ends the move with `EntityNotFound`, which is not a deadlock and is not sent
+    again; the backend catches that one code and answers nothing owned, which the door answers
+    as not found. In the test's run the move answered moved in 12 rounds and nothing owned in
+    24; in the probe's, moved in 51 and 61 and nothing owned in 129 and 119; never an error,
+    and no edge left behind. A statement was sent again 3, 13 and 5 times. Any other client
+    error stays an error (seeded: a `set_at` no edge property takes).
   - *The lock is the user's, and only the user's.* Two other orders were measured before the
     build and not taken: the task's lock first deadlocks the task's delete (15 and 5 rounds of 40) and
     the vault's upsert of it (4 and 0), and merging before locking deadlocks the delete of the
@@ -3826,10 +3832,11 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
     a test: on a real graph, in both directions between a user and that user's task, for the
     first seven (`tests/integration/test_focus_edge_has_one_writer.py`, 11), by the enum and
     the source for the rest.
-- **The clear.** `UserBackend.clear_focus`: under the same lock, delete the user's edge of the
-  type to this uid under the kind's label, and nothing else. A page left open while the focus
-  moved elsewhere clears nothing with its button, and the answer names the focus that stands.
-  Pressed twice it answers the same.
+- **The clear.** `UserBackend.clear_focus`: under the same lock, match the thing through the
+  user's `OWNS` edge under the kind's label, delete the user's edge of the type to it and
+  nothing else, and answer the state that leaves, read in the same statement. A page left open
+  while the focus moved elsewhere clears nothing with its button, and the answer names the
+  focus that stands. Pressed twice it answers the same.
 - **Cleared when the task is completed or cancelled: the read decides.** No statement that
   finishes a task removes the edge. The focus is the edge's task while the context lists it
   among the open tasks, so a completed or cancelled task reads as no focus whichever write
@@ -3925,8 +3932,10 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
   pressed after the focus was set in another tab, shows this task as the focus, and the other
   tab's section names it on its next load. A node that holds no status (a vault file whose
   `status:` line was emptied) is not open: its section says so, where the first build answered
-  500 (the review's find). A read that fails answers its own status (503 for the graph), never
-  "not found" (the review's find). Measured in a
+  500 (the review's find). The section parses no stored status at all: the statement's verdict
+  decides what it shows (the review's second find: a stored word the section could not read).
+  A read that fails answers its own status (503 for the graph), never "not found" (the
+  review's find). Measured in a
   headless browser at 375px and 1440px over the pages a throwaway test-container session
   served, light, and dark at 375px for four states (32 shots, handed to Mike with the pull
   request): no page overflows sideways; each button is 44px high at 375px and 40px at 1440px;
@@ -3946,21 +3955,27 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
 - **Tests.** `tests/integration/routes/test_task_and_goal_focus_doors.py` (33),
   `tests/integration/test_focus_edge_has_one_writer.py` (11),
   `tests/integration/test_focus_follows_a_vault_line.py` (1) and
-  `tests/unit/test_task_and_goal_focus.py` (46). On old source every one of the four files
-  fails at import (no `FOCUSES_ON`, no `FOCUS_KINDS`). Sixty-five
-  mutations, one for each line of the rule (the lock, the delete of the older edge, each label
-  match, the owner match, the status lists, the read's key at each depth, the populator's two
-  membership tests, the clear's uid and label match, the cache drop, each door's method and
-  token, the two refusals, the rationale, the section's states, the two fixes the review asked
-  for): 59 failed a test on the first run. Three survived for a seed the tests lacked, were given it, and fail one now: any client
-  error answered as nothing owned (the seed above), the clear matching no label (a goal's
-  clear handed the focus task's uid), and the page's read naming a focus of the other kind (a
-  goal focus alone, read from a task's page). One more survived until the review's fix gave the
-  fragment a second answer to tell apart (its owner check gone: a failed owner read must answer
-  its own status). Two survive and are equivalent: each of the two doors without the route's
-  own owner check, because the statement matches the owner itself; the statement-level test
-  holds that match, and the route's check keeps the doors on the one ownership path every
-  other door takes.
+  `tests/unit/test_task_and_goal_focus.py` (51). On old source every one of the four files
+  fails at import (no `FOCUSES_ON`, no `FOCUS_KINDS`). Mutations, one for each line of the
+  rule (the lock, the delete of the older edge, each label match, the owner match, the status
+  lists, the read's key at each depth, the populator's two membership tests, the clear's uid
+  and label match, the answer read after the write, the cache drop, each door's method and
+  token, the two refusals, the rationale, the section's states, the review's fixes): 62 on
+  the first build, of which 56 failed a test at once. Three survived for a seed the tests
+  lacked, were given it, and fail one now: any client error answered as nothing owned (the
+  seed above), the clear matching no label (a goal's clear handed the focus task's uid), and
+  the page's read naming a focus of the other kind (a goal focus alone, read from a task's
+  page). Three survived as equivalent, each route without its own owner check, because the
+  statement matches the owner itself. On the final build there are 66 (the clear's and the
+  service's rewritten for the statements that answer their own state), and 64 fail a test:
+  the fragment without its owner check is one of them now, since a failed owner read must
+  answer its own status. Two survive and are equivalent, the two doors without the route's
+  check: the statement-level test holds the owner match, and the route's check keeps the
+  doors on the one ownership path every other door takes. A stale assertion made one run of
+  the mutations lie: a door test left failing by the last fix "killed" every mutation the
+  unit file did not, and five verdicts were re-run after it was corrected (two of them the
+  survivors above).
+
 - **Found and not fixed.**
   1. *The life path's designation can leave two `ULTIMATE_PATH` edges*
      (`LifePathBackend`, the statement that merges the edge): it reads the older edge with no
@@ -4009,7 +4024,7 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
 **Lesson:** a check before the write moves a race out of a test's reach, not out of the code.
 Through the doors the task's delete never landed under a waiting move in 60 rounds, twice,
 because each door asks for the owner first and the window left is one statement wide; at the
-statements it landed in 20 to 35 rounds of 36, and the server's answer there (`EntityNotFound`)
+statements it landed in two rounds of three, and the server's answer there (`EntityNotFound`)
 is neither a deadlock nor a refusal the door had a word for. A concurrency test names the layer
 it runs at, and the statement is run bare at least once.
 

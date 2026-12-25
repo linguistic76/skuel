@@ -79,7 +79,7 @@ async def test_a_line_ticked_and_unticked_in_the_vault_moves_the_read_not_the_ed
     moved = await build_production_backends(rig.driver)["users_backend"].move_focus(
         OWNER, task_uid, EntityType.TASK, now_utc()
     )
-    assert moved.is_ok and moved.value is True, moved
+    assert moved.is_ok and moved.value is not None and moved.value["is_focus"], moved
     assert await _focus_as_each_reader_sees_it(rig, task_uid) == (task_uid, task_uid, task_uid)
 
     rig.note.write_text(FRONTMATTER + line.replace("- [ ]", "- [x]") + "\n", encoding="utf-8")

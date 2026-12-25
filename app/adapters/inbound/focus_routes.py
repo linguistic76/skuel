@@ -75,7 +75,7 @@ def _register(
         return state
 
     @rt(f"/{domain}/{{uid}}/focus", methods=["GET"])
-    async def focus_fragment(request: Request, uid: str) -> FT | str | Response:
+    async def focus_fragment(request: Request, uid: str) -> FT | Response:
         """HTMX fragment: where this task or goal stands with the caller's focus.
 
         Writes nothing. A uid that is not the caller's own task or goal is 404,

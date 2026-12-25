@@ -72,6 +72,20 @@ _APPEND_ONLY_FIELDS: frozenset[str] = frozenset({"dual_track_checkins", "knowled
 _ENTITY_NOT_FOUND = "Neo.ClientError.Statement.EntityNotFound"
 
 
+def _focus_state_read(label: NeoLabel) -> str:
+    """The clauses that end every focus statement: ``t``'s standing with ``u``'s focus.
+
+    Reads the thing's status, whether a focus may hold it, and the thing the user's
+    focus edge of this label reaches while that thing's status is one a focus may
+    hold. After a write in the same statement it reads what that write left.
+    """
+    return f"""OPTIONAL MATCH (u)-[:{RelationshipName.FOCUSES_ON.value}]->(f:{label.value})
+        WHERE f.status IN $statuses
+        RETURN t.status AS status, t.status IN $statuses AS eligible,
+               f.uid AS focus_uid, f.title AS focus_title
+        LIMIT 1"""
+
+
 def _focus_kind(entity_type: EntityType) -> Result[FocusKind]:
     """The kind of thing a focus edge may reach, or a validation error for any other."""
     kind = FOCUS_KINDS.get(entity_type)
@@ -1165,7 +1179,7 @@ class UserBackend(Neo4jSessionRunner):
     @safe_backend_operation("move_focus")
     async def move_focus(
         self, user_uid: UserUID, entity_uid: str, entity_type: EntityType, set_at: datetime
-    ) -> Result[bool | None]:
+    ) -> Result[FocusState | None]:
         """Point the user's ``FOCUSES_ON`` edge of this kind at one of their own things.
 
         One statement, decided by the write: it takes the user node's exclusive lock
@@ -1177,9 +1191,11 @@ class UserBackend(Neo4jSessionRunner):
         Two moves for one user wait on the one lock, so each reads the other's edge
         and the user is left with one.
 
-        ``True`` moved; ``False`` owned but not in such a status, nothing written;
-        ``None`` nothing of that kind owned by the user under the uid — which is also
-        the answer when the thing is deleted while this statement waits for it.
+        Answers the state the statement leaves, read under the same lock: the thing
+        is the focus, or — ``eligible`` false — it is owned but not in such a status
+        and nothing was written. ``None`` when nothing of that kind is owned by the
+        user under the uid, which is also the answer when the thing is deleted while
+        this statement waits for it.
         """
         kind = _focus_kind(entity_type)
         if kind.is_error:
@@ -1198,47 +1214,46 @@ class UserBackend(Neo4jSessionRunner):
             MERGE (u)-[r:{RelationshipName.FOCUSES_ON.value}]->(t)
             ON CREATE SET r.set_at = $set_at
         )
-        RETURN eligible
+        WITH u, t
+        {_focus_state_read(label)}
         """
-        try:
-            record = await self._run_single(
-                query,
-                {
-                    "user_uid": user_uid,
-                    "entity_uid": entity_uid,
-                    "statuses": list(statuses),
-                    "set_at": set_at,
-                },
-            )
-        except ClientError as error:
-            if error.code != _ENTITY_NOT_FOUND:
-                raise
-            return Result.ok(None)
-        if record is None:
-            return Result.ok(None)
-        return Result.ok(bool(record["eligible"]))
+        return await self._focus_state(
+            query,
+            {
+                "user_uid": user_uid,
+                "entity_uid": entity_uid,
+                "statuses": list(statuses),
+                "set_at": set_at,
+            },
+        )
 
     @safe_backend_operation("clear_focus")
     async def clear_focus(
         self, user_uid: UserUID, entity_uid: str, entity_type: EntityType
-    ) -> Result[bool]:
+    ) -> Result[FocusState | None]:
         """Delete the user's ``FOCUSES_ON`` edge to this thing, under the user's lock.
 
         Only the edge to this uid: a focus that has moved to another thing since the
-        page was rendered stays. ``False`` when there was no such edge.
+        page was rendered stays. Answers the state the statement leaves, read under
+        the same lock; ``None`` when nothing of that kind is owned by the user under
+        the uid.
         """
         kind = _focus_kind(entity_type)
         if kind.is_error:
             return Result.fail(kind)
+        label, statuses = kind.value
         query = f"""
         MATCH (u:{NeoLabel.USER.value} {{uid: $user_uid}})
         {LOCK_LEARNER}
-        MATCH (u)-[r:{RelationshipName.FOCUSES_ON.value}]->(:{kind.value.label.value} {{uid: $entity_uid}})
+        MATCH (u)-[:{RelationshipName.OWNS.value}]->(t:{NeoLabel.ENTITY.value}:{label.value} {{uid: $entity_uid}})
+        OPTIONAL MATCH (u)-[r:{RelationshipName.FOCUSES_ON.value}]->(t)
         DELETE r
-        RETURN count(r) AS cleared
+        WITH DISTINCT u, t
+        {_focus_state_read(label)}
         """
-        record = await self._run_single(query, {"user_uid": user_uid, "entity_uid": entity_uid})
-        return Result.ok(bool(record and record["cleared"]))
+        return await self._focus_state(
+            query, {"user_uid": user_uid, "entity_uid": entity_uid, "statuses": list(statuses)}
+        )
 
     @safe_backend_operation("get_focus_state")
     async def get_focus_state(
@@ -1258,17 +1273,32 @@ class UserBackend(Neo4jSessionRunner):
         query = f"""
         MATCH (u:{NeoLabel.USER.value} {{uid: $user_uid}})
               -[:{RelationshipName.OWNS.value}]->(t:{NeoLabel.ENTITY.value}:{label.value} {{uid: $entity_uid}})
-        OPTIONAL MATCH (u)-[:{RelationshipName.FOCUSES_ON.value}]->(f:{label.value})
-        WHERE f.status IN $statuses
-        RETURN t.status AS status, t.status IN $statuses AS eligible,
-               f.uid AS focus_uid, f.title AS focus_title
-        LIMIT 1
+        {_focus_state_read(label)}
         """
-        record = await self._run_single(
+        return await self._focus_state(
             query, {"user_uid": user_uid, "entity_uid": entity_uid, "statuses": list(statuses)}
         )
+
+    async def _focus_state(
+        self,
+        query: str,
+        params: dict[str, Any],  # boundary: Cypher parameters
+    ) -> Result[FocusState | None]:
+        """Run a focus statement that ends with ``_focus_state_read`` and shape its row.
+
+        ``None`` for no row, and for a thing deleted under a statement that waited
+        for it: the server ends that statement with ``EntityNotFound``, which is the
+        same answer — nothing of that kind is the user's under the uid.
+        """
+        try:
+            record = await self._run_single(query, params)
+        except ClientError as error:
+            if error.code != _ENTITY_NOT_FOUND:
+                raise
+            return Result.ok(None)
         if record is None:
             return Result.ok(None)
+        entity_uid = params["entity_uid"]
         status = record["status"]
         focus_uid = record["focus_uid"]
         is_focus = focus_uid == entity_uid

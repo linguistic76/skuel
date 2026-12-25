@@ -392,7 +392,7 @@ async def test_the_statements_match_the_users_own_thing_whatever_the_door_asked(
         cleared = await users.clear_focus(me, uid, kind)
         assert (moved.is_ok, moved.value) == (True, None), (kind, uid, moved)
         assert (state.is_ok, state.value) == (True, None), (kind, uid, state)
-        assert (cleared.is_ok, cleared.value) == (True, False), (kind, uid, cleared)
+        assert (cleared.is_ok, cleared.value) == (True, None), (kind, uid, cleared)
 
     # The goal statements handed my focus task's uid cleared and moved nothing.
     assert await _edges(env) == [("Task", mine)]
@@ -668,7 +668,8 @@ async def test_the_detail_page_holds_a_region_that_loads_the_section(env: Env) -
         assert 'aria-live="polite"' in tag
         assert "min-h-11" in tag
     assert f"focus-{done}" not in finished_page
-    assert await _section(env.main, TASK, done) == ""
+    # Asked for anyway, the section says what the statement decided.
+    assert "Only an open task can be your focus." in await _section(env.main, TASK, done)
 
 
 async def test_the_section_shows_what_the_graph_holds_in_each_state(env: Env) -> None:
@@ -980,14 +981,18 @@ async def test_the_same_move_without_the_users_lock_leaves_two(env: Env) -> None
             await (await tx.run(_UNLOCKED_MOVE, user=UIDS["race"], task=task)).consume()
             await tx.commit()
 
-    two = 0
-    for _ in range(RACE_ROUNDS):
+    # Stops at the first round that shows the fault; a pair the server happens to
+    # run one after the other shows nothing, so the control is given many rounds.
+    rounds_with_two = 0
+    for _ in range(RACE_ROUNDS * 5):
         await _clear_all(env, "race")
         await asyncio.gather(unlocked(first), unlocked(second))
-        two += len(await _edges(env, "race")) == 2
+        if len(await _edges(env, "race")) == 2:
+            rounds_with_two += 1
+            break
     await _clear_all(env, "race")
 
-    assert two > 0
+    assert rounds_with_two == 1
 
 
 async def test_a_task_deleted_under_a_waiting_move_is_nothing_to_focus_on(env: Env) -> None:
@@ -998,7 +1003,7 @@ async def test_a_task_deleted_under_a_waiting_move_is_nothing_to_focus_on(env: E
     race = env.clients["race"]
     backends = build_production_backends(env.driver)
     users, tasks = backends["users_backend"], backends["tasks_backend"]
-    answers = {True: 0, None: 0}
+    answers = {"moved": 0, "nothing there": 0}
 
     with _statements_a_deadlock_ended() as resent:
         for round_number in range(RACE_ROUNDS * 3):
@@ -1010,7 +1015,12 @@ async def test_a_task_deleted_under_a_waiting_move_is_nothing_to_focus_on(env: E
             )
             assert move.is_ok, (round_number, move)
             assert deleted.is_ok, (round_number, deleted)
-            answers[move.value] += 1
+            if move.value is None:
+                answers["nothing there"] += 1
+            else:
+                # The write's own answer: it was the focus when the statement ended.
+                assert move.value["is_focus"], (round_number, move.value)
+                answers["moved"] += 1
             assert await _edges(env, "race") == [], round_number
 
     print(f"FOCUS DELETE UNDER MOVE answers {answers}; sent again {len(resent)}")
@@ -1100,7 +1110,8 @@ async def test_a_move_beside_each_other_write_never_ends_in_an_error(env: Env) -
             assert other.status_code in beside_ok, (name, round_number, other.text[:300])
         held = await _edges(env, "race")
         if name == "delete":
-            # Moved and then deleted, or deleted first: the edge went with the task.
+            # The move's answer is its write's: moved and then deleted (the edge went
+            # with the task), or deleted first (nothing written, the older focus stands).
             assert held == ([] if move.status_code == 200 else before), (name, round_number)
         elif move.status_code == 200:
             assert held == [("Task", target)], (name, round_number, held)

@@ -268,11 +268,12 @@ class UserService(_AdminLifecycleMixin, _ContextPlanningMixin):
 
         The user holds one focus of each kind: this one takes the place of any other.
         The write decides — the thing must be the user's and in a status a focus may
-        hold (an open task, an active goal). On success the cached UserContext is
-        dropped at once, so the next reader (the header, a hub card) builds one that
-        holds the new focus.
+        hold (an open task, an active goal) — and the answer is the state that write
+        left, never a read after it. On success the cached UserContext is dropped at
+        once, so the next reader (the header, a hub card) builds one that holds the
+        new focus.
 
-        Backend: ``UserBackend.move_focus``, ``UserBackend.get_focus_state``
+        Backend: ``UserBackend.move_focus``
 
         Error cases:
             - Not a task or a goal → VALIDATION
@@ -286,16 +287,17 @@ class UserService(_AdminLifecycleMixin, _ContextPlanningMixin):
         moved = await self.repo.move_focus(user_uid, entity_uid, entity_type, now_utc())
         if moved.is_error:
             return Result.fail(moved)
-        if moved.value is None:
+        state = moved.value
+        if state is None:
             return Result.fail(
                 Errors.not_found(resource=words.value.resource, identifier=entity_uid)
             )
-        if not moved.value:
+        if not state["eligible"]:
             return Result.fail(Errors.business("focus_needs_open_status", words.value.refusal))
         await self.activity.invalidate_context(
             user_uid, reason=InvalidationReason.FOCUS_MOVED, immediate=True
         )
-        return await self.get_focus_state(user_uid, entity_type, entity_uid)
+        return Result.ok(state)
 
     async def clear_focus(
         self, user_uid: UserUID, entity_type: EntityType, entity_uid: str
@@ -303,9 +305,10 @@ class UserService(_AdminLifecycleMixin, _ContextPlanningMixin):
         """Stop focusing on this task or goal; a no-op when it is not the user's focus.
 
         Only this thing's focus is cleared: one the user has since moved to another
-        thing stays. The cached UserContext is dropped when something was cleared.
+        thing stays, and the answer — the state the write left — names it. The cached
+        UserContext is dropped at once.
 
-        Backend: ``UserBackend.clear_focus``, ``UserBackend.get_focus_state``
+        Backend: ``UserBackend.clear_focus``
 
         Error cases:
             - Not a task or a goal → VALIDATION
@@ -317,11 +320,15 @@ class UserService(_AdminLifecycleMixin, _ContextPlanningMixin):
         cleared = await self.repo.clear_focus(user_uid, entity_uid, entity_type)
         if cleared.is_error:
             return Result.fail(cleared)
-        if cleared.value:
-            await self.activity.invalidate_context(
-                user_uid, reason=InvalidationReason.FOCUS_MOVED, immediate=True
+        state = cleared.value
+        if state is None:
+            return Result.fail(
+                Errors.not_found(resource=words.value.resource, identifier=entity_uid)
             )
-        return await self.get_focus_state(user_uid, entity_type, entity_uid)
+        await self.activity.invalidate_context(
+            user_uid, reason=InvalidationReason.FOCUS_MOVED, immediate=True
+        )
+        return Result.ok(state)
 
     async def get_focus_state(
         self, user_uid: UserUID, entity_type: EntityType, entity_uid: str

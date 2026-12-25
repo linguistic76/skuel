@@ -181,7 +181,13 @@ class _Rig:
     drop_cache: AsyncMock
 
 
-def _service(*, moved: bool | None = True, cleared: bool = True) -> _Rig:
+_MOVED = _state()
+_REFUSED = _state(eligible=False, is_focus=False)
+_CLEARED = _state(is_focus=False)
+
+
+def _service(*, moved: FocusState | None = _MOVED, cleared: FocusState | None = _CLEARED) -> _Rig:
+    """A service over a repo whose two writes answer the state they left."""
     repo = MagicMock()
     repo.move_focus = AsyncMock(return_value=Result.ok(moved))
     repo.clear_focus = AsyncMock(return_value=Result.ok(cleared))
@@ -193,12 +199,14 @@ def _service(*, moved: bool | None = True, cleared: bool = True) -> _Rig:
 
 
 async def test_a_move_drops_the_cached_context_at_once_and_answers_the_state() -> None:
+    """The answer is the state the write left: no read follows it."""
     rig = _service()
 
     result = await rig.service.set_focus(USER, TASK, "task_1")
 
     assert result.is_ok
     assert result.value == _state()
+    rig.repo.get_focus_state.assert_not_awaited()
     (user, uid, kind, set_at), _ = rig.repo.move_focus.await_args
     assert (user, uid, kind) == (USER, "task_1", TASK)
     assert set_at.utcoffset() == timedelta(0)
@@ -222,7 +230,7 @@ async def test_a_move_that_wrote_nothing_is_an_error_and_drops_no_cache(
     assert not_found.expect_error().category is ErrorCategory.NOT_FOUND
     assert resource in not_found.expect_error().message
 
-    not_open = _service(moved=False)
+    not_open = _service(moved=_REFUSED)
     refused = await not_open.service.set_focus(USER, kind, "x_1")
     assert refused.expect_error().category is ErrorCategory.BUSINESS
     assert refused.expect_error().message == refusal
@@ -232,20 +240,22 @@ async def test_a_move_that_wrote_nothing_is_an_error_and_drops_no_cache(
         rig.repo.get_focus_state.assert_not_awaited()
 
 
-async def test_a_clear_drops_the_cache_only_when_it_cleared_something() -> None:
-    rig = _service(cleared=True)
-    assert (await rig.service.clear_focus(USER, GOAL, "goal_1")).is_ok
+async def test_a_clear_drops_the_cache_at_once_and_answers_the_state_it_left() -> None:
+    elsewhere = _state(is_focus=False, other_uid="goal_2", other_title="Another goal")
+    rig = _service(cleared=elsewhere)
+
+    result = await rig.service.clear_focus(USER, GOAL, "goal_1")
+
+    assert result.is_ok
+    assert result.value == elsewhere
+    rig.repo.get_focus_state.assert_not_awaited()
     rig.drop_cache.assert_awaited_once_with(
         USER, reason=InvalidationReason.FOCUS_MOVED, immediate=True
     )
 
-    idle = _service(cleared=False)
-    assert (await idle.service.clear_focus(USER, GOAL, "goal_1")).is_ok
-    idle.drop_cache.assert_not_awaited()
 
-
-async def test_a_state_read_of_nothing_owned_is_not_found() -> None:
-    rig = _service()
+async def test_nothing_owned_under_the_uid_is_not_found_and_drops_no_cache() -> None:
+    rig = _service(cleared=None)
     rig.repo.get_focus_state = AsyncMock(return_value=Result.ok(None))
 
     for result in (
@@ -253,6 +263,7 @@ async def test_a_state_read_of_nothing_owned_is_not_found() -> None:
         await rig.service.clear_focus(USER, TASK, "task_9"),
     ):
         assert result.expect_error().category is ErrorCategory.NOT_FOUND
+    rig.drop_cache.assert_not_awaited()
 
 
 @pytest.mark.parametrize("kind", [EntityType.HABIT, EntityType.PRINCIPLE, EntityType.PATH_STEP])
@@ -292,11 +303,22 @@ def test_the_region_is_stable_announced_and_as_high_as_its_button() -> None:
 
 @pytest.mark.parametrize("status", sorted(EntityStatus, key=str))
 def test_a_finished_thing_has_no_region(status: EntityStatus) -> None:
-    region = FocusSection(TASK, "task_1", status)
-    content = FocusSectionContent(TASK, _state(status=status.value, eligible=False, is_focus=False))
+    assert (FocusSection(TASK, "task_1", status) == "") == status.is_terminal()
 
-    assert (region == "") == status.is_terminal()
-    assert (content == "") == status.is_terminal()
+
+@pytest.mark.parametrize(
+    "stored", [None, "completed", "pending", "ACTIVE", "no status has this name"]
+)
+def test_the_section_reads_no_stored_status(stored: str | None) -> None:
+    """The statement decided eligibility: a status the page's own reader takes by an
+    alias, or one no reader takes, is shown by that verdict and never parsed here."""
+    held = to_xml(FocusSectionContent(TASK, _state(status=stored)))
+    not_open = to_xml(
+        FocusSectionContent(TASK, _state(status=stored, eligible=False, is_focus=False))
+    )
+
+    assert "This is your focus" in held
+    assert "Only an open task can be your focus." in not_open
 
 
 def test_each_button_is_44_pixels_high_on_a_phone_and_swaps_its_own_region() -> None:
@@ -341,11 +363,6 @@ def test_a_thing_that_is_not_open_says_why_and_offers_no_button() -> None:
     assert "Only an open task can be your focus." in task
     assert "Only an active goal can be your primary goal." in goal
     assert "<button" not in task + goal
-    # A node that holds no status is not open either.
-    assert (
-        to_xml(FocusSectionContent(TASK, _state(status=None, eligible=False, is_focus=False)))
-        == task
-    )
 
 
 # ---------------------------------------------------------------------------

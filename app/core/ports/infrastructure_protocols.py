@@ -297,7 +297,7 @@ class UserActivityOperations(Protocol):
 
 @runtime_checkable
 class UserFocusOperations(Protocol):
-    """The one task and the one goal a user focuses on. Used by: UserCoreService.
+    """The one task and the one goal a user focuses on. Used by: UserService.
 
     A focus is the user's ``FOCUSES_ON`` edge to one of their own tasks or goals, at
     most one of each kind. ``entity_type`` names the kind — ``EntityType.TASK`` or
@@ -308,22 +308,24 @@ class UserFocusOperations(Protocol):
 
     async def move_focus(
         self, user_uid: UserUID, entity_uid: str, entity_type: EntityType, set_at: datetime
-    ) -> Result[bool | None]:
+    ) -> Result[FocusState | None]:
         """Make one of the user's own things their focus of its kind, in place of any other.
 
-        ``True``: it is the focus now, and no other thing of its kind is. ``False``:
-        the thing is the user's but its status is not one a focus may hold; nothing
-        was written. ``None``: the uid names nothing of that kind the user owns;
-        nothing was written. Two moves at once for one user leave one focus.
+        Answers the state the write leaves, decided with it: the thing is the focus
+        now and no other thing of its kind is, or — ``eligible`` false — the thing is
+        the user's but its status is not one a focus may hold and nothing was
+        written. ``None``: the uid names nothing of that kind the user owns; nothing
+        was written. Two moves at once for one user leave one focus.
         """
         ...
 
     async def clear_focus(
         self, user_uid: UserUID, entity_uid: str, entity_type: EntityType
-    ) -> Result[bool]:
-        """Stop focusing on this thing; ``False`` when it was not the user's focus.
+    ) -> Result[FocusState | None]:
+        """Stop focusing on this thing, and answer the state that leaves.
 
-        A focus the user holds on another thing of the kind is left alone.
+        A focus the user holds on another thing of the kind is left alone, and the
+        answer names it. ``None``: the uid names nothing of that kind the user owns.
         """
         ...
 

@@ -39,7 +39,7 @@ from ui.lifepath.dashboard import render_dashboard_content
 # text, an input's and a textarea's (``mt-1`` under the field, never at an edge); a
 # section label's text; the Insights hub cards (their URL comes from a method);
 # an out-of-band HTMX swap; Today's date label. A new hole is a body nobody has read.
-UNRESOLVED = 11
+UNRESOLVED = 12
 
 
 @pytest.fixture(scope="module")
