@@ -4406,8 +4406,7 @@ worker precaches it.
   back/forward cache restores compares the mark with the one it loaded with and, when they
   differ or none is kept, hides itself and reloads. A page whose mark is no longer the mark
   sets `hx-history="false"` on its document: a tab that sees the mark change (`storage`
-  event; it also removes the snapshots once more), a restored page on its way to its reload,
-  the page a sign-out is followed from.
+  event), a restored page on its way to its reload, the page a sign-out is followed from.
   The mark is 128 bits from `crypto.getRandomValues`.
   The doors are read from the page (a form's `action`, a link's `href`), so the script names
   three paths, the worker's three, held to the routes by the worker test's derivation, moved
@@ -4463,11 +4462,12 @@ worker precaches it.
      preference keys through each door); walked (the four keys as they were; the static
      cache holding at least what it held); #1923's walk run on this tree, unchanged: 16 PASS
      (its sixth rule read `skuel-v48-static` and `skuel-v48-runtime` as the caches left).
-- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 20 of the 27 vitest
-  cases fail and the 7 that pass are the controls (nothing but a door is a door, nor the same
+- **Red on old source, mutations, controls.** On `main`'s `skuel.js` 19 of the 27 vitest
+  cases fail and the 8 that pass are the controls (nothing but a door is a door, nor the same
   path on another origin; a live session's page is not reloaded; a `pageshow` that restores
   nothing is left alone; the sign-in page a session was begun from is not reloaded; another
-  key's `storage` event changes nothing; no error where storage is refused). 56 mutations of
+  key's `storage` event changes nothing; the mark's `storage` event removes no snapshot; no
+  error where storage is refused). 56 mutations of
   the new lines: the first run of 33 killed 31, and the two survivors each named a case that
   could not fail (the refused-storage case read no error from jsdom; no case ran the script
   in a document already loaded); a third survivor, later, named a line that did nothing (a
@@ -4507,16 +4507,20 @@ worker precaches it.
   `hx-history="false"` first, two lines, held by vitest. *A store that reads and does not
   write* (a full quota) kept the old mark through every door, so Back after a sign-out
   passed the comparison: the old mark is removed before the new one is written, and a page
-  that finds no mark reloads. 7 of the 26 vitest cases then written fail on that head.
-  The second round, on `85897877c`, raised three narrower ones. *A snapshot htmx is writing
-  in a tab left open at the moment another tab passes the door* could be written after the
-  removal (read: htmx reads the key, builds the snapshot and writes the array back, and the
-  `storage` event is delivered after; not driven, it needs a push in one tab within the
-  milliseconds of a door in another): the tab that sees the mark change now removes the
-  snapshots once more, one line, held by vitest only. The other two are items 9 and 10 of
-  the list below, not fixed; the second showed a sentence of this change to be inexact (the
-  first request after a session ended on the server "lands on the sign-in page": a JSON
-  call does not), corrected in the ADR and `PWA_ARCHITECTURE.md`.
+  that finds no mark reloads. 7 of the 27 vitest cases fail on that head.
+  The second round, on `85897877c`, raised three narrower ones, items 9, 10 and 11 of the
+  list below. For the third (a snapshot being written as a door is passed) a line was
+  pushed (`c2b551c04`): the tab that sees the mark change removed the snapshots once more.
+  The third round showed what that line cost: the `storage` event can reach a tab the
+  browser had frozen long after the door, and the line would then remove the next session's
+  snapshots, so Back in a filtered list would ask the server, and fail with no network. It
+  is taken out, and a vitest case holds that the event removes nothing; the script is again
+  byte for byte the one of `85897877c`. A fix for a reviewer's race that was never driven
+  broke the owner's condition in a case that can happen; the walk had no frozen tab in it.
+  The second finding showed a sentence of this change to be inexact (the first request
+  after a session ended on the server "lands on the sign-in page": a JSON call does not),
+  corrected in the ADR and `PWA_ARCHITECTURE.md`. The third round's other finding is the
+  sign-out form of item 9.
 - **Browsers.** Run: headless Chrome 159.0.8154.112 and headless Firefox 162.0.2 on Linux, on
   `http://localhost`. Not run: Safari (WebKit) on any device, any mobile browser, https, a
   hardware Back gesture, an installed PWA window, "reopen closed tab" and a session restored
@@ -4573,12 +4577,19 @@ worker precaches it.
   8. *The `Vary: Cookie` that keeps the HTTP cache to one account* is Starlette's, added only
      when the session is read through `request.session`. No handler takes FastHTML's
      `session` parameter today; nothing fails if one starts to.
-  9. *A page still on its way when a sign-in over a live session is answered.* A page another
-     tab asked for as the earlier account, and which is parsed only after the sign-in's
-     answer has loaded, loads under the new mark and is taken for the new session's. It needs
-     a sign-in page left open, a second tab, and a navigation in flight across the sign-in's
-     whole round trip. Not driven. Closing it needs the server to say which session a page
-     was rendered for, which is a change to what the server sends. *The same sign-in
+  9. *A page still on its way when a door is passed* (raised in the review, in two forms;
+     read, not driven). The mark is read when a page loads and does not say which session
+     the server rendered the page for. A page one tab asked for as the signed-in account and
+     parsed only after another tab's sign-out has reached the sign-in page, or only after
+     the answer of a sign-in posted over that session has loaded, loads under the new mark:
+     it shows that account's page, as a tab left open does, and Back to it is not reloaded
+     until the next door. It needs a navigation in one tab in flight across the other tab's
+     whole round trip. Closing it from the page: keep the time of the last door beside the
+     mark and treat a page whose navigation began before it
+     (`performance.timeOrigin`) as one whose mark has changed; not built, because it stores
+     a time, and what each engine reports as a navigation's start was not measured. Closing
+     it from the server: a value in each page that says which session rendered it, which is
+     a change to what the server sends. *The same sign-in
      answered with a download* (raised in the review; read, not run): a sign-in returns its
      reader to the address they asked for, `local_return_path` admits any path on this site,
      and `/ui/analytics/download` answers with an attachment, so the sign-in page stays and
@@ -4591,6 +4602,13 @@ worker precaches it.
       item 2, until a page navigation or an htmx request (whose 401 the script answers by
       going to the sign-in page). Making a 401 a door in every caller is a small change of
       its own; in the shared helpers alone it would hold for some calls and not others.
+  11. *A snapshot being written as a door is passed* (raised in the review; read, not
+      driven). htmx reads its store, builds the snapshot and writes the store back; a tab
+      left open that is doing so in the milliseconds in which another tab passes a door can
+      write after the removal, and the `storage` event that stops it comes after. It needs a
+      push in one tab within milliseconds of a door in another. Removing the snapshots at
+      that event was built and taken out (above). Refusing a snapshot by the mark it was
+      written under needs htmx's own store wrapped, which is patching htmx.
 
 **Lesson:** a check that says "no error" has to read where the errors go. jsdom hands a
 listener's exception to its console and `dispatchEvent` returns normally, so a case that

@@ -92,8 +92,9 @@ cache. `static/js/skuel.js` makes both follow the account (ADR-050, second amend
   shown as it is;
 - a page whose mark is no longer the mark sets `hx-history="false"` on its document, so it
   writes no more snapshots: a tab that sees the mark change (`storage` event; it is not
-  reloaded, typed text would be lost; it removes the snapshots once more), a restored page on
-  its way to its reload, and the page a sign-out is followed from.
+  reloaded, typed text would be lost, and it removes nothing: the snapshots may by then be
+  the next session's), a restored page on its way to its reload, and the page a sign-out is
+  followed from.
 
 Back and Forward inside a session make no request, online or offline, as before.
 
@@ -108,7 +109,7 @@ or `Clear-Site-Data: "cache"` to keep a page out of the back/forward cache: both
 and neither does it (the ADR amendment has them).
 
 What it does not reach (a session ended only on the server; a sign-out followed offline; a tab
-left open; a page in flight across a sign-in posted over a live session; one frame in Chrome): [PWA Architecture § The page's own memory follows the
+left open; a page in flight across another tab's door; one frame in Chrome): [PWA Architecture § The page's own memory follows the
 account](/docs/architecture/PWA_ARCHITECTURE.md#the-pages-own-memory-follows-the-account).
 
 A non-ok answer (404, 401, 403, 405) is passed through as it is and never cached. Every answer

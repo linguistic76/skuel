@@ -349,17 +349,15 @@ describe('a page left open in another tab', () => {
     expect(reloads).toHaveLength(0);
   });
 
-  it('and a snapshot it wrote as the door was passed is removed with the event', () => {
-    const { otherTabWrote, storage, errors } = page({ stored: A_SESSION });
+  it('and leaves the snapshots there are: they may be the next session\'s', () => {
+    const { otherTabWrote, storage } = page({ stored: A_SESSION });
     storage.setItem(MARK, 'mark-of-the-next-session');
-    expect(storage.getItem(SNAPSHOTS)).toBe(A_SESSION[SNAPSHOTS]);
+    storage.setItem(SNAPSHOTS, 'written by the next session');
 
     otherTabWrote(MARK, 'mark-of-the-next-session');
 
-    expect(storage.getItem(SNAPSHOTS)).toBeNull();
+    expect(storage.getItem(SNAPSHOTS)).toBe('written by the next session');
     expect(storage.getItem(MARK)).toBe('mark-of-the-next-session');
-    expect(preferences(storage)).toEqual(PREFERENCES);
-    expect(errors).toEqual([]);
   });
 
   it('goes on writing snapshots, and keeps the ones written, when another key changes', () => {
