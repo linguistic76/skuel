@@ -22,10 +22,11 @@ Architecture:
 - Acts as single entry point for user-related operations
 """
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 from core.models.enums import DualTrackDimension
+from core.models.enums.entity_enums import EntityType
 from core.models.shared.dual_track import DualTrackResult
 from core.models.type_hints import UserUID
 from core.models.user import User
@@ -33,7 +34,7 @@ from core.ports.infrastructure_protocols import (
     EventBusOperations,
     UserOperations,
 )
-from core.ports.query_types import MasteredWriteRow
+from core.ports.query_types import FocusState, MasteredWriteRow
 
 if TYPE_CHECKING:
     from core.ports.cross_domain_protocols import CrossDomainBackendOperations
@@ -51,8 +52,30 @@ from core.services.user.user_progress_recorder_service import UserProgressRecord
 from core.services.user.user_stats_aggregator import UserStatsAggregator
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger(__name__)
+
+
+class _FocusWords(NamedTuple):
+    """How a kind of focus is named to the user."""
+
+    resource: str
+    refusal: str
+
+
+_FOCUS_WORDS: dict[EntityType, _FocusWords] = {
+    EntityType.TASK: _FocusWords("Task", "Only an open task can be your focus"),
+    EntityType.GOAL: _FocusWords("Goal", "Only an active goal can be your primary goal"),
+}
+
+
+def _focus_words(entity_type: EntityType) -> Result[_FocusWords]:
+    """The words for a focus of this kind, or a validation error for any other kind."""
+    words = _FOCUS_WORDS.get(entity_type)
+    if words is None:
+        return Result.fail(Errors.validation("A focus is a task or a goal", field="entity_type"))
+    return Result.ok(words)
 
 
 class UserService(_AdminLifecycleMixin, _ContextPlanningMixin):
@@ -233,6 +256,102 @@ class UserService(_AdminLifecycleMixin, _ContextPlanningMixin):
                 user_uid, reason=InvalidationReason.DISPLAY_NAME_UPDATED, immediate=True
             )
         return result
+
+    # ========================================================================
+    # FOCUS — the one task and the one goal the user focuses on
+    # ========================================================================
+
+    async def set_focus(
+        self, user_uid: UserUID, entity_type: EntityType, entity_uid: str
+    ) -> Result[FocusState]:
+        """Make one of the user's own tasks or goals their focus of its kind.
+
+        The user holds one focus of each kind: this one takes the place of any other.
+        The write decides — the thing must be the user's and in a status a focus may
+        hold (an open task, an active goal) — and the answer is the state that write
+        left, never a read after it. On success the cached UserContext is dropped at
+        once, so the next reader (the header, a hub card) builds one that holds the
+        new focus.
+
+        Backend: ``UserBackend.move_focus``
+
+        Error cases:
+            - Not a task or a goal → VALIDATION
+            - Nothing of that kind owned by the user under the uid → NOT_FOUND
+            - Owned, but paused, finished or otherwise not open / active → BUSINESS,
+              nothing written
+        """
+        words = _focus_words(entity_type)
+        if words.is_error:
+            return Result.fail(words)
+        moved = await self.repo.move_focus(user_uid, entity_uid, entity_type, now_utc())
+        if moved.is_error:
+            return Result.fail(moved)
+        state = moved.value
+        if state is None:
+            return Result.fail(
+                Errors.not_found(resource=words.value.resource, identifier=entity_uid)
+            )
+        if not state["eligible"]:
+            return Result.fail(Errors.business("focus_needs_open_status", words.value.refusal))
+        await self.activity.invalidate_context(
+            user_uid, reason=InvalidationReason.FOCUS_MOVED, immediate=True
+        )
+        return Result.ok(state)
+
+    async def clear_focus(
+        self, user_uid: UserUID, entity_type: EntityType, entity_uid: str
+    ) -> Result[FocusState]:
+        """Stop focusing on this task or goal; a no-op when it is not the user's focus.
+
+        Only this thing's focus is cleared: one the user has since moved to another
+        thing stays, and the answer — the state the write left — names it. The cached
+        UserContext is dropped at once.
+
+        Backend: ``UserBackend.clear_focus``
+
+        Error cases:
+            - Not a task or a goal → VALIDATION
+            - Nothing of that kind owned by the user under the uid → NOT_FOUND
+        """
+        words = _focus_words(entity_type)
+        if words.is_error:
+            return Result.fail(words)
+        cleared = await self.repo.clear_focus(user_uid, entity_uid, entity_type)
+        if cleared.is_error:
+            return Result.fail(cleared)
+        state = cleared.value
+        if state is None:
+            return Result.fail(
+                Errors.not_found(resource=words.value.resource, identifier=entity_uid)
+            )
+        await self.activity.invalidate_context(
+            user_uid, reason=InvalidationReason.FOCUS_MOVED, immediate=True
+        )
+        return Result.ok(state)
+
+    async def get_focus_state(
+        self, user_uid: UserUID, entity_type: EntityType, entity_uid: str
+    ) -> Result[FocusState]:
+        """Where one of the user's own tasks or goals stands with their focus.
+
+        Backend: ``UserBackend.get_focus_state``
+
+        Error cases:
+            - Not a task or a goal → VALIDATION
+            - Nothing of that kind owned by the user under the uid → NOT_FOUND
+        """
+        words = _focus_words(entity_type)
+        if words.is_error:
+            return Result.fail(words)
+        state = await self.repo.get_focus_state(user_uid, entity_uid, entity_type)
+        if state.is_error:
+            return Result.fail(state)
+        if state.value is None:
+            return Result.fail(
+                Errors.not_found(resource=words.value.resource, identifier=entity_uid)
+            )
+        return Result.ok(state.value)
 
     async def append_dual_track_checkin(  # skuel-lint: disable=SKUEL005 -- facade delegation to the safe-by-design store_callback (ADR-030)
         self,

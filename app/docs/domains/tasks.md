@@ -1,7 +1,7 @@
 ---
 title: Tasks Domain
 created: 2025-12-04
-updated: 2026-12-24
+updated: 2026-12-25
 status: current
 category: domains
 tags:
@@ -193,6 +193,9 @@ and the pass is hash-stamped); an edit that changes the embedded text does.
 | `subtasks` | `HAS_CHILD` | Task | Child tasks |
 | `prerequisite_tasks` | `DEPENDS_ON` | Task | Tasks that must complete first |
 
+The user's focus is an edge into the task from its owner, `(User)-[:FOCUSES_ON]->(Task)`, in no
+relationship config and no key of this table: see [Focus](#focus).
+
 ### Bidirectional
 
 - `DEPENDS_ON` - Task dependencies (both directions)
@@ -370,6 +373,61 @@ resurrected for Tasks the achievement immutability deliberately removed for Goal
 The one terminal-state gate Tasks has is the dependent scheduler's write condition
 (`TaskEventHandlerService._schedule_dependent`), which declines to *reopen* a finished
 dependent — evaluated inside the write (ADR-087).
+
+## Focus
+
+A learner marks one task as their focus and one goal as their primary goal. Each is one edge from
+the user, `(User)-[:FOCUSES_ON {set_at}]->(Task)` and `->(Goal)`: at most one to a task and one to
+a goal, the kind told by the far end's label in every statement that writes or reads it. `set_at`
+is the instant the edge was created (aware UTC); nothing reads it.
+
+**The write keeps it to one.** `UserBackend.move_focus` is the only statement that merges the
+type. It takes the user's write lock first, then matches the task the user owns and takes its
+lock too, deletes the user's edge to any other task and merges the edge to this one, so two
+moves at once leave one edge and the status the move reads is the status it writes by. The
+user's lock comes first: the task's lock is what a delete and a vault sync's upsert of the task
+take, and a statement that takes it before the user's deadlocks with them. A statement the server ends for a deadlock is sent again by the driver; a task deleted
+while the move waits is answered as not found. No generic relationship writer can be handed the
+type: the batch builder and the properties writer refuse it by `RelationshipName.is_one_per_user_and_kind`,
+no relationship config names it, and the statements behind the link doors and a vault file's link
+fields bind no user (`tests/integration/test_focus_edge_has_one_writer.py`).
+
+**The read decides what the focus is.** `UserContext.current_task_focus` is the edge's task while
+the context lists it among `active_task_uids` (draft, scheduled, active, blocked);
+`primary_goal_focus` is the edge's goal while it is among `active_goal_uids` (active). Nothing
+removes the edge when a task is completed, cancelled, paused or postponed: it reads as no focus,
+whichever write finished the task (the page's status control, a vault line, a vault file, a
+cascade), and reads as the focus again if the task is reopened, unless the focus has moved in
+between. The doors admit the same statuses, from the same definition (`FOCUS_KINDS` in
+`adapters/persistence/neo4j/user_context_queries.py`): a task or goal outside them is refused
+with 422 and nothing is written. Both builds read the edges as one key, `focus_uids`, on the
+user's row of a statement they already run.
+
+**The doors** (`adapters/inbound/focus_routes.py`; the same three under `/goals`):
+
+| Route | Method | Description |
+|-------|--------|-------------|
+| `/api/tasks/{uid}/focus` | POST | This task is the focus, in place of any other. 404 for a task that is not the caller's own, 422 for one that is not open |
+| `/api/tasks/{uid}/focus/clear` | POST | This task is the focus no longer. Clears only an edge to this task (a stale page never clears a focus that has moved) and may be pressed twice |
+| `/tasks/{uid}/focus` | GET | The detail page's focus section, loaded over HTMX; owner-verified, writes nothing |
+
+`UserService.set_focus` / `clear_focus` own the write and drop the user's cached context at once,
+so the Insights header (`GET /api/personal-header`) names the new focus on its next load. Each
+write answers the state it left, read in its own statement under the lock; no read follows it.
+An HTMX caller is answered with the section; any other caller with the state as JSON. The
+section's GET answers 404 for a task that is not the caller's own and a failed read by its own
+status.
+
+**The page.** `FocusSection` (`ui/activities/focus_section.py`) sits under the badges of the task
+page and the goal page: "Make this my focus", or "This is your focus" with "Clear focus"; when
+another task is the focus, a muted "Your focus now:" line links to it. A paused or postponed task
+says only an open task can be the focus; a finished one shows no section.
+
+**Readers.** The Insights header's focus line, the dashboard and analysis doors
+(`/api/context/dashboard`, `/api/context/analysis`), the daily plan's rationale (it says the
+tasks are aligned with the primary goal only when a planned task contributes to it), the
+schedule-aware recommendations' goal line, and the relevance score of a contextual entity (+0.2
+for one that serves the primary goal).
 
 ## UI Routes
 

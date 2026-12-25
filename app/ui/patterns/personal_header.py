@@ -48,7 +48,7 @@ def _focus_line(context: UserContext) -> FT:
 
     return Div(
         Span("\U0001f3af", cls="text-lg mr-2"),
-        Span("Focus: ", cls="text-sm font-medium text-muted-foreground"),
+        Span("Focus: ", cls="text-sm font-medium text-muted-foreground mr-1"),
         Span(task_title, cls="text-sm font-medium text-primary"),
         cls="flex items-center mb-2",
     )

@@ -101,7 +101,7 @@ class GoalsPlanningService(BasePlanningService[GoalsOperations, Goal]):
         - tasks_by_goal: Tasks contributing to each goal
         - habits_by_goal: Habits reinforcing each goal
         - at_risk_goals: Goals needing attention
-        - primary_goal_focus: User's main focus
+        - primary_goal_focus: the goal the user marked as primary, while it is active
 
         Args:
             context: User's complete context (must have entities_rich["goals"] populated)

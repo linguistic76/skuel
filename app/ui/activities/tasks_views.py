@@ -20,6 +20,7 @@ from fasthtml.common import (
 )
 
 from core.models.enums import EntityStatus
+from core.models.enums.entity_enums import EntityType
 from core.utils.activity_stats import compute_task_stats
 from ui.activities._shared import (
     ActivityList,
@@ -32,6 +33,7 @@ from ui.activities._shared import (
     safe_id,
     tag_badges,
 )
+from ui.activities.focus_section import FocusSection
 from ui.components import Button, ButtonT, Card, Icon
 from ui.feedback import PriorityBadge, StatusBadge
 from ui.forms import Input
@@ -480,6 +482,7 @@ def TaskDetailView(
     return Container(
         header,
         DivHStacked(*badges, cls="flex-wrap mb-2") if badges else "",
+        FocusSection(EntityType.TASK, task.uid, task.status),
         desc_el,
         meta_grid,
         tags_el,

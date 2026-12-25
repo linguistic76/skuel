@@ -525,9 +525,13 @@ class DailyPlanningMixin(IntelligenceMixinBase):
                 f"{count} {'entry' if count == 1 else 'entries'} awaiting a report"
             )
 
-        # Task focus
+        # Task focus: aligned only when a planned task contributes to the primary goal
         if plan.tasks:
-            if self.context.primary_goal_focus:
+            primary_goal = self.context.primary_goal_focus
+            toward_primary = (
+                set(self.context.get_tasks_for_goal(primary_goal)) if primary_goal else set()
+            )
+            if toward_primary.intersection(plan.tasks):
                 rationale_parts.append("Tasks aligned with primary goal")
             else:
                 rationale_parts.append("General task completion focus")

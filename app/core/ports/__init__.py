@@ -169,6 +169,7 @@ from .infrastructure_protocols import (
     SchemaQueryExecutor,
     UserActivityOperations,
     UserCrudOperations,
+    UserFocusOperations,
     UserLearningStateOperations,
     UserOperations,
 )
@@ -401,6 +402,7 @@ __all__ = [
     "TasksOperations",
     "TeacherReviewOperations",
     "UserActivityOperations",
+    "UserFocusOperations",
     "UserContextOperations",
     "UserCrudOperations",
     "UserOperations",

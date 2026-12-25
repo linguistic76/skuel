@@ -213,6 +213,8 @@ class UserContextPopulator:
         context.habit_completion_rates = habit_adherence_rates(habit_rows)
         self.populate_habit_kinds(context, habit_rows)
 
+        self.populate_focus(context, uids_data.get("focus_uids", []))
+
         # Knowledge - one row per edge the user holds to a Ku. Mastered and in
         # progress are the edge (knowledge_standing); the score, the date and the
         # confidence say how well, each read off the Ku's one standing row.
@@ -679,6 +681,23 @@ class UserContextPopulator:
                 applied[entry_uid] = list(dict.fromkeys(ku_uids))
         context.entry_knowledge_applied = applied
 
+    def populate_focus(self, context: UserContext, focus_uids: list[str]) -> None:
+        """Write the task and the goal the user focuses on, from what their focus edges reach.
+
+        A focus is read only among the uids the context already lists: a task the
+        user holds open, a goal they hold active. A focus edge onto anything else —
+        a task since completed, cancelled or paused, a goal since achieved or paused —
+        reads as no focus, whichever write changed the status, and reads as the focus
+        again if the thing returns to the list. The same membership tells the task's
+        edge from the goal's.
+
+        Called after the active task and goal lists are written.
+        """
+        open_tasks = set(context.active_task_uids)
+        active_goals = set(context.active_goal_uids)
+        context.current_task_focus = next((uid for uid in focus_uids if uid in open_tasks), None)
+        context.primary_goal_focus = next((uid for uid in focus_uids if uid in active_goals), None)
+
     def populate_from_consolidated_data(self, context: UserContext, data: dict[str, Any]) -> None:
         """
         Populate UserContext from consolidated query results (standard path).
@@ -711,6 +730,7 @@ class UserContextPopulator:
         context.goal_progress = goals_data.get("goal_progress", {})
         self.populate_goal_kinds(context, goals_data.get("goal_types", {}))
         self.populate_goal_pace(context, goals_data.get("pace", []))
+        self.populate_focus(context, data.get("focus_uids", []))
 
         # Knowledge
         knowledge_data = data.get("knowledge", {})

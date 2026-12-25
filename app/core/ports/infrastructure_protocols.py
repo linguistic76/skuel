@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 from core.models.type_hints import FilterValue, Metadata, UserUID
-from core.ports.query_types import MasteredWriteRow
+from core.ports.query_types import FocusState, MasteredWriteRow
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from core.events.base import BaseEvent
+    from core.models.enums.entity_enums import EntityType
     from core.models.enums.neo_labels import NeoLabel
     from core.models.user import User, UserPreferences
     from core.services.ingestion.types import (
@@ -295,15 +296,62 @@ class UserActivityOperations(Protocol):
 
 
 @runtime_checkable
+class UserFocusOperations(Protocol):
+    """The one task and the one goal a user focuses on. Used by: UserService.
+
+    A focus is the user's ``FOCUSES_ON`` edge to one of their own tasks or goals, at
+    most one of each kind. ``entity_type`` names the kind — ``EntityType.TASK`` or
+    ``EntityType.GOAL``; any other is a validation error.
+
+    See: /docs/patterns/BACKEND_OPERATIONS_ISP.md
+    """
+
+    async def move_focus(
+        self, user_uid: UserUID, entity_uid: str, entity_type: EntityType, set_at: datetime
+    ) -> Result[FocusState | None]:
+        """Make one of the user's own things their focus of its kind, in place of any other.
+
+        Answers the state the write leaves, decided with it: the thing is the focus
+        now and no other thing of its kind is, or — ``eligible`` false — the thing is
+        the user's but its status is not one a focus may hold and nothing was
+        written. ``None``: the uid names nothing of that kind the user owns; nothing
+        was written. Two moves at once for one user leave one focus.
+        """
+        ...
+
+    async def clear_focus(
+        self, user_uid: UserUID, entity_uid: str, entity_type: EntityType
+    ) -> Result[FocusState | None]:
+        """Stop focusing on this thing, and answer the state that leaves.
+
+        A focus the user holds on another thing of the kind is left alone, and the
+        answer names it. ``None``: the uid names nothing of that kind the user owns.
+        """
+        ...
+
+    async def get_focus_state(
+        self, user_uid: UserUID, entity_uid: str, entity_type: EntityType
+    ) -> Result[FocusState | None]:
+        """Where one of the user's own things stands with their focus; ``None`` when
+        the uid names nothing of that kind the user owns."""
+        ...
+
+
+@runtime_checkable
 class UserOperations(
-    UserCrudOperations, UserLearningStateOperations, UserActivityOperations, Protocol
+    UserCrudOperations,
+    UserLearningStateOperations,
+    UserActivityOperations,
+    UserFocusOperations,
+    Protocol,
 ):
     """Full user backend operations (composed). Use narrowest sub-protocol for ISP.
 
     Composed from:
     - UserCrudOperations (12 methods) — identity CRUD
     - UserLearningStateOperations (7 methods) — learning state management
-    - UserActivityOperations (3 methods) — activity tracking
+    - UserActivityOperations (2 methods) — activity tracking
+    - UserFocusOperations (3 methods) — the task and the goal the user focuses on
 
     See: /docs/patterns/BACKEND_OPERATIONS_ISP.md
     """
