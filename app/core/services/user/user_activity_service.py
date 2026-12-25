@@ -62,6 +62,7 @@ class InvalidationReason:
     KNOWLEDGE_VIEWED = "knowledge_viewed"
     PREFERENCES_UPDATED = "preferences_updated"
     DISPLAY_NAME_UPDATED = "display_name_updated"
+    FOCUS_MOVED = "focus_moved"
     MANUAL = "manual"
     CACHE_EXPIRED = "cache_expired"
 

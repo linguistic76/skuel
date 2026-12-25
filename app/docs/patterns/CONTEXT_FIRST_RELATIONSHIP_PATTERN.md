@@ -1,6 +1,6 @@
 ---
 title: Context-First Relationship Pattern
-updated: 2026-12-24
+updated: 2026-12-25
 category: patterns
 related_skills:
 - neo4j-cypher-patterns
@@ -110,7 +110,7 @@ def _compute_relevance(
     goal_uids: list[str],           # Goals this entity contributes to
     principle_uids: list[str],      # The user's active principles this entity is linked to
     active_goal_uids: set[str],     # User's active goals (from UserContext)
-    primary_goal_focus: str,        # User's primary goal UID
+    primary_goal_focus: str | None, # The goal the user marked as primary, while it is active
     principle_priorities: dict[str, float],  # PrincipleStrength.importance() per principle
 ) -> float:
 ```

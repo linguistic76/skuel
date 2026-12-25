@@ -312,6 +312,7 @@ async def test_the_merged_map_has_the_shape_the_populator_reads(
         "enrolled_path_uids",
         "enrollments",
         "event_standing",
+        "focus_uids",
         "goal_progress",
         "habit_adherence",
         "habit_metadata",

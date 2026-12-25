@@ -963,6 +963,11 @@ async def _wire_all_routes(
 
         create_user_pins_routes(rt, services.user_relationships)
 
+    if services.user:
+        from adapters.inbound.focus_routes import create_focus_routes
+
+        create_focus_routes(rt, services.user, services.tasks, services.goals)
+
     # ========================================================================
     # Section 4: PWA ROUTES
     # ========================================================================

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Route Map
@@ -210,7 +210,7 @@ Stages 1–3 and follow-up return HTMX fragments that swap `#journal-workspace` 
 
 ### `/tasks`, `/goals`
 
-Read-focused views with cross-domain connections, detail pages, and `EntityRelationshipsSection`. On a task's detail page (`/tasks/detail?uid=`), a knowledge link the grounding pass inferred is marked with its confidence and carries a remove (`POST /api/tasks/grounding/remove`, answered over HTMX with the Connections section read again); the list card shows it as any other link. Other activity data viewed via ActivityReport in the GradeBook's Activity reports group (`/gradebook`).
+Read-focused views with cross-domain connections, detail pages, and `EntityRelationshipsSection`. On a task's detail page (`/tasks/detail?uid=`), a knowledge link the grounding pass inferred is marked with its confidence and carries a remove (`POST /api/tasks/grounding/remove`, answered over HTMX with the Connections section read again); the list card shows it as any other link. A task's detail page and a goal's (`/goals/detail?uid=`) each load a focus section under their badges (`GET /tasks/{uid}/focus`, `GET /goals/{uid}/focus`): one button that makes this task the learner's focus, or this goal their primary goal, in place of any other (`POST /api/{tasks|goals}/{uid}/focus`), and one that clears it (`…/focus/clear`); the Focus+Velocity header names the focus task ([tasks.md § Focus](../domains/tasks.md#focus)). Other activity data viewed via ActivityReport in the GradeBook's Activity reports group (`/gradebook`).
 
 ### `/path-steps`
 

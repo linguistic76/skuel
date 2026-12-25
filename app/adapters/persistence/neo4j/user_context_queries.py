@@ -47,7 +47,8 @@ import asyncio
 import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from adapters.persistence.neo4j.query.cypher import (
     CURRICULUM_COMPOSITION_EDGES,
@@ -69,9 +70,11 @@ from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments impor
 from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.constants import KnowledgeLinkConfidence
 from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import ReportSource
 from core.models.habit.adherence import adherence_window_bounds
 from core.models.pathways.knowledge_standing import mastered_edge
+from core.models.relationship_names import RelationshipName
 from core.models.search_request import REVISION_STATE_TO_DO
 from core.models.type_hints import UserUID
 from core.ports.query_types import (
@@ -238,6 +241,32 @@ STATUS_PARAMS: dict[str, Any] = {
     # so the enum stays the one source of the value.
     "human_report_source": ReportSource.HUMAN.value,
 }
+
+
+class FocusKind(NamedTuple):
+    """One kind of thing a user focuses on: its label, and the statuses it may hold."""
+
+    label: NeoLabel
+    statuses: tuple[str, ...]
+
+
+# What a user's ``FOCUSES_ON`` edge may point at. A focus is a task the statements
+# below list as open, or a goal they list as active: the door that moves the edge
+# admits these statuses and no other (``UserBackend.move_focus``), and the populator
+# reads a focus only among the uids those lists hold — so the two never disagree
+# about which statuses count.
+FOCUS_KINDS: Mapping[EntityType, FocusKind] = MappingProxyType(
+    {
+        EntityType.TASK: FocusKind(NeoLabel.TASK, tuple(STATUS_PARAMS["open_task_statuses"])),
+        EntityType.GOAL: FocusKind(NeoLabel.GOAL, (STATUS_PARAMS["status_active"],)),
+    }
+)
+
+# The uids the user's focus edges point at, as a key on the user's row. One edge
+# type reaches a task and a goal; the populator tells them apart by the list that
+# holds each uid.
+_FOCUS_UIDS = f"[(user)-[:{RelationshipName.FOCUSES_ON.value}]->(focus:Entity) | focus.uid]"
+_FOCUS_UIDS_TOKEN = "__FOCUS_UIDS__"
 
 
 # =============================================================================
@@ -1104,6 +1133,9 @@ WITH user, life_path_uid, life_path_designated_at, life_path_alignment_score,
 
 
 RETURN {
+    uids: {
+        focus_uids: __FOCUS_UIDS__
+    },
     life_path: {
         uid: life_path_uid,
         designated_at: life_path_designated_at,
@@ -1118,7 +1150,7 @@ RETURN {
     } ELSE null END,
     active_insights_raw: active_insights_raw
 } as result
-"""
+""".replace(_FOCUS_UIDS_TOKEN, _FOCUS_UIDS)
 
 # Habit adherence — per active habit, its completions inside the trailing
 # adherence window plus the frequency the rate is measured against. Its own
@@ -1543,7 +1575,7 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
 // the user owns is a review, not their generation — same rule as LEARNER_STATE)
 OPTIONAL MATCH (user)-[:OWNS]->(ar:ActivityReport)
 WHERE coalesce(ar.processor_type, '') <> $human_report_source
-WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1554,7 +1586,7 @@ WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, 
      core_principle_uids, pending_choice_uids, resolved_choice_uids,
      ar
 ORDER BY datetime(ar.period_end) DESC
-WITH active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
+WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_uids, this_week_task_uids,
      active_habit_uids, habit_data,
      active_goal_uids, completed_goal_uids, goal_data,
      knowledge_data,
@@ -1591,6 +1623,7 @@ RETURN
     core_principle_uids,
     pending_choice_uids,
     resolved_choice_uids,
+    __FOCUS_UIDS__ AS focus_uids,
     CASE WHEN latest_ar IS NOT NULL THEN {
         uid: latest_ar.uid,
         period: latest_ar.time_period,
@@ -1603,6 +1636,7 @@ RETURN
     .replace(_HABIT_ADHERENCE_FIELDS_TOKEN, _HABIT_ADHERENCE_FIELDS)
     .replace(_EVENT_STANDING_FIELDS_TOKEN, _EVENT_STANDING_FIELDS)
     .replace(_ENROLLMENT_FIELDS_TOKEN, _ENROLLMENT_FIELDS)
+    .replace(_FOCUS_UIDS_TOKEN, _FOCUS_UIDS)
 )
 
 
@@ -1642,6 +1676,7 @@ def empty_context_data() -> dict[str, Any]:
         "principles": {"core_uids": []},
         "choices": {"pending_uids": [], "resolved_uids": set()},
         "mocs": {"active_uids": [], "recently_viewed_uids": []},
+        "focus_uids": [],
         "submission_stats": {
             "total_submission_count": 0,
             "submissions_in_window": 0,
@@ -2160,6 +2195,7 @@ class UserContextQueryExecutor:
                         )[:10]
                     ],
                 },
+                "focus_uids": [uid for uid in (record["focus_uids"] or []) if uid],
                 "activity_report": record.get("latest_ar"),
             }
         )

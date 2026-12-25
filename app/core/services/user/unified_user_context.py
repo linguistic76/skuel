@@ -190,6 +190,8 @@ class UserContext:
     # TASK AWARENESS - Complete task state understanding
     # =========================================================================
     active_task_uids: list[str] = field(default_factory=list)
+    # The one task the user marked as their focus, while it is among the open tasks
+    # above; None when they marked none, or the marked task is no longer open.
     current_task_focus: str | None = None
     # Each open task's priority as a number: HIGH 1.0, MEDIUM 0.5, LOW 0.25, and 0.5
     # for a task that states none. Written by the rich build, from its task rows; the
@@ -236,6 +238,8 @@ class UserContext:
     # GOAL AWARENESS - Outcomes and progress
     # =========================================================================
     active_goal_uids: list[str] = field(default_factory=list)
+    # The one goal the user marked as primary, while it is among the active goals
+    # above; None when they marked none, or the marked goal is no longer active.
     primary_goal_focus: str | None = None
     goal_progress: dict[str, float] = field(default_factory=dict)  # uid -> fraction, 0-1
     # Each active goal's target date; a goal with none is absent.

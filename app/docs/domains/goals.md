@@ -1,7 +1,7 @@
 ---
 title: Goals Domain
 created: 2025-12-04
-updated: 2026-12-23
+updated: 2026-12-25
 status: current
 category: domains
 tags:
@@ -170,6 +170,9 @@ counts toward progress: a celebration marks the goal, a contribution moves it. A
 two ways: the goal names the choice that inspired it (`INSPIRED_BY_CHOICE`, written at the goal),
 and lists the choices that affect it (`AFFECTS_GOAL`, written at the choice —
 `POST /api/choices/link-goal` or the choice's `connections.affects_goal`).
+
+The user's primary goal is an edge into the goal from its owner, `(User)-[:FOCUSES_ON]->(Goal)`,
+in no relationship config and no key of this table: see [Primary goal](#primary-goal).
 
 ### Bidirectional
 
@@ -439,6 +442,21 @@ no gate — it is already idempotent. The goal-level gate above does not cover t
 a milestone of a still-unachieved goal writes no goal stamp at all, yet would move the
 milestone's. A completed milestone whose date is already null stays null — a repeat is not a
 transition, so there is no moment to record, matching the task stamp gate (#1125).
+
+## Primary goal
+
+A learner marks one goal as primary: the edge `(User)-[:FOCUSES_ON {set_at}]->(Goal)`, one at a
+time, moved by the statement that moves a task focus and read as `UserContext.primary_goal_focus`
+while the goal is active. A goal that is achieved, archived, cancelled, paused or still a draft
+reads as no primary goal and cannot be made one; active again, it is the primary goal again
+unless another has taken its place. The rule, the write and the readers are described once, in
+[tasks.md § Focus](tasks.md#focus).
+
+| Route | Method | Description |
+|-------|--------|-------------|
+| `/api/goals/{uid}/focus` | POST | This goal is the primary goal, in place of any other. 404 for a goal that is not the caller's own, 422 for one that is not active |
+| `/api/goals/{uid}/focus/clear` | POST | This goal is the primary goal no longer; clears only an edge to this goal |
+| `/goals/{uid}/focus` | GET | The detail page's section: "Make this my primary goal", or "This is your primary goal" with "Clear primary goal" |
 
 ## UI Routes
 

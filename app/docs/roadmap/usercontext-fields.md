@@ -1,13 +1,13 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
-updated: 2026-12-24
-status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6, 6b and 7 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1920, #1913); row 8 waits on a design"
+updated: 2026-12-25
+status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6, 6b, 7 and 8 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1920, #1913, #1922); row 9, the record, is left"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Rows 0 to 7 and 6b are done; row 8 waits on a design. One pull request per row
+**Status:** open. Rows 0 to 8 and 6b are done; row 9, the record, is left. One pull request per row
 ([Working Through an Arc](../development/ARC_WORKFLOW.md)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
@@ -58,6 +58,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the fourth of the six recommendations put to him together, in words: the workload score counts what is left of today: the tasks due today or overdue (not every open task), today's events, and the daily habits due today and not yet done; over the same capacity (the day's minutes at fifteen an item), capped at 1.0 as before. This replaces what rows 3 and 4a left the score counting. Built between rows 7 and 8 (#1919): [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919). |
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the second of the six recommendations put to him together, in words: a choice can be marked as going against a principle at any time once the choice exists, on the choice's page, beside the control that records a principle informing it, as a second list ("Went against"). One choice cannot honour and go against the same principle: marking one removes the other. Only the user's own principles can be marked. The fact is the edge `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`. Row 6b (#1920): [§ Row 6b, measured](#row-6b-measured-2026-12-24-1920). |
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the fifth of the six recommendations put to him together, in words: a review is a dated note kept on the choice itself, as a list (no new node type), added from an "Add review" box on the choice's page and shown newest first. The Analytics "Reviewed" tile counts the choices with a review dated in the period. Built between rows 7 and 8 (#1921): [§ The choice review log, measured](#the-choice-review-log-measured-2026-12-24-1921). |
+| 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the third of the six recommendations put to him together, in words: focus is stored as an edge from the user to the task and to the goal (as the life path's `ULTIMATE_PATH` edge is), one at a time, written by one statement that moves it; one button on the task's page and one on the goal's; the task focus is cleared when the task is completed or cancelled. Where each button sits is his to move afterwards. Row 8 (#1922): [§ Row 8, measured](#row-8-measured-2026-12-25-1922). The edge is `(User)-[:FOCUSES_ON]->(Task)` and `->(Goal)`. Two things the row decided on his behalf, both his to reverse and both stated there: a paused or postponed task also reads as no focus, and the goal takes the task's rule (a goal that is not active reads as no primary goal). |
 | 2026-12-24 | To two recommendations put to him together: "let's go with both of your recommendations". The first of the two, in words: a task's knowledge prerequisites are the Kus it requires (`REQUIRES_KNOWLEDGE`). Applying knowledge is how a learner comes to master it, so the Kus a task applies never withhold it from the daily plan. Built between rows 7 and 8 (#1918): [§ A task's prerequisites are what it requires, measured](#a-tasks-prerequisites-are-what-it-requires-measured-2026-12-24-1918). |
 | 2026-12-24 | By the same answer ("let's go with both of your recommendations"), the second of the two, in words: ZPD's "prerequisites met" stays as it is, counted from what the learner has engaged with, because its zone is built from lived engagement on purpose. Only its wording changes, to "prerequisites engaged", when ZPD is next changed. Nothing is built for it. |
 
@@ -165,8 +166,8 @@ finds a meaning cannot be built as written stops and asks.
 | `recently_mastered_uids` | 2 | 7 | the Kus of `mastered_knowledge_uids` whose mastery is dated at or after the start of the context's window (rich depth: the standard build has no window and leaves it empty) |
 | `completed_path_uids` | 1 | 7 | the learning paths the user is enrolled in whose enrollment is marked completed |
 | `current_learning_path_uid` | 8 | 7 | among the paths the user is enrolled in and has not completed: the one holding the step most recently put in progress and still held (a held step in no such path is passed over for the next; a step two such paths hold names the more recently enrolled; ties in uid order); with no held step in any of them, the most recently enrolled; with no such path, none. Owning a path is not enrolling in it |
-| `current_task_focus` | 4 | 8 | a task the user marks as their focus, one at a time, cleared when it is completed |
-| `primary_goal_focus` | 9 | 8 | a goal the user marks as primary, one at a time |
+| `current_task_focus` | 4 | 8 | the task the user marks as their focus, one at a time, read while the task is open (draft, scheduled, active, blocked): a completed, cancelled, paused or postponed task reads as no focus |
+| `primary_goal_focus` | 9 | 8 | the goal the user marks as primary, one at a time, read while the goal is active |
 
 ### Staged (39)
 
@@ -247,7 +248,7 @@ Each is marked `# STAGED:` too, naming
 | 6 | Events, choices and aligned decisions | `recurring_event_uids`, `missed_event_uids`, `resolved_choice_uids` and `decisions_aligned_with_principles` are written. Recorded for this row when row 2 was built (a decision of the arc's, not a ruling of Mike's): the completed events. A new field, `completed_event_uids`, holds the user's events whose status is completed, is written at every depth its readers read at, and the profile-hub stats' `attended` becomes its count ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2). One read already looks for the name: `get_blocked_for_user` on the relationship service (staged, no caller) passes over a completed entity by its own status, then by its uid in the context's `completed_<domain>_uids`, read by a computed name that for Events is `completed_event_uids`. [§ Row 6, measured](#row-6-measured-2026-12-23-1908). | nothing | done #1908 |
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`, declared in the registry at both ends beside the principle ↔ principle meaning of the same type. The owner marks it on the choice's page, in a "Principles" section with two lists ("Informed by", "Went against"), one form and a Remove button per row (`POST /api/choices/{uid}/principles` and `/principles/unlink`), at any time once the choice exists and only against a principle they own. One choice and one principle hold one of the two links at most: the statement that writes either deletes the other, at every writer (the page's door, the two JSON link doors, a choice file, a principle file, an Edge file), each taking its nodes' locks in ascending uid order first. The rich build writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own. The principle's page lists the choices that went against it, read-only. Residuals 12 and 17 are struck ([§ Row 6b, measured](#row-6b-measured-2026-12-24-1920)). | the design (ruled 2026-12-24) | done #1920 |
 | 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). `completed_path_uids` and `current_learning_path_uid` are written at both depths from one row per enrollment and the held steps, by one rule (`core/models/pathways/enrollment.py`); `recently_mastered_uids` at the rich depth, from the mastered set and the dates the context already holds ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)). Since #1914 the mastered set and the in-progress set are the edge at both depths ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). | nothing | done #1913 |
-| 8 | Focus | `current_task_focus` and `primary_goal_focus`: where the choice is stored on the user, one action on a task and one on a goal, the task focus cleared when the task is completed. A short design goes to Mike first (stored as a property or as an edge; where each action sits), and the pages are looked at with him at 375px. | the design | open |
+| 8 | Focus | `current_task_focus` and `primary_goal_focus`. The choice is an edge, `(User)-[:FOCUSES_ON {set_at}]->(Task)` and `->(Goal)`, at most one to each kind, in no registry config. One statement moves it under the user's lock (`UserBackend.move_focus`: the older edge of the kind deleted, the new one merged) and one clears it for this thing only; no other writer can be handed the type. The read decides what the focus is: both builds read the edges as one key on the user's row of a statement they already run, and the populator takes the task focus among the open tasks and the primary goal among the active goals, so a finished or paused thing reads as none and no finishing statement changes. One button on the task's page and one on the goal's (`POST /api/{tasks,goals}/{uid}/focus` and `/focus/clear`, owned by `UserService`, which drops the cached context at once). The daily plan's rationale says "aligned with primary goal" only when a planned task contributes to it. The pages were screenshotted at 375px for Mike; where each button sits is his to move. | the design (ruled 2026-12-24) | done #1922 |
 | 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 4a, 4b, 6b | open |
 
 Rules every row keeps:
@@ -3719,6 +3720,21 @@ holds 148 fields and the same 47 staged marks, and nothing under
   14. *The page's other forms lose what is typed into them* when another control swaps the
       whole view (the add-option title, the decision's rationale, the outcome's text). The
       review box alone is kept.
+  15. *A review added in another tab changes the review box's id* (measured in #1921's review,
+      on its final head). The box's id carries the number of reviews the choice holds
+      (`review_note_id`), so a review added in another tab between the typing and another
+      control's swap of the view gives the answer a different box, and the note being typed is
+      lost. A stable id needs the box cleared on the form's own success, and an `hx-on` handler
+      on the form does not run for that: htmx removes a swapped-out element's handlers before
+      it raises the after-request event.
+  16. *A review and another control of the page sent inside one round trip* (measured in
+      #1921's review, on its final head). With the review door's answer held 400 ms and the
+      add-option door answering first with the view as it was before the append, the option's
+      view is on the page, the review's answer lands on the section that was replaced and
+      shows nowhere, the review is stored, and the note is still in the box: a second press
+      stores it twice, and a review cannot be removed (1). The same class as row 6b's item 11.
+      Queueing the page's requests (`hx-sync` on the view) would change every control of the
+      page.
 - **Found in review** (#1921, the first round, three findings). The box's `maxlength` against
   the door's count: true, measured, not changed, filed (13); the one definition is read by the
   request, the service and the box by the arc's answer of 2026-12-24. A note being typed lost
@@ -3730,6 +3746,258 @@ holds 148 fields and the same 47 staged marks, and nothing under
 **Lesson:** a list kept on a node is safe at the door that appends to it and exposed at every
 writer that merges keys it is handed. The append was the smaller half: the file rule came from
 measuring what a sync does to the list an app door already wrote, before the new one existed.
+
+## Row 8, measured (2026-12-25, #1922)
+
+`main` was at `dd674a388`. No field is added or re-typed: the class holds 148 fields and the
+same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have their writer.
+`current_principle_focus` stays staged (the first of the three readings above).
+
+- **The census.** Nothing wrote either field, in the populator, the builder or a statement: both
+  were `None` for every user at both depths, and neither carried a staged mark. The readers are
+  the four and the nine the field table counts, and none of their branches had run with a value
+  outside a test fake (one fake sets both by hand, to uids in its own active lists; no test
+  asserted any reader's text). No relationship type for focus existed: `PURSUING_GOAL` is in the
+  enum with no writer and no reader. The life path's `ULTIMATE_PATH` edge is the precedent the
+  ruling names.
+- **The edge.** One type, `FOCUSES_ON`, from the user to a task and from the user to a goal, at
+  most one to each kind of far end. One type, because the first of the three readings takes
+  focus as one idea across task, goal and principle, and a user's own edges already take their
+  kind from the far end (`MASTERED` to a Ku or a PathStep). The kind is matched by label inside
+  every statement that writes the edge or reads it for a page, and the context tells the two
+  apart by which of its own lists holds the uid; a learner seeded with both has each reader
+  return only its own. One property, `set_at`, an aware UTC instant stamped when the edge is
+  created and kept when the same thing is pressed again. Nothing reads it yet. The type is in no
+  registry config, as `ULTIMATE_PATH`, `PINNED` and `BOOKMARKED` are in none: the enum member
+  and `contract: null` in the generated contract. A config entry is what lets a generic writer
+  be handed a type, so its absence is part of the rule (below).
+- **What the life path's edge taught.** Copied: one statement that deletes the older edge and
+  merges the new, the stamp on create, the far end's kind matched inside the statement, the read
+  as a pattern off the user's row. Not copied: it takes no lock before it reads the older edge
+  (found and not fixed, 1), it decides the target by a read before the write, and it stamps a
+  naive local time.
+- **The move.** `UserBackend.move_focus`, one auto-commit statement. It matches the user and
+  takes the user node's write lock first (the learner-state writes' idiom and order: the user,
+  then the entity), matches the thing through the user's own `OWNS` edge under the kind's label,
+  reads whether its status is one a focus may hold, deletes the user's edges of the type to
+  every other node of that label, and merges the edge to this one. It answers moved, owned but
+  not in such a status (nothing written), or nothing of that kind owned under the uid.
+  - *A pair.* Two tasks set as the focus at once through the door: every round of 12 ends with
+    one edge and the drivers sent nothing again; the same at 60 rounds, twice. The probe
+    of the statement alone, run before the build: 160 of 160 rounds with one edge over two starts and two users, no
+    deadlock.
+  - *The control.* The same statement without the lock, run as the test's control: some round
+    of 12 ends with two edges (the test fails on none). The probe of that shape, which is the
+    life path's: from no focus, 39 of 40 rounds on a user with three edges and 40 of 40 on a
+    user with 123 end with two.
+  - *A mix, through the real doors.* The move beside the task's completion, its deletion, the
+    creation of another task, a pin of it, and a vault sync's upsert of its node (an explicit
+    transaction, the vault's kind, which no driver sends again): 12 rounds each in the test, and
+    60 rounds each, twice, as a probe. No request ended in an error. At 60 rounds the driver
+    sent a statement again 3 times beside the creation and 2 and 0 times beside the pin; never
+    beside the completion, the deletion or the upsert, and the upsert was never the one ended.
+    Beside the completion the move was refused (422) once in 60 rounds each time, the older
+    focus standing. The class is on `main` for every write that takes the user's lock first
+    (a learner-state write beside a pin deadlocked 5 and 2 times in 40 rounds before the build, beside
+    a task's creation 0 and 1): the move joins it and adds none.
+  - *A task deleted while the move waits.* The door asks the domain for the owner first, so
+    through the doors the delete never landed under the move in these runs. At the statements
+    (36 rounds of the move beside the backend's delete) the server ends the move with
+    `EntityNotFound`, which is not a deadlock and is not sent again; the backend catches that
+    one code and answers nothing owned, which the door answers as not found. Over three
+    runs the move answered moved in 1, 2 and 16 rounds and nothing owned in 35, 34 and 20,
+    never an error; a statement was sent again 2, 2 and 4 times. Any other client error stays
+    an error (seeded: a `set_at` no edge property takes).
+  - *The lock is the user's, and only the user's.* Two other orders were measured before the
+    build and not taken: the task's lock first deadlocks the task's delete (15 and 5 rounds of 40) and
+    the vault's upsert of it (4 and 0), and merging before locking deadlocks the delete of the
+    older focus (17 and 8) and a learner-state write (1 and 3). The uid-ordered lock of #1920
+    orders entity nodes; a user is not one, and the cycle measured is between two kinds of lock
+    on the one user node, which uid order does not touch.
+  - *No other writer can be handed the type.* The eleven statements that merge a type they are
+    handed (the census `VARIABLE_TYPED_MERGES` holds them) and the one batch writer outside
+    them: the universal backend's single and batch writers refuse a type no registry config of
+    the source's label names; its properties writer and the batch builder (so the executor's
+    unvalidated batch too) refuse it by `RelationshipName.is_one_per_user_and_kind`; the vault's
+    Edge writer, the statement behind every link door and the statement a file's link fields
+    are written by bind entities at both ends, so a user matches nothing; the hierarchy,
+    lateral and semantic writers take closed sets the type is not in; the user backend's own
+    shared edge writer has two callers, each naming a literal type. Each is handed the type in
+    a test: on a real graph, in both directions between a user and that user's task, for the
+    first seven (`tests/integration/test_focus_edge_has_one_writer.py`, 11), by the enum and
+    the source for the rest.
+- **The clear.** `UserBackend.clear_focus`: under the same lock, delete the user's edge of the
+  type to this uid under the kind's label, and nothing else. A page left open while the focus
+  moved elsewhere clears nothing with its button, and the answer names the focus that stands.
+  Pressed twice it answers the same.
+- **Cleared when the task is completed or cancelled: the read decides.** No statement that
+  finishes a task removes the edge. The focus is the edge's task while the context lists it
+  among the open tasks, so a completed or cancelled task reads as no focus whichever write
+  finished it, and no finishing statement is changed: the status primitive behind the page's
+  control, the completion door, the bulk completion, the dependent scheduler, a vault line
+  through `update_task`, the end-of-sync sweep's cancel, a vault file's upsert, a goal's two
+  recomputes and `update_goal`; a delete removes the edge with the node. The other way, the
+  finishing write removing the edge, was measured before the build and not taken: it puts the user's
+  lock inside the status primitive, which then deadlocked the move in 12 and 2 rounds of 40,
+  the task's delete in 17 and 1, and the vault's upsert of that task in 3 and 1 (the upsert the
+  one ended, in a sync, which nothing sends again). A reopened task is the focus again, unless
+  the focus has moved in between: the move deleted the older edge. A stale edge is at most one
+  per kind and user, read by nothing, and removed by the next move, a clear or the thing's
+  deletion.
+- **A decision of this row: which statuses a focus may hold.** The ruling says completed or
+  cancelled. This row reads the focus among the context's own lists, `active_task_uids` (draft,
+  scheduled, active, blocked) and `active_goal_uids` (active), which goes one step past it: a
+  paused or postponed task, and a failed one, reads as no focus, comes back when it is resumed
+  unless the focus has moved, and cannot be made the focus (the door answers 422 and writes
+  nothing). It was decided on Mike's behalf by the arc and is his to reverse. The reason: every
+  reader looks the uid up in those lists, so a focus outside them showed the header the words
+  "Current Task" for a paused task and told the schedule card to advance a goal that is not
+  being pursued. One definition holds it: `FOCUS_KINDS` takes each kind's statuses from the
+  parameters the context's statements list open tasks and active goals by, the door's statement
+  and the page's read take theirs from it, and the populator reads the focus only among the two
+  lists. Reversing it for one status is that one status list and the populator's membership
+  test (the key would have to carry the status with the uid). The test seeds a task and a goal
+  in every status their types allow and asserts that the door admits exactly the statuses whose
+  things the context lists, and that the page's read and both depths show exactly those.
+- **The goal: the same rule.** The ruling names no clearing rule for the goal; this row takes
+  the task's. An achieved, archived, cancelled, failed, paused or draft goal reads as no primary
+  goal and cannot be made one; active again, it is the primary goal again unless another took
+  its place. Also the arc's decision, and his to reverse, by the same definition.
+- **The read.** One key, `focus_uids`, the uids the user's edges of the type reach, on the
+  user's row of a statement each build already runs: `CONSOLIDATED_QUERY` (standard) and the
+  learner-state statement (rich), beside the life path's designation and not in the largest
+  statement. `UserContextPopulator.populate_focus` writes both fields from it at both depths.
+  The plan-cache guard passes over the edited statements (15) and so does the
+  statement-equivalence test (11, its list of the merged map's keys taking the new one). On a
+  seeded learner (150 tasks, 60 open; 30 goals, 10 active; a focus of each kind) the third-run
+  `result_available_after` is 5 ms for `CONSOLIDATED_QUERY` as built and 4 ms with the key
+  reading nothing, 1 ms and 1 ms for the learner-state statement; the largest registry
+  statement is unchanged at 13,413 characters. The build's wall time, the median of 40 with the
+  two variants interleaved: standard 17.13 ms as built and 17.09 ms with the key reading
+  nothing; rich 60.86 ms and 62.65 ms. No difference outside the run's noise. A statement of
+  its own was measured before the build and not taken (one more round-trip at the standard depth:
+  16.03 ms against 15.36 ms in that run).
+- **The readers, with a real value.** Under the rule the value is always in the list its reader
+  searches.
+  - The header's focus line (`GET /api/personal-header`, a rich build, on Insights and the six
+    activity list pages): "Focus: " and the task's title. The header names the task only; the
+    primary goal is in no line of it (left as it is). The label and the title ran together on
+    the page ("Focus:Draft the report"), in a line no user had seen with a value: the label
+    takes a gap.
+  - `/api/context/dashboard` (`tasks.current_focus`, `goals.primary_focus`) and
+    `/api/context/analysis` (`top_priorities.task_focus`, `goal_focus`) carry the two uids. No
+    page, prompt or Askesis reader takes them.
+  - The schedule-aware recommendations (the Insights card "What should I do right now?") name
+    the primary goal by its title with its progress, and stop naming it when it is achieved.
+  - The relevance of a contextual task or habit: +0.2 when it serves the primary goal.
+  - The stats aggregator's recommendation when a primary goal is set among more than five.
+  - `GoalsSchedulingService.get_schedule_aware_next_goal` adds 0.15 for the primary goal, and
+    no door reaches it (found and not fixed, 5).
+  - **The daily plan's rationale was wrong with a real value and is fixed.** It said "Tasks
+    aligned with primary goal" whenever a primary goal was set, whatever the plan held. It says
+    so when a planned task contributes to that goal, and "General task completion focus"
+    otherwise; tested each way on one seed through the plan itself. The ranking is untouched.
+- **More open tasks than one page.** A learner with 120 open tasks whose focus is the first
+  created, the last, and one in the middle: the header shows that task's title each time, and
+  the words "Current Task" never. The header looks the title up in the rich build's task rows,
+  which are the whole set the open list is taken from, so the fallback is not reachable under
+  the rule.
+- **The doors.** `POST /api/tasks/{uid}/focus` and `/focus/clear`, and the same two under
+  `/api/goals`; no body beyond the CSRF token. Each asks the domain whether the thing is the
+  caller's (404, identical for another user's, a template, a uid of the other kind and a uid
+  naming nothing), then `UserService.set_focus` or `clear_focus`, whose statement matches the
+  owner again under the lock. Not open or not active: 422, nothing written. Without the token:
+  403. A GET: 405. An HTMX caller is answered with the section, any other with the state. The
+  owner of the write is `UserService`: the edge is the user's, and the service drops the cached
+  context itself and at once (no event), so the header shows the new focus on its next load,
+  with no restart; tested at the route, the header read before and after a press, a move and a
+  clear. Two learners, each with a task focus and a goal focus: neither's move, clear or read
+  touches the other's, and one's page section for the other's task is not found.
+- **The pages.** A focus section under the badges of the task's page and the goal's, in a
+  region the page renders and loads (`GET /tasks/{uid}/focus`, `GET /goals/{uid}/focus`:
+  owner-verified, writing nothing), read by one statement and no context build. No focus: a
+  button, "Make this my focus" ("Make this my primary goal"). This is the focus: "This is your
+  focus" with "Clear focus". Another is: the button, and under it a muted line, "Your focus
+  now:" with a link to that task. A paused or postponed task (a draft or paused goal): one
+  muted line saying only an open task (an active goal) can be the focus, and no button. A
+  finished thing: no region. A press swaps the inside of the region alone, so nothing typed
+  elsewhere on the page is lost, and the answer is what the graph holds: a stale tab's button,
+  pressed after the focus was set in another tab, shows this task as the focus, and the other
+  tab's section names it on its next load. Measured in a
+  headless browser at 375px and 1440px over the pages a throwaway test-container session
+  served, light, and dark at 375px for four states (32 shots, handed to Mike with the pull
+  request): no page overflows sideways; each button is 44px high at 375px and 40px at 1440px;
+  a long title in the muted line wraps onto a second line; Tab reaches the button, then the
+  link. The region is `aria-live="polite"`, so a press is announced; no neighbouring section of
+  these pages has a live region, and their controls change the page unannounced.
+- **The vault.** A focus task behind a `🆔` line: ticking the line completes it on the note's
+  sync and the read shows no focus at both depths and on the page, the edge untouched;
+  un-ticking reopens it and it is the focus again; cancelled and reopened in SKUEL the same
+  (`tests/integration/test_focus_follows_a_vault_line.py`, on the vault round-trip rig). Focus
+  has no vault key and no line token.
+- **The three live users** (read-only, the guard installed first, no service composed, each
+  user's real User node, read 2026-12-25T01:06Z, no statement refused): no edge of the type exists (the server reports the type
+  unknown). User 0 holds 1 open task and 2 active goals; users 1 and 2 hold none. Both fields
+  are `None` for all three at both depths, on `main` and on the branch: nothing a live user
+  sees moves until a button is pressed.
+- **Tests.** `tests/integration/routes/test_task_and_goal_focus_doors.py` (31),
+  `tests/integration/test_focus_edge_has_one_writer.py` (11),
+  `tests/integration/test_focus_follows_a_vault_line.py` (1) and
+  `tests/unit/test_task_and_goal_focus.py` (46). On old source every one of the four files
+  fails at import (no `FOCUSES_ON`, no `FOCUS_KINDS`). Sixty-two
+  mutations, one for each line of the rule (the lock, the delete of the older edge, each label
+  match, the owner match, the status lists, the read's key at each depth, the populator's two
+  membership tests, the clear's uid and label match, the cache drop, each door's method and
+  token, the two refusals, the rationale, the section's states): 56 failed a test on the first
+  run. Three survived for a seed the tests lacked, were given it, and fail one now: any client
+  error answered as nothing owned (the seed above), the clear matching no label (a goal's
+  clear handed the focus task's uid), and the page's read naming a focus of the other kind (a
+  goal focus alone, read from a task's page). Three survive and are equivalent: each door and
+  the fragment without the route's own owner check, because the statement matches the owner
+  itself; the statement-level test holds that match, and the route's check keeps the doors on
+  the one ownership path every other door takes.
+- **Found and not fixed.**
+  1. *The life path's designation can leave two `ULTIMATE_PATH` edges*
+     (`LifePathBackend`, the statement that merges the edge): it reads the older edge with no
+     lock held, so two designations at once each see none. Measured on its exact shape, 40
+     rounds a pairing on a user with three edges and on one with 123: from no designation 39
+     and 40 rounds end with two edges; from an existing one, 18 and 33 rounds with two edges and
+     22 and 7 deadlocks. The designation is one the learner sees. No test of it runs a pair.
+     Read and not measured: nothing drops the cached context after a designation, so the next
+     reader may see the older one until the cache ages.
+  2. *`PURSUING_GOAL` is in the relationship enum with no writer and no reader*; three comments
+     name it as an example (`core/models/user/user.py`, the batch builder, the executor).
+  3. *`Neo4jQueryExecutor.create_relationships_batch` validates no type and binds any label*;
+     its one caller is a test. It is now refused the focus type by the builder; any other
+     user-edge type it is handed, it writes.
+  4. *Two meanings of `task_focus`*: `/api/context/analysis` answers the task the learner
+     marked, `/api/context/next-action` the first task of the plan, under the one key.
+  5. *`get_schedule_aware_next_goal` has no door*: the facade delegates to it and nothing calls
+     the facade's method.
+  6. *The section is taller in one state than the region reserves.* The region reserves one
+     button's height (44px), which a state of one row fills, so nothing below moves when it
+     loads: no focus, not open, and this-is-the-focus on a task (on a goal too at 1440px). Two
+     states are taller and move the page below them once, as the section loads: the line that
+     names another focus (24px at 1440px; 48px at 375px with a title of two lines), and at
+     375px "This is your primary goal" with its button, which wrap onto two rows (36px).
+     Reserving the taller height leaves a gap under the button in the common state; rendering
+     the state with the page takes a focus read into the detail route the six activity types
+     share. Where the control sits is Mike's to move, and either goes with that.
+  7. *A focus press beside another control that swaps the whole view* (read, not run in a
+     browser): the region's id is stable, so the press's answer lands in the re-rendered region;
+     that region's own load, sent after the swap, can read just before the press's write and
+     land after its answer, showing the older state until the page is loaded again. The button
+     holds nothing typed.
+  8. *`RELATIONSHIPS_ARCHITECTURE.md` counted the enum's members by hand* (59 of 166 with a
+     trait, 107 without, where `main` held 60 and 106); corrected here to the generated
+     contract's figures, and still a hand count.
+
+**Lesson:** a check before the write moves a race out of a test's reach, not out of the code.
+Through the doors the task's delete never landed under a waiting move in 60 rounds, twice,
+because each door asks for the owner first and the window left is one statement wide; at the
+statements it landed in 20 to 35 rounds of 36, and the server's answer there (`EntityNotFound`)
+is neither a deadlock nor a refusal the door had a word for. A concurrency test names the layer
+it runs at, and the statement is run bare at least once.
 
 ## Left out, on purpose
 

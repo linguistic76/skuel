@@ -262,6 +262,7 @@ class RelationshipName(StrEnum):
     FOLLOWS = "FOLLOWS"  # (user)-[:FOLLOWS]->(user) - Social following, staged: read by UserRelationshipBackend, no writer yet
     INTERESTED_IN = "INTERESTED_IN"  # (user)-[:INTERESTED_IN {interest_score, interest_source}]->(ku) - written by UserBackend.record_interest
     PURSUING_GOAL = "PURSUING_GOAL"  # (user)-[:PURSUING_GOAL]->(goal) - Active goals
+    FOCUSES_ON = "FOCUSES_ON"  # (user)-[:FOCUSES_ON {set_at}]->(task | goal) - the one task and the one goal the user focuses on; written only by UserBackend.move_focus
     ENROLLED_IN = "ENROLLED_IN"  # (user)-[:ENROLLED_IN {enrolled_at, status}]->(lp) - LP enrollment; r.status='completed' marks completion (written by UserBackend.enroll_in_learning_path)
     MEMBER_OF = "MEMBER_OF"  # (user)-[:MEMBER_OF]->(team) - Team membership
     SHARES_WITH = (
@@ -611,6 +612,15 @@ class RelationshipName(StrEnum):
             self.SERVES_LIFE_PATH,
         }
         return self in life_path_types
+
+    def is_one_per_user_and_kind(self) -> bool:
+        """A user holds at most one edge of this type to each kind of node.
+
+        Only the statement that moves the edge (``UserBackend.move_focus``) may write
+        one: it removes the user's older edge to that kind as it merges the new. A
+        writer that merges an edge of a type it is handed refuses this one.
+        """
+        return self is RelationshipName.FOCUSES_ON
 
     def is_parent_child_relationship(self) -> bool:
         """Check if this is a parent-child composition relationship.

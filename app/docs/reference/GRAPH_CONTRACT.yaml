@@ -29,7 +29,7 @@ meta:
     contract: core/models/relationship_registry.py
     findings: scripts/lint_skuel.py::SkuelLinter.SKUEL030_BASELINE
   coverage:
-    relationships: {total: 166, with_contract: 86}
+    relationships: {total: 167, with_contract: 86}
     labels: {total: 57, with_contract: 16}
   legacy_label_config_aliases: []
 
@@ -585,6 +585,8 @@ relationships:
   INTERESTED_IN:
     contract: null
   PURSUING_GOAL:
+    contract: null
+  FOCUSES_ON:
     contract: null
   ENROLLED_IN:
     contract: null

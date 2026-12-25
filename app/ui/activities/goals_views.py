@@ -43,6 +43,7 @@ from ui.activities._shared import (
     TagsBlock,
     safe_id,
 )
+from ui.activities.focus_section import FocusSection
 from ui.components import Button, ButtonT, Icon, Input, Label, Select, TextArea
 from ui.dual_track_card import DualTrackSection
 from ui.feedback import Badge, BadgeT, PriorityBadge, Progress, ProgressT, StatusBadge
@@ -342,6 +343,7 @@ def GoalDetailView(
     return Div(
         header,
         Div(*badges, cls="flex flex-wrap items-center mb-2") if badges else "",
+        FocusSection(EntityType.GOAL, goal.uid, goal.status),
         progress_section,
         *text_sections,
         meta_grid,

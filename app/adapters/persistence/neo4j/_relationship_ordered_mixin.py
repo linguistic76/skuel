@@ -31,7 +31,7 @@ from adapters.persistence.neo4j.endpoint_queries import (
 from core.models.protocols import DomainModelProtocol
 from core.models.relationship_names import RelationshipName
 from core.utils.error_boundary import safe_backend_operation
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
     import builtins
@@ -156,7 +156,18 @@ class _RelationshipOrderedMixin[T: DomainModelProtocol]:
             nodes (``RelationshipName.replaces_reverse``) deletes that link in this
             statement, after taking both nodes' write locks in uid order
             (``build_uid_ordered_lock``).
+
+            A type a user holds one edge of to each kind of node
+            (``RelationshipName.is_one_per_user_and_kind``) is refused: a merge here
+            would add a second.
         """
+        if RelationshipName(relationship_type).is_one_per_user_and_kind():
+            return Result.fail(
+                Errors.validation(
+                    f"{relationship_type} is written only by the statement that moves it",
+                    field="relationship_type",
+                )
+            )
         merge_clause = f"MERGE (a){direction_clause(direction, 'r', str(relationship_type))}(b)"
 
         ordered_lock = reverse_delete = ""

@@ -1,6 +1,6 @@
 ---
 title: Protocol-Based Architecture
-updated: 2026-12-20
+updated: 2026-12-25
 category: patterns
 related_skills:
 - python
@@ -117,7 +117,8 @@ BackendOperations[T]  <- THE protocol (UniversalNeo4jBackend implements this)
 UserOperations  <- composed protocol (UserBackend implements this)
     ├── UserCrudOperations (12)          <- UserCoreService, GraphAuthService
     ├── UserLearningStateOperations (7)  <- UserProgressRecorderService
-    └── UserActivityOperations (2)       <- UserActivityService
+    ├── UserActivityOperations (2)       <- UserActivityService
+    └── UserFocusOperations (3)          <- UserService (the task and the goal the user focuses on)
 ```
 
 **KnowledgeIntelligenceOperations** (4) is a single flat protocol, satisfied by `ActivityKnowledgeIntelligenceService` (shared across all 6 Activity Domains). Per-domain intelligence services share no core protocol; their route-facing slice is `IntelligenceRouteFactory`'s own 3-method `IntelligenceOperations`.

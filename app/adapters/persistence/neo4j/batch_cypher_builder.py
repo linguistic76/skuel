@@ -53,6 +53,12 @@ _REPLACING_TYPES: frozenset[str] = frozenset(
     name.value for name in RelationshipName if name.replaces_reverse() is not None
 )
 
+# The types a user holds one edge of to each kind of node: only the statement that
+# moves such an edge writes it, so a batch is refused the type.
+_ONE_PER_USER_TYPES: frozenset[str] = frozenset(
+    name.value for name in RelationshipName if name.is_one_per_user_and_kind()
+)
+
 
 @dataclass(frozen=True)
 class BatchQueryResult:
@@ -342,6 +348,10 @@ class BatchCypherBuilder:
         in uid order (``build_uid_ordered_lock``) — the order the app's doors take
         them in.
 
+        A type a user holds one edge of to each kind of node
+        (``RelationshipName.is_one_per_user_and_kind``) is refused with ``ValueError``:
+        a merge here would add a second.
+
         Args:
             rel_type: The relationship type (e.g., "APPLIES_KNOWLEDGE")
 
@@ -354,6 +364,11 @@ class BatchCypherBuilder:
             rels_data = [{"from_uid": "task_3f9a0c41d2e87b65", "to_uid": "ku.a", "properties": {}}]
             result = await session.run(query, {"rels": rels_data})
         """
+        if rel_type in _ONE_PER_USER_TYPES:
+            raise ValueError(
+                f"{rel_type} is written only by the statement that moves it: "
+                "a batch merge would leave a user with two"
+            )
         ordered_lock = reverse_delete = ""
         if rel_type in _REPLACING_TYPES:
             ordered_lock = build_uid_ordered_lock(
