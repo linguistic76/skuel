@@ -4164,8 +4164,14 @@ changes; `static/service-worker.js` is the one source file edited.
   another tab's sign-in `POST` and its answer, that navigation is taken for the redirect, and
   what the tab fetches after it is kept (the page and the fragment were both answered offline
   afterwards). It needs a session live in the browser, a sign-in sent from another tab, and
-  the first tab's navigation inside the sign-in's round trip.
-  `FetchEvent.resultingClientId` might tell the two navigations apart; not measured.
+  the first tab's navigation inside the sign-in's round trip. Two more of the kind were
+  raised in the review and driven: two sign-ins unanswered and the first answered by a
+  redirect to a page that redirects again (`next=/cal`), whose two navigations take both
+  counts (the first account's page and fragment were answered offline after the second
+  signed in); and a refused sign-in's form sent again while another tab's sign-in is
+  unanswered, after a navigation has taken the refused one's count (the other account's
+  fragment was answered offline). The worker counts navigations and cannot tell which
+  sign-in one answers. `FetchEvent.resultingClientId` might; not measured.
 - **The upgrade.** A browser holding the `skuel-v46` worker and A's answers (12 or 13 of them)
   makes one online navigation to the sign-in page, which does not register the worker: after
   it only `skuel-v47-static` exists, and A's pages asked for offline are the offline page
@@ -4236,7 +4242,8 @@ changes; `static/service-worker.js` is the one source file edited.
   the next navigation emptied the cache once more. Walked as the eighth line: FAIL on that
   worker in both engines (the page not kept, the fragment a 503 offline), PASS on the final
   one; 1 of the 44 cases fails on it. The fix was a regression of the one before it, found
-  by the review and not by the walk, which had no wrong password in it.
+  by the review and not by the walk, which had no wrong password in it. The third round's
+  findings are items 5 and 7 of the list below: not fixed, for the reasons given there.
 - **CI.** The `js` path filter did not name `static/service-worker.js`, so a change to the
   worker alone would have run none of its vitest cases; it is added.
 - **Browsers.** Run: headless Chrome 159 and headless Firefox 162 on Linux, on
@@ -4286,7 +4293,11 @@ changes; `static/service-worker.js` is the one source file edited.
   4. *A session that ended without a sign-out, on a browser that stays offline*, keeps its
      cache readable until that browser next reaches the server (the sign-in page shown, or a
      sign-in sent, empties it). The ruled rule does not ask for more.
-  5. *The two-tab corner* of rule 5 above.
+  5. *The two-tab corner* of rule 5 above, in its three driven forms. Each needs a second tab
+     acting on the browser inside one sign-in's round trip. Closing it exactly needs the
+     worker to tell which sign-in a navigation answers: by answering the `POST` itself
+     (ruled out for this change) or by `FetchEvent.resultingClientId` (not measured in
+     either engine, and unknown in WebKit).
   6. *The counts and the failed-emptying mark are in the worker's memory.* If a browser
      stopped the worker between a sign-in `POST` and its redirect, the second emptying would
      not happen (the first one has), and a cache that could not be emptied would be read
@@ -4294,7 +4305,11 @@ changes; `static/service-worker.js` is the one source file edited.
      just failed, and was not built); not measured, and a browser stops a worker only when it
      is idle. What makes `caches.delete` fail in a browser was not found in the
      specification or driven.
-  7. *The fetch handler has two branches that do the same thing* (an HTML or HTMX request, and
+  7. *A door asked for under a percent-encoded spelling* (`/login/%73ubmit`) is not seen as
+     one: the worker compares the URL's path as spelled and the server decodes it first.
+     Raised in the review; read, not run. No page of the app sends one, and someone who
+     types one has the browser in hand.
+  8. *The fetch handler has two branches that do the same thing* (an HTML or HTMX request, and
      "everything else", both `networkFirst`); left as it is.
 
 **Lesson:** run a new check on the old source before trusting its PASS. The walk's race check
