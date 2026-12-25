@@ -96,10 +96,14 @@ export function loadWorker(source = SOURCE) {
      * asked the browser to wait for has settled, to `{ answered, response }`:
      * `answered` is false when the worker left the request to the browser.
      */
-    async send(method, url, { mode = 'cors', headers = { accept: '*/*' } } = {}) {
+    async send(method, url, { mode = 'cors', headers = { accept: '*/*' }, referrer } = {}) {
       const request = new Request(new URL(url, ORIGIN).href, { method, headers });
       // Node's Request refuses mode "navigate"; a browser's navigation carries it.
       Object.defineProperty(request, 'mode', { value: mode });
+      // The page that sent the request, as a browser reports it.
+      if (referrer !== undefined) {
+        Object.defineProperty(request, 'referrer', { value: new URL(referrer, ORIGIN).href });
+      }
       let pending;
       const waited = [];
       handlers.fetch({

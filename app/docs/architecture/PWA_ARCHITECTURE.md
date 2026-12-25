@@ -77,7 +77,7 @@ The runtime cache is keyed by the URL alone. The app's answers carry `Vary: Cook
 
 Each emptying raises a count. `networkFirst()` reads the count before it fetches and keeps the answer only if the count has not moved, so an answer that was in flight during an emptying is not put back afterwards. The count is in the worker's memory, which is enough: a fetch in flight keeps the worker alive.
 
-A door the browser sends itself is counted until a navigation follows it, and while any is counted no answer is kept. So what is fetched between a sign-in and its redirect is never in the cache, and two sign-ins sent before either is answered leave nothing of the first account for the second.
+A door the browser sends itself is counted until a navigation follows it, and while any is counted no answer is kept. So what is fetched between a sign-in and its redirect is never in the cache, and two sign-ins sent before either is answered leave nothing of the first account for the second. A sign-in that is refused (a wrong password) is answered with the form again, at the sign-in's own path, and no navigation follows it; a sign-in sent from that page (its `referrer` is a sign-in path on this origin) takes the refused one's place in the count, so the pages opened after the right password are kept.
 
 Nothing is read from the runtime cache before the latest emptying has ended. An emptying that fails (a storage error) never changes the answer the server gave; from then on nothing is read from the runtime cache until an emptying succeeds, and one is tried at each navigation.
 
@@ -85,9 +85,10 @@ The signed-in account keeps reading its own pages offline. What the rule costs i
 
 What the rule does not reach:
 
-- **A navigation that is not the redirect, between a sign-in and its answer.** If a session is live in this browser, a sign-in is sent from another tab, and before the server answers it the first tab navigates, that navigation is taken for the sign-in's redirect; what the first tab fetches after it and before the answer is kept. Telling the two navigations apart would need the worker to answer the POST itself, or to read `FetchEvent.resultingClientId` (not measured).
+- **A navigation that is not the redirect, between a sign-in and its answer.** The worker takes the next navigation for the answer to a door it left to the browser. If a session is live in this browser, a sign-in is sent from another tab, and before the server answers it the first tab navigates, that navigation is taken for the sign-in's redirect; what the first tab fetches after it and before the answer is kept. Telling the two navigations apart would need the worker to answer the POST itself, or to read `FetchEvent.resultingClientId` (not measured).
 - **A session that ended without a sign-out, on a browser that stays offline.** The cache is emptied when the sign-in page is next shown or the next sign-in is sent; both need the network.
 - **A browser that holds an older worker and never comes online again** keeps that worker's cache. Online, one navigation fetches the new worker, and its `activate` deletes every cache of another version.
+- **A cache that could not be emptied, after the worker has been stopped.** The mark that keeps the worker from reading such a cache is in its memory; a worker started later reads the cache again.
 - **The page's own memory.** Back after a sign-out can restore the page from the browser's back/forward cache, and htmx keeps page snapshots in `localStorage`; neither is the worker's.
 
 The list of doors is JavaScript and the routes are Python: `tests/unit/adapters/test_service_worker_session_doors.py` derives the routes that begin or end a session from the handlers that call `set_current_user` / `clear_current_user` and fails when the worker's list differs. The worker's logic is held by `tests/js/service-worker-session-doors.test.js`, which runs its source against stand-ins; what a browser does with it is walked by hand ([§ Testing Checklist](#testing-checklist), 6).

@@ -96,6 +96,14 @@ function emptyRuntimeCache() {
   return emptying;
 }
 
+// A sign-in that is refused is answered with the form again, at the sign-in's
+// own path, and no navigation follows it. A sign-in sent from that page takes
+// the refused one's place in the count.
+function sentFromASignInAnswer(request) {
+  return request.referrer.startsWith(`${self.location.origin}/`) &&
+    SIGN_IN_PATHS.includes(new URL(request.referrer).pathname);
+}
+
 function showsSignInPage(request, response) {
   const url = new URL(request.url);
   return url.origin === self.location.origin && url.pathname === SIGN_IN_PAGE_PATH &&
@@ -117,7 +125,7 @@ self.addEventListener('fetch', (event) => {
   // sign-out only as a GET.
   if (door === SIGN_OUT_PATH ||
       (request.method === 'POST' && SIGN_IN_PATHS.includes(door))) {
-    doorsUnanswered += 1;
+    if (doorsUnanswered === 0 || !sentFromASignInAnswer(request)) doorsUnanswered += 1;
     event.waitUntil(emptyRuntimeCache());
     return;
   }

@@ -47,7 +47,9 @@ cache, whenever the session may have changed hands (ADR-050, amendment 2026-12-2
 - a request to `/logout` on this origin, any method: when it is seen and again when it is answered;
 - a `POST` to `/login/submit` or `/register/submit`: when it is seen (the worker does not answer
   it) and again at the next navigation, the redirect a sign-in is answered with; nothing is kept
-  in between (the same for a sign-out under any method but `GET`, which the browser sends too);
+  in between (the same for a sign-out under any method but `GET`, which the browser sends too).
+  A refused sign-in is answered with the form and no navigation: the sign-in sent from that
+  page takes its place in the count;
 - the sign-in page `/login` answered ok and not redirected: only a browser with no session is
   shown it.
 

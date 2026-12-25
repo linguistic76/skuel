@@ -4116,7 +4116,9 @@ changes; `static/service-worker.js` is the one source file edited.
   compares the request's origin with `self.location.origin`, then the path. A count is raised
   at each emptying; `networkFirst` reads it before the fetch and keeps the answer only if it
   has not moved. A door left to the browser is counted until a navigation follows it, and
-  while one is counted no answer is kept. Nothing is read from the cache before the latest
+  while one is counted no answer is kept. A refused sign-in is answered with the form again
+  at the sign-in's own path, with no navigation after it; a sign-in sent from that page (its
+  `referrer` is a sign-in path on this origin) takes the refused one's place in the count. Nothing is read from the cache before the latest
   emptying has ended, nor after one that failed until one succeeds (tried at each
   navigation); a failed emptying leaves the server's answer as it was. `CACHE_VERSION` is
   `skuel-v47`. The worker sees a sign-in `POST` sent
@@ -4171,7 +4173,7 @@ changes; `static/service-worker.js` is the one source file edited.
   in-scope page" as an update trigger. A browser that never comes online again keeps the old
   worker and its cache.
 - **Each rule and what holds it.** On the stand-in, `tests/js/service-worker-session-doors.test.js`
-  (37 cases) and `tests/js/service-worker-no-store.test.js` (2), through a loader whose
+  (42 cases) and `tests/js/service-worker-no-store.test.js` (2), through a loader whose
   `caches` holds what is put, answers `match` and records each `delete` (which can be made to
   fail and can be held), and whose `fetch` can fail and can be held (`tests/js/helpers/load-service-worker.js`). In a real browser, the
   walk, one line a rule and engine.
@@ -4181,14 +4183,17 @@ changes; `static/service-worker.js` is the one source file edited.
      no kept answer holding A's content).
   2. *After another account signs in, nothing of the earlier one*: a case for each sign-in
      path, one for an answer in flight, one for what is fetched before the redirect, one for
-     the redirect, one for two sign-ins sent before either is answered, and the sign-in page
-     shown; walked in both engines with A's session revoked and its
+     the redirect, one for two sign-ins sent before either is answered, four for which
+     sign-ins are counted (one sent from a sign-in's answer when none is counted, and three
+     sent from elsewhere), and the sign-in page shown; walked in both engines with A's session revoked and its
      cookie dropped.
   3. *The signed-in account keeps offline reading*: the case that reads back with no door
-     passed, the pages opened after a sign-in staying, nine requests that are not doors (a `POST` elsewhere, a `GET` to a sign-in path,
+     passed, the pages opened after a sign-in staying, a refused sign-in and its retry
+     counted as one, nine requests that are not doors (a `POST` elsewhere, a `GET` to a sign-in path,
      paths that only begin like a door, and each door's path on another origin), and the
      three ways the sign-in page is asked for without being shown (a redirect, a followed
-     redirect, no network); walked in both engines.
+     redirect, no network); walked in both engines, and again after a wrong password
+     followed by the right one.
   4. *The static cache is untouched*: two cases; walked (the 13 static files held before the
      first emptying, 14 in Firefox, all held after the fourth).
   5. *No answer fetched before an emptying is kept after it*: the cases above, and four for
@@ -4205,13 +4210,13 @@ changes; `static/service-worker.js` is the one source file edited.
   `clear_current_user` and compared with the worker's list; no other code sets the session's
   user or clears the session; the handler at the sign-in page's path redirects a signed-in
   reader.
-- **Red on old source, mutations, controls.** On `main`'s worker 20 of the 37 cases fail, each
-  for the kept answer it names, and 2 of the pin's 11; the other 17 and the two `no-store`
-  cases are controls and pass. The walk on `main`: rules 1, 2 and 5 and the sign-in page FAIL
-  in both engines, rules 3, 4 and 6 PASS. On the branch all seven lines PASS in both. 50
-  mutations, one at a time, and every one fails a test at once: 26 of a line of the rule, 17
-  that make a control fail on purpose (every one of the 39 stand-in cases failed under at
-  least one), 7 of the pin (a door added on the server, a door dropped from the worker, a
+- **Red on old source, mutations, controls.** On `main`'s worker 24 of the 42 cases fail, each
+  for the kept answer it names, and 2 of the pin's 11; the other 18 and the two `no-store`
+  cases are controls and pass. The walk on `main` (its first seven lines): rules 1, 2 and 5
+  and the sign-in page FAIL in both engines, rules 3, 4 and 6 PASS. On the branch all eight
+  lines PASS in both. 55 mutations, one at a time, and every one fails a test at once: 27 of
+  a line of the rule, 21 that make a control fail on purpose (every one of the 44 stand-in
+  cases failed under at least one), 7 of the pin (a door added on the server, a door dropped from the worker, a
   session begun or ended past the helpers, the sign-out moved, a sign-in that also answers a
   `GET`, the sign-in page shown to a signed-in reader). The walk's own race check lied once:
   it asked the cache for the held answer with a bare URL, which never matches an entry stored
@@ -4224,8 +4229,14 @@ changes; `static/service-worker.js` is the one source file edited.
   ended the session stayed. And a `caches.delete` that failed turned the server's answer to
   the sign-in page into the offline page, and the sign-out's into an error. Doors left to the
   browser are counted now and nothing is kept while one is; an emptying cannot fail the
-  answer. 8 of the 39 cases fail on that first worker. The app itself sends a sign-out only
-  as a `GET` navigation.
+  answer. 12 of the 44 cases fail on that first worker. The app itself sends a sign-out only
+  as a `GET` navigation. The second worker pushed (`5d327e6c8`) counted every sign-in, and a
+  wrong password is answered with the form, not a redirect, so its count was never taken
+  down: after a wrong password and then the right one the page landed on was not kept, and
+  the next navigation emptied the cache once more. Walked as the eighth line: FAIL on that
+  worker in both engines (the page not kept, the fragment a 503 offline), PASS on the final
+  one; 1 of the 44 cases fails on it. The fix was a regression of the one before it, found
+  by the review and not by the walk, which had no wrong password in it.
 - **CI.** The `js` path filter did not name `static/service-worker.js`, so a change to the
   worker alone would have run none of its vitest cases; it is added.
 - **Browsers.** Run: headless Chrome 159 and headless Firefox 162 on Linux, on
@@ -4279,7 +4290,10 @@ changes; `static/service-worker.js` is the one source file edited.
   6. *The counts and the failed-emptying mark are in the worker's memory.* If a browser
      stopped the worker between a sign-in `POST` and its redirect, the second emptying would
      not happen (the first one has), and a cache that could not be emptied would be read
-     again; not measured, and a browser stops a worker only when it is idle.
+     again (raised in the review; a durable mark would be written to the storage that has
+     just failed, and was not built); not measured, and a browser stops a worker only when it
+     is idle. What makes `caches.delete` fail in a browser was not found in the
+     specification or driven.
   7. *The fetch handler has two branches that do the same thing* (an HTML or HTMX request, and
      "everything else", both `networkFirst`); left as it is.
 

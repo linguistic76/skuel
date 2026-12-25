@@ -191,6 +191,45 @@ describe('a sign-in empties the runtime cache', () => {
     expect(await (await worker.navigate('/today')).response.text()).toBe('today of B');
   });
 
+  it('counts a refused sign-in and the one sent from its answer as one', async () => {
+    const worker = await workerWithSessionOfA();
+    worker.answer('/today', page('today of A'));
+
+    // A wrong password is answered with the form again, at the sign-in's own
+    // path: no navigation follows it.
+    await worker.send('POST', '/login/submit', { mode: 'navigate', referrer: '/login' });
+    await worker.send('POST', '/login/submit', { mode: 'navigate', referrer: '/login/submit' });
+    await worker.navigate('/today');
+    await fetchFragmentsOfA(worker);
+
+    expect(worker.kept('-runtime')).toEqual(['/api/personal-header', '/tasks', '/today']);
+  });
+
+  it("counts a sign-in sent from a sign-in's answer when none is counted", async () => {
+    const worker = await workerWithSessionOfA();
+
+    await worker.send('POST', '/login/submit', { mode: 'navigate', referrer: '/login/submit' });
+    await fetchFragmentsOfA(worker);
+
+    expect(worker.kept('-runtime')).toEqual([]);
+  });
+
+  it.each([
+    '/login',
+    'https://elsewhere.test/login/submit',
+    'https://skuel.test.elsewhere.test/login/submit',
+  ])('counts two sign-ins as two when the second is sent from %s', async (from) => {
+    const worker = await workerWithSessionOfA();
+    worker.answer('/today', page('today of A'));
+
+    await worker.send('POST', '/login/submit', { mode: 'navigate', referrer: '/login' });
+    await worker.send('POST', '/login/submit', { mode: 'navigate', referrer: from });
+    await worker.navigate('/today');
+    await fetchFragmentsOfA(worker);
+
+    expect(worker.kept('-runtime')).toEqual([]);
+  });
+
   it('leaves nothing of the first account when two sign-ins are sent before either is answered', async () => {
     const worker = await workerWithSessionOfA();
     worker.answer('/today', page('today of A'));
