@@ -1,6 +1,6 @@
 ---
 title: Authentication Patterns in SKUEL
-updated: '2026-12-10'
+updated: '2026-12-25'
 category: patterns
 related_skills: [security]
 related_docs: []
@@ -417,6 +417,19 @@ One navbar for every role (`ui/layouts/navbar.py`); what changes by auth state i
    ↓
 6. clear_current_user() removes cookie, Session node invalidated
 ```
+
+**The browser's offline cache follows the session.** The service worker keeps pages for
+offline reading under the URL alone, so it empties that cache at step 5 (any request to
+`/logout`), at step 1's submit (a `POST` to `/login/submit` or `/register/submit`), and when
+the sign-in page is shown, which step 4's forced re-login leads to. A session ends in this
+browser at three places: the sign-out, `AuthContextMiddleware` clearing a cookie whose graph
+session is gone (on whatever request comes next), and the cookie's own 30-day age. A session
+begins at two, the handlers that call `set_current_user`. A new route that begins or ends one
+goes through `set_current_user` / `clear_current_user` and into the worker's list:
+`tests/unit/adapters/test_service_worker_session_doors.py` fails otherwise. `/logout` answers
+`GET`, `HEAD` and `POST`. **See:** `/docs/architecture/PWA_ARCHITECTURE.md` § The runtime
+cache follows the account, `/docs/decisions/ADR-050-pwa-mobile-strategy.md` (amendment
+2026-12-25).
 
 Server-side revocation takes effect on the target's very next request because of step 4.
 Every revoking operation commits its credential/privilege write AND the session sweep in

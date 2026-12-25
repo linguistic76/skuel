@@ -367,6 +367,7 @@ For each skill, this section shows all related documentation (architecture docs,
 
 **ADRs:**
 - [ADR-022](decisions/ADR-022-graph-native-authentication.md)
+- [ADR-050](decisions/ADR-050-pwa-mobile-strategy.md)
 - [ADR-070](decisions/ADR-070-bidirectional-vault-bridge.md)
 - [ADR-075](decisions/ADR-075-local-agent-vault-transport.md)
 - [ADR-085](decisions/ADR-085-ownership-read-enforcement-contract.md)
@@ -601,7 +602,7 @@ For each documentation category, this section shows which skills are relevant.
 - [ADR-043](decisions/ADR-043-intelligence-tier-toggle.md) → @base-ai-service, @learning-loop
 - [ADR-044](decisions/ADR-044-neo4j-committed-architectural-choice.md) → @activity-domains, @skuel-ui
 - [ADR-046](decisions/ADR-046-activity-domains-not-ku-subtypes.md) → @zpd
-- [ADR-050](decisions/ADR-050-pwa-mobile-strategy.md) → @pwa
+- [ADR-050](decisions/ADR-050-pwa-mobile-strategy.md) → @pwa, @security
 - [ADR-051](decisions/ADR-051-user-interaction-contract.md) → @learning-loop
 - [ADR-052](decisions/ADR-052-firefly-iii-finance-integration.md) → @docker
 - [ADR-054](decisions/ADR-054-user-entry-unified-submissions.md) → @journals, @learning-loop, @neo4j-cypher-patterns, @prometheus-grafana, @ui-error-handling

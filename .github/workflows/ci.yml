@@ -221,6 +221,9 @@ jobs:
               # py-gated job skips.
               - 'app/static/js/**'
               - 'app/tests/js/**'
+              # tests/js/service-worker-*.test.js run the worker's own source:
+              # a change to it alone must still run them.
+              - 'app/static/service-worker.js'
               # tests/js/vendored-chartjs.test.js holds the vendored Chart.js
               # copy to the version package-lock.json locks — a re-copy or a
               # hand-replaced file alone must still run it.
