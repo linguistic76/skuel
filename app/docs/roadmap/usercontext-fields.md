@@ -4838,8 +4838,9 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
   4. *#1924's and #1923's rules hold.* Both walks were run whole on this tree: #1924's passes 34 cases of 34 in each engine
      and #1923's 16 of 16.
 - **What a learner sees, walked.** Four ordinary cases at six forms, in both engines, on
-  `3a1582324` and on this change; six cases of the swap, the double click and scripting off
-  on this change; the measurements on both.
+  `3a1582324` and on this change; six cases of the swap, the double click, two cards
+  pressed in succession, the choice buttons and scripting off on this change; the
+  measurements on both.
   - *Refused, corrected, sent; and sent validly:* the same on both sources at every form:
     the reason beside the form, what was typed still in it, the landing after.
   - *After a refusal the form still works in place* (this change): Alpine's validator
@@ -4967,15 +4968,16 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
   the form, and Forward brings the form back with its text. A browser with scripting off
   loses what it typed when its form is refused (item 2). Nothing else measured: the same
   requests on a valid send, one request for a refusal where the page answered one.
-- **Counts.** On the pushed tree: the walk, one command, 48 cases in Chrome and 45 in Firefox
+- **Counts.** On the pushed tree: the walk, one command, 50 cases in Chrome and 47 in Firefox
   (the two scripting-off cases and the screenshots are Chrome's), all passing; the same walk
-  on `3a1582324`, 39 cases an engine: Chrome 30 pass and 9 fail (the nine rule cases),
-  Firefox 26 pass and 13 fail (the nine, and Forward after a refusal at the four typed
+  on `3a1582324`, 40 cases an engine: Chrome 31 pass and 9 fail (the nine rule cases),
+  Firefox 27 pass and 13 fail (the nine, and Forward after a refusal at the four typed
   forms, which is Firefox's "Document Expired" page there, `about:neterror?e=notCached`).
   The walk's old-source mode passes only on exactly that: every rule case failing, those
-  four failing in Firefox, and nothing else. Unit tier 21306 passed, 2 xfailed; the
-  integration tier, run whole before the review's fixes, 6653 passed, 10 xfailed (the new
-  file was 143 cases then and is 144); vitest 253 passed in 25 files.
+  four failing in Firefox, and nothing else. Unit tier 21306 passed, 2 xfailed, run whole
+  before the review's last fix, which adds one assertion to a case; the integration tier,
+  run whole before the review's fixes, 6653 passed, 10 xfailed (the new file was 143 cases
+  then and is 144); vitest 253 passed in 25 files.
 - **Found and not fixed.**
   1. *What a learner typed and never sent can be shown to the next account.* A browser puts
      a form's values back when it shows the page again. Measured on `3a1582324`: Firefox as
