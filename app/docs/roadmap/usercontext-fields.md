@@ -1,6 +1,6 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
-updated: 2026-12-25
+updated: 2026-12-26
 status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6, 6b, 7 and 8 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1920, #1913, #1922); row 9, the record, is left"
 registered: 2026-12-22
 ---
@@ -13,7 +13,9 @@ row 8's review: the offline cache follows the signed-in account (#1923,
 [§ measured](#the-offline-cache-follows-the-account-measured-2026-12-25-1923)), and the two
 leftovers that fix measured and did not close: nothing of an account's pages is left in the
 browser after a sign-out (#1924,
-[§ measured](#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924)).
+[§ measured](#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924)),
+and the one that fix's review found: no signed-in page answers a POST with a whole document
+(#1925, [§ measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -4663,7 +4665,8 @@ worker precaches it.
       on that tab's screen. Hearing the first event too and going to the sign-in page is a
       handful of lines in `static/js/skuel.js`, and would also take a tab left open off the
       earlier account's page at its first Back.
-  13. *A signed-in page that answered a POST, restored after its session ended, is hidden
+  13. Fixed in #1925 ([§ No signed-in page answers a POST with a whole document, measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)):
+      *A signed-in page that answered a POST, restored after its session ended, is hidden
       behind the browser's resend question in Firefox* (raised in the review as "reload
       replays a POST"). The forms sent without htmx that can answer with a full page, read
       from source: no session (`/login/submit`, `/register/submit`, `/forgot-password`,
@@ -4681,11 +4684,339 @@ worker precaches it.
       the question for every such page; it changes how every stale page is reloaded, so it
       is a change of its own. One page of no session is still reloaded: the card
       `/login/submit` answers with when the sign-in itself throws holds no sign-in form.
+      Driven afterwards, for #1925, on `3a1582324`, at seven refused forms in both engines:
+      in Firefox the restored page is hidden and stays behind the browser's question. The
+      CSRF token is the browser's and the same through every sign-in, and the server accepts the
+      earlier account's form sent again under the next session: yes to the question showed
+      the earlier account's text and its refusal to the next account at the forms that take
+      text, and at the period report it wrote a report into the next account, the refusal
+      the earlier account met not holding for the next. Chrome's own page stands where
+      Firefox asks, and its reload sends the same. The fifteen signed-in doors are the three
+      named above and the create and edit forms of the six Activity Domains, which the list
+      above left out. A GET of the same address in place of the reload was measured while
+      this change was built and not run again: it ends the question, and fails two rule
+      cases in Firefox (Back after a sign-out pressed with no network shows the account's
+      page; Back four entries at once lands on another entry). The remedy is that no
+      signed-in page answers a POST with a document.
+  14. Fixed in #1925 for what a form sent ([§ No signed-in page answers a POST with a whole document, measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925); what is typed and never sent is its
+      item 1): *Chrome puts what the earlier account typed back into the form, at the entry
+      of the form's own page.* Measured on the script before this change and on this
+      change's, a refused life-path vision: Back to the entry of the POST is Chrome's own
+      page and shows nothing; Back to the entry of the form asks the server once, as the
+      next account, and the field holds the earlier account's text, with no banner. Read in
+      this change's review as Chrome's HTTP cache answering with no request ("the kept
+      answer" in item 13); the request log says otherwise, and `Vary: Cookie` has no part in
+      it. Not the back/forward cache and not htmx's snapshots.
+  15. *A sign-in the browser sends again* (a refused sign-in's answer refreshed and
+      confirmed) *passes no door*: no `submit` event, and the tab's note was taken by the
+      refused answer. Read, not driven. Two lines: a document at a sign-in address leaves
+      the note when it loads.
+  16. *A signed-in reader who follows a link on another site to the landing loses the
+      session's snapshots* (measured, both engines): the session cookie is
+      `SameSite=Strict`, the server shows the sign-in form, and the script takes it for a
+      door; Back in a filtered list then asks the server once, and fails offline. On the
+      script before this change the reader is shown the same form and keeps the snapshots.
+      Remedy on the server: a same-site hop when the page is asked for from another site
+      with no session.
 
 **Lesson:** a check that says "no error" has to read where the errors go. jsdom hands a
 listener's exception to its console and `dispatchEvent` returns normally, so a case that
 asserted the door "does not throw" where storage is refused passed with the guard removed;
 the mutation run found it, and the case now reads jsdom's error list.
+
+## No signed-in page answers a POST with a whole document, measured (2026-12-26, #1925)
+
+`main` was at `3a1582324`. A security fix built after #1924, whose review found that a
+signed-in page that answered a POST is kept in the tab's history and can be sent again
+under the next account (its item 13), and did not close it. The rule: no door a signed-in
+browser's form posts to answers the POST with a whole document. Two things were decided
+for the owner while the arc ran, and are his to reverse: all fifteen doors are changed in
+this one change, and a browser with scripting off is answered a redirect and loses what it
+typed when its form is refused (below). No context field, no statement, no model and no
+script changes; `static/js/skuel.js`, the worker and the CSRF check are as they were.
+
+- **The leftover, as measured.** The composed app on `http://localhost`, over a throwaway
+  test-container graph with two seeded accounts, in headless Chrome 159 and headless Firefox
+  162, the handlers and forms of `3a1582324` served to this change's own walk. A sends a form
+  the door refuses; the door answers with a page (the form again, A's text in it, the reason
+  above it). A signs out by the navbar link, B signs in on the page the sign-out landed on,
+  and goes Back. Walked at seven forms (the life-path vision, task create, task edit, goal
+  create, the report page's Regenerate, the period prompt's Generate, the designation), each
+  in both engines:
+  1. *Firefox* asks at the second Back whether to send the form again ("To display this
+     page, Firefox must send information that will repeat any action…"). Yes sends A's form
+     under B's session and the server accepts it: the CSRF token is the browser's cookie and
+     is the same through every sign-in. The vision, the task and the goal answered 200 with
+     A's text and its refusal on B's screen; the designation 200 with A's refusal; the task
+     edit 404 (the task is not B's); the report 302, **and a report was generated in B's
+     account**: the refusal A met (a report made within the hour) does not hold for B.
+  2. *Chrome* shows its own "Confirm Form Resubmission" page (`ERR_CACHE_MISS`) at the second
+     Back and asks the server nothing; a reload of that page sends the form again, with the
+     same answers as Firefox's yes at each form.
+  3. With the back/forward cache off (vision and task create) Chrome did the same. Firefox
+     showed its own "Document Expired" page at the second Back; its reload raised the
+     question, and yes sent the form as above. Left alone, the third Back was the form's
+     page, asked from the server as B, with A's text put back in the field.
+- **What #1924's section recorded, and what was measured here.** Its item 13 says Chrome
+  shows "its own "Confirm Form Resubmission" page, or the kept answer"; the kept answer was
+  read in its review as Chrome's HTTP cache answering Back with no request, for the next
+  account. #1924's own case for a refused vision was run again in Chrome, on the script
+  before #1924 and on #1924's, with the server's request log read beside each step. At the
+  entry of the POST Chrome shows its own page to B and nothing of A. At the entry of the
+  form's GET the server is asked once (`GET /lifepath/vision -> 200`, as B), the field holds
+  A's text and no banner is shown: Chrome puts a form's values back when it shows a page
+  again. The same with both scripts. Chrome does show the kept answer of a POST with no
+  request, to the account that sent it (Forward onto the entry inside A's session, walked
+  here); it was not shown to the next account in any run.
+- **The census.** Read from the routes the application registers, by the signature FastHTML
+  holds for each (the read `tests/unit/adapters/test_route_handler_returns.py` already
+  makes): 850 HTTP routes, 612 registered for an unsafe method; on `3a1582324` 104 of those
+  declared a return that admits `HtmlDocument`: 87 are pages registered for GET and POST by
+  FastHTML's default, and 17 were registered for no GET: the fifteen doors of this change
+  (`/lifepath/vision`, `/lifepath/designate`, `/activity-reports/for`, and `/{domain}/create`
+  and `/{domain}/edit` of the six Activity Domains) and the two that begin a session
+  (`/login/submit`, `/register/submit`). On this change: 89, 87 and 2. From the other side,
+  on `3a1582324`, every `Form(` in `ui/` and `adapters/inbound/` read by hand: 86, of which
+  26 are sent as a plain POST, 45 by htmx to an unsafe method, 3 by htmx as GET, 11 are GET
+  forms or have no method, and one carried both. What the read cannot see is said at the
+  pin.
+- **The mechanism.** Nothing new is built: each form is sent by htmx, with attributes on the
+  form itself, and each door answers with what the app and FastHTML already have.
+  - *The form* carries `hx-post` to its own `action`, an `hx-target` that holds the form and
+    its banner (the vision form itself; `#activity-form` on the twelve Activity forms, which
+    `render_activity_form_block` renders around the banner and the form; the period block,
+    `[data-report-period]`, for the report; the recommendations block,
+    `#lifepath-recommendations`, for the designation),
+    `hx-disabled-elt="find button[type=submit]"`, and on the vision form and the Activity
+    forms `hx-swap="outerHTML show:window:top"`, so the reason is on screen, where the page
+    that used to answer loaded (htmx: "You may also use `window:top` and `window:bottom` to scroll
+    to the top and bottom of the current window"). An Activity form adds
+    `hx-disinherit="*"` (htmx: "all attribute inheritance for this element will be
+    disabled"), because it hosts pickers that send their own requests; each picker already
+    carries its own `hx-target`. `method` and `action` stay.
+  - *A refusal* is `refuse_unavailable(the form again, error)`: the refusal's own status
+    (400, 404, 422, 500, 503) and `X-SKUEL-Refusal: rendered`, which the script's existing
+    `htmx:beforeSwap` listener swaps in. The form again holds what was typed and the reason.
+  - *A write* is FastHTML's `Redirect(landing)` ("Use HTMX or Starlette RedirectResponse as
+    required to redirect to `loc`"): `HX-Redirect` and an empty 200 to htmx, a 303 to any
+    other sender. The landings are unchanged.
+  - *A POST htmx did not send* (a browser with scripting off; a hand-made request) gets a
+    303 and no body from the same `Redirect`: a write lands where it lands; a refusal goes
+    back to the form's own GET address, which holds no typed text and no reason; a missing
+    or foreign uid on edit goes to the edit page's address, which answers as it does to any
+    GET. `HX-Request` is the only thing that tells the two senders apart, read where each
+    handler branches; no helper was added.
+  - *The types.* `Redirect` is added to the local FastHTML stubs (`typings/`), held to the
+    installed class by `tests/unit/test_fasthtml_stubs.py`; each door declares
+    `FtResponse | Redirect`.
+- **What changed at the doors besides.** A refusal that was a page answered 200; it now
+  answers its own status. The report door's refusals to anything but the cooldown were plain
+  text (400 for an unknown period, 503 where no generator is wired, 500 on a failure); an
+  unknown period is now its banner (400), no generator the period prompt with its note (500),
+  a failure the prompt at the failure's own status, and a report made answers 303 where it
+  answered 302. The Activity pages' heading sits outside the block the swap replaces.
+- **Each rule and what holds it.**
+  1. *No POST of a signed-in form is answered with a document that holds anything of the
+     account or anything typed.* `tests/integration/routes/test_no_post_answers_a_document.py`
+     on the composed app, at all fifteen doors: a plain POST refused and a plain POST that
+     writes are each a 303 with an empty body; the form's page after a refused plain POST
+     holds nothing that was sent; no session is 401 and no token 403, neither a page; a
+     foreign uid on edit is a 404 fragment to htmx and a 303 otherwise. The pin (below)
+     holds the next door.
+  2. *After A's form is refused, A signs out and B signs in on the same browser, Back shows
+     nothing A sent, raises no question, and nothing B can press sends A's text under B's
+     session.* The walk's nine rule cases an engine: the seven forms, and the vision and
+     task create again with the back/forward cache off. Each asserts over four Backs and a
+     Forward that no step raises the browser's question or its own page, that no POST
+     reaches the door under B's session (read from the server's request log), and that the
+     text A sent and was refused, and the refusal's reason, are never on B's screen. **What
+     A typed and never sent is not asserted** (item 1 below).
+  3. *A refusal serves the learner as before, and a write lands where it landed.* The same
+     integration file (an htmx refusal is a fragment at the refusal's status that holds the
+     reason and every typed value; an htmx write is `HX-Redirect` to the landing it had), the
+     unit tests of each door and form, and the walk's ordinary cases (below).
+  4. *#1924's and #1923's rules hold.* Both walks were run whole on this tree: #1924's passes 34 cases of 34 in each engine
+     and #1923's 16 of 16.
+- **What a learner sees, walked.** Four ordinary cases at six forms, in both engines, on
+  `3a1582324` and on this change; six cases of the swap, the double click, two cards
+  pressed in succession, the choice buttons and scripting off on this change; the
+  measurements on both.
+  - *Refused, corrected, sent; and sent validly:* the same on both sources at every form:
+    the reason beside the form, what was typed still in it, the landing after.
+  - *After a refusal the form still works in place* (this change): Alpine's validator
+    answers the swapped form (an empty required title asks the server nothing), each picker
+    is alive, the submit button is enabled again, a second refusal and then a valid send
+    work, and the reason's first line is in view. On the goal form the parent-goal picker
+    was used after a refusal: a goal was found by a word of its title, the search went to
+    the picker's own list, the form and its banner stayed, and the goal picked was the one
+    the form then sent; what is typed in the search box is in no form's body. On the report page a
+    refused Regenerate puts the period prompt in the period's block, the prompt's own form
+    is refused in place, and once the hour has passed it makes the report. A refused
+    designation's answer replaces the recommendations block with its reason and the way
+    back, as the page that used to answer held; the link reads the recommendations again,
+    and a choice made there lands (below, the review's first find).
+  - *Refused, then Back, then Forward.* Before: Back was the form's page, asked from the
+    server, the typed text put back by the browser; Forward was the refused answer in
+    Chrome and Firefox's "Document Expired" page at the four typed forms. Now a refusal
+    adds no history entry: Back is the page before the form, and Forward is the form's page
+    from the back/forward cache as it was left (the reason and the text).
+  - *Reload after a refusal.* Before: Firefox asked whether to send the form again and
+    Chrome's reload sent it. Now the reload is a GET of the form's page: a fresh form, the
+    refused text gone.
+  - *A double click on the submit button* (two clicks 120 ms apart, the server's answers
+    held 700 ms). Before: two POSTs and two tasks in both engines. Now: one POST and one
+    task; `hx-disabled-elt` is what the app's other htmx forms use.
+  - *Sent with no network.* Before: the browser's own error page in place of the form;
+    Back from it was the form with its text in Firefox and the page before the form in
+    Chrome. Now: the form stays as it is with the text in it, the button is enabled again, and the
+    script's existing `htmx:sendError` listener tells assistive technology "Network error.
+    Please check your connection." for three seconds; nothing is shown to the eye (item 5).
+  - *Sent after the session ended on the server.* Before: a page reading "Authentication
+    required" (401), and Back went to the sign-in page. Now: #1924's script hears the 401
+    and goes to the sign-in page with the form's address to return to. The typed text is
+    lost in both, in both engines.
+  - *Scripting off* (Chrome): a refused plain POST is a 303 back to the form's page, with no
+    text and no reason; a valid one lands. The vision page shows the saved vision, as it
+    does on any GET.
+  - *375 px, light and dark:* a refused vision form and a refused task form, looked at: the
+    heading, the reason and the kept text are in view and the page does not scroll
+    sideways. The task form's reason is Pydantic's own text, whose address runs past the
+    banner's edge (the same banner and text as before; not shot on old source).
+- **The picker's search, found by the walk and fixed here.** The shared picker (every form
+  that picks a task, goal, habit, event, choice or principle by its title) sent
+  `q=undefined` whatever was typed, on `3a1582324`: its `hx-vals` read `this.value`, and the
+  vendored htmx 1.9 evaluates a `js:` value as a bare function
+  (`Function("return (" + str + ")")()`), with the window as `this`. So a picker listed
+  only titles holding that word. htmx: "If you wish for `hx-vals` to evaluate the values
+  given, you can prefix the values with `javascript:` or `js:`", with the example
+  `js:{myVal: calculateValue()}`: the value is now an expression that reads the box, found
+  by the list it controls (`aria-controls`), written with `js_literal`. The box takes no
+  `id`: FastHTML names an input after its id, and a named box would be in the form's body.
+  `tests/unit/test_entity_picker.py` holds the expression and that the box has neither;
+  the walk's picker case finds a goal by a word of its title in both engines.
+- **The pin.** `test_no_post_only_route_declares_a_whole_document`, beside the return pin
+  whose read it shares: a route registered for an unsafe method and not for GET declares no
+  `HtmlDocument`. The exceptions are derived, not listed: the doors that begin a session,
+  from `tests/helpers/session_doors.py`. Its limit is stated where it is defined: it reads
+  the annotation, so a POST-only handler annotated `FT` passes it (FastHTML wraps a returned
+  `FT` in a document when the request carries no `HX-Request`), and such a door is held by
+  its own tests. Its control plants a POST-only document, a document-or-fragment union and a
+  GET page, and finds the first two. Whether it earns its place: FastHTML does not refuse a
+  page from a POST route, and says nothing against one; the pin stands between no developer
+  and the library (a page route registered for GET is untouched); without it the rule for
+  "every door" is held only for the fifteen that exist.
+- **Red on old source, controls.** On `3a1582324`: the pin names the fifteen doors; the new
+  integration file fails 54 of its 144 cases; two of the picker's four new unit cases fail;
+  the walk's rule cases fail nine of nine in each engine
+  (and its ordinary cases pass, but for Firefox's own page on Forward, above). The walk's
+  rule cases can fail for each reason they assert: on old source Firefox's fail on the
+  question and the POST, Chrome's on its own page and the POST, and both on A's text at the
+  typed forms.
+- **Found by the review and fixed here.** The first build of this change put a refused
+  designation's reason in the card that was pressed and left the page as it was. A
+  designation is stored before its alignment is calculated (`designate_and_calculate`), so
+  a later step refused left "Your current path" naming the path the choice had replaced.
+  The answer now replaces the recommendations block with the reason and the way back, what
+  the page that used to answer held, and the link reads the recommendations again. Held on
+  the composed app with the alignment step made to fail after the write
+  (`test_a_choice_stored_and_then_refused_leaves_no_earlier_path_on_screen`): the answer
+  holds no card and no current path, and the page read again names the path chosen. In a
+  browser the walk drives a choice refused before any write (a path that is none); the
+  stored-then-refused order is held by that integration case, not walked.
+  The review's second round found the same form again: each card's form disabled only its
+  own button, so a second card pressed while the first choice was pending sent a second
+  POST, and either answer could take the screen. Measured in both engines, the answers
+  held 700 ms and the second press 120 ms after the first: with both choices valid, on
+  `3a1582324` and on that build alike, two POSTs reach the door, the screen ends on the
+  alignment page and the second is the current path; with the second refused, `3a1582324`
+  ends on the second's refusal page, and that build on the alignment page of the first,
+  the second's reason never shown. The card form's `hx-disabled-elt` now names every
+  choice button of the block (read at source: the vendored htmx resolves it with
+  `querySelectorAll`): the second button is disabled at its click and one POST reaches the
+  door. No button is left disabled on a page the learner can still use: after a send with
+  no network, after a refusal and its way back, and on Back after a choice (walked, both
+  engines).
+- **The remedies measured and not built**, both engines.
+  - *A redirect after a refusal that carries the text back* (the form sent as a plain POST,
+    the refusal a 303 to the form's page): the typed text has to be kept somewhere to be
+    shown again (the session, a cookie or the address), and on the rig's version Chrome's
+    third Back showed A's text to B. Not built.
+  - *The CSRF token changed where a session begins and ends*, on the rig only. It closes
+    the resend: the form sent again under B's session is refused 403 in both engines, and no
+    report is written. It does not end Firefox's question or Chrome's page, and does not
+    reach what a browser puts back in a form (item 1). Every sender reads the cookie when it
+    sends (read at source, not driven for each: the htmx header hook, the `submit` listener
+    that refreshes a form's hidden input, `SKUEL.csrf()`), so a tab left open would send
+    the new token. It is a second lock on the same door; it changes the cookie's life and
+    is not this change. Ruled by the owner on 2026-12-26: a small change of its own, after
+    this arc's rows.
+  - *`autocomplete="off"` on the forms*: see item 1.
+- **Browsers.** Run: headless Chrome 159.0.8154.112 and headless Firefox 162.0.2 on Linux,
+  on `http://localhost`. Not run: Safari, any phone, a browser with a person at it (Chrome's
+  reload of its "Confirm Form Resubmission" page asks a person first; the driver's reload is
+  not asked).
+  By hand on an iPhone (Safari, then the installed app), with two accounts:
+  1. Sign in as the first account. Open Life Path, Vision; type nine characters and send:
+     the reason shows above the form, the text is still in it, the page did not reload.
+     Open Tasks, New Task; type a title, give a due date in the past and send: the same.
+  2. Sign out. On the page the sign-out lands on, sign in as the second account.
+  3. Go Back until there is no more Back, then Forward: never the first account's text or
+     its refusal, and never a question about sending a form again.
+  4. As the second account send a valid vision and a valid task: each lands where it did.
+- **What it costs the signed-in account.** A reload after a refusal starts the form again
+  (the browser used to offer to send it again). Back after a refusal is the page before
+  the form, and Forward brings the form back with its text. A browser with scripting off
+  loses what it typed when its form is refused (item 2). Nothing else measured: the same
+  requests on a valid send, one request for a refusal where the page answered one.
+- **Counts.** On the pushed tree: the walk, one command, 50 cases in Chrome and 47 in Firefox
+  (the two scripting-off cases and the screenshots are Chrome's), all passing; the same walk
+  on `3a1582324`, 40 cases an engine: Chrome 31 pass and 9 fail (the nine rule cases),
+  Firefox 27 pass and 13 fail (the nine, and Forward after a refusal at the four typed
+  forms, which is Firefox's "Document Expired" page there, `about:neterror?e=notCached`).
+  The walk's old-source mode passes only on exactly that: every rule case failing, those
+  four failing in Firefox, and nothing else. Unit tier 21306 passed, 2 xfailed, run whole
+  before the review's last fix, which adds one assertion to a case; the integration tier,
+  run whole before the review's fixes, 6653 passed, 10 xfailed (the new file was 143 cases
+  then and is 144); vitest 253 passed in 25 files.
+- **Found and not fixed.**
+  1. *What a learner typed and never sent can be shown to the next account.* A browser puts
+     a form's values back when it shows the page again. Measured on `3a1582324`: Firefox as
+     it ships, and Chrome and Firefox with the back/forward cache off, show text A typed
+     into the vision or the task form and did not send in B's form after the sign-out and
+     sign-in. On this change one case is left of those driven: A is refused, types on,
+     signs out; in Chrome with the back/forward cache off B's Back to the form shows what A
+     typed after the refusal. `autocomplete="off"` on the form closed every case driven, in
+     both engines with the cache on and off; the HTML Standard: "When an element's autofill
+     field name is "off", the user agent should not remember the control's data, and should
+     not offer past values to the user. In addition, when an element's autofill field name
+     is "off", values are reset when reactivating a document." It also stops a browser
+     offering a learner their own earlier entries, on every form it is put on. Ruled by the
+     owner on 2026-12-26: this gets a fix of its own, next after this change, that clears
+     put-back values only when a page is shown under a different session than the one it
+     was last shown under, so a learner's own Back keeps their text; `autocomplete="off"`
+     is built in its place only if that does not hold in both engines.
+  2. *A browser with scripting off loses what it typed when its form is refused*, and is
+     told no reason: the 303 above. The alternative keeps a document as the answer to a
+     POST. With scripting off a task's detail page loads none of its content
+     (measured on `3a1582324`), so such a browser is served little as it is.
+  3. *The 87 page routes registered for GET and POST* answer a hand-made POST with the page,
+     with no CSRF check. No form sends one, and nothing is written.
+  4. *The report door's plain refusal lands on the reports page*, not on the report it was
+     pressed from: a plain POST carries no address to go back to but the `Referer`.
+  5. *A send that fails for want of a network shows nothing to the eye* on any htmx form:
+     the announcement is in the live region only. Where the page used to answer, the
+     browser's own error page said so. Raised again by the review, which adds: a refusal
+     corrected and sent again with no network leaves the earlier refusal's banner on
+     screen, over a form that was not sent. The remedy is a visible sign in the script's
+     one `htmx:sendError` listener, for every htmx form; a change of its own.
+  6. *A POST-only handler annotated `FT`* answers a hand-made plain POST with a document
+     FastHTML wraps around the fragment. The 45 forms sent by htmx alone carry no `method`,
+     so no browser sends their doors a plain POST.
+
+**Lesson:** a remedy for "the browser kept the answer" is measured at each entry of the
+tab's history, with the server's request log beside it. Three things answer Back at a form
+(the kept answer of a POST, a fresh GET with the fields put back, the back/forward cache),
+they look alike on the screen, and only the log tells which one is being fixed.
 
 ## Left out, on purpose
 

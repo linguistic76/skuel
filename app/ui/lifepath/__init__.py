@@ -8,6 +8,7 @@ from ui.lifepath.vision import (
     render_path_matches,
     render_recommendations_page,
     render_vision_form,
+    vision_form,
 )
 
 __all__ = [
@@ -21,4 +22,5 @@ __all__ = [
     "render_path_matches",
     "render_recommendations_page",
     "render_vision_form",
+    "vision_form",
 ]

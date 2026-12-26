@@ -138,7 +138,8 @@ adapters/inbound/{domain}_ui.py          # ActivityUIConfig + create_activity_ui
                                          #   Goals/Habits/Principles a detail-page fragment each)
 adapters/inbound/activity_ui_factory.py  # THE shared factory — ActivityUIConfig + create_activity_ui_routes(), and
                                          #   ActivityFormConfig + create_activity_form_routes() (GET|POST /{domain}/create,
-                                         #   GET|POST /{domain}/edit; a refused submit re-renders what was posted)
+                                         #   GET|POST /{domain}/edit; htmx sends the form, a refused submit answers the
+                                         #   form block again holding what was posted, and no POST is answered with a page)
                                          #   Generates 5 routes per domain:
                                          #     /{domain}                — Page shell (HTMX loading placeholder)
                                          #     /{domain}/content        — HTMX fragment: filter bar + list + stats bar

@@ -15,11 +15,15 @@ from zoneinfo import ZoneInfo
 import pytest
 import time_machine
 from fastcore.xml import to_xml
-from fasthtml.common import FtResponse
+from fasthtml.common import FtResponse, Redirect
 from starlette.datastructures import FormData
 from starlette.responses import Response
 
-from adapters.inbound.activity_reports_ui import create_activity_reports_ui_routes
+from adapters.inbound.activity_reports_ui import (
+    REPORTS_PAGE,
+    create_activity_reports_ui_routes,
+)
+from adapters.inbound.route_factories.route_helpers import REFUSAL_HEADER, REFUSAL_RENDERED
 from adapters.outbound.activity_report_renderer import (
     activity_report_filename,
     render_activity_report_md,
@@ -32,6 +36,7 @@ from tests.fixtures.csrf import attach_csrf
 from tests.helpers.forced_zone import forced_zone
 from tests.helpers.laptop_clock import laptop_wall
 from tests.helpers.route_collector import route_collector
+from ui.patterns.generate_report import REPORT_PERIOD_TARGET
 
 
 def _make_request(
@@ -606,10 +611,29 @@ class TestActivityReviewRequestDoor:
         assert "could not be sent" in _body(response)
 
 
+def _period_post(token: str, *, htmx: bool = True):
+    """The period form as htmx sends it (``htmx=False``: a browser with scripting off)."""
+    request = _make_request(form_data={"time_period": token})
+    if htmx:
+        request.headers["HX-Request"] = "true"
+    return request
+
+
+def _refusal_html(response: FtResponse, status: int) -> str:
+    """The fragment a refusal answers htmx with, at the refusal's status."""
+    assert isinstance(response, FtResponse)
+    assert response.status_code == status
+    assert response.headers == {REFUSAL_HEADER: REFUSAL_RENDERED}
+    return to_xml(response.content)
+
+
 class TestForPeriodGenerate:
+    """``POST /activity-reports/for`` answers no page: a redirect, or the prompt for the swap."""
+
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("htmx", [True, False], ids=["htmx", "no-htmx"])
     async def test_generates_the_period_and_lands_on_the_report(
-        self, registry_orchestrator_generator
+        self, registry_orchestrator_generator, htmx: bool
     ):
         registry, _, generator = registry_orchestrator_generator
         generator.generate = AsyncMock(
@@ -617,15 +641,16 @@ class TestForPeriodGenerate:
         )
         handler = registry["/activity-reports/for", "POST"]
 
-        response = await handler(_make_request(form_data={"time_period": "2026-01"}))
+        response = await handler(_period_post("2026-01", htmx=htmx))
 
-        assert response.status_code == 302
-        assert response.headers["location"] == "/activity-reports/detail?uid=ar_new"
+        # FastHTML's Redirect: the HX-Redirect header to htmx, a 303 to any other sender.
+        assert isinstance(response, Redirect)
+        assert response.loc == "/activity-reports/detail?uid=ar_new"
         generator.generate.assert_awaited_once_with(user_uid="user_reports", time_period="2026-01")
 
     @pytest.mark.asyncio
-    async def test_cooldown_refusal_re_renders_the_prompt_with_the_reason(
-        self, registry_orchestrator_generator, prompt_pages
+    async def test_cooldown_refusal_answers_the_prompt_with_the_reason(
+        self, registry_orchestrator_generator
     ):
         registry, _, generator = registry_orchestrator_generator
         generator.generate = AsyncMock(
@@ -633,19 +658,63 @@ class TestForPeriodGenerate:
         )
         handler = registry["/activity-reports/for", "POST"]
 
-        page = await handler(_make_request(form_data={"time_period": "2026-01"}))
+        response = await handler(_period_post("2026-01"))
 
-        html = _content_html(page)
+        html = _refusal_html(response, 422)
         assert "Wait an hour." in html
-        # The offer to try again: the same CSRF-protected POST, carrying the token.
+        # The block the swap replaces, and the offer to try again: the same
+        # CSRF-protected POST, sent by htmx, carrying the token.
+        assert 'data-report-period="2026-01"' in html
         assert "Generate a report for January 2026" in html
         assert 'action="/activity-reports/for"' in html and 'method="post"' in html
+        assert 'hx-post="/activity-reports/for"' in html
+        assert f'hx-target="{REPORT_PERIOD_TARGET}"' in html
         assert 'name="time_period" value="2026-01"' in html
         assert 'name="csrf_token"' in html
 
     @pytest.mark.asyncio
+    async def test_a_generation_that_failed_answers_the_prompt_and_not_its_detail(
+        self, registry_orchestrator_generator
+    ):
+        registry, _, generator = registry_orchestrator_generator
+        generator.generate = AsyncMock(
+            return_value=Result.fail(Errors.database("generate", "connection reset"))
+        )
+        handler = registry["/activity-reports/for", "POST"]
+
+        response = await handler(_period_post("2026-01"))
+
+        html = _refusal_html(response, 503)
+        assert "Could not generate the report. Please try again." in html
+        assert "connection reset" not in html
+        assert 'hx-post="/activity-reports/for"' in html
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("token", "outcome"),
+        [
+            ("2026-01", Result.fail(Errors.business("report_cooldown", "Wait an hour."))),
+            ("2026-01", Result.fail(Errors.database("generate", "connection reset"))),
+            ("someday", None),
+        ],
+        ids=["cooldown", "failed", "unknown-token"],
+    )
+    async def test_a_refusal_sent_without_htmx_goes_to_the_reports_page(
+        self, registry_orchestrator_generator, token: str, outcome: object
+    ):
+        """A POST the browser sent itself is answered with no page it could keep."""
+        registry, _, generator = registry_orchestrator_generator
+        generator.generate = AsyncMock(return_value=outcome)
+        handler = registry["/activity-reports/for", "POST"]
+
+        response = await handler(_period_post(token, htmx=False))
+
+        assert isinstance(response, Redirect)
+        assert response.loc == REPORTS_PAGE
+
+    @pytest.mark.asyncio
     async def test_the_prompt_reads_the_utc_clock_not_the_process_clock(
-        self, registry_orchestrator_generator, prompt_pages
+        self, registry_orchestrator_generator
     ):
         """Week 37 of 2026 ends at 07:00Z on Monday 14 September for a Vancouver
         user. At 10:00Z it has closed, while a Vancouver process's naive clock
@@ -659,12 +728,11 @@ class TestForPeriodGenerate:
         token = current_zone_var.set(ZoneInfo("America/Vancouver"))
         try:
             with forced_zone("America/Vancouver"), time_machine.travel(after_the_week, tick=False):
-                page = await handler(_make_request(form_data={"time_period": "2026-W37"}))
+                response = await handler(_period_post("2026-W37"))
         finally:
             current_zone_var.reset(token)
 
-        html = _content_html(page)
-        assert "week 37 of 2026 has closed" in html
+        assert "week 37 of 2026 has closed" in _refusal_html(response, 422)
 
     @pytest.mark.asyncio
     async def test_unknown_token_is_400_before_any_generation(
@@ -673,9 +741,11 @@ class TestForPeriodGenerate:
         registry, _, generator = registry_orchestrator_generator
         handler = registry["/activity-reports/for", "POST"]
 
-        response = await handler(_make_request(form_data={"time_period": "someday"}))
+        response = await handler(_period_post("someday"))
 
-        assert response.status_code == 400
+        html = _refusal_html(response, 400)
+        assert "Unknown report period" in html
+        assert "someday" not in html
         generator.generate.assert_not_awaited()
 
     @pytest.mark.asyncio

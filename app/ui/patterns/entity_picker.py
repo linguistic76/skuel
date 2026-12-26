@@ -27,6 +27,7 @@ from fasthtml.common import FT, Button, Div, Ul
 from fasthtml.common import Input as FTInput
 
 from core.models.enums.entity_enums import EntityType
+from ui.alpine import js_literal
 from ui.forms import Input
 
 __all__ = ["EntityPicker"]
@@ -85,6 +86,7 @@ def EntityPicker(
 
     picker_id = f"picker-{name}-{secrets.token_hex(4)}"
     results_id = f"{picker_id}-results"
+    search_box = f'[aria-controls="{results_id}"]'
 
     qs: dict[str, str] = {"type": target_type}
     if exclude_uid:
@@ -112,7 +114,10 @@ def EntityPicker(
         hx_get=base_url,
         hx_trigger="focus once, keyup changed delay:200ms",
         hx_target=f"#{results_id}",
-        hx_vals="js:{q: this.value}",
+        # htmx 1.9 evaluates a ``js:`` value as a bare function, with no element as
+        # ``this``: the box is found by the list it controls. It takes no id of its
+        # own, which FastHTML would also make its name, and a named box is in the POST.
+        hx_vals=f"js:{{q: document.querySelector({js_literal(search_box)}).value}}",
         x_ref="search",
         aria_autocomplete="list",
         aria_controls=results_id,

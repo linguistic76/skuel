@@ -1,6 +1,6 @@
 ---
 title: API Validation Patterns
-updated: '2026-12-24'
+updated: '2026-12-26'
 category: patterns
 related_skills:
 - pydantic
@@ -419,10 +419,10 @@ status and the same client-safe envelope as a rejected query parameter: **400**.
 422 is reserved for `ErrorCategory.BUSINESS`, a well-formed request that breaks
 a domain rule.
 
-A UI route that unwraps the failure instead and re-renders its form answers
-**200** with a banner and no envelope at all — see the form-body row in
-[When to Use Each Pattern](#when-to-use-each-pattern) below. The status is the
-consumer's, not the helper's.
+A form page's door that unwraps the failure instead answers the form again, a
+fragment under its banner and no envelope at all, at the same **400** — see the
+form-body row in [When to Use Each Pattern](#when-to-use-each-pattern) below.
+The answer's shape is the consumer's, not the helper's.
 
 Pydantic composes its per-field detail into the single `message` string; the
 envelope keys are whatever `ErrorContext.to_client_dict()` emits, never
@@ -579,7 +579,8 @@ class TaskCreateRequest(BaseModel):
 A `mode="after"` failure is a model-level Pydantic error — `loc` is empty, not a
 field name. From there it follows the same split as any other rejected body: an
 API route that returns the failed `Result` onward answers 400 with the JSON
-envelope, while a UI form route re-renders with a banner at 200.
+envelope, while a form page's door answers 400 with the form again under its
+banner.
 
 ---
 
@@ -592,7 +593,7 @@ envelope, while a UI form route re-renders with a banner at 200.
 | **HTML Form Params (GET)** | `Model.from_form_params()` classmethod | 200 (banner) | Many checkbox/enum/optional string params needing coercion |
 | **Bodies at a door both callers reach (POST)** | `parse_body(request, Model)` — JSON or form by Content-Type | 400 | CRUD factory create/update, admin account actions, the context integrations: API clients and HTMX forms |
 | **JSON Bodies (POST)** | `parse_json_body(request, Model)` | 400 | JSON-only API routes |
-| **Form Data Bodies (POST)** | `parse_form_body(request, Model)` | 400 API · 200 banner | Form-only UI routes |
+| **Form Data Bodies (POST)** | `parse_form_body(request, Model)` | 400 | Form-only UI routes |
 | **Path Params** | No shared helper — each route coerces or 404s | varies | Used on UI routes; query params preferred for new API routes |
 
 **Why the path-params row says "varies".** Path params are used — the day
@@ -603,14 +604,40 @@ shared validation helper behind them, and the routes genuinely disagree:
 `POST /today/tasks/{uid}/defer` answers **404** for a uid the caller does not own.
 One cell cannot describe both; read the route.
 
-**Why the form-body row names two answers.** `parse_form_body` returns a
-`Result` and picks no status — the consumer does. An API route that returns the
-failed `Result` through `@boundary_handler` gets the 400 above. The Activity
-domains' UI create/edit routes (`create_activity_form_routes`) instead unwrap it
-and re-render the form with `render_error_banner`, holding what was posted
-(`posted_form_values`), which FastHTML serves as **200**: the user is being sent
-back to the field they got wrong, not handed a status to branch on. Check the
-route before assuming either.
+**What the form-body row's 400 carries.** `parse_form_body` returns a `Result`
+and picks no status — the consumer does, and both consumers answer 400. An API
+route that returns the failed `Result` through `@boundary_handler` answers the
+JSON envelope above. A form page's door (the Activity domains' create/edit
+routes, `create_activity_form_routes`) is sent by htmx and answers the form
+again: `refuse_unavailable(block, error)`, the form's block under
+`render_error_banner`, holding what was posted (`posted_form_values`), at the
+refusal's status and marked `X-SKUEL-Refusal: rendered` so htmx swaps it in
+where the block was. The learner is sent back to the field they got wrong, in
+place.
+
+**No signed-in door answers a form's POST with a page.** A browser keeps the
+answer to a form POST in the tab's history: after a sign-out and another
+account's sign-in on the same browser, Back can show that answer, or offer to
+send the POST again under the new session. So a door a signed-in learner's form
+posts to answers nothing a browser could keep:
+
+| The POST | A write | A refusal |
+|----------|---------|-----------|
+| sent by htmx (the form's `hx-post`) | `Redirect(landing)`: the `HX-Redirect` header, no body | the fragment above, at the refusal's status |
+| not sent by htmx (scripting off: the form's `method` and `action`) | `Redirect(landing)`: a 303, no body | a 303 with no body, back to the form's own page |
+
+`Redirect` is FastHTML's own (`fasthtml.common`): it answers the header to an
+htmx request and the 303 to any other, so a handler returns it once. The
+handler reads `HX-Request` only to choose the refusal's answer. The form's page
+starts the form again, without what was typed and without the reason: nothing
+a learner typed is kept in the session, a cookie or an address. The doors: the
+life-path vision and designation (`adapters/inbound/lifepath_ui.py`), the
+period report (`POST /activity-reports/for`) and the six Activity domains'
+create and edit. `tests/unit/adapters/test_route_handler_returns.py` refuses a
+route registered for an unsafe method and not for GET that declares
+`HtmlDocument` (the sign-in doors, which begin a session, are left out);
+`tests/integration/routes/test_no_post_answers_a_document.py` sends both kinds
+of POST at every door.
 
 **Why the form-params row has no error status.** It is the one UI-route pattern
 in the table. `from_form_params()` drops an unrecognised facet silently, and a

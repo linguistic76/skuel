@@ -112,7 +112,8 @@ or `Clear-Site-Data: "cache"` to keep a page out of the back/forward cache: both
 and neither does it (the ADR amendment has them).
 
 What it does not reach (a session ended only on the server; a sign-out followed offline; a tab
-left open; a page in flight across another tab's door; one frame in Chrome): [PWA Architecture § The page's own memory follows the
+left open; a page in flight across another tab's door; one frame in Chrome; what was typed
+into a form and never sent): [PWA Architecture § The page's own memory follows the
 account](/docs/architecture/PWA_ARCHITECTURE.md#the-pages-own-memory-follows-the-account).
 
 A non-ok answer (404, 401, 403, 405) is passed through as it is and never cached. Every answer

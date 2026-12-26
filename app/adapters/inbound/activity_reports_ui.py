@@ -17,7 +17,7 @@ Routes:
 - POST /api/activity-reviews/request — Ask an admin for a personal review (one
   pending request at a time; answers HTMX with the review card re-rendered)
 - POST /activity-reports/for — Mint one calendar period's report (the detail page's
-  "Regenerate"); a refusal re-renders the period prompt with the reason
+  "Regenerate", sent by htmx); a refusal swaps in the period prompt with the reason
 - POST /api/activity-reports/annotate — Save commentary/revision on own report (fragment)
 - GET /reports/progress-list — HTMX fragment: progress reports (request form page)
 
@@ -33,9 +33,10 @@ from fasthtml.common import (
     Div,
     FtResponse,
     P,
+    Redirect,
     Span,
 )
-from starlette.responses import RedirectResponse, Response
+from starlette.responses import Response
 
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.boundary import boundary_handler, result_to_response, ui_boundary_handler
@@ -60,7 +61,7 @@ from core.utils.report_periods import (
     UnknownReportPeriodError,
     resolve_report_period,
 )
-from core.utils.result_simplified import ErrorCategory, Errors, Result
+from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
 from core.utils.timestamp_helpers import now_utc
 from core.utils.zone_context import current_zone
 from ui.activities.nav import render_activity_sidebar_error, render_activity_sidebar_page
@@ -87,6 +88,9 @@ if TYPE_CHECKING:
     from core.ports.report_protocols import ProgressReportOperations, ReviewQueueOperations
 
 logger = get_logger("skuel.routes.activity_reports")
+
+#: Where reports are asked for; a refused period report sent without htmx lands here.
+REPORTS_PAGE = "/submit-activity-report"
 
 # The two report forms swap these fragments into their status slots
 # (#generate-status, #annotation-status); a refusal the user can act on
@@ -245,64 +249,66 @@ def create_activity_reports_ui_routes(
     # PERIOD REPORT — the detail page's "Regenerate" for one calendar period
     # ========================================================================
 
-    def _period_prompt_page(request: Request, token: str, *, note: str) -> HtmlDocument | Response:
-        """The period's "not generated" state — the refusal and the offer to try
-        again — or 400 for a token no vocabulary names."""
+    @rt("/activity-reports/for", methods=["POST"])
+    @csrf_protected
+    async def generate_activity_report_for_period(request: Request) -> FtResponse | Redirect:
+        """Mint one calendar period's report — the detail page's "Regenerate".
+
+        ``time_period`` in the form body. The form is sent by htmx: success goes to the
+        new report; a refusal is the period prompt with its reason (the cooldown,
+        a generation that failed), swapped in where the form was, at the refusal's
+        status. A token outside the vocabulary is 400 and its banner.
+
+        A POST that htmx did not send is answered with a redirect and never a page:
+        the new report, or the reports page when it is refused (the body names no
+        page to go back to). The browser then keeps no answer to a POST that it
+        could show or send again under a later session.
+        """
+        user_uid = require_authenticated_user(request)
+        form = await request.form()
+        token = str(form.get("time_period", "")).strip()
+
+        def refused(error: ErrorContext, prompt: FT) -> FtResponse | Redirect:
+            if not request.headers.get("HX-Request"):
+                return Redirect(REPORTS_PAGE)
+            return refuse_unavailable(prompt, error)
+
         now = now_utc()
         try:
             period = resolve_report_period(token, now, current_zone())
         except UnknownReportPeriodError:
-            return Response("Unknown report period", status_code=400)
-        return render_activity_sidebar_page(
-            content=Div(
-                PageHeader(
-                    f"Report for {period.label}",
-                    subtitle="A report aligned to the calendar period",
-                ),
-                render_period_report_prompt(
-                    token=token,
-                    label=period.label,
-                    is_closed=period.is_closed(now),
-                    has_started=period.has_started(now),
-                    note=note,
-                ),
-            ),
-            active="gradebook",
-            request=request,
-            title=GRADEBOOK_TITLE,
-        )
+            return refused(
+                Errors.validation("Unknown report period", field="time_period"),
+                Div(render_error_banner("Unknown report period")),
+            )
 
-    @rt("/activity-reports/for", methods=["POST"])
-    @csrf_protected
-    async def generate_activity_report_for_period(request: Request) -> HtmlDocument | Response:
-        """Mint one calendar period's report — the detail page's "Regenerate".
+        def prompt(note: str) -> FT:
+            return render_period_report_prompt(
+                token=token,
+                label=period.label,
+                is_closed=period.is_closed(now),
+                has_started=period.has_started(now),
+                note=note,
+            )
 
-        Url-encoded ``time_period``; a token outside the vocabulary is 400. A
-        refusal the user can act on (the per-period cooldown) renders the
-        period prompt with the reason; success lands on the new report.
-        """
-        user_uid = require_authenticated_user(request)
         if progress_generator is None:
-            return Response("Activity report generator unavailable", status_code=503)
-        form = await request.form()
-        token = str(form.get("time_period", "")).strip()
-        try:
-            resolve_report_period(token, now_utc(), current_zone())
-        except UnknownReportPeriodError:
-            return Response("Unknown report period", status_code=400)
+            return refused(
+                Errors.system("Activity report generator unavailable"),
+                prompt("Reports cannot be generated right now. Please try again later."),
+            )
         result = await progress_generator.generate(user_uid=user_uid, time_period=token)
         if result.is_error:
             error = result.expect_error()
             if error.category in _INLINE_ERROR_CATEGORIES:
-                return _period_prompt_page(request, token, note=error.display_message)
+                return refused(error, prompt(error.display_message))
             logger.error(
                 "activity-reports/for generation failed for user=%s period=%s: %s",
                 user_uid,
                 token,
                 error.message,
             )
-            return Response("Could not generate the report", status_code=500)
-        return RedirectResponse(f"/activity-reports/detail?uid={result.value.uid}", status_code=302)
+            return refused(error, prompt("Could not generate the report. Please try again."))
+        return Redirect(f"/activity-reports/detail?uid={result.value.uid}")
 
     # ========================================================================
     # ACTIVITY REPORT DETAIL PAGE

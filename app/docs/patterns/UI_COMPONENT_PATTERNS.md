@@ -1,6 +1,6 @@
 ---
 title: UI Component Patterns
-updated: '2026-12-24'
+updated: '2026-12-26'
 category: patterns
 related_skills:
   - accessibility-guide
@@ -1099,7 +1099,7 @@ implementation for all six. The live code and its excerpt are in
 | Admin | ✅ Complete | Per-section warning banners via `tuple[data, bool]` helpers |
 | Insights | ✅ Complete | Error state with load-more pagination |
 | Analytics | ✅ Complete | the result fragment's refusals → `render_inline_error()`; the alignment and weekly-summary pages' failures → `render_error_banner` in the page shell; PageHeader adopted |
-| LifePath | ✅ Complete | a refused vision re-renders its form with `render_error_banner` and the learner's text; a refused designation renders the banner in the Life Path shell; PageHeader adopted |
+| LifePath | ✅ Complete | a refused vision is its form again with `render_error_banner` and the learner's text, swapped in where the form was; a refused designation is the banner and the way back, swapped in for the recommendations block; neither door answers a POST with a page; PageHeader adopted |
 | Calendar | ✅ Complete | Custom `Html(Head, Body)` wrapper → `BasePage`, PageHeader adopted |
 
 **Shared error/fetch handling lives in the factory** (`/adapters/inbound/activity_ui_factory.py`): not-found and fetch-error states render `render_error_banner()` inside the generated fragments.
@@ -1260,14 +1260,14 @@ Module-level helpers keep route handlers thin. The form readers in `form_helpers
 | Helper | Purpose | Callers |
 |--------|---------|---------|
 | `parse_form_body(request, Model)` | The whole form validated into its Pydantic request model, as a `Result` | `activity_ui_factory` (the create / edit forms of the 6 Activity Domains), `activity_reports_ui`, `settings_routes`; the API modules `exercises_api`, `teaching_api`, `user_pins_api` |
-| `posted_form_values(request, Model)` | What a form posted for each field of the model, as text — the values a refused submit's re-render shows back (`FormFill.values`) | `activity_ui_factory` |
+| `posted_form_values(request, Model)` | What a form posted for each field of the model, as text — the values a refused submit's form shows back (`FormFill.values`) | `activity_ui_factory` |
 | `safe_form_string()`, `safe_form_bool()` | One raw field, typed `str \| UploadFile \| None`, read with a default | `auth_ui`, `lifepath_ui`, `askesis_ui` |
 
 ```python
 # Route handler stays thin (tasks_ui.py, abridged):
 parsed = await parse_form_body(request, TaskCreateRequest)
 if parsed.is_error:
-    return ...  # re-render the form with render_error_banner(parsed.expect_error().display_message)
+    return ...  # the form's block again under render_error_banner(...), for htmx's swap
 result = await tasks_service.core.create_task(parsed.value, user_uid)
 ```
 

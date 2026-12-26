@@ -1,6 +1,6 @@
 ---
 title: Cookies and CSRF in SKUEL
-updated: 2026-09-20
+updated: 2026-12-26
 category: security
 audience: learners
 related_skills: [security]
@@ -45,6 +45,14 @@ A signed, opaque session cookie managed by Starlette's `SessionMiddleware`. Cont
 | `SameSite` | `strict` | Same reason as session — first-party only |
 | `Secure` | `True` in production | TLS only |
 | `max_age` | 30 days | Matches session lifetime |
+
+**The token is the browser's, not the session's.** It is the same through every sign-out
+and sign-in on that browser. The check tells a first-party request from a cross-site one;
+it does not tell one account's form from the next account's. A form the browser kept and
+sends again after another account has signed in passes it, which is why no door a
+signed-in learner's form posts to answers the POST with a page the browser could keep
+([API_VALIDATION_PATTERNS.md](../patterns/API_VALIDATION_PATTERNS.md) § When to Use Each
+Pattern).
 
 **Source:** [`adapters/inbound/csrf.py:207-215`](../../adapters/inbound/csrf.py)
 

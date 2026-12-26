@@ -8,9 +8,9 @@ UI Routes:
 - GET /lifepath - Main dashboard
 - GET /lifepath/content - HTMX fragment: dashboard body
 - GET /lifepath/vision - Vision capture page
-- POST /lifepath/vision - Capture the vision; 303 to its recommendations
+- POST /lifepath/vision - Capture the vision, then its recommendations (sent by htmx)
 - GET /lifepath/vision/recommendations - LPs recommended from the saved vision
-- POST /lifepath/designate - Designate an LP as life path
+- POST /lifepath/designate - Designate an LP as life path (sent by htmx)
 - GET /lifepath/alignment - Alignment dashboard
 - GET /lifepath/alignment/content - HTMX fragment: alignment dashboard body
 - GET /api/lifepath/alignment/chart - Chart.js radar config (5 dimensions)
@@ -19,7 +19,7 @@ UI Routes:
 import asyncio
 from typing import TYPE_CHECKING
 
-from fasthtml.common import FT, Div
+from fasthtml.common import FT, Div, FtResponse, Redirect
 from starlette.responses import HTMLResponse, RedirectResponse
 
 from adapters.inbound.auth import require_authenticated_user
@@ -27,11 +27,12 @@ from adapters.inbound.boundary import boundary_handler
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
 from adapters.inbound.form_helpers import safe_form_string
+from adapters.inbound.route_factories.route_helpers import refuse_unavailable
 from core.config.settings import get_settings
 from core.ports.query_types import AlignmentDimensions, ChartJsConfig
 from core.utils.logging import get_logger
 from core.utils.palette import ChartColor, SemanticColor, rgba
-from core.utils.result_simplified import ErrorCategory, ErrorContext, Result
+from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
 from ui.layouts.base_page import HtmlDocument
 from ui.lifepath import (
     lifepath_sidebar_page,
@@ -42,6 +43,7 @@ from ui.lifepath import (
     render_path_matches,
     render_recommendations_page,
     render_vision_form,
+    vision_form,
 )
 from ui.patterns.error_banner import render_error_banner
 from ui.patterns.loading import content_loading_placeholder
@@ -128,9 +130,18 @@ def create_lifepath_ui_routes(
 
     @rt("/lifepath/vision", methods=["POST"])
     @csrf_protected
-    async def process_vision_capture(request: Request) -> HtmlDocument | RedirectResponse:
-        """Capture the vision, then 303 to the recommendations its saved themes
-        rebuild; a refused or unsaved vision is the form again, text kept."""
+    async def process_vision_capture(
+        request: Request,
+    ) -> FtResponse | Redirect:
+        """Capture the vision, then go to the recommendations its saved themes rebuild.
+
+        The form is sent by htmx: a refused or unsaved vision is the form again, its
+        banner above the field and the text kept, swapped in where the form was.
+        A POST that htmx did not send is answered with a redirect and never a page
+        (a saved vision to its recommendations, a refused one back to the form,
+        empty), so the browser keeps no answer to a POST that it could show or
+        send again under a later session.
+        """
         user_uid = require_authenticated_user(request)
 
         form = await request.form()
@@ -138,12 +149,13 @@ def create_lifepath_ui_routes(
 
         result = await lifepath_service.capture_vision(user_uid, vision_statement)
         if result.is_error:
-            refusal = _refusal_banner(result.expect_error(), "Could not save your vision")
-            return lifepath_sidebar_page(
-                "vision", render_vision_form(vision_statement, refusal), request
-            )
+            if not request.headers.get("HX-Request"):
+                return Redirect("/lifepath/vision")
+            error = result.expect_error()
+            refusal = _refusal_banner(error, "Could not save your vision")
+            return refuse_unavailable(vision_form(vision_statement, refusal), error)
 
-        return RedirectResponse(url="/lifepath/vision/recommendations", status_code=303)
+        return Redirect("/lifepath/vision/recommendations")
 
     @rt("/lifepath/vision/recommendations", methods=["GET"])
     async def vision_recommendations_page(request: Request) -> HtmlDocument | RedirectResponse:
@@ -180,23 +192,35 @@ def create_lifepath_ui_routes(
 
     @rt("/lifepath/designate", methods=["POST"])
     @csrf_protected
-    async def designate_life_path(request: Request) -> HtmlDocument | RedirectResponse:
-        """Designate an LP as the user's life path."""
+    async def designate_life_path(
+        request: Request,
+    ) -> FtResponse | Redirect:
+        """Designate an LP as the user's life path, then go to its alignment.
+
+        The recommendation card's form is sent by htmx: a refused choice is its
+        banner and the way back to the recommendations, swapped in for the page's
+        block. The block goes because the choice can be stored before a later step
+        is refused, and the page read before it names the path it replaced. A POST
+        that htmx did not send is answered with a redirect and never a page (a
+        designation to its alignment, a refused one back to the recommendations).
+        """
         user_uid = require_authenticated_user(request)
 
         form = await request.form()
         life_path_uid = safe_form_string(form.get("life_path_uid"))
 
-        if not life_path_uid:
-            refusal = render_error_banner("Please choose a Learning Path.")
-            return lifepath_sidebar_page("vision", render_designation_refused(refusal), request)
-
-        result = await lifepath_service.designate_and_calculate(user_uid, life_path_uid)
-        if result.is_error:
-            refusal = _refusal_banner(result.expect_error(), "Could not set your Life Path")
-            return lifepath_sidebar_page("vision", render_designation_refused(refusal), request)
-
-        return RedirectResponse(url="/lifepath/alignment", status_code=303)
+        error: ErrorContext | None
+        if life_path_uid:
+            result = await lifepath_service.designate_and_calculate(user_uid, life_path_uid)
+            error = result.expect_error() if result.is_error else None
+        else:
+            error = Errors.validation("Please choose a Learning Path.", field="life_path_uid")
+        if error is None:
+            return Redirect("/lifepath/alignment")
+        if not request.headers.get("HX-Request"):
+            return Redirect("/lifepath/vision/recommendations")
+        banner = _refusal_banner(error, "Could not set your Life Path")
+        return refuse_unavailable(render_designation_refused(banner), error)
 
     @rt("/lifepath/alignment")
     def alignment_dashboard(request: Request) -> HtmlDocument:

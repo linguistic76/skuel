@@ -197,15 +197,16 @@ async def test_two_caller_door_row_returns_the_documented_status(content_type: s
 
 
 @pytest.mark.asyncio
-async def test_form_body_row_names_both_answers_its_consumers_give(
+async def test_form_body_row_names_the_answer_both_its_consumers_give(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The form door picks no status, so the row documents both of its consumers.
+    """The form door picks no status, and both of its consumers answer the row's.
 
     An API route hands the failed ``Result`` to ``result_to_response`` and gets
-    a 400. The Activity UI create/edit routes re-render the form with a banner,
-    which is a 200 — measured here by posting an invalid form at the real
-    ``/tasks/create`` rather than inferred from the handler's source.
+    a 400. The Activity UI create/edit routes answer htmx the form again under a
+    banner, at the same 400 — measured here by sending an invalid form at the real
+    ``/tasks/create`` as its ``hx-post`` does, rather than inferred from the
+    handler's source. The same form sent without htmx is answered with no page.
     """
     api_status = _status_of(await parse_form_body(_FormRequest(), _Body))  # type: ignore[arg-type]
 
@@ -215,16 +216,24 @@ async def test_form_body_row_names_both_answers_its_consumers_give(
         _fake_authenticated_user,
     )
     create_tasks_ui_routes(rt, MagicMock(), MagicMock(), MagicMock(), MagicMock())
-    ui_response = TestClient(app, cookies={"csrf_token": "tok"}).post(
+    client = TestClient(app, cookies={"csrf_token": "tok"})
+    ui_response = client.post(
+        "/tasks/create",
+        data={"title": ""},
+        headers={"X-CSRF-Token": "tok", "HX-Request": "true"},
+    )
+    plain = client.post(
         "/tasks/create",
         data={"title": ""},
         headers={"X-CSRF-Token": "tok"},
+        follow_redirects=False,
     )
 
     cell = _documented_rows()["Form Data Bodies (POST)"]
-    assert f"{api_status} API" in cell
-    assert f"{ui_response.status_code} banner" in cell
-    assert "error" in ui_response.text.lower(), "the UI route rendered no banner — wrong branch"
+    assert cell == str(api_status) == str(ui_response.status_code)
+    assert ui_response.headers["X-SKUEL-Refusal"] == "rendered"
+    assert 'role="alert"' in ui_response.text and "<html" not in ui_response.text.lower()
+    assert (plain.status_code, plain.headers["location"], plain.text) == (303, "/tasks/create", "")
 
 
 def test_strict_query_helper_returns_the_documented_status() -> None:

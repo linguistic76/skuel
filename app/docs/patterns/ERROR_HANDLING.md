@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-12-19'
+updated: '2026-12-26'
 category: patterns
 related_skills:
 - result-pattern
@@ -829,7 +829,7 @@ Where the enum is parsed decides who answers a bad value:
 - **An enum in a request body** is the request model's job. Read the body through
   `parse_body` / `parse_json_body` / `parse_form_body`, and a bad value is a failed
   validation `Result` — a 400 at an API route through `@boundary_handler`, an error banner
-  where a UI form re-renders. No guard in the handler.
+  over the form where a form page's door answers it again. No guard in the handler.
 - **An enum in a query string or a bound field** is read by `parse_enum_param_strict`
   (`route_helpers.py`): blank is no choice, and any other word that is not a member's
   value is a validation error naming the values that read. A read facet is no

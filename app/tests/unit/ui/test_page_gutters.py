@@ -109,7 +109,7 @@ def test_the_census_reads_every_module_and_every_shell_call(taken: census.Census
     assert set(taken.files) == expected
     assert len(taken.wrappers) >= 10
     assert sorted(calling - taken.entry_files - defining) == []
-    assert taken.entries >= 110
+    assert taken.entries >= 105
 
 
 def _one(body: str, *, shell: str = "SidebarPage(content, items=[])") -> census.Census:

@@ -422,6 +422,7 @@ When building a new SKUEL page or feature, verify:
 - [ ] All inputs use `LabelInput`, `LabelTextArea`, `LabelSelect`, or `LabelCheckbox`
 - [ ] Required fields have `required=True` and asterisk in label
 - [ ] The route validates with the request model (`parse_form_body`) and renders its message as a banner
+- [ ] A form a signed-in learner types into is sent by htmx (`hx_post` to its own `action`, a target holding the form and its banner), and its door answers no POST with a page: `refuse_unavailable(the form again, error)` on a refusal, FastHTML's `Redirect(landing)` on a write, a 303 with no body to a POST htmx did not send (`API_VALIDATION_PATTERNS.md` § When to Use Each Pattern)
 - [ ] Never GET for a mutation — the form sends the verb its route registers (`methods=`)
 - [ ] Form resets after successful submit (`hx_on="htmx:afterRequest: this.reset()"`)
 - [ ] Date constraints set (e.g., `min=today_in(current_zone()).isoformat()` — today in the user's zone)

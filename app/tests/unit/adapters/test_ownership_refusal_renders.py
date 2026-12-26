@@ -131,17 +131,40 @@ def test_edit_page_get_refuses_a_foreign_uid_with_chrome_and_404(
 def test_edit_page_post_refuses_before_reading_the_form(
     domain: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """htmx sends the edit form: a foreign uid is the banner in the form's block, at 404."""
+    client, service = _client_for(domain, monkeypatch)
+
+    response = client.post(
+        f"/{domain}/edit?uid={_FOREIGN_UID}",
+        data={"title": "attacker payload"},
+        headers={**_csrf_headers(client), "HX-Request": "true"},
+    )
+
+    assert response.status_code == 404
+    assert response.headers[REFUSAL_HEADER.lower()] == REFUSAL_RENDERED
+    assert f"{_SINGULAR[domain]} not found" in response.text
+    assert "attacker payload" not in response.text
+    assert "<nav" not in response.text  # the block alone: the page around it stays
+    service.verify_ownership.assert_awaited_once_with(_FOREIGN_UID, _USER)
+
+
+@pytest.mark.parametrize("domain", sorted(_REGISTRARS))
+def test_edit_page_post_without_htmx_goes_back_to_the_edit_page(
+    domain: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A POST htmx did not send is no page: the edit GET answers the foreign uid."""
     client, service = _client_for(domain, monkeypatch)
 
     response = client.post(
         f"/{domain}/edit?uid={_FOREIGN_UID}",
         data={"title": "attacker payload"},
         headers=_csrf_headers(client),
+        follow_redirects=False,
     )
 
-    assert response.status_code == 404
-    assert f"{_SINGULAR[domain]} not found" in response.text
-    assert "<nav" in response.text
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/{domain}/edit?uid={_FOREIGN_UID}"
+    assert response.text == ""
     service.verify_ownership.assert_awaited_once_with(_FOREIGN_UID, _USER)
 
 

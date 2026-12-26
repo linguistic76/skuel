@@ -1,6 +1,6 @@
 ---
 title: PWA Architecture
-updated: 2026-12-25
+updated: 2026-12-26
 status: current
 category: architecture
 tags: [pwa, service-worker, offline, mobile]
@@ -129,7 +129,7 @@ What it does not reach:
 - **The sign-out followed with no network.** The script removes the snapshots and Back shows the offline page, and the server never hears the sign-out: when the network returns that browser is still signed in. The same is true of the worker's emptying.
 - **One frame.** The restored page is hidden before the reload is asked for; Chrome can still paint one frame of it first.
 - **A sign-out that is not a click on a link** (the address typed, a bookmark). The sign-in page it lands on is a door; with no network nothing is.
-- **A signed-in page that answered a POST**, restored after its session ended (three forms are sent without htmx and can answer with a page: the life-path vision when it cannot be saved, a refused life-path designation, the activity report's period prompt). Chrome does not keep such a page in its back/forward cache. Firefox does: the page is hidden, and its reload waits behind the browser's question whether to send the form again. Nothing of the account is shown; answering yes sends the earlier account's form under the session that is live now. Read, not driven.
+- **What the learner typed into a form and never sent.** A browser puts a form's typed values back when it shows the page again (measured in Firefox as it ships, and in Chrome and Firefox with the back/forward cache off), so text one account typed and left unsent can be shown in the next account's form. A form's POST itself leaves nothing: no signed-in door answers one with a page ([API_VALIDATION_PATTERNS.md](../patterns/API_VALIDATION_PATTERNS.md) § When to Use Each Pattern).
 - **Back inside a pushed list in a tab left open across a sign-out.** The snapshots are gone, so htmx asks the server, which answers 401; htmx reports that as `htmx:historyCacheMissLoadError`, which the script's 401 handler does not hear: the address changes and the list on screen stays. Read, not driven.
 - **Reopening a closed tab and restoring a session.** The browser shows what it kept; neither was driven.
 

@@ -130,7 +130,7 @@ from fasthtml.components import (
     Video,
     Wbr,
 )
-from fasthtml.core import FtResponse
+from fasthtml.core import FtResponse, Redirect
 from fasthtml.xtend import (
     A,
     Form,
@@ -226,6 +226,7 @@ __all__ = [
     "Pre",
     "Progress",
     "Q",
+    "Redirect",
     "Response",
     "Rp",
     "Rt",

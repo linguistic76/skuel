@@ -301,7 +301,17 @@ def redirect(): return RedirectResponse("/new-path")
 @rt
 def htmx_redirect():
     return HtmxResponseHeaders(location="/dashboard")
+
+# One redirect for both senders: the HX-Redirect header to an htmx request, a 303 to any other
+@rt
+def after_a_write():
+    return Redirect("/dashboard")
 ```
+
+A SKUEL form door a signed-in learner posts to returns `Redirect(...)` on a write and never
+a page: FastHTML wraps a returned `FT` in a whole document when the request carries no
+`HX-Request`, and a browser keeps a form POST's answer in the tab's history
+(`/docs/patterns/API_VALIDATION_PATTERNS.md` § When to Use Each Pattern).
 
 ### Exception Handlers (404, 405, 401, 403)
 

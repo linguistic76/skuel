@@ -14,57 +14,67 @@ from ui.patterns.section_header import SectionHeader
 from ui.primitives import ButtonLink
 from ui.tokens import Container
 
+#: The recommendations page's block: what a refused choice's answer replaces.
+RECOMMENDATIONS_BLOCK_ID = "lifepath-recommendations"
+
 
 def render_vision_form(existing_vision: str = "", refusal: FT | None = None) -> FT:
-    """Build the vision capture form; a refused submission comes back with its
-    banner above the field and the learner's text still in it."""
+    """The vision capture page: its header and the form, holding the saved vision."""
     return Div(
         PageHeader(
             "Express Your Vision",
             subtitle="What do you want to become? Express your life vision in your own words.",
         ),
         Card(
-            Div(
-                Form(
-                    csrf_hidden_input(),
-                    refusal,
-                    Div(
-                        Label("Your Vision", for_="vision"),
-                        Textarea(
-                            existing_vision or "",
-                            id="vision",
-                            name="vision_statement",
-                            placeholder="I want to become a mindful technical leader who builds products that matter and makes a positive impact on the world...",
-                            cls="w-full h-48 p-4 border rounded-lg",
-                            required=True,
-                        ),
-                        P(
-                            "Be specific about who you want to become, not just what you want to achieve.",
-                            cls="text-sm text-muted-foreground mt-2",
-                        ),
-                        cls="mb-6",
-                    ),
-                    Button(
-                        "Extract Themes & Get Recommendations",
-                        type="submit",
-                        cls=(ButtonT.primary, "w-full"),
-                    ),
-                    method="post",
-                    action="/lifepath/vision",
-                    cls="space-y-4",
-                ),
-                cls="p-6",
-            ),
+            Div(vision_form(existing_vision, refusal), cls="p-6"),
             cls=Container.NARROW,
         ),
         cls="container mx-auto",
     )
 
 
+def vision_form(vision: str = "", refusal: FT | None = None) -> FT:
+    """The vision form, which htmx sends and swaps for the one a refusal answers:
+    its banner above the field, the learner's text still in it."""
+    return Form(
+        csrf_hidden_input(),
+        refusal,
+        Div(
+            Label("Your Vision", _for="vision"),
+            Textarea(
+                vision or "",
+                id="vision",
+                name="vision_statement",
+                placeholder="I want to become a mindful technical leader who builds products that matter and makes a positive impact on the world...",
+                cls="w-full h-48 p-4 border rounded-lg",
+                required=True,
+            ),
+            P(
+                "Be specific about who you want to become, not just what you want to achieve.",
+                cls="text-sm text-muted-foreground mt-2",
+            ),
+            cls="mb-6",
+        ),
+        Button(
+            "Extract Themes & Get Recommendations",
+            type="submit",
+            cls=(ButtonT.primary, "w-full"),
+        ),
+        method="post",
+        action="/lifepath/vision",
+        hx_post="/lifepath/vision",
+        hx_target="this",
+        hx_swap="outerHTML show:window:top",
+        hx_disabled_elt="find button[type=submit]",
+        cls="space-y-4",
+    )
+
+
 def render_recommendations_page(vision: SavedVision, matches: FT) -> FT:
     """The recommendations page: the saved vision, its themes, and the paths
     matched to them — or a failed read's banner. A learner who has designated a
-    path is told it is theirs; one who has not is asked to choose."""
+    path is told it is theirs; one who has not is asked to choose. A refused choice
+    replaces the whole block (``render_designation_refused``)."""
     return Div(
         PageHeader("Your Life Path" if vision["life_path_uid"] else "Choose Your Life Path"),
         P(f'Your vision: "{vision["statement"]}"', cls="text-muted-foreground italic mb-2"),
@@ -73,6 +83,7 @@ def render_recommendations_page(vision: SavedVision, matches: FT) -> FT:
             cls="text-sm text-muted-foreground mb-8",
         ),
         matches,
+        id=RECOMMENDATIONS_BLOCK_ID,
         cls=f"container mx-auto {Container.NARROW}",
     )
 
@@ -112,7 +123,7 @@ def _current_path_card(current: LpMatchResult, *, has_themes: bool) -> FT:
 
 
 def _recommendation_cards(recommendations: list[LpMatchResult]) -> FT:
-    """One card per recommended path, each its own native form choosing it."""
+    """One card per recommended path, each its own form choosing it, sent by htmx."""
     if not recommendations:
         return EmptyState(
             title="No Matching Learning Paths",
@@ -154,6 +165,11 @@ def _match_summary(rec: LpMatchResult, *, title: str | FT, show_score: bool = Tr
 
 
 def _recommendation_card(rec: LpMatchResult) -> FT:
+    """One recommended path and the form that chooses it. htmx sends the form; a
+    refused choice's answer replaces the page's block, the current path included:
+    a choice can be stored and then refused, and the page read before it would
+    name the path it replaced. While one choice is pending every card's button is
+    disabled, so one choice is sent at a time."""
     return Card(
         Form(
             _match_summary(rec, title=rec["lp_name"]),
@@ -170,13 +186,17 @@ def _recommendation_card(rec: LpMatchResult) -> FT:
             Input(type="hidden", name="life_path_uid", value=rec["lp_uid"]),
             method="post",
             action="/lifepath/designate",
+            hx_post="/lifepath/designate",
+            hx_target=f"#{RECOMMENDATIONS_BLOCK_ID}",
+            hx_swap="innerHTML show:window:top",
+            hx_disabled_elt=f"#{RECOMMENDATIONS_BLOCK_ID} button[type=submit]",
         ),
     )
 
 
 def render_designation_refused(refusal: FT) -> FT:
-    """The page a refused designation answers: its banner, and the way back to the
-    recommendations it was chosen from."""
+    """What a refused designation answers: its banner, and the way back to the
+    recommendations it was chosen from, which that page reads again."""
     return Div(
         refusal,
         ButtonLink(

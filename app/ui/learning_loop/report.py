@@ -49,10 +49,10 @@ from ui.learning_loop.revised_exercise import (
 )
 from ui.learning_loop.revision_badge import revision_badge
 from ui.learning_loop.turn_in_label import TurnInNote
-from ui.patterns.csrf import csrf_hidden_input
 from ui.patterns.empty_state import EmptyState
 from ui.patterns.error_banner import render_error_banner
 from ui.patterns.format_date import format_date
+from ui.patterns.generate_report import period_report_form
 from ui.primitives import ButtonLink
 from ui.user_entry.forms import submit_page_href
 
@@ -668,7 +668,8 @@ def _render_period_line(report: Any) -> Any:
     Only a calendar-period report (``2026-09`` / ``2026-W37``) carries this:
     the period's name, whether the counts stopped before its end (a partial
     report of a period still open when it was generated), and a Regenerate
-    form — the one explicit refresh, a CSRF-protected ``POST /activity-reports/for``.
+    form — the one explicit refresh, a CSRF-protected ``POST /activity-reports/for``
+    that htmx sends; a refusal's prompt replaces this block.
     A trailing window is what its badge says and needs neither.
     """
     token = getattr(report, "time_period", None)
@@ -690,12 +691,9 @@ def _render_period_line(report: Any) -> Any:
     state = f"Partial{through} — {period.label} was still open" if partial else "Final"
     return Div(
         P(f"{period.label} · {state}", cls="text-sm text-muted-foreground"),
-        Form(
-            csrf_hidden_input(),
-            Input(type="hidden", name="time_period", value=str(token)),
+        period_report_form(
+            str(token),
             Button("Regenerate", type="submit", cls=ButtonT.secondary, size=Size.sm),
-            method="post",
-            action="/activity-reports/for",
             cls="mt-2",
         ),
         cls="mt-3",
