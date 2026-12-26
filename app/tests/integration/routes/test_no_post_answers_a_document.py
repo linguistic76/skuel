@@ -22,7 +22,8 @@ bootstrap's own, over the composed app's services and its private graph.
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -196,7 +197,7 @@ DOORS: tuple[Door, ...] = (
             landing=rf"/{segment}/detail\?uid=[a-z]+_[0-9a-f]{{16}}",
             refused_status=400,
             reason="at most 200 characters"
-            if segment != "principles"
+            if segment != EntityType.PRINCIPLE.plural_slug()
             else "at most 100 characters",
             kept=f'value="{LONG_TITLE}"',
         )
@@ -212,7 +213,7 @@ DOORS: tuple[Door, ...] = (
             landing=rf"/{segment}/detail\?uid=[a-z]+_[0-9a-f]{{16}}",
             refused_status=400,
             reason="at most 200 characters"
-            if segment != "principles"
+            if segment != EntityType.PRINCIPLE.plural_slug()
             else "at most 100 characters",
             kept=f'value="{LONG_TITLE}"',
         )
@@ -235,6 +236,25 @@ async def _stored(client: httpx.AsyncClient, segment: str, title: str) -> str:
     return await create(client, segment, title, **fields)
 
 
+@contextmanager
+def no_provider(app: FastHTMLApp) -> Iterator[None]:
+    """The two doors that would ask a provider answer as the CORE tier does.
+
+    At the FULL tier a valid vision is sent to the LLM for its themes and a period
+    report is written by the chat port. What this file reads is what a door answers a
+    POST with, which is the same either way, so for its span the vision service has no
+    LLM and the report generator no chat port, whatever tier the app was composed at.
+    """
+    services = app.state.services
+    vision, generator = services.lifepath.vision, services.progress_report_generator
+    composed = vision.llm_service, generator.chat_port
+    vision.llm_service, generator.chat_port = None, None
+    try:
+        yield
+    finally:
+        vision.llm_service, generator.chat_port = composed
+
+
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def world(skuel_app: FastHTMLApp) -> AsyncIterator[World]:
     async with (
@@ -246,7 +266,8 @@ async def world(skuel_app: FastHTMLApp) -> AsyncIterator[World]:
         )
         owned = {s: await _stored(client, s, f"{MARK} stored {s}") for s in SEGMENTS}
         foreign = {s: await _stored(other, s, f"{OTHER_MARK} stored {s}") for s in SEGMENTS}
-        yield World(client=client, owned=owned, foreign=foreign)
+        with no_provider(skuel_app):
+            yield World(client=client, owned=owned, foreign=foreign)
 
 
 async def _send(
