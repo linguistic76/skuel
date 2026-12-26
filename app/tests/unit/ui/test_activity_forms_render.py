@@ -55,7 +55,13 @@ from ui.activities.goals_form import GoalCreateForm, GoalEditForm
 from ui.activities.habits_form import HabitCreateForm, HabitEditForm
 from ui.activities.principles_form import PrincipleCreateForm, PrincipleEditForm
 from ui.activities.tasks_form import TaskCreateForm, TaskEditForm
-from ui.patterns.activity_form_helper import FormFill, PickedEntity, render_activity_form
+from ui.patterns.activity_form_helper import (
+    ACTIVITY_FORM_BLOCK_ID,
+    FormFill,
+    PickedEntity,
+    render_activity_form,
+    render_activity_form_block,
+)
 
 # The edit form as the route renders it for a task whose REINFORCES_HABIT edge names a habit.
 _HABIT_PICKED = FormFill(picked={"reinforces_habit_uid": PickedEntity("habit_z", "Stretch")})
@@ -240,6 +246,42 @@ class TestFormConventions:
                 assert re.search(rf'action="/{slug}/edit\?uid=[^"]+"', tag), (
                     f"{slug}/edit action wrong: {tag}"
                 )
+
+    def test_each_form_is_sent_by_htmx_to_its_own_action(self, all_forms) -> None:
+        """htmx sends the form to its ``action`` and swaps the answer into the form's
+        block; ``method`` and ``action`` stay for a browser with scripting off."""
+        for slug, _entity_name, op, html in all_forms:
+            tag = html_lib.unescape(_form_tag(html))
+            action = re.search(r'action="([^"]+)"', tag)
+            assert action, f"{slug}/{op}: no action"
+            assert 'method="POST"' in tag, f"{slug}/{op}"
+            assert f'hx-post="{action.group(1)}"' in tag, f"{slug}/{op}: {tag}"
+            assert f'hx-target="#{ACTIVITY_FORM_BLOCK_ID}"' in tag, f"{slug}/{op}"
+            assert 'hx-swap="outerHTML show:window:top"' in tag, f"{slug}/{op}"
+            assert 'hx-disabled-elt="find button[type=submit]"' in tag, f"{slug}/{op}"
+
+    def test_the_forms_htmx_attributes_reach_nothing_inside_it(self, all_forms) -> None:
+        """The form's ``hx-target`` and ``hx-swap`` are its own: ``hx-disinherit`` on the
+        form stops them there, so an htmx element inside it (a picker's search box)
+        swaps where it says and nowhere else. Every such element is a picker's."""
+        requesting = re.compile(r"<(?!form)\w+[^>]*\shx-(?:get|post|put|patch|delete)=[^>]*>")
+        inside = 0
+        for slug, _entity_name, op, html in all_forms:
+            assert 'hx-disinherit="*"' in _form_tag(html), f"{slug}/{op}"
+            for element in requesting.findall(html):
+                inside += 1
+                assert 'role="combobox"' in element, f"{slug}/{op}: {element}"
+                assert "hx-target=" in element, f"{slug}/{op}: {element}"
+        assert inside >= 6
+
+    def test_the_form_block_holds_the_banner_and_the_form(self) -> None:
+        """The swap target: a refusal answers the banner and the form together."""
+        block = to_xml(render_activity_form_block(TaskCreateForm(), "Title is required"))
+        empty = to_xml(render_activity_form_block(TaskCreateForm()))
+
+        assert block.startswith(f'<div id="{ACTIVITY_FORM_BLOCK_ID}"')
+        assert block.index("Title is required") < block.index("<form")
+        assert empty[empty.index(">") + 1 :].lstrip().startswith("<form")
 
     def test_submit_label_matches_convention(self, all_forms) -> None:
         for slug, entity_name, op, html in all_forms:

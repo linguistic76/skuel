@@ -6,7 +6,7 @@
 <span class="inline-flex items-center rounded-full border font-medium bg-transparent text-foreground border-border text-xs px-2 py-0.5">2026-09</span><span class="inline-flex items-center rounded-full border font-medium bg-transparent text-foreground border-border text-xs px-2 py-0.5">standard</span><span class="inline-flex items-center rounded-full border font-medium bg-primary/10 text-primary border-primary/20 text-xs px-2 py-0.5">Teacher</span>    </div>
     <div data-report-period="2026-09" class="mt-3">
       <p class="text-sm text-muted-foreground">September 2026 · Partial · counted through Sep 27, 2026 — September 2026 was still open</p>
-<form enctype="multipart/form-data" method="post" action="/activity-reports/for" class="mt-2">        <input type="hidden" name="csrf_token" value="">
+<form enctype="multipart/form-data" method="post" action="/activity-reports/for" hx-post="/activity-reports/for" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-target="closest [data-report-period]" class="mt-2">        <input type="hidden" name="csrf_token" value="">
         <input type="hidden" name="time_period" value="2026-09">
 <button type="submit" class="inline-flex items-center justify-center text-center font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 min-h-8 px-3 py-1 text-sm rounded-md bg-secondary text-secondary-foreground hover:bg-secondary/80">Regenerate</button></form>    </div>
   </div>

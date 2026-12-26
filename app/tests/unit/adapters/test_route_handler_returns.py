@@ -17,6 +17,13 @@ name.
 
 mypy checks each annotation against its handler's body; FT is a real type to it
 (``typings/``), so ``-> Response`` over a returned ``Div()`` is refused there, not here.
+
+The same read holds one more rule: a route registered for an unsafe method and not for
+GET declares no ``HtmlDocument``. A browser keeps the answer to a form POST in the tab's
+history, and can show it or send the POST again under whoever is signed in later, so
+such a door answers a fragment for htmx's swap or a redirect. The doors that begin a
+session answer the sign-in page before anyone is signed in and are left out, derived
+from ``tests/helpers/session_doors.py``.
 """
 
 from __future__ import annotations
@@ -37,6 +44,7 @@ from adapters.inbound.auth import require_role
 from adapters.inbound.fasthtml_types import Request
 from core.models.enums import UserRole
 from core.utils.result_simplified import Result
+from tests.helpers import session_doors
 from ui.layouts.base_page import HtmlDocument
 
 # scripts/health/ has no __init__.py — imported the way its own test imports it.
@@ -98,11 +106,52 @@ def handler_defects(routes: tuple[object, ...]) -> list[str]:
     return sorted(set(defects))
 
 
-def _app_routes(*handlers: tuple[str, Callable[..., Awaitable[object]]]) -> tuple[object, ...]:
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def admits_a_document(annotation: object) -> bool:
+    """Whether a return annotation names ``HtmlDocument``, alone or in a union."""
+    is_union = isinstance(annotation, UnionType) or get_origin(annotation) is Union
+    return HtmlDocument in (get_args(annotation) if is_union else (annotation,))
+
+
+def session_beginning_paths() -> frozenset[str]:
+    """The paths of the routes that begin a session, read from source."""
+    return frozenset(
+        door.path
+        for door in session_doors.server_doors(session_doors.BEGINS)
+        if door.path is not None
+    )
+
+
+def documents_answering_a_post(routes: tuple[object, ...], exempt: frozenset[str]) -> list[str]:
+    """Routes that take only unsafe methods and declare a whole document.
+
+    The limit of this read: it sees the annotation, not the answer. FastHTML wraps a
+    returned ``FT`` in a document too when the request carries no ``HX-Request``, so a
+    POST-only handler annotated ``FT`` passes here; what such a handler answers a plain
+    POST with is held by its own tests. A route registered for GET as well (FastHTML's
+    default for ``@rt(path)`` with no ``methods=``) is a page, and is not read here.
+    """
+    found = []
+    for route in routes:
+        signature = fasthtml_signature(route)
+        methods = set(getattr(route, "methods", None) or ())
+        if signature is None or not methods or methods & SAFE_METHODS:
+            continue
+        path = str(getattr(route, "path", "?"))
+        if path not in exempt and admits_a_document(signature.return_annotation):
+            found.append(f"{path}: {_where(route)} answers a POST with a document")
+    return sorted(set(found))
+
+
+def _app_routes(
+    *handlers: tuple[str, Callable[..., Awaitable[object]]], methods: tuple[str, ...] = ("GET",)
+) -> tuple[object, ...]:
     """The routes ``handlers`` register on a real ``fast_app()``, its static catch-all left out."""
     app, rt = fast_app(pico=False, default_hdrs=False)
     for path, handler in handlers:
-        rt(path, methods=["GET"])(handler)
+        rt(path, methods=list(methods))(handler)
     return tuple(r for r in app.routes if not _is_fasthtml_static(r))
 
 
@@ -124,6 +173,13 @@ def test_the_read_covers_every_http_route() -> None:
     ]
     assert unread == []
     assert sum(fasthtml_signature(r) is not None for r in routes) > 800
+
+
+def test_no_post_only_route_declares_a_whole_document() -> None:
+    exempt = session_beginning_paths()
+    assert documents_answering_a_post(route_catalog.runtime_routes(), exempt) == []
+    # The exemption is the sign-in doors and nothing wider.
+    assert exempt == {"/login/submit", "/register/submit"}
 
 
 # --- controls ------------------------------------------------------------------------
@@ -164,6 +220,30 @@ def test_control_each_defect_is_found() -> None:
         "/result-any": ["returns", "Result[Any]"],
         "/ft-or-any": ["returns", "Any"],
     }
+
+
+async def _returns_a_document(request: Request) -> HtmlDocument:
+    raise AssertionError("not called")
+
+
+async def _returns_a_document_or_a_fragment(request: Request) -> HtmlDocument | FT:
+    raise AssertionError("not called")
+
+
+def test_control_a_post_only_document_is_found_and_a_page_is_not() -> None:
+    posts = _app_routes(
+        ("/doc", _returns_a_document),
+        ("/doc-or-ft", _returns_a_document_or_a_fragment),
+        ("/ft", _returns_ft),
+        ("/exempt", _returns_a_document),
+        methods=("POST",),
+    )
+    pages = _app_routes(("/page", _returns_a_document), methods=("GET", "POST"))
+    reads = _app_routes(("/read", _returns_a_document))
+
+    found = documents_answering_a_post(posts + pages + reads, frozenset({"/exempt"}))
+
+    assert {d.split(":", 1)[0] for d in found} == {"/doc", "/doc-or-ft"}
 
 
 def _no_user_service() -> NoReturn:

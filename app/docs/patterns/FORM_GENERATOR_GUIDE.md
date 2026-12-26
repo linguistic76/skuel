@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-26
 ---
 
 # FormGenerator User Guide
@@ -388,8 +388,12 @@ title: str = Field(..., metadata=[{"ui_placeholder": "e.g., Learn Spanish"}])
 
 Each Activity Domain declares its create and edit forms in `ui/activities/{domain}_form.py`
 through `render_activity_form` (`ui/patterns/activity_form_helper.py`), which supplies the
-action URL, submit label and form id every domain shares. A form takes a `FormFill`: the
-values a refused submit posted and each picker's selection.
+action URL, submit label and form id every domain shares, and the attributes htmx sends the
+form by: `hx-post` to the form's own `action`, `hx-target` the form's block
+(`#activity-form`, `render_activity_form_block`), `hx-swap="outerHTML show:window:top"`,
+`hx-disabled-elt` on the submit button, and `hx-disinherit="*"`, so a picker inside the
+form inherits none of them. `method` and `action` stay for a browser with scripting off.
+A form takes a `FormFill`: the values a refused submit posted and each picker's selection.
 
 ```python
 # ui/activities/tasks_form.py
@@ -413,8 +417,18 @@ def TaskCreateForm(fill: FormFill = NO_FILL) -> Any:
 
 The pages that serve it — `GET|POST /tasks/create`, `GET|POST /tasks/edit` — are generated for
 all six domains by `create_activity_form_routes` (`adapters/inbound/activity_ui_factory.py`)
-from the domain's `ActivityFormConfig`. A submit the request model rejects or the service
-refuses re-renders the form under the refusal's banner with
-`FormFill(values=await posted_form_values(request, Model), picked=...)`, so the learner finds
+from the domain's `ActivityFormConfig`. The page holds the form in its block; htmx sends it.
+A submit that writes is redirected to the detail page (`Redirect(...)`, FastHTML's: the
+`HX-Redirect` header to htmx). A submit the request model rejects or the service refuses
+answers the block again, the refusal's banner over the form built with
+`FormFill(values=await posted_form_values(request, Model), picked=...)`, at the refusal's
+status (`refuse_unavailable`), and htmx swaps it in where the block was. The learner finds
 what they typed: a text field its text, a checkbox its state, a picker its selection under the
 title read as the requesting user. On an edit the posted values show in place of the stored ones.
+
+No answer to the POST is a page. A browser keeps the answer to a form POST in the tab's
+history and can show it, or send the POST again, under whoever signs in next. A POST that
+htmx did not send (scripting off) is answered with a 303 and no body: the detail page when
+it wrote, the form's own address when it was refused, where the form starts again without
+what was typed. See [API_VALIDATION_PATTERNS.md](API_VALIDATION_PATTERNS.md) § When to Use
+Each Pattern.

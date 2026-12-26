@@ -129,10 +129,11 @@ def render_period_report_prompt(
     """The period's "not generated" state: the refusal (``note``) and the offer
     to try again.
 
-    A plain (non-HTMX) form so the transition that mints the report is one
-    CSRF-protected POST the user chose — never a prefetch or a speculative
-    navigation. A period that has not started offers no form: there is nothing
-    to count yet.
+    ``POST /activity-reports/for`` answers a refusal with this card, swapped in
+    where the form that asked was (``REPORT_PERIOD_TARGET``). Its own form asks
+    again the same way: one CSRF-protected POST the user chose, never a prefetch
+    or a speculative navigation. A period that has not started offers no form:
+    there is nothing to count yet.
     """
     if not has_started:
         status = f"{label} has not started; a report can be generated once it begins."
@@ -145,17 +146,37 @@ def render_period_report_prompt(
             H3(f"Generate a report for {label}", cls="font-semibold mb-2"),
             P(status, cls="text-sm text-muted-foreground mb-4"),
             P(note, cls="text-sm text-warning mb-4", role="status") if note else None,
-            Form(
-                csrf_hidden_input(),
-                Input(type="hidden", name="time_period", value=token),
-                Button("Generate report", type="submit", cls=ButtonT.primary),
-                method="post",
-                action="/activity-reports/for",
-            )
+            period_report_form(token, Button("Generate report", type="submit", cls=ButtonT.primary))
             if has_started
             else None,
         ),
         cls="bg-background shadow-xs",
+        data_report_period=token,
+    )
+
+
+#: What a period report form's answer replaces: the block that names the period.
+REPORT_PERIOD_TARGET = "closest [data-report-period]"
+
+
+def period_report_form(token: str, button: FT, cls: str | None = None) -> FT:
+    """The form that asks ``POST /activity-reports/for`` for one period's report.
+
+    htmx sends it; a refusal's prompt replaces the enclosing block that carries
+    ``data-report-period``. ``method`` and ``action`` stay for a browser with
+    scripting off, which the door answers with a redirect.
+    """
+    return Form(
+        csrf_hidden_input(),
+        Input(type="hidden", name="time_period", value=token),
+        button,
+        method="post",
+        action="/activity-reports/for",
+        hx_post="/activity-reports/for",
+        hx_target=REPORT_PERIOD_TARGET,
+        hx_swap="outerHTML",
+        hx_disabled_elt="find button[type=submit]",
+        cls=cls,
     )
 
 

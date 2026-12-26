@@ -234,8 +234,9 @@ if result.is_error:
 
 **Use when:** A POST takes a form
 
-Bind the whole form to the domain's Pydantic request model with `parse_form_body` and render the
-failure's `display_message` above the re-rendered form — see Example 2. Field and cross-field
+Bind the whole form to the domain's Pydantic request model with `parse_form_body` and answer the
+form again under the failure's `display_message`, for htmx's swap — see Example 2. No signed-in
+door answers a form's POST with a page. Field and cross-field
 rules live on the model (`Field` constraints, validators), so every door that binds the model —
 the form, the JSON API, the vault — enforces the same rule. There is no separate
 `validate_*_form_data()` layer.
@@ -403,39 +404,51 @@ stats bar (computed over the unfiltered set).
 
 ---
 
-### Example 2: Form Validation (Choices)
-**File:** `/adapters/inbound/choices_ui.py` (create handler)
+### Example 2: Form Validation (the Activity create forms)
+**File:** `/adapters/inbound/activity_ui_factory.py` (`create_activity_form_routes`, `create_submit`)
 
 Bespoke `validate_*_form_data()` functions are gone. Form validation is
 `parse_form_body(request, PydanticRequestModel)` — field rules live on the
-Pydantic request model (`core/models/choice/choice_request.py`), and the
-handler re-renders the form with an error banner on failure:
+Pydantic request model (`core/models/choice/choice_request.py`). htmx sends the
+form (`hx-post` to its own `action`, `hx-target` the form's block), and the
+handler answers the block again under an error banner on failure:
 
 ```python
-from adapters.inbound.form_helpers import parse_form_body, posted_form_values
-from core.models.choice.choice_request import ChoiceCreateRequest
-from ui.patterns.activity_form_helper import FormFill
-from ui.patterns.error_banner import render_error_banner
+from fasthtml.common import FtResponse, Redirect
 
-parsed = await parse_form_body(request, ChoiceCreateRequest)
-if parsed.is_error:
-    err = parsed.expect_error()
-    # the form again, holding what was posted
-    fill = FormFill(values=await posted_form_values(request, ChoiceCreateRequest))
-    content = Div(
-        PageHeader("New Choice"),
-        render_error_banner(err.display_message),
-        ChoiceCreateForm(fill),
-        cls="space-y-6",
-    )
-    return render_activity_sidebar_page(content, active="choices", request=request)
-req = parsed.value  # validated ChoiceCreateRequest
+from adapters.inbound.form_helpers import parse_form_body, posted_form_values
+from adapters.inbound.route_factories import refuse_unavailable
+from ui.patterns.activity_form_helper import FormFill, render_activity_form_block
+
+async def create_submit(request: Request) -> FtResponse | Redirect:
+    user_uid = require_authenticated_user(request)
+
+    async def refused(error: ErrorContext) -> FtResponse | Redirect:
+        if not request.headers.get("HX-Request"):
+            return Redirect(f"/{domain}/create")  # scripting off: a 303, never a page
+        # the form again, holding what was posted
+        values = await posted_form_values(request, forms.create_request)
+        fill = FormFill(values=values, picked=await _picked(values, user_uid))
+        block = render_activity_form_block(forms.create_form(fill), error.display_message)
+        return refuse_unavailable(block, error)  # the refusal's status + X-SKUEL-Refusal
+
+    parsed = await parse_form_body(request, forms.create_request)
+    if parsed.is_error:
+        return await refused(parsed.expect_error())
+    created = await forms.create(parsed.value, user_uid)
+    if created.is_error:
+        return await refused(created.expect_error())
+    return Redirect(f"/{domain}/detail?uid={created.value.uid}")
 ```
 
-The six Activity Domains' create / edit pages do exactly this in one place —
-`create_activity_form_routes` (`adapters/inbound/activity_ui_factory.py`).
+`Redirect` is FastHTML's: the `HX-Redirect` header to an htmx request, a 303 to
+any other. The answer to a POST is never a whole page: a browser keeps a form
+POST's answer in the tab's history and can show it, or send the POST again,
+under whoever signs in next (`/docs/patterns/API_VALIDATION_PATTERNS.md` § When
+to Use Each Pattern). The same shape serves the life-path vision and
+designation forms and the period report's.
 
-**Pattern:** Pydantic request model owns the field rules; the route owns the error rendering, and a refused form keeps what was typed
+**Pattern:** Pydantic request model owns the field rules; the route owns the error rendering; a refused form keeps what was typed and is swapped in where it was
 
 ---
 

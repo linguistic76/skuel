@@ -88,6 +88,12 @@ HTMX extends HTML by giving every element access to the full HTTP protocol.
 <button hx-post="/action" hx-vals="js:{timestamp: Date.now()}">Action</button>
 ```
 
+htmx 1.9 evaluates a `js:` value as a bare function, so `this` inside it is the window,
+not the element: `js:{q: this.value}` sends `q=undefined`. An element that sends its own
+value either carries a `name` (htmx includes it) or, where it must stay out of an
+enclosing form's body, is read by a selector, as `EntityPicker`'s search box is
+(`ui/patterns/entity_picker.py`; the selector written with `js_literal`).
+
 ⚠️ **`x-show` hides a control; it does not withhold it.** An `hx-include` that
 names a field keeps sending it while Alpine has it hidden, so a filter the user
 cannot see still narrows (or empties) every result set. htmx skips **disabled**
@@ -162,6 +168,17 @@ carrying that header. A plain-text error (a nested fragment, a crafted POST) lea
 target untouched, as before. The `htmx:afterSwap` announcer stays silent when
 `event.detail.successful` is false, so a swapped refusal never reads as "Status updated".
 Never mint the header by hand.
+
+**A form a signed-in learner types into is sent by htmx, and its POST is never answered
+with a page.** A browser keeps the answer to a form POST in the tab's history and can show
+it, or send the POST again, under whoever signs in next. The form carries `hx_post` to its
+own `action` (`method` and `action` stay for a browser with scripting off), an `hx_target`
+that holds the form and its banner, and `hx_disabled_elt="find button[type=submit]"`; a
+form that hosts htmx widgets adds `hx_disinherit="*"`. The door answers a refusal with
+`refuse_unavailable(the form again, error)` and a write with FastHTML's `Redirect(landing)`
+(`HX-Redirect` to htmx, a 303 to any other sender); a POST htmx did not send gets a 303
+and no body either way. See `/docs/patterns/API_VALIDATION_PATTERNS.md` § When to Use Each
+Pattern.
 
 ### 5. Target — Which Element to Update
 

@@ -3,9 +3,9 @@
 A learner opens ``GET /{domain}/create``, fills in the controls the page marks
 ``required`` and leaves every other control as it rendered: each select at its
 selected option (``-- Select --``, blank, on an optional one), each number box empty,
-each unchecked box posting only its hidden ``"false"``. The browser posts every
-successful control at that value. The create door must answer 303 to the new
-entity's page, and a control left blank whose request field has a default that does
+each unchecked box posting only its hidden ``"false"``. htmx posts every
+successful control at that value, as the form's ``hx-post`` has it. The create door
+must redirect it to the new entity's page, and a control left blank whose request field has a default that does
 not take ``None`` must hold that default on the entity (a task left at ``-- Select
 --`` has priority ``medium``), wherever a field of the entity holds it.
 
@@ -83,6 +83,7 @@ class _SubmittedForm(HTMLParser):
         self.action = action
         self.found = False
         self.enctype = ""
+        self.sent_by_htmx_to = ""
         self.posted: list[tuple[str, str]] = []
         self.required: set[str] = set()
         self._inside = False
@@ -99,6 +100,7 @@ class _SubmittedForm(HTMLParser):
             assert not self.found, f"two forms post {self.action}"
             self.found = self._inside = True
             self.enctype = a.get("enctype", "")
+            self.sent_by_htmx_to = a.get("hx-post", "")
             return
         if not self._inside:
             return
@@ -156,7 +158,7 @@ def _read_form(page: str, action: str) -> _SubmittedForm:
 
 
 def _refusal(page: str) -> str:
-    """The refusal a re-rendered form shows, for the failure message."""
+    """The refusal a refused form's block shows, for the failure message."""
     text = " ".join(unescape(re.sub(r"<[^>]+>", " ", page)).split())
     found = re.search(r"\d+ validation errors? for .{0,300}", text)
     return found.group(0) if found else text[:300]
@@ -225,16 +227,19 @@ async def test_the_create_form_posted_as_rendered_creates_the_entity(
         }
         assert defaulted, f"{segment}: no blank control has a default, so nothing is held to one"
 
+        assert form.sent_by_htmx_to == f"/{segment}/create"
+
         answer = await client.post(
             f"/{segment}/create",
             files=[(name, (None, value)) for name, value in body],
+            headers={"HX-Request": "true"},
             follow_redirects=False,
         )
 
-        assert answer.status_code == 303, (
+        assert answer.status_code == 200, (
             f"{segment}: posted as rendered, refused: {_refusal(answer.text)}"
         )
-        location = answer.headers["location"]
+        location = answer.headers["HX-Redirect"]
         assert location.startswith(f"/{segment}/detail?uid="), location
         uid = location.split("uid=", 1)[1]
 

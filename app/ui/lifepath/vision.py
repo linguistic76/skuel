@@ -11,53 +11,61 @@ from ui.patterns.csrf import csrf_hidden_input
 from ui.patterns.empty_state import EmptyState
 from ui.patterns.page_header import PageHeader
 from ui.patterns.section_header import SectionHeader
-from ui.primitives import ButtonLink
 from ui.tokens import Container
+
+#: Where a recommendation card shows a refused choice.
+DESIGNATION_REFUSAL_SLOT = "designation-refusal"
 
 
 def render_vision_form(existing_vision: str = "", refusal: FT | None = None) -> FT:
-    """Build the vision capture form; a refused submission comes back with its
-    banner above the field and the learner's text still in it."""
+    """The vision capture page: its header and the form, holding the saved vision."""
     return Div(
         PageHeader(
             "Express Your Vision",
             subtitle="What do you want to become? Express your life vision in your own words.",
         ),
         Card(
-            Div(
-                Form(
-                    csrf_hidden_input(),
-                    refusal,
-                    Div(
-                        Label("Your Vision", for_="vision"),
-                        Textarea(
-                            existing_vision or "",
-                            id="vision",
-                            name="vision_statement",
-                            placeholder="I want to become a mindful technical leader who builds products that matter and makes a positive impact on the world...",
-                            cls="w-full h-48 p-4 border rounded-lg",
-                            required=True,
-                        ),
-                        P(
-                            "Be specific about who you want to become, not just what you want to achieve.",
-                            cls="text-sm text-muted-foreground mt-2",
-                        ),
-                        cls="mb-6",
-                    ),
-                    Button(
-                        "Extract Themes & Get Recommendations",
-                        type="submit",
-                        cls=(ButtonT.primary, "w-full"),
-                    ),
-                    method="post",
-                    action="/lifepath/vision",
-                    cls="space-y-4",
-                ),
-                cls="p-6",
-            ),
+            Div(vision_form(existing_vision, refusal), cls="p-6"),
             cls=Container.NARROW,
         ),
         cls="container mx-auto",
+    )
+
+
+def vision_form(vision: str = "", refusal: FT | None = None) -> FT:
+    """The vision form, which htmx sends and swaps for the one a refusal answers:
+    its banner above the field, the learner's text still in it."""
+    return Form(
+        csrf_hidden_input(),
+        refusal,
+        Div(
+            Label("Your Vision", _for="vision"),
+            Textarea(
+                vision or "",
+                id="vision",
+                name="vision_statement",
+                placeholder="I want to become a mindful technical leader who builds products that matter and makes a positive impact on the world...",
+                cls="w-full h-48 p-4 border rounded-lg",
+                required=True,
+            ),
+            P(
+                "Be specific about who you want to become, not just what you want to achieve.",
+                cls="text-sm text-muted-foreground mt-2",
+            ),
+            cls="mb-6",
+        ),
+        Button(
+            "Extract Themes & Get Recommendations",
+            type="submit",
+            cls=(ButtonT.primary, "w-full"),
+        ),
+        method="post",
+        action="/lifepath/vision",
+        hx_post="/lifepath/vision",
+        hx_target="this",
+        hx_swap="outerHTML show:window:top",
+        hx_disabled_elt="find button[type=submit]",
+        cls="space-y-4",
     )
 
 
@@ -112,7 +120,7 @@ def _current_path_card(current: LpMatchResult, *, has_themes: bool) -> FT:
 
 
 def _recommendation_cards(recommendations: list[LpMatchResult]) -> FT:
-    """One card per recommended path, each its own native form choosing it."""
+    """One card per recommended path, each its own form choosing it, sent by htmx."""
     if not recommendations:
         return EmptyState(
             title="No Matching Learning Paths",
@@ -154,6 +162,8 @@ def _match_summary(rec: LpMatchResult, *, title: str | FT, show_score: bool = Tr
 
 
 def _recommendation_card(rec: LpMatchResult) -> FT:
+    """One recommended path and the form that chooses it. htmx sends the form; a
+    refused choice puts its banner in the card's slot, under the button."""
     return Card(
         Form(
             _match_summary(rec, title=rec["lp_name"]),
@@ -164,25 +174,16 @@ def _recommendation_card(rec: LpMatchResult) -> FT:
                     cls=ButtonT.primary,
                     size="sm",
                 ),
+                Div(cls=f"{DESIGNATION_REFUSAL_SLOT} mt-3"),
                 cls="p-4 pt-0",
             ),
             csrf_hidden_input(),
             Input(type="hidden", name="life_path_uid", value=rec["lp_uid"]),
             method="post",
             action="/lifepath/designate",
+            hx_post="/lifepath/designate",
+            hx_target=f"find .{DESIGNATION_REFUSAL_SLOT}",
+            hx_swap="innerHTML",
+            hx_disabled_elt="find button[type=submit]",
         ),
-    )
-
-
-def render_designation_refused(refusal: FT) -> FT:
-    """The page a refused designation answers: its banner, and the way back to the
-    recommendations it was chosen from."""
-    return Div(
-        refusal,
-        ButtonLink(
-            "Back to your recommendations",
-            href="/lifepath/vision/recommendations",
-            cls=(ButtonT.primary, "self-start"),
-        ),
-        cls="flex flex-col gap-4",
     )

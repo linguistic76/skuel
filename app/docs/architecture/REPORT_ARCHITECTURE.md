@@ -1,6 +1,6 @@
 ---
 title: Report Architecture
-updated: 2026-12-20
+updated: 2026-12-26
 status: current
 category: architecture
 version: 3.2.0
@@ -498,7 +498,7 @@ When `openai_service` is available, the generator:
 | Route | Method | Who | What |
 |-------|--------|-----|------|
 | `/api/reports/progress/generate` | POST | User | On-demand `ACTIVITY_REPORT` generation — answers the request form's HTMX post with a fragment linking to the new report (a cooldown refusal renders inline) |
-| `/activity-reports/for` | POST (CSRF) | User | Mints one calendar period's report — the detail page's "Regenerate": `time_period` token → generate → redirect to the report; a cooldown refusal renders the period prompt with the reason |
+| `/activity-reports/for` | POST (CSRF) | User | Mints one calendar period's report — the detail page's "Regenerate": `time_period` token → generate → redirect to the report; sent by htmx, and a cooldown refusal is the period prompt with the reason, swapped in where the form was. A POST htmx did not send is answered with a 303 and no page (the report, or `/submit-activity-report` when refused) |
 | `/api/activity-reports/annotate` | POST | User | Save annotation or revision to own report (fragment) |
 | `/activity-reports/md?uid=` | GET | User | Download own report as `.md` (owner-scoped; foreign uid → 404) |
 | `/api/activity-reviews/request` | POST | User | Ask for a personal review: 201 with the new request, 200 with the open one when one is pending; a period or domain outside the vocabulary is 400. HTMX gets the review card re-rendered |

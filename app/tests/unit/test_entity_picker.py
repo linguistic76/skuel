@@ -4,6 +4,9 @@ Tests for EntityPicker — rendering, prefill, exclusions, type validation.
 
 from __future__ import annotations
 
+import json
+from html.parser import HTMLParser
+
 import pytest
 from fasthtml.common import to_xml
 
@@ -55,6 +58,55 @@ class TestTheSearchTakesNothingFromTheFormAroundIt:
         root = html[: html.index(">") + 1]
         assert 'x-data="entityPicker"' in root
         assert 'hx-disinherit="*"' in root
+
+
+class _Inputs(HTMLParser):
+    """The attributes of each ``<input>``, as a browser reads them."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.inputs: list[dict[str, str | None]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "input":
+            self.inputs.append(dict(attrs))
+
+
+def search_box(html: str) -> dict[str, str | None]:
+    parser = _Inputs()
+    parser.feed(html)
+    (box,) = [attrs for attrs in parser.inputs if attrs.get("role") == "combobox"]
+    return box
+
+
+class TestTheSearchSendsWhatIsInTheBox:
+    """htmx 1.9 evaluates a ``js:`` value as a bare function (``this`` is the window, so
+    ``this.value`` sent ``q=undefined``): the search reads the box, found by the list it
+    controls."""
+
+    def test_the_value_sent_is_read_from_the_search_box(self):
+        box = search_box(render(EntityPicker(name="parent_goal_uid", target_type="goal")))
+        selector = json.dumps(f'[aria-controls="{box["aria-controls"]}"]')
+        assert box["hx-vals"] == f"js:{{q: document.querySelector({selector}).value}}"
+
+    def test_only_the_search_box_controls_its_list(self):
+        html = render(EntityPicker(name="parent_goal_uid", target_type="goal"))
+        controls = search_box(html)["aria-controls"]
+        assert html.count(f'aria-controls="{controls}"') == 1
+        assert html.count(f'id="{controls}"') == 1
+
+    def test_two_pickers_read_their_own_boxes(self):
+        values = [
+            search_box(render(EntityPicker(name="parent_goal_uid", target_type="goal")))["hx-vals"]
+            for _ in range(2)
+        ]
+        assert values[0] != values[1]
+
+    def test_the_search_box_is_not_in_the_forms_body(self):
+        """No ``name``, and no ``id``: FastHTML names an input after its id."""
+        box = search_box(render(EntityPicker(name="parent_goal_uid", target_type="goal")))
+        assert "name" not in box
+        assert "id" not in box
 
 
 class TestTargetTypeRouting:

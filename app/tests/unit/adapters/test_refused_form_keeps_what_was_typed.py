@@ -1,14 +1,20 @@
-"""A refused create or edit re-renders the form holding what was posted.
+"""A refused create or edit answers the form block holding what was posted.
 
 The six Activity Domains' form pages are one set of routes
-(``create_activity_form_routes``). A submit the request model rejects, or a write the
-service refuses, answers the form again under the refusal's banner — and the learner
-finds in it what they typed, not an empty form (create) or the stored values (edit):
+(``create_activity_form_routes``), and htmx sends their forms. A submit the request
+model rejects, or a write the service refuses, answers the form block again under the
+refusal's banner, at the refusal's status, a fragment htmx swaps in where the block was.
+The learner finds in it what they typed, not an empty form (create) or the stored
+values (edit):
 
 - a text field holds its posted text, a checkbox its posted state;
 - a picker holds the uid it posted, under the title read as the requesting user; one
   posted blank renders empty, whatever the entity's edge holds;
 - the edit page's first render still starts each picker from the entity's edge.
+
+No answer to these POSTs is a page. A write is redirected to the detail page; a POST
+that htmx did not send (a browser with scripting off) gets a 303 with no body, back to
+the form's own address when it is refused.
 
 Harness: real ``fast_app`` + TestClient + the six real registrars over mocked services.
 """
@@ -23,6 +29,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fasthtml.common import fast_app
+from httpx2 import Response
 from starlette.testclient import TestClient
 
 from adapters.inbound.choices_ui import create_choices_ui_routes
@@ -31,6 +38,7 @@ from adapters.inbound.events_ui import create_events_ui_routes
 from adapters.inbound.goals_ui import create_goals_ui_routes
 from adapters.inbound.habits_ui import create_habits_ui_routes
 from adapters.inbound.principles_ui import create_principles_ui_routes
+from adapters.inbound.route_factories.route_helpers import REFUSAL_HEADER, REFUSAL_RENDERED
 from adapters.inbound.tasks_ui import create_tasks_ui_routes
 from core.models.choice.choice import Choice
 from core.models.event.event import Event
@@ -39,6 +47,7 @@ from core.models.habit.habit import Habit
 from core.models.principle.principle import Principle
 from core.models.task.task import Task
 from core.utils.result_simplified import Errors, Result
+from ui.patterns.activity_form_helper import ACTIVITY_FORM_BLOCK_ID
 
 _USER = "user_owner"
 _NOW = datetime(2026, 5, 14, 12, 0, 0)
@@ -144,13 +153,19 @@ class _Rig:
         _REGISTRARS[domain](rt, self.service, backend, *extras)
         self.client = TestClient(app)
 
-    def post(self, path: str, data: dict[str, str]) -> str:
+    def send(self, path: str, data: dict[str, str], *, htmx: bool) -> Response:
         token = mint_token()
         self.client.cookies.set(CSRF_COOKIE_NAME, token)
-        response = self.client.post(
-            path, data=data, headers={CSRF_HEADER_NAME: token}, follow_redirects=False
-        )
-        assert response.status_code == 200, response.status_code
+        headers = {CSRF_HEADER_NAME: token, **({"HX-Request": "true"} if htmx else {})}
+        return self.client.post(path, data=data, headers=headers, follow_redirects=False)
+
+    def post(self, path: str, data: dict[str, str]) -> str:
+        """The form block a refusal answers htmx with, at the refusal's status."""
+        response = self.send(path, data, htmx=True)
+        assert response.status_code in {400, 422}, response.status_code
+        assert response.headers[REFUSAL_HEADER] == REFUSAL_RENDERED
+        assert "<html" not in response.text.lower()
+        assert f'id="{ACTIVITY_FORM_BLOCK_ID}"' in response.text
         return response.text
 
 
@@ -271,8 +286,8 @@ def test_an_edit_the_service_refuses_keeps_the_typed_title_over_the_stored_one(
     title = _input(html, "title")
     assert f'value="{_TYPED}"' in title
     assert rig.entity.title not in title
-    # The heading still names the stored entity: nothing was written.
-    assert f"Edit: {rig.entity.title}" in html
+    # The page's heading sits outside the block, so the swap leaves it as it was.
+    assert f"Edit: {rig.entity.title}" not in html
 
 
 @pytest.mark.parametrize("domain", sorted(_REGISTRARS))
@@ -383,15 +398,13 @@ def test_a_refused_partial_edit_that_cannot_read_its_stored_picks_refuses(
     rig.service.get_reinforced_habit.return_value = Result.fail(
         Errors.database("get_reinforced_habit", "connection reset")
     )
-    token = mint_token()
-    rig.client.cookies.set(CSRF_COOKIE_NAME, token)
 
-    response = rig.client.post(
-        "/events/edit?uid=event_x", data={"title": _TYPED}, headers={CSRF_HEADER_NAME: token}
-    )
+    response = rig.send("/events/edit?uid=event_x", {"title": _TYPED}, htmx=True)
 
     assert response.status_code == 503
-    assert "<form" not in response.text
+    assert response.headers[REFUSAL_HEADER] == REFUSAL_RENDERED
+    assert "Could not load event" in response.text
+    assert "<form" not in response.text and "<html" not in response.text.lower()
 
 
 def test_a_refused_edit_keeps_an_unchecked_box_unchecked(
@@ -416,3 +429,88 @@ def test_a_refused_edit_keeps_a_blanked_field_blank(monkeypatch: pytest.MonkeyPa
     html = rig.post("/goals/edit?uid=goal_x", {"title": ""})
 
     assert rig.entity.title not in _input(html, "title")
+
+
+# ============================================================================
+# No answer is a page
+# ============================================================================
+
+
+def _written(rig: _Rig) -> None:
+    rig.create.return_value = Result.ok(rig.entity)
+    rig.update.return_value = Result.ok(rig.entity)
+
+
+@pytest.mark.parametrize("domain", sorted(_REGISTRARS))
+def test_a_create_that_wrote_is_redirected_to_the_detail_page(
+    domain: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = _Rig(domain, monkeypatch)
+    _written(rig)
+    landing = f"/{domain}/detail?uid={rig.entity.uid}"
+
+    by_htmx = rig.send(f"/{domain}/create", _VALID_CREATE[domain], htmx=True)
+    plain = rig.send(f"/{domain}/create", _VALID_CREATE[domain], htmx=False)
+
+    assert (by_htmx.status_code, by_htmx.headers["HX-Redirect"], by_htmx.text) == (200, landing, "")
+    assert (plain.status_code, plain.headers["location"], plain.text) == (303, landing, "")
+
+
+@pytest.mark.parametrize("domain", sorted(_REGISTRARS))
+def test_an_edit_that_wrote_is_redirected_to_the_detail_page(
+    domain: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = _Rig(domain, monkeypatch)
+    _written(rig)
+    uid = rig.entity.uid
+    landing = f"/{domain}/detail?uid={uid}"
+
+    by_htmx = rig.send(f"/{domain}/edit?uid={uid}", {"title": _TYPED}, htmx=True)
+    plain = rig.send(f"/{domain}/edit?uid={uid}", {"title": _TYPED}, htmx=False)
+
+    assert (by_htmx.status_code, by_htmx.headers["HX-Redirect"], by_htmx.text) == (200, landing, "")
+    assert (plain.status_code, plain.headers["location"], plain.text) == (303, landing, "")
+
+
+@pytest.mark.parametrize("domain", sorted(_REGISTRARS))
+@pytest.mark.parametrize("body", ["service-refuses", "model-rejects"])
+def test_a_refused_post_htmx_did_not_send_goes_back_to_the_form_with_no_body(
+    domain: str, body: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing typed is in the answer: the browser has no page of it to keep."""
+    rig = _Rig(domain, monkeypatch)
+    uid = rig.entity.uid
+    create_body = _VALID_CREATE[domain] if body == "service-refuses" else {"title": ""}
+    edit_body = {"title": _TYPED} if body == "service-refuses" else {"title": "", "priority": "x"}
+
+    created = rig.send(f"/{domain}/create", create_body, htmx=False)
+    edited = rig.send(f"/{domain}/edit?uid={uid}", edit_body, htmx=False)
+
+    assert (created.status_code, created.headers["location"], created.text) == (
+        303,
+        f"/{domain}/create",
+        "",
+    )
+    assert (edited.status_code, edited.headers["location"], edited.text) == (
+        303,
+        f"/{domain}/edit?uid={uid}",
+        "",
+    )
+
+
+@pytest.mark.parametrize("domain", sorted(_REGISTRARS))
+def test_an_edit_post_with_no_uid_is_no_page(domain: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    rig = _Rig(domain, monkeypatch)
+
+    by_htmx = rig.send(f"/{domain}/edit", {"title": _TYPED}, htmx=True)
+    plain = rig.send(f"/{domain}/edit", {"title": _TYPED}, htmx=False)
+
+    assert by_htmx.status_code == 404
+    assert by_htmx.headers[REFUSAL_HEADER] == REFUSAL_RENDERED
+    assert "<html" not in by_htmx.text.lower() and _TYPED not in by_htmx.text
+    assert (plain.status_code, plain.headers["location"], plain.text) == (
+        303,
+        f"/{domain}/edit",
+        "",
+    )
+    rig.update.assert_not_awaited()

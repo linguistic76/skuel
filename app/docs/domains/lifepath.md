@@ -1,7 +1,7 @@
 ---
 title: LifePath Domain
 created: 2025-12-04
-updated: 2026-12-24
+updated: 2026-12-26
 status: current
 category: domains
 tags: [lifepath, destination-domain, domain]
@@ -200,9 +200,9 @@ See: [DomainRouteConfig Pattern](../patterns/DOMAIN_ROUTE_CONFIG_PATTERN.md)
 |-------|--------|---------|
 | `/lifepath` | GET | Main life path dashboard — with a saved vision, a "Recommended Paths" button beside "View Alignment Details" and "Update Vision"; while no path is chosen, the alignment card links "See your recommended Learning Paths" too |
 | `/lifepath/vision` | GET | Vision capture page — the form holds the saved vision (`get_vision`); a failed read is its banner and no form |
-| `/lifepath/vision` | POST | Capture the vision (`capture_vision`: extract the themes, save both) — 303 to `/lifepath/vision/recommendations`; a refused or unsaved vision re-renders the form with its banner and the learner's text |
-| `/lifepath/vision/recommendations` | GET | Learning Paths recommended from the **saved** vision's themes (`get_vision`, then `match_learning_paths` — no theme extraction, so a reload costs a search); no saved vision → 303 to `/lifepath/vision`; a designated path is a "Your current path" card above the recommendations — linked to `/lp/{uid}`, its match % against the current themes (none without themes), shown whether the search found it or not, a draft included — and is left out of the list; the header reads "Your Life Path" once a path is chosen, "Choose Your Life Path" while none is; no themes → the way back to revise it; a failed read (the search or the designated path) is a banner; each recommendation is a native "Choose This Path" form |
-| `/lifepath/designate` | POST | Designate an LP as life path — a native form post: 303 to `/lifepath/alignment`, or the refusal in the Life Path shell with the way back to the recommendations |
+| `/lifepath/vision` | POST | Capture the vision (`capture_vision`: extract the themes, save both) — sent by htmx: redirected to `/lifepath/vision/recommendations`; a refused or unsaved vision is the form again with its banner and the learner's text, swapped in where the form was, at the refusal's status. A POST htmx did not send is answered with a 303 and no page (to the recommendations, or back to the empty form) |
+| `/lifepath/vision/recommendations` | GET | Learning Paths recommended from the **saved** vision's themes (`get_vision`, then `match_learning_paths` — no theme extraction, so a reload costs a search); no saved vision → 303 to `/lifepath/vision`; a designated path is a "Your current path" card above the recommendations — linked to `/lp/{uid}`, its match % against the current themes (none without themes), shown whether the search found it or not, a draft included — and is left out of the list; the header reads "Your Life Path" once a path is chosen, "Choose Your Life Path" while none is; no themes → the way back to revise it; a failed read (the search or the designated path) is a banner; each recommendation is a "Choose This Path" form, sent by htmx |
+| `/lifepath/designate` | POST | Designate an LP as life path — sent by htmx: redirected to `/lifepath/alignment`, or the refusal's banner swapped into the card. A POST htmx did not send is answered with a 303 and no page (to the alignment, or back to the recommendations) |
 | `/lifepath/alignment` | GET | Alignment page: the 5-dimension breakdown (the page's one alignment figure), then the path's steps by `SubstanceBand` and where the practice comes from — `AnalyticsService.calculate_life_path_alignment`, read beside `get_full_status`; a failed substance read banners only its two cards; with no designated path the content answers `HX-Redirect` to `/lifepath/vision/recommendations`, where a path is chosen |
 
 ### API Routes

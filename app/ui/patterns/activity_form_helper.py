@@ -8,6 +8,9 @@ activity domain form shares:
 - action URL pattern: ``/{slug}/create`` and ``/{slug}/edit?uid={uid}`` (plural slug)
 - submit label pattern: ``"Create {Entity}"`` / ``"Save Changes"``
 - form id pattern: ``{entity}-{create|edit}-form`` (singular entity, lowercased)
+- how it is sent: by htmx, to its ``action``; the answer to a refusal replaces the
+  form's block (``render_activity_form_block``), and the form's own htmx attributes
+  stop at the form (``hx-disinherit``), so a picker inside it inherits none of them
 
 Everything genuinely per-domain (sections, labels, help text, EntityPicker
 widgets, prefill overrides) stays as plain dicts passed through.
@@ -21,11 +24,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
-from fasthtml.common import Option
+from fasthtml.common import Div, Option
 
 from core.models.enums.entity_enums import Domain
 from ui.forms import Select
 from ui.patterns.entity_picker import EntityPicker
+from ui.patterns.error_banner import render_error_banner
 from ui.patterns.form_generator import FormGenerator
 
 if TYPE_CHECKING:
@@ -74,6 +78,24 @@ class FormFill:
 
 
 NO_FILL = FormFill()
+
+#: The block an Activity form page holds its form in. The form's htmx request names
+#: it as its target, and a refusal answers the block again.
+ACTIVITY_FORM_BLOCK_ID = "activity-form"
+
+
+def render_activity_form_block(form: FT | None, error: str | None = None) -> FT:
+    """An Activity form in its block, under the banner of the refusal it answers.
+
+    ``form`` is ``None`` where the refusal leaves no form to show (an entity that
+    is not the learner's).
+    """
+    return Div(
+        render_error_banner(error) if error is not None else None,
+        form,
+        id=ACTIVITY_FORM_BLOCK_ID,
+        cls="space-y-6",
+    )
 
 
 def category_select(stored: Domain | None, fill: FormFill = NO_FILL) -> FT:
@@ -153,7 +175,14 @@ def render_activity_form(
         "help_texts": help_texts or {},
         "custom_widgets": custom_widgets or {},
         "submit_label": submit_label,
-        "form_attrs": {"id": form_id},
+        "form_attrs": {
+            "id": form_id,
+            "hx_post": action,
+            "hx_target": f"#{ACTIVITY_FORM_BLOCK_ID}",
+            "hx_swap": "outerHTML show:window:top",
+            "hx_disabled_elt": "find button[type=submit]",
+            "hx_disinherit": "*",
+        },
     }
 
     if operation == "edit":
@@ -172,4 +201,11 @@ def render_activity_form(
     return FormGenerator.from_model(request_model, **common)
 
 
-__all__ = ["NO_FILL", "FormFill", "PickedEntity", "render_activity_form"]
+__all__ = [
+    "ACTIVITY_FORM_BLOCK_ID",
+    "NO_FILL",
+    "FormFill",
+    "PickedEntity",
+    "render_activity_form",
+    "render_activity_form_block",
+]

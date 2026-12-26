@@ -216,6 +216,8 @@ Network tab before/after on `/teaching/students/{uid}`:
 ```python
 # Redirect after action
 response.headers["HX-Redirect"] = "/dashboard"
+# ...or FastHTML's own, which answers that header to htmx and a 303 to any other sender:
+return Redirect("/dashboard")  # from fasthtml.common
 
 # Trigger client event (Alpine can listen)
 response.headers["HX-Trigger"] = "taskCreated"

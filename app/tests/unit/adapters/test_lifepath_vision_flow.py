@@ -1,20 +1,23 @@
 """Life Path's vision flow, form to chosen path, answers in the Life Path shell
 (adapters/inbound/lifepath_ui.py, ui/lifepath/vision.py).
 
-The vision form posts natively. A captured vision answers a 303 to the
-recommendations page, which rebuilds them from the SAVED vision's themes, so a
-reload is a GET that extracts nothing. A refused or unsaved vision comes back as
-the form, in the shell, with its banner and the learner's text; a validation
-refusal's banner reads its reason. The recommendations page sends a learner with
-no saved vision back to the form, and a failed read is a banner, never an empty
-result. A learner with a designated path sees it once, as "Your current path"
-above the recommendations — linked to its page, with its match against the
-themes — whether the search found it or not, and the header says the path is
-theirs; one without is asked to choose. The vision page itself fills the form
-from the saved vision, and a failed read there is the banner alone. Each
-recommendation's "Choose This Path" is a native POST; a designation answers a
-303 to the alignment page, or its refusal in the shell with the way back to the
-recommendations. CSRF is enforced for real: cookie plus the form field.
+htmx sends the vision form. A captured vision is redirected to the recommendations
+page, which rebuilds them from the SAVED vision's themes, so a reload is a GET that
+extracts nothing. A refused or unsaved vision is the form again, a fragment at the
+refusal's status with its banner and the learner's text; a validation refusal's
+banner reads its reason. The recommendations page sends a learner with no saved
+vision back to the form, and a failed read is a banner, never an empty result. A
+learner with a designated path sees it once, as "Your current path" above the
+recommendations — linked to its page, with its match against the themes — whether
+the search found it or not, and the header says the path is theirs; one without is
+asked to choose. The vision page itself fills the form from the saved vision, and a
+failed read there is the banner alone. Each recommendation's "Choose This Path" is
+sent by htmx too; a designation is redirected to the alignment page, a refused one
+is its banner for the card's slot.
+
+Neither door answers a POST with a page. One that htmx did not send (a browser with
+scripting off) gets a 303: to where a write lands, or back to the form's page, empty,
+when it is refused. CSRF is enforced for real: cookie plus the form field.
 """
 
 from __future__ import annotations
@@ -24,17 +27,20 @@ from unittest.mock import MagicMock
 
 import pytest
 from fasthtml.common import fast_app, to_xml
+from httpx import Response
 from starlette.testclient import TestClient
 
 import adapters.inbound.lifepath_ui as lifepath_ui
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, mint_token
+from adapters.inbound.route_factories.route_helpers import REFUSAL_HEADER, REFUSAL_RENDERED
 from core.models.type_hints import UserUID
 from core.ports.query_types import LpMatches, LpMatchResult, SavedVision, VisionData
 from core.ports.service_protocols import LifePathOperations
 from core.utils.csrf_token_context import CSRF_FORM_FIELD
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.settings_stub import settings_stub
-from ui.lifepath import render_path_matches
+from ui.lifepath import render_path_matches, vision_form
+from ui.lifepath.vision import DESIGNATION_REFUSAL_SLOT
 
 VISION = SavedVision(
     statement="I want to become a patient teacher and a mindful leader",
@@ -88,11 +94,32 @@ def _client(monkeypatch: pytest.MonkeyPatch, service: MagicMock) -> TestClient:
     return TestClient(app)
 
 
-def _post_form(client: TestClient, path: str, data: dict[str, str], *, follow: bool = False):
-    """A native form POST: the token rides in the form field, as the page renders it."""
+def _post_form(
+    client: TestClient,
+    path: str,
+    data: dict[str, str],
+    *,
+    follow: bool = False,
+    htmx: bool = True,
+):
+    """The form as htmx sends it (``htmx=False``: as a browser with scripting off does):
+    the token rides in the form field, as the page renders it."""
     token = mint_token()
     client.cookies.set(CSRF_COOKIE_NAME, token)
-    return client.post(path, data={CSRF_FORM_FIELD: token, **data}, follow_redirects=follow)
+    return client.post(
+        path,
+        data={CSRF_FORM_FIELD: token, **data},
+        headers={"HX-Request": "true"} if htmx else {},
+        follow_redirects=follow,
+    )
+
+
+def _assert_a_rendered_refusal(response: Response, status: int) -> None:
+    """A fragment for the swap, at the refusal's status: no page around it."""
+    assert response.status_code == status
+    assert response.headers[REFUSAL_HEADER] == REFUSAL_RENDERED
+    assert "<html" not in response.text.lower()
+    assert 'id="main-content"' not in response.text
 
 
 def _assert_in_the_shell_on_vision(page: str) -> None:
@@ -113,7 +140,7 @@ def _banner_text(page: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def test_a_captured_vision_answers_a_303_to_its_recommendations(
+def test_a_captured_vision_is_redirected_to_its_recommendations(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     service = _service()
@@ -122,11 +149,29 @@ def test_a_captured_vision_answers_a_303_to_its_recommendations(
         _client(monkeypatch, service), "/lifepath/vision", {"vision_statement": VISION["statement"]}
     )
 
-    assert response.status_code == 303
-    assert response.headers["location"] == RECOMMENDATIONS
+    assert response.status_code == 200
+    assert response.headers["HX-Redirect"] == RECOMMENDATIONS
+    assert response.text == ""
     service.capture_vision.assert_awaited_once_with("user_learner", VISION["statement"])
     service.match_learning_paths.assert_not_awaited()
     service.capture_and_recommend.assert_not_awaited()
+
+
+def test_a_captured_vision_sent_without_htmx_answers_a_303_to_its_recommendations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _service()
+    service.capture_vision.return_value = Result.ok(CAPTURED)
+    response = _post_form(
+        _client(monkeypatch, service),
+        "/lifepath/vision",
+        {"vision_statement": VISION["statement"]},
+        htmx=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == RECOMMENDATIONS
+    service.capture_vision.assert_awaited_once_with("user_learner", VISION["statement"])
 
 
 def test_reloading_the_recommendations_captures_nothing_again(
@@ -141,7 +186,11 @@ def test_reloading_the_recommendations_captures_nothing_again(
     client = _client(monkeypatch, service)
 
     landed = _post_form(
-        client, "/lifepath/vision", {"vision_statement": VISION["statement"]}, follow=True
+        client,
+        "/lifepath/vision",
+        {"vision_statement": VISION["statement"]},
+        follow=True,
+        htmx=False,
     )
     reloaded = client.get(RECOMMENDATIONS)
 
@@ -167,23 +216,43 @@ def test_a_refused_vision_is_the_form_again_with_its_reason_and_the_text(
         _client(monkeypatch, service), "/lifepath/vision", {"vision_statement": "short"}
     )
 
-    assert response.status_code == 200
-    _assert_in_the_shell_on_vision(response.text)
+    _assert_a_rendered_refusal(response, 400)
+    assert response.text.lstrip().startswith("<form")
     assert "Vision statement must be at least 10 characters" in _banner_text(response.text)
     assert re.search(r'<textarea[^>]*name="vision_statement"[^>]*>short</textarea>', response.text)
     service.capture_vision.assert_awaited_once_with("user_learner", "short")
 
 
+def test_a_refused_vision_sent_without_htmx_goes_back_to_the_form_and_is_no_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The answer to a POST the browser sent itself holds nothing: no form, no text."""
+    service = _service()
+    service.capture_vision.return_value = Result.fail(
+        Errors.validation(
+            "Vision statement must be at least 10 characters", field="vision_statement"
+        )
+    )
+    response = _post_form(
+        _client(monkeypatch, service), "/lifepath/vision", {"vision_statement": "short"}, htmx=False
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/lifepath/vision"
+    assert response.text == ""
+    service.capture_vision.assert_awaited_once_with("user_learner", "short")
+
+
 @pytest.mark.parametrize(
-    "error",
+    ("error", "status"),
     [
-        Errors.integration("llm", "theme extraction timed out"),
-        Errors.database("save_vision", "write failed"),
+        (Errors.integration("llm", "theme extraction timed out"), 502),
+        (Errors.database("save_vision", "write failed"), 503),
     ],
     ids=["extraction-failed", "save-failed"],
 )
 def test_a_vision_that_was_not_saved_is_the_form_again_with_a_retry(
-    monkeypatch: pytest.MonkeyPatch, error: object
+    monkeypatch: pytest.MonkeyPatch, error: object, status: int
 ) -> None:
     """A vision whose themes could not be read, or that could not be saved, is not
     captured: no redirect to recommendations a failed save never stored."""
@@ -193,8 +262,7 @@ def test_a_vision_that_was_not_saved_is_the_form_again_with_a_retry(
         _client(monkeypatch, service), "/lifepath/vision", {"vision_statement": "A patient teacher"}
     )
 
-    assert response.status_code == 200
-    _assert_in_the_shell_on_vision(response.text)
+    _assert_a_rendered_refusal(response, status)
     assert _banner_text(response.text) == "❌ Could not save your vision"
     assert re.search(
         r'<textarea[^>]*name="vision_statement"[^>]*>A patient teacher</textarea>', response.text
@@ -380,13 +448,15 @@ def test_the_current_path_shows_the_themes_it_matches() -> None:
     assert ">teaching<" in card
 
 
-def test_each_recommendation_posts_natively_with_its_path_and_token() -> None:
+def test_each_recommendation_is_sent_by_htmx_with_its_path_and_token() -> None:
     page = to_xml(render_path_matches(_matches(MATCHES), has_themes=True))
     form = re.search(r'<form[^>]*action="/lifepath/designate".*?</form>', page, re.DOTALL)
 
     assert form is not None
     assert 'method="post"' in form.group(0)
-    assert "hx-post" not in form.group(0)
+    assert 'hx-post="/lifepath/designate"' in form.group(0)
+    assert f'hx-target="find .{DESIGNATION_REFUSAL_SLOT}"' in form.group(0)
+    assert f'class="{DESIGNATION_REFUSAL_SLOT} ' in form.group(0)
     assert re.search(
         r'<input type="hidden" name="life_path_uid" value="lp.x.teacher"', form.group(0)
     )
@@ -417,6 +487,21 @@ def test_the_vision_page_fills_the_form_from_the_saved_vision(
     )
 
 
+def test_the_vision_form_is_sent_by_htmx_to_its_own_action() -> None:
+    """htmx sends the form and swaps the answer in where it is; ``method`` and
+    ``action`` stay for a browser with scripting off."""
+    form = to_xml(vision_form("A patient teacher"))
+
+    opening = form[: form.index(">") + 1]
+    assert 'method="post"' in opening
+    assert 'action="/lifepath/vision"' in opening
+    assert 'hx-post="/lifepath/vision"' in opening
+    assert 'hx-target="this"' in opening
+    assert 'hx-swap="outerHTML show:window:top"' in opening
+    assert f'name="{CSRF_FORM_FIELD}"' in form
+    assert '<label for="vision"' in form
+
+
 def test_a_failed_read_on_the_vision_page_is_the_banner_and_no_form(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -437,29 +522,48 @@ def test_a_failed_read_on_the_vision_page_is_the_banner_and_no_form(
 # ---------------------------------------------------------------------------
 
 
-def test_a_designation_navigates_to_the_alignment_page(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_designation_is_redirected_to_the_alignment_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     service = _service()
     service.designate_and_calculate.return_value = Result.ok({})
     response = _post_form(
         _client(monkeypatch, service), "/lifepath/designate", {"life_path_uid": "lp.x.teacher"}
     )
 
-    assert response.status_code == 303
-    assert response.headers["location"] == "/lifepath/alignment"
+    assert response.status_code == 200
+    assert response.headers["HX-Redirect"] == "/lifepath/alignment"
+    assert response.text == ""
     service.designate_and_calculate.assert_awaited_once_with("user_learner", "lp.x.teacher")
 
 
-@pytest.mark.parametrize(
-    ("life_path_uid", "result", "reason"),
-    [
-        ("lp.x.teacher", Result.fail(Errors.database("designate", "write failed")), "Could not set your Life Path"),
-        ("lp.x.teacher", Result.fail(Errors.validation("That path is not a Learning Path", field="life_path_uid")),
-         "That path is not a Learning Path"),
-        ("", None, "Please choose a Learning Path."),
-    ],
-)  # fmt: skip
-def test_a_refused_designation_answers_in_the_shell_with_the_way_back(
-    monkeypatch: pytest.MonkeyPatch, life_path_uid: str, result: object, reason: str
+def test_a_designation_sent_without_htmx_answers_a_303_to_the_alignment_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _service()
+    service.designate_and_calculate.return_value = Result.ok({})
+    response = _post_form(
+        _client(monkeypatch, service),
+        "/lifepath/designate",
+        {"life_path_uid": "lp.x.teacher"},
+        htmx=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/lifepath/alignment"
+
+
+_REFUSED_DESIGNATIONS: list[tuple[str, Result[bool] | None, str, int]] = [
+    ("lp.x.teacher", Result.fail(Errors.database("designate", "write failed")), "Could not set your Life Path", 503),
+    ("lp.x.teacher", Result.fail(Errors.validation("That path is not a Learning Path", field="life_path_uid")),
+     "That path is not a Learning Path", 400),
+    ("", None, "Please choose a Learning Path.", 400),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("life_path_uid", "result", "reason", "status"), _REFUSED_DESIGNATIONS)
+def test_a_refused_designation_answers_its_banner_for_the_card(
+    monkeypatch: pytest.MonkeyPatch, life_path_uid: str, result: object, reason: str, status: int
 ) -> None:
     service = _service()
     service.designate_and_calculate.return_value = result
@@ -467,12 +571,27 @@ def test_a_refused_designation_answers_in_the_shell_with_the_way_back(
         _client(monkeypatch, service), "/lifepath/designate", {"life_path_uid": life_path_uid}
     )
 
-    assert response.status_code == 200
-    _assert_in_the_shell_on_vision(response.text)
+    _assert_a_rendered_refusal(response, status)
     assert _banner_text(response.text) == f"❌ {reason}"
-    assert re.search(
-        rf'<a href="{RECOMMENDATIONS}"[^>]*>\s*Back to your recommendations', response.text
+    assert "write failed" not in response.text
+
+
+@pytest.mark.parametrize(("life_path_uid", "result", "reason", "status"), _REFUSED_DESIGNATIONS)
+def test_a_refused_designation_sent_without_htmx_goes_back_to_the_recommendations(
+    monkeypatch: pytest.MonkeyPatch, life_path_uid: str, result: object, reason: str, status: int
+) -> None:
+    service = _service()
+    service.designate_and_calculate.return_value = result
+    response = _post_form(
+        _client(monkeypatch, service),
+        "/lifepath/designate",
+        {"life_path_uid": life_path_uid},
+        htmx=False,
     )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == RECOMMENDATIONS
+    assert response.text == ""
 
 
 def test_a_post_without_the_token_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,7 +1,7 @@
 ---
 title: Tasks Domain
 created: 2025-12-04
-updated: 2026-12-25
+updated: 2026-12-26
 status: current
 category: domains
 tags:
@@ -355,7 +355,7 @@ Tasks carries **two** update business rules (`TasksCoreService._validate_update`
    `due_date` nor `scheduled_date` — the day lens and calendar place a task by exactly those
    two fields. Clearing one while the other stands, or clearing one while setting the other
    in the same update, is allowed; clearing the last one is refused with a 400 (the edit form
-   re-renders with the banner).
+   comes back under the banner, swapped in where it was).
 
 `update_task` invokes the hook **explicitly**, the way `HabitsCoreService.update_habit` does,
 behind an advisory pre-read gated on the only shapes that can fail it — a priority change, or

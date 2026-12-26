@@ -30,15 +30,14 @@ from functools import partial
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlencode
 
-from fasthtml.common import FT, Div, FtResponse, HttpHeader
+from fasthtml.common import FT, Div, FtResponse, HttpHeader, Redirect
 from pydantic import BaseModel
-from starlette.responses import RedirectResponse
 
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.form_helpers import parse_form_body, posted_form_values
-from adapters.inbound.route_factories import refuse, refuse_not_found
+from adapters.inbound.route_factories import refuse, refuse_not_found, refuse_unavailable
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.utils.result_simplified import Result
@@ -49,7 +48,12 @@ from ui.components import ButtonT
 from ui.dual_track_card import render_dual_track_result
 from ui.layouts.base_page import HtmlDocument
 from ui.patterns import PageHeader
-from ui.patterns.activity_form_helper import NO_FILL, FormFill, PickedEntity
+from ui.patterns.activity_form_helper import (
+    NO_FILL,
+    FormFill,
+    PickedEntity,
+    render_activity_form_block,
+)
 from ui.patterns.error_banner import render_error_banner, render_slot_error
 from ui.patterns.loading import content_loading_placeholder
 from ui.patterns.personal_header import personal_header_placeholder
@@ -535,22 +539,28 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
 ) -> None:
     """Generate an Activity Domain's create / edit form pages (four routes).
 
-    A submit that validates and writes redirects to the detail page. A refused one —
-    a body the request model rejects, or a write the service refuses — re-renders the
-    form under the refusal's banner, holding what was posted: the typed values, and
-    each picker's selection with its title read as the requesting user.
+    htmx sends each form. A submit that validates and writes goes to the detail page.
+    A refused one — a body the request model rejects, or a write the service refuses —
+    answers the form block again, at the refusal's status: the banner over the form,
+    holding what was posted (the typed values, and each picker's selection with its
+    title read as the requesting user). htmx swaps it in where the block was.
+
+    A POST that htmx did not send (a browser with scripting off) is answered with a
+    redirect and never a page: the detail page when it wrote, the form's own address
+    when it was refused, where the form starts again without what was typed. The
+    browser then keeps no answer to a POST that it could show, or send again, under
+    a later session.
     """
     domain = config.entity_type.plural_slug()
     singular = config.entity_type.value
     entity_name = config.entity_type.get_display_name()
     new_heading = f"New {entity_name}"
 
-    def _form_page(request: Request, heading: str, form: FT, error: str | None) -> HtmlDocument:
-        parts = [PageHeader(heading), form]
-        if error is not None:
-            parts.insert(1, render_error_banner(error))
+    def _form_page(request: Request, heading: str, form: FT) -> HtmlDocument:
         return render_activity_sidebar_page(
-            Div(*parts, cls="space-y-6"), active=domain, request=request
+            Div(PageHeader(heading), render_activity_form_block(form), cls="space-y-6"),
+            active=domain,
+            request=request,
         )
 
     async def _picked(uids: Mapping[str, str | None], user_uid: UserUID) -> dict[str, PickedEntity]:
@@ -592,18 +602,22 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
     def create_page(request: Request) -> HtmlDocument:
         """Render the new-entity form."""
         require_authenticated_user(request)
-        return _form_page(request, new_heading, forms.create_form(NO_FILL), None)
+        return _form_page(request, new_heading, forms.create_form(NO_FILL))
 
     @rt(f"/{domain}/create", methods=["POST"])
     @csrf_protected
-    async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
-        """Validate the form, create the entity, redirect to its detail page."""
+    async def create_submit(request: Request) -> FtResponse | Redirect:
+        """Validate the form, create the entity, go to its detail page."""
         user_uid = require_authenticated_user(request)
 
-        async def refused(error: ErrorContext) -> HtmlDocument:
+        async def refused(error: ErrorContext) -> FtResponse | Redirect:
+            if not request.headers.get("HX-Request"):
+                return Redirect(f"/{domain}/create")
             values = await posted_form_values(request, forms.create_request)
             fill = FormFill(values=values, picked=await _picked(values, user_uid))
-            return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
+            return refuse_unavailable(
+                render_activity_form_block(forms.create_form(fill), error.display_message), error
+            )
 
         parsed = await parse_form_body(request, forms.create_request)
         if parsed.is_error:
@@ -613,7 +627,7 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
         if created.is_error:
             return await refused(created.expect_error())
 
-        return RedirectResponse(f"/{domain}/detail?uid={created.value.uid}", status_code=303)
+        return Redirect(f"/{domain}/detail?uid={created.value.uid}")
 
     # ------------------------------------------------------------------
     # Edit form: GET /{domain}/edit?uid=...  +  POST /{domain}/edit?uid=...
@@ -636,25 +650,38 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
         if stored.is_error:
             return _refuse_owned(request, stored.expect_error())
         fill = FormFill(picked=await _picked(stored.value, user_uid))
-        return _form_page(request, f"Edit: {entity.title}", forms.edit_form(entity, fill), None)
+        return _form_page(request, f"Edit: {entity.title}", forms.edit_form(entity, fill))
 
     @rt(f"/{domain}/edit", methods=["POST"])
     @csrf_protected
-    async def edit_submit(request: Request) -> HtmlDocument | FtResponse | RedirectResponse:
-        """Validate the form, apply updates, redirect to the detail page."""
+    async def edit_submit(request: Request) -> FtResponse | Redirect:
+        """Validate the form, apply updates, go to the detail page."""
         user_uid = require_authenticated_user(request)
+        htmx = bool(request.headers.get("HX-Request"))
         uid = request.query_params.get("uid", "")
         if not uid:
-            return _missing_uid(request)
+            if not htmx:
+                return Redirect(f"/{domain}/edit")
+            return refuse_not_found(render_activity_form_block(None, f"Missing {singular} UID"))
+        # Where the form is: a refused POST that htmx did not send goes back to it,
+        # and that GET answers a foreign or missing uid as it always does.
+        edit_page_address = f"/{domain}/edit?{urlencode({'uid': uid})}"
+
+        def refuse_owned(error: ErrorContext) -> FtResponse | Redirect:
+            if not htmx:
+                return Redirect(edit_page_address)
+            return refuse(error, partial(render_activity_form_block, None), entity_name)
 
         # Ownership before the body is read: a foreign uid answers the same 404
         # whatever was posted.
         owned = await forms.get_owned(uid, user_uid)
         if owned.is_error:
-            return _refuse_owned(request, owned.expect_error())
+            return refuse_owned(owned.expect_error())
         entity = owned.value
 
-        async def refused(error: ErrorContext) -> HtmlDocument | FtResponse:
+        async def refused(error: ErrorContext) -> FtResponse | Redirect:
+            if not htmx:
+                return Redirect(edit_page_address)
             values = await posted_form_values(request, forms.update_request)
             # An edit-form picker the body did not name keeps the selection the
             # entity's edge holds — only a picker posted blank renders empty, since an
@@ -665,14 +692,12 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
             if unposted:
                 stored = await _stored_picks(uid, unposted)
                 if stored.is_error:
-                    return _refuse_owned(request, stored.expect_error())
+                    return refuse_owned(stored.expect_error())
                 uids = {**stored.value, **values}
             fill = FormFill(values=values, picked=await _picked(uids, user_uid))
-            return _form_page(
-                request,
-                f"Edit: {entity.title}",
-                forms.edit_form(entity, fill),
-                error.display_message,
+            return refuse_unavailable(
+                render_activity_form_block(forms.edit_form(entity, fill), error.display_message),
+                error,
             )
 
         parsed = await parse_form_body(request, forms.update_request)
@@ -690,4 +715,4 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
         if updated.is_error:
             return await refused(updated.expect_error())
 
-        return RedirectResponse(f"/{domain}/detail?uid={uid}", status_code=303)
+        return Redirect(f"/{domain}/detail?{urlencode({'uid': uid})}")
