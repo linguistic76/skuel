@@ -355,7 +355,7 @@ skills:
 
   - name: pwa
     description: Progressive Web App — service worker, manifest, offline support, caching strategies
-    last_reviewed: "2026-12-25"
+    last_reviewed: "2026-12-26"
     foundation: [fasthtml]
     dependencies: []
     library_package: null  # Web standards, not a package
