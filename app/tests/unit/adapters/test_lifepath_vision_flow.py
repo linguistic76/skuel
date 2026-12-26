@@ -13,7 +13,7 @@ the search found it or not, and the header says the path is theirs; one without 
 asked to choose. The vision page itself fills the form from the saved vision, and a
 failed read there is the banner alone. Each recommendation's "Choose This Path" is
 sent by htmx too; a designation is redirected to the alignment page, a refused one
-is its banner for the card's slot.
+is its banner and the way back, which replace the recommendations block.
 
 Neither door answers a POST with a page. One that htmx did not send (a browser with
 scripting off) gets a 303: to where a write lands, or back to the form's page, empty,
@@ -39,8 +39,8 @@ from core.ports.service_protocols import LifePathOperations
 from core.utils.csrf_token_context import CSRF_FORM_FIELD
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.settings_stub import settings_stub
-from ui.lifepath import render_path_matches, vision_form
-from ui.lifepath.vision import DESIGNATION_REFUSAL_SLOT
+from ui.lifepath import render_path_matches, render_recommendations_page, vision_form
+from ui.lifepath.vision import RECOMMENDATIONS_BLOCK_ID
 
 VISION = SavedVision(
     statement="I want to become a patient teacher and a mindful leader",
@@ -455,12 +455,26 @@ def test_each_recommendation_is_sent_by_htmx_with_its_path_and_token() -> None:
     assert form is not None
     assert 'method="post"' in form.group(0)
     assert 'hx-post="/lifepath/designate"' in form.group(0)
-    assert f'hx-target="find .{DESIGNATION_REFUSAL_SLOT}"' in form.group(0)
-    assert f'class="{DESIGNATION_REFUSAL_SLOT} ' in form.group(0)
+    assert f'hx-target="#{RECOMMENDATIONS_BLOCK_ID}"' in form.group(0)
+    assert 'hx-swap="innerHTML show:window:top"' in form.group(0)
     assert re.search(
         r'<input type="hidden" name="life_path_uid" value="lp.x.teacher"', form.group(0)
     )
     assert f'name="{CSRF_FORM_FIELD}"' in form.group(0)
+
+
+def test_what_a_refused_choice_replaces_holds_the_current_path_and_every_card() -> None:
+    """A choice can be stored and then refused: the answer replaces the block that
+    names the current path, so the page never names the path it replaced."""
+    matches = render_path_matches(_matches(MATCHES, CURRENT), has_themes=True)
+    page = to_xml(render_recommendations_page(VISION, matches))
+
+    block = re.match(rf'<div id="{RECOMMENDATIONS_BLOCK_ID}"[^>]*>', page)
+    assert block is not None, page[:200]
+    assert page.rstrip().endswith("</div>")
+    assert page.count(f'id="{RECOMMENDATIONS_BLOCK_ID}"') == 1
+    assert "Your current path" in page
+    assert page.count('action="/lifepath/designate"') == len(MATCHES)
 
 
 # ---------------------------------------------------------------------------
@@ -562,7 +576,7 @@ _REFUSED_DESIGNATIONS: list[tuple[str, Result[bool] | None, str, int]] = [
 
 
 @pytest.mark.parametrize(("life_path_uid", "result", "reason", "status"), _REFUSED_DESIGNATIONS)
-def test_a_refused_designation_answers_its_banner_for_the_card(
+def test_a_refused_designation_answers_its_banner_and_the_way_back(
     monkeypatch: pytest.MonkeyPatch, life_path_uid: str, result: object, reason: str, status: int
 ) -> None:
     service = _service()
@@ -574,6 +588,10 @@ def test_a_refused_designation_answers_its_banner_for_the_card(
     _assert_a_rendered_refusal(response, status)
     assert _banner_text(response.text) == f"❌ {reason}"
     assert "write failed" not in response.text
+    assert re.search(
+        rf'<a href="{RECOMMENDATIONS}"[^>]*>Back to your recommendations</a>', response.text
+    )
+    assert "<form" not in response.text
 
 
 @pytest.mark.parametrize(("life_path_uid", "result", "reason", "status"), _REFUSED_DESIGNATIONS)

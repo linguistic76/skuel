@@ -80,8 +80,8 @@ def search_box(html: str) -> dict[str, str | None]:
 
 
 class TestTheSearchSendsWhatIsInTheBox:
-    """htmx 1.9 evaluates a ``js:`` value as a bare function (``this`` is the window, so
-    ``this.value`` sent ``q=undefined``): the search reads the box, found by the list it
+    """htmx 1.9 evaluates a ``js:`` value as a bare function, where ``this`` is the
+    window and never the element: the search reads the box, found by the list it
     controls."""
 
     def test_the_value_sent_is_read_from_the_search_box(self):

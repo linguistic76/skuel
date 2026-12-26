@@ -11,10 +11,11 @@ from ui.patterns.csrf import csrf_hidden_input
 from ui.patterns.empty_state import EmptyState
 from ui.patterns.page_header import PageHeader
 from ui.patterns.section_header import SectionHeader
+from ui.primitives import ButtonLink
 from ui.tokens import Container
 
-#: Where a recommendation card shows a refused choice.
-DESIGNATION_REFUSAL_SLOT = "designation-refusal"
+#: The recommendations page's block: what a refused choice's answer replaces.
+RECOMMENDATIONS_BLOCK_ID = "lifepath-recommendations"
 
 
 def render_vision_form(existing_vision: str = "", refusal: FT | None = None) -> FT:
@@ -72,7 +73,8 @@ def vision_form(vision: str = "", refusal: FT | None = None) -> FT:
 def render_recommendations_page(vision: SavedVision, matches: FT) -> FT:
     """The recommendations page: the saved vision, its themes, and the paths
     matched to them — or a failed read's banner. A learner who has designated a
-    path is told it is theirs; one who has not is asked to choose."""
+    path is told it is theirs; one who has not is asked to choose. A refused choice
+    replaces the whole block (``render_designation_refused``)."""
     return Div(
         PageHeader("Your Life Path" if vision["life_path_uid"] else "Choose Your Life Path"),
         P(f'Your vision: "{vision["statement"]}"', cls="text-muted-foreground italic mb-2"),
@@ -81,6 +83,7 @@ def render_recommendations_page(vision: SavedVision, matches: FT) -> FT:
             cls="text-sm text-muted-foreground mb-8",
         ),
         matches,
+        id=RECOMMENDATIONS_BLOCK_ID,
         cls=f"container mx-auto {Container.NARROW}",
     )
 
@@ -163,7 +166,9 @@ def _match_summary(rec: LpMatchResult, *, title: str | FT, show_score: bool = Tr
 
 def _recommendation_card(rec: LpMatchResult) -> FT:
     """One recommended path and the form that chooses it. htmx sends the form; a
-    refused choice puts its banner in the card's slot, under the button."""
+    refused choice's answer replaces the page's block, the current path included:
+    a choice can be stored and then refused, and the page read before it would
+    name the path it replaced."""
     return Card(
         Form(
             _match_summary(rec, title=rec["lp_name"]),
@@ -174,7 +179,6 @@ def _recommendation_card(rec: LpMatchResult) -> FT:
                     cls=ButtonT.primary,
                     size="sm",
                 ),
-                Div(cls=f"{DESIGNATION_REFUSAL_SLOT} mt-3"),
                 cls="p-4 pt-0",
             ),
             csrf_hidden_input(),
@@ -182,8 +186,22 @@ def _recommendation_card(rec: LpMatchResult) -> FT:
             method="post",
             action="/lifepath/designate",
             hx_post="/lifepath/designate",
-            hx_target=f"find .{DESIGNATION_REFUSAL_SLOT}",
-            hx_swap="innerHTML",
+            hx_target=f"#{RECOMMENDATIONS_BLOCK_ID}",
+            hx_swap="innerHTML show:window:top",
             hx_disabled_elt="find button[type=submit]",
         ),
+    )
+
+
+def render_designation_refused(refusal: FT) -> FT:
+    """What a refused designation answers: its banner, and the way back to the
+    recommendations it was chosen from, which that page reads again."""
+    return Div(
+        refusal,
+        ButtonLink(
+            "Back to your recommendations",
+            href="/lifepath/vision/recommendations",
+            cls=(ButtonT.primary, "self-start"),
+        ),
+        cls="flex flex-col gap-4",
     )

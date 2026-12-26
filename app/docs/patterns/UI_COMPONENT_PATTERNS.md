@@ -1099,7 +1099,7 @@ implementation for all six. The live code and its excerpt are in
 | Admin | ✅ Complete | Per-section warning banners via `tuple[data, bool]` helpers |
 | Insights | ✅ Complete | Error state with load-more pagination |
 | Analytics | ✅ Complete | the result fragment's refusals → `render_inline_error()`; the alignment and weekly-summary pages' failures → `render_error_banner` in the page shell; PageHeader adopted |
-| LifePath | ✅ Complete | a refused vision is its form again with `render_error_banner` and the learner's text, swapped in where the form was; a refused designation is the banner swapped into its card; neither door answers a POST with a page; PageHeader adopted |
+| LifePath | ✅ Complete | a refused vision is its form again with `render_error_banner` and the learner's text, swapped in where the form was; a refused designation is the banner and the way back, swapped in for the recommendations block; neither door answers a POST with a page; PageHeader adopted |
 | Calendar | ✅ Complete | Custom `Html(Head, Body)` wrapper → `BasePage`, PageHeader adopted |
 
 **Shared error/fetch handling lives in the factory** (`/adapters/inbound/activity_ui_factory.py`): not-found and fetch-error states render `render_error_banner()` inside the generated fragments.

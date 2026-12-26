@@ -38,6 +38,7 @@ from ui.lifepath import (
     lifepath_sidebar_page,
     render_alignment_dashboard,
     render_dashboard_content,
+    render_designation_refused,
     render_lived_cards,
     render_path_matches,
     render_recommendations_page,
@@ -197,9 +198,11 @@ def create_lifepath_ui_routes(
         """Designate an LP as the user's life path, then go to its alignment.
 
         The recommendation card's form is sent by htmx: a refused choice is its
-        banner, swapped into the card. A POST that htmx did not send is answered
-        with a redirect and never a page (a designation to its alignment, a refused
-        one back to the recommendations).
+        banner and the way back to the recommendations, swapped in for the page's
+        block. The block goes because the choice can be stored before a later step
+        is refused, and the page read before it names the path it replaced. A POST
+        that htmx did not send is answered with a redirect and never a page (a
+        designation to its alignment, a refused one back to the recommendations).
         """
         user_uid = require_authenticated_user(request)
 
@@ -216,7 +219,8 @@ def create_lifepath_ui_routes(
             return Redirect("/lifepath/alignment")
         if not request.headers.get("HX-Request"):
             return Redirect("/lifepath/vision/recommendations")
-        return refuse_unavailable(_refusal_banner(error, "Could not set your Life Path"), error)
+        banner = _refusal_banner(error, "Could not set your Life Path")
+        return refuse_unavailable(render_designation_refused(banner), error)
 
     @rt("/lifepath/alignment")
     def alignment_dashboard(request: Request) -> HtmlDocument:

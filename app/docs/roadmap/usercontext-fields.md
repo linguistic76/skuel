@@ -4785,7 +4785,8 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
   - *The form* carries `hx-post` to its own `action`, an `hx-target` that holds the form and
     its banner (the vision form itself; `#activity-form` on the twelve Activity forms, which
     `render_activity_form_block` renders around the banner and the form; the period block,
-    `[data-report-period]`, for the report; a slot inside the card for the designation),
+    `[data-report-period]`, for the report; the recommendations block,
+    `#lifepath-recommendations`, for the designation),
     `hx-disabled-elt="find button[type=submit]"`, and on the vision form and the Activity
     forms `hx-swap="outerHTML show:window:top"`, so the reason is on screen, where the page
     that used to answer loaded (htmx: "You may also use `window:top` and `window:bottom` to scroll
@@ -4850,7 +4851,9 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
     the form then sent; what is typed in the search box is in no form's body. On the report page a
     refused Regenerate puts the period prompt in the period's block, the prompt's own form
     is refused in place, and once the hour has passed it makes the report. A refused
-    designation shows its reason in the card that was pressed and in no other.
+    designation's answer replaces the recommendations block with its reason and the way
+    back, as the page that used to answer held; the link reads the recommendations again,
+    and a choice made there lands (below, the review's first find).
   - *Refused, then Back, then Forward.* Before: Back was the form's page, asked from the
     server, the typed text put back by the browser; Forward was the refused answer in
     Chrome and Firefox's "Document Expired" page at the four typed forms. Now a refusal
@@ -4902,11 +4905,23 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
   and the library (a page route registered for GET is untouched); without it the rule for
   "every door" is held only for the fifteen that exist.
 - **Red on old source, controls.** On `3a1582324`: the pin names the fifteen doors; the new
-  integration file fails 53 of its 143 cases; two of the picker's four new unit cases fail; the walk's rule cases fail nine of nine in each engine
+  integration file fails 54 of its 144 cases; two of the picker's four new unit cases fail;
+  the walk's rule cases fail nine of nine in each engine
   (and its ordinary cases pass, but for Firefox's own page on Forward, above). The walk's
   rule cases can fail for each reason they assert: on old source Firefox's fail on the
   question and the POST, Chrome's on its own page and the POST, and both on A's text at the
   typed forms.
+- **Found by the review and fixed here.** The first build of this change put a refused
+  designation's reason in the card that was pressed and left the page as it was. A
+  designation is stored before its alignment is calculated (`designate_and_calculate`), so
+  a later step refused left "Your current path" naming the path the choice had replaced.
+  The answer now replaces the recommendations block with the reason and the way back, what
+  the page that used to answer held, and the link reads the recommendations again. Held on
+  the composed app with the alignment step made to fail after the write
+  (`test_a_choice_stored_and_then_refused_leaves_no_earlier_path_on_screen`): the answer
+  holds no card and no current path, and the page read again names the path chosen. In a
+  browser the walk drives a choice refused before any write (a path that is none); the
+  stored-then-refused order is held by that integration case, not walked.
 - **The remedies measured and not built**, both engines.
   - *A redirect after a refusal that carries the text back* (the form sent as a plain POST,
     the refusal a 303 to the form's page): the typed text has to be kept somewhere to be
@@ -4944,8 +4959,9 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
   Firefox 26 pass and 13 fail (the nine, and Forward after a refusal at the four typed
   forms, which is Firefox's "Document Expired" page there, `about:neterror?e=notCached`).
   The walk's old-source mode passes only on exactly that: every rule case failing, those
-  four failing in Firefox, and nothing else. Unit tier 21305 passed, 2 xfailed; the integration tier
-  6653 passed, 10 xfailed, of which the new file is 143; vitest 253 passed in 25 files.
+  four failing in Firefox, and nothing else. Unit tier 21306 passed, 2 xfailed; the
+  integration tier, run whole before the review's fixes, 6653 passed, 10 xfailed (the new
+  file was 143 cases then and is 144); vitest 253 passed in 25 files.
 - **Found and not fixed.**
   1. *What a learner typed and never sent can be shown to the next account.* A browser puts
      a form's values back when it shows the page again. Measured on `3a1582324`: Firefox as

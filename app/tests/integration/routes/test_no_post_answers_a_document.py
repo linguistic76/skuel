@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import httpx
@@ -34,6 +35,7 @@ from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
 from adapters.inbound.route_factories.route_helpers import REFUSAL_HEADER, REFUSAL_RENDERED
 from core.models.enums.entity_enums import EntityType
 from core.utils.report_periods import report_period_token
+from core.utils.result_simplified import Errors, Result
 from tests.helpers.run_clock import RUN_TODAY
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import (
@@ -58,6 +60,9 @@ OTHER_MARK = "postdocother"
 CALLER = seed_user_uid(f"{MARK}_caller")
 OTHER = seed_user_uid(f"{OTHER_MARK}_owner")
 LEARNING_PATH = f"lp.{MARK}.patient-teaching"
+#: A path only the stored-then-refused case chooses.
+SECOND_PATH = f"lp.{MARK}.quiet-craft"
+SECOND_PATH_TITLE = f"{MARK} quiet craft"
 
 #: What the learner typed into a form the door refuses.
 TYPED = f"{MARK} typed and refused"
@@ -68,6 +73,8 @@ LONG_TITLE = f"{TYPED} {'x' * 220}"
 SEGMENTS = tuple(t.plural_slug() for t in EntityType.activity_types())
 WEEK = report_period_token("weekly", RUN_TODAY)
 MONTH = report_period_token("monthly", RUN_TODAY)
+#: A period only the cooldown case asks for.
+LAST_WEEK = report_period_token("weekly", RUN_TODAY - timedelta(days=7))
 
 
 @dataclass(frozen=True)
@@ -343,22 +350,54 @@ async def test_a_write_sent_without_htmx_is_a_303_to_where_it_lands(
 
 
 async def test_a_report_the_cooldown_refuses_is_the_prompt_with_its_reason(world: World) -> None:
-    """The period's report was generated above: asking again is refused by its rule."""
+    """A period whose report was just generated: asking again is refused by its rule."""
     door = BY_NAME["report"]
-    by_htmx = await _send(world.client, door.address(world), door.valid, htmx=True)
-    plain = await _send(world.client, door.address(world), door.valid, htmx=False)
+    body = {"time_period": LAST_WEEK}
+    generated = await _send(world.client, door.address(world), body, htmx=True)
+    by_htmx = await _send(world.client, door.address(world), body, htmx=True)
+    plain = await _send(world.client, door.address(world), body, htmx=False)
 
+    assert "HX-Redirect" in generated.headers, generated.text[:300]
     assert by_htmx.status_code == 422, by_htmx.text[:300]
     assert by_htmx.headers[REFUSAL_HEADER] == REFUSAL_RENDERED
     _is_no_document(by_htmx)
     assert "Please wait before generating another." in by_htmx.text
-    assert f'data-report-period="{WEEK}"' in by_htmx.text
+    assert f'data-report-period="{LAST_WEEK}"' in by_htmx.text
     assert 'hx-post="/activity-reports/for"' in by_htmx.text
     assert (plain.status_code, plain.headers["location"], plain.text) == (
         303,
         "/submit-activity-report",
         "",
     )
+
+
+async def test_a_choice_stored_and_then_refused_leaves_no_earlier_path_on_screen(
+    world: World, skuel_app: FastHTMLApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A designation is stored before its alignment is calculated. When that later
+    step is refused, the answer replaces the recommendations block with the reason
+    and the way back, and the page read again names the path that was chosen."""
+    services = skuel_app.state.services
+    await seed_published_learning_path(services.neo4j_driver, SECOND_PATH, SECOND_PATH_TITLE)
+    await _send(world.client, "/lifepath/vision", BY_NAME["vision"].valid, htmx=True)
+
+    async def alignment_refused(_context: object) -> Result[object]:
+        return Result.fail(Errors.database("calculate_alignment", "the graph is away"))
+
+    monkeypatch.setattr(services.lifepath.alignment, "calculate_alignment", alignment_refused)
+    refused = await _send(
+        world.client, "/lifepath/designate", {"life_path_uid": SECOND_PATH}, htmx=True
+    )
+    page = await world.client.get("/lifepath/vision/recommendations")
+
+    assert refused.status_code == 503, refused.text[:300]
+    assert refused.headers[REFUSAL_HEADER] == REFUSAL_RENDERED
+    _is_no_document(refused)
+    assert "Could not set your Life Path" in refused.text
+    assert 'href="/lifepath/vision/recommendations"' in refused.text
+    assert "<form" not in refused.text and "Your current path" not in refused.text
+    current = page.text.split("Your current path", 1)[1].split("Recommended Learning Paths", 1)[0]
+    assert SECOND_PATH_TITLE in current
 
 
 # ============================================================================
