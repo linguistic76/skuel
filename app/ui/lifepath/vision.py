@@ -168,7 +168,8 @@ def _recommendation_card(rec: LpMatchResult) -> FT:
     """One recommended path and the form that chooses it. htmx sends the form; a
     refused choice's answer replaces the page's block, the current path included:
     a choice can be stored and then refused, and the page read before it would
-    name the path it replaced."""
+    name the path it replaced. While one choice is pending every card's button is
+    disabled, so one choice is sent at a time."""
     return Card(
         Form(
             _match_summary(rec, title=rec["lp_name"]),
@@ -188,7 +189,7 @@ def _recommendation_card(rec: LpMatchResult) -> FT:
             hx_post="/lifepath/designate",
             hx_target=f"#{RECOMMENDATIONS_BLOCK_ID}",
             hx_swap="innerHTML show:window:top",
-            hx_disabled_elt="find button[type=submit]",
+            hx_disabled_elt=f"#{RECOMMENDATIONS_BLOCK_ID} button[type=submit]",
         ),
     )
 

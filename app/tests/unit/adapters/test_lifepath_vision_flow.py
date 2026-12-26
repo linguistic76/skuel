@@ -457,6 +457,8 @@ def test_each_recommendation_is_sent_by_htmx_with_its_path_and_token() -> None:
     assert 'hx-post="/lifepath/designate"' in form.group(0)
     assert f'hx-target="#{RECOMMENDATIONS_BLOCK_ID}"' in form.group(0)
     assert 'hx-swap="innerHTML show:window:top"' in form.group(0)
+    # Every card's button, not only its own: one choice is sent at a time.
+    assert f'hx-disabled-elt="#{RECOMMENDATIONS_BLOCK_ID} button[type=submit]"' in form.group(0)
     assert re.search(
         r'<input type="hidden" name="life_path_uid" value="lp.x.teacher"', form.group(0)
     )

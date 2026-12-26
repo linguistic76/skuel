@@ -4922,6 +4922,19 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
   holds no card and no current path, and the page read again names the path chosen. In a
   browser the walk drives a choice refused before any write (a path that is none); the
   stored-then-refused order is held by that integration case, not walked.
+  The review's second round found the same form again: each card's form disabled only its
+  own button, so a second card pressed while the first choice was pending sent a second
+  POST, and either answer could take the screen. Measured in both engines, the answers
+  held 700 ms and the second press 120 ms after the first: with both choices valid, on
+  `3a1582324` and on that build alike, two POSTs reach the door, the screen ends on the
+  alignment page and the second is the current path; with the second refused, `3a1582324`
+  ends on the second's refusal page, and that build on the alignment page of the first,
+  the second's reason never shown. The card form's `hx-disabled-elt` now names every
+  choice button of the block (read at source: the vendored htmx resolves it with
+  `querySelectorAll`): the second button is disabled at its click and one POST reaches the
+  door. No button is left disabled on a page the learner can still use: after a send with
+  no network, after a refusal and its way back, and on Back after a choice (walked, both
+  engines).
 - **The remedies measured and not built**, both engines.
   - *A redirect after a refusal that carries the text back* (the form sent as a plain POST,
     the refusal a 303 to the form's page): the typed text has to be kept somewhere to be
@@ -4933,8 +4946,9 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
     reach what a browser puts back in a form (item 1). Every sender reads the cookie when it
     sends (read at source, not driven for each: the htmx header hook, the `submit` listener
     that refreshes a form's hidden input, `SKUEL.csrf()`), so a tab left open would send
-    the new token. It is a second lock on the same door and is filed for the owner; it
-    changes the cookie's life and is not this change.
+    the new token. It is a second lock on the same door; it changes the cookie's life and
+    is not this change. Ruled by the owner on 2026-12-26: a small change of its own, after
+    this arc's rows.
   - *`autocomplete="off"` on the forms*: see item 1.
 - **Browsers.** Run: headless Chrome 159.0.8154.112 and headless Firefox 162.0.2 on Linux,
   on `http://localhost`. Not run: Safari, any phone, a browser with a person at it (Chrome's
@@ -4974,8 +4988,11 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
      field name is "off", the user agent should not remember the control's data, and should
      not offer past values to the user. In addition, when an element's autofill field name
      is "off", values are reset when reactivating a document." It also stops a browser
-     offering a learner their own earlier entries, on every form it is put on; left for a
-     ruling.
+     offering a learner their own earlier entries, on every form it is put on. Ruled by the
+     owner on 2026-12-26: this gets a fix of its own, next after this change, that clears
+     put-back values only when a page is shown under a different session than the one it
+     was last shown under, so a learner's own Back keeps their text; `autocomplete="off"`
+     is built in its place only if that does not hold in both engines.
   2. *A browser with scripting off loses what it typed when its form is refused*, and is
      told no reason: the 303 above. The alternative keeps a document as the answer to a
      POST. With scripting off a task's detail page loads none of its content
@@ -4985,7 +5002,11 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
   4. *The report door's plain refusal lands on the reports page*, not on the report it was
      pressed from: a plain POST carries no address to go back to but the `Referer`.
   5. *A send that fails for want of a network shows nothing to the eye* on any htmx form:
-     the announcement is in the live region only.
+     the announcement is in the live region only. Where the page used to answer, the
+     browser's own error page said so. Raised again by the review, which adds: a refusal
+     corrected and sent again with no network leaves the earlier refusal's banner on
+     screen, over a form that was not sent. The remedy is a visible sign in the script's
+     one `htmx:sendError` listener, for every htmx form; a change of its own.
   6. *A POST-only handler annotated `FT`* answers a hand-made plain POST with a document
      FastHTML wraps around the fragment. The 45 forms sent by htmx alone carry no `method`,
      so no browser sends their doors a plain POST.
