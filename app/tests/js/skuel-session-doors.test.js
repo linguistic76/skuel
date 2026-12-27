@@ -1002,19 +1002,28 @@ describe('an engine with no Navigation API', () => {
     },
   );
 
-  it('asks again, one ask further, for a page put away hidden that the cache shows again', () => {
+  it('asks again, as the first ask of a row, for a page put away hidden that the cache shows again', () => {
+    // The count the page read as it loaded is of asks other documents have since taken.
     const { root, askedAgain, tab, window, restore } = builtPage({
       stored: B_SESSION,
       built: 'back_forward',
-      tabStored: { [ASKED_AGAIN]: 'no-entry 1' },
+      tabStored: { [ASKED_AGAIN]: 'no-entry 2' },
     });
-    expect(tab.getItem(ASKED_AGAIN)).toBe('no-entry 2');
+    expect(tab.getItem(ASKED_AGAIN)).toBe('no-entry 3');
     tab.removeItem(ASKED_AGAIN);
     window.location.hash = 'typed';
 
     restore();
 
-    expect([root.hidden, askedAgain(), tab.getItem(ASKED_AGAIN)]).toEqual([true, true, 'no-entry 2']);
+    expect([root.hidden, askedAgain(), tab.getItem(ASKED_AGAIN)]).toEqual([true, true, 'no-entry 1']);
+
+    // Shown by the cache again, its ask interrupted again: still the first of a row.
+    tab.removeItem(ASKED_AGAIN);
+    window.location.hash = 'typed';
+
+    restore();
+
+    expect([root.hidden, askedAgain(), tab.getItem(ASKED_AGAIN)]).toEqual([true, true, 'no-entry 1']);
   });
 
   it('takes a note that names an entry for no answer', () => {

@@ -5084,8 +5084,8 @@ inside one session too (below).
   what the HTML Standard and MDN say, and the mechanisms weighed, in
   [ADR-050](../decisions/ADR-050-pwa-mobile-strategy.md), amendment of 2026-12-26.
 - **The rules, and what holds each.** The walk is one command: the composed app over its own
-  throwaway graph, two seeded accounts, 21 cases in each engine with the back/forward cache
-  off and on (84 runs), exit 0 only when every one passes.
+  throwaway graph, two seeded accounts, 22 cases in each engine with the back/forward cache
+  off and on (88 runs), exit 0 only when every one passes.
   1. *After the session changes hands, nothing A typed or chose is in a control of B's
      page.* Driven in both engines, cache off and on. A fills the vision page's own box and
      a block of controls the rig adds to that page, of the kinds no page of the app holds,
@@ -5139,8 +5139,10 @@ inside one session too (below).
      the cache off is a new request that shows the next account, where it was htmx's
      `popstate` inside the same document; the rule's half of that case (the
      earlier account is never shown, and the third Back is the task list) is as it was.
-- **Seven finds of the review, each fixed before the merge**: three in the first head
-  (`2db7965a7`), two in the second (`14899771a`), two in the third (`0f9d2e9b4`).
+- **Eight finds of the review, each fixed before the merge**: three in the first head
+  (`2db7965a7`), two in the second (`14899771a`), two in the third (`0f9d2e9b4`), one in
+  the fourth (`cd40dc761`). A ninth, of the fourth head, is filed and not fixed (item 7
+  under found and not fixed).
   1. *A sign-in whose answer is no document.* The document that answers a sign-in passes a
      door as it loads. Where the answer is no document (a download, the Stop button, Back
      pressed before it comes), the next document the tab loads answers it; when that was
@@ -5192,6 +5194,20 @@ inside one session too (below).
      on the third head in Chrome with the cache on: Back shows the page hidden, from the
      cache. The `pageshow` handler now asks for such a page again. (Firefox built the
      page again in the same steps.)
+  8. *The count a restored hidden page wrote.* Only where no entry is named: a page that
+     loaded after two unanswered asks, was put away hidden and is shown again by the
+     cache wrote the count it read as it loaded, plus one, though other documents had
+     taken the note since; one more unanswered ask then reached the limit of three
+     early. The ask at a restored page now starts a new row. A unit case, red on the
+     fourth head. No browser was driven into that state: it needs one page kept by the
+     cache and the next not. Before the push the changed line was read against the ask
+     interrupted, repeated and made from a restored page, with the API and without (the
+     new row only ever lowers the count, so it asks more and never shows more), and the
+     cases that reach it were walked: the two no-Navigation-API cases, Back again
+     before the answer, and the restored hidden page with the API and (a case added with
+     this fix) without it, in both engines with the cache off and on, 20 of 20; with the
+     branch taken out the restored page stays hidden in Chrome with the cache on, with
+     the API and without.
 - **Nothing is left hidden.** Where the ask finds no server: with the worker installed, the
   worker answers with the page it kept for the live session, B's own (both engines; where
   it kept none it answers the offline page: read in the worker, not driven); with no
@@ -5309,8 +5325,10 @@ inside one session too (below).
   Back to. A learner who signs out and in again is not given back what they typed before
   the sign-out. One more request at the sign-in page's entry (above). On an engine with no
   Navigation API a learner's own typed text is not put back into a page built again.
-- **Counts.** On the pushed tree: this change's walk, one command, 21 cases in each engine
-  with the cache off and on, 84 passing; the same walk on `6e1a65de6`'s script fails in
+- **Counts.** This change's walk, one command: the 21 cases it had before the last fix,
+  in each engine with the cache off and on, 84 passing, walked whole on the head before
+  that fix (`cd40dc761`); on the last head the five cases that reach the fix's line, 20
+  passing (the 22nd case is one of them). The 21-case walk on `6e1a65de6`'s script fails in
   each of the four (Chrome, cache off: 15 of 21 fail; Firefox, off: 14; Firefox, on: 13;
   Chrome, on: 3, the stopped ask and the two cases that wait on an ask that script never
   makes; over three earlier whole runs Chrome with the cache on failed none, one or two
@@ -5329,7 +5347,7 @@ inside one session too (below).
   answer fails with the cache off in both engines; no ask at a restored hidden page, that
   case fails in Chrome with the cache on. vitest 306
   passed in 25 files (the script's file 87; on `6e1a65de6`'s script 39 of the 87 fail);
-  each of the 60 changes made in turn to the new lines of the script fails at least one.
+  each of the 62 changes made in turn to the new lines of the script fails at least one.
   Unit tier 21308 passed, 2 xfailed. The integration file of #1925, alone at the CORE
   tier, 144 passed; the integration tier was not run whole on the laptop (CI runs it).
 - **Three fixes in the tests of #1925**, owed from its review (its item 7), with no source
@@ -5360,12 +5378,36 @@ inside one session too (below).
      above). A password and a file were never put back into a page built again.
   6. *`hx-preserve` is used once* (`ui/activities/choices_views.py`) and Alpine's `$persist`
      nowhere (grep): neither keeps a typed value across a page load.
+  7. *What an account typed into a password recovery page and did not send* (the review's
+     ninth find). A page of no session (one that holds a sign-in form, `/forgot-password`,
+     `/reset-password`) is left as the browser builds it, as #1924 leaves one the cache
+     restores. Measured on `6e1a65de6`'s script and on this change's, the same in both: an
+     email address typed into `/forgot-password` while signed in and not sent is in the
+     next account's page after Back, in both engines with the cache off and on. A reset
+     token typed into `/reset-password` by a visitor who is not signed in was not shown:
+     the server sends a signed-in reader on from that address, in all four runs under
+     both scripts (a page the cache restored there would be left as it is; none was in
+     these runs). Ruled 2026-12-28: filed for a later decision together with the other
+     sign-in-form items (2 and 4 above); nothing built here.
+  8. *The tab keeps one item for each entry it showed until a door is passed in it or it
+     is closed.* Where the tab's store is full an entry is not remembered, and is asked
+     for again when built again (a learner's own typed text is then not put back there).
+     Not measured at that size.
+  9. *In Firefox, Forward after a cancelled ask led elsewhere.* The next account goes Back
+     two entries to a page whose ask the server holds, presses Back again before the
+     answer, then Forward: Firefox 162 showed the sign-in page's entry, not the page whose
+     ask was cancelled (cache off and on; Chrome showed that page). Nothing of the
+     earlier account was shown. Seen once in each cache setting, not looked into.
 
 **Lesson:** what a browser keeps for a page it keeps in more than one place, each with its
 own life: the document (the back/forward cache), the history entry (form values), the tab
 (`sessionStorage`, of which Firefox hands a restored page an old copy), the browser (a
 closed tab, form history). A remedy is measured against each of them by name, and a walk
 that reads its own evidence from one of them is checked for the same staleness first.
+And a path added to answer a finding is new code: each of four review rounds found its
+hole in the lines the round before had added (the note, its retry, its count where no
+entry is named, that count at a restored page). Such a path gets its own pass before the
+push: the ask interrupted, repeated, and made from a page the cache restores.
 
 ## Left out, on purpose
 

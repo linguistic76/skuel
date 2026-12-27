@@ -367,8 +367,11 @@
             noMoreSnapshots();
             document.documentElement.hidden = true;
             window.location.reload();
-        } else if (lastShownUnderAnotherMark && document.documentElement.hidden && !askForItAgain()) {
-            document.documentElement.hidden = false;
+        } else if (lastShownUnderAnotherMark && document.documentElement.hidden) {
+            // The count this document read as it loaded is of asks since answered
+            // or taken by other documents: this ask is the first of its row.
+            asksInARow = 0;
+            if (!askForItAgain()) document.documentElement.hidden = false;
         }
     });
 
