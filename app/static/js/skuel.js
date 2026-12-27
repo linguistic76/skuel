@@ -236,11 +236,10 @@
     // the tab loads. That document is the answer when it has the key and not
     // the id, and is shown: an engine that reports the answer as built from
     // history would otherwise ask for it without end. One that has both is the
-    // old entry loaded again (the ask was stopped): it is asked for once more,
-    // by a note every answer satisfies. Where no entry is named, the next
-    // document is the answer.
+    // old entry loaded again (the ask was stopped): it is asked for again, each
+    // time, and never shown as the browser built it. Where no entry is named,
+    // the next document is the answer.
     const NO_ENTRY = 'no-entry';
-    const ANY_ANSWER = 'again';
 
     function noteOfAnAsk() {
         try {
@@ -255,9 +254,9 @@
     // The address goes without its fragment: a move to the same address with
     // one loads nothing. It is written whole, origin first: a path that begins
     // with two slashes, given alone, would be read as another site's address.
-    function askForItAgain(stoppedBefore) {
+    function askForItAgain() {
         var entry = historyEntry();
-        var note = entry ? entry.key + ' ' + (stoppedBefore ? ANY_ANSWER : entry.id) : NO_ENTRY;
+        var note = entry ? entry.key + ' ' + entry.id : NO_ENTRY;
         try {
             window.sessionStorage.setItem(ASKED_AGAIN, note);
         } catch (_refused) {
@@ -312,7 +311,7 @@
     // written: nothing is left hidden.
     function whenShown() {
         if (holdsASignInForm()) passTheDoorAndKeepUp();
-        if (lastShownUnderAnotherMark && (isOfNoSession() || !askForItAgain(isTheEntryAsked))) {
+        if (lastShownUnderAnotherMark && (isOfNoSession() || !askForItAgain())) {
             document.documentElement.hidden = false;
         }
     }

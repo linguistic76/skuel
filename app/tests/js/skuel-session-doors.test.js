@@ -679,30 +679,25 @@ describe('a page the browser builds again from the tab\'s history', () => {
     expect(shownEntries()).toEqual({ 'entry-asked': 'mark-of-b' });
   });
 
-  it('is asked for once more when the ask was stopped: the entry asked for, loaded again, is no answer', () => {
-    const { root, askedAgain, tab, shownEntries } = builtPage({
-      body: VISION_FORM,
-      stored: B_SESSION,
-      built: 'reload',
-      entry: 'entry-asked',
-      tabStored: { [ASKED_AGAIN]: 'entry-asked id-of-entry-asked' },
-    });
+  it('is asked for again each time an ask is stopped: the entry asked for, loaded again, is never the answer', () => {
+    // A stopped ask leaves the old entry in place, and the reload of it finds the note. However
+    // many asks were stopped before, the note names the entry's id, so the entry is never shown
+    // as the browser built it until another one has replaced it.
+    let note = 'entry-asked id-of-entry-asked';
+    for (const stopped of [1, 2, 3]) {
+      const { root, askedAgain, tab, shownEntries } = builtPage({
+        body: VISION_FORM,
+        stored: B_SESSION,
+        built: 'reload',
+        entry: 'entry-asked',
+        tabStored: { [ASKED_AGAIN]: note },
+      });
 
-    expect(root.hidden).toBe(true);
-    expect(askedAgain()).toBe(true);
-    expect(tab.getItem(ASKED_AGAIN)).toBe('entry-asked again');
-    expect(shownEntries()).toEqual({});
-  });
-
-  it('and that second ask is answered by whatever the entry then loads: no engine is asked without end', () => {
-    const { root, askedAgain, tab } = builtPage({
-      stored: B_SESSION,
-      built: 'reload',
-      entry: 'entry-asked',
-      tabStored: { [ASKED_AGAIN]: 'entry-asked again' },
-    });
-
-    expect([root.hidden, askedAgain(), tab.getItem(ASKED_AGAIN)]).toEqual([false, false, null]);
+      expect([stopped, root.hidden, askedAgain()]).toEqual([stopped, true, true]);
+      note = tab.getItem(ASKED_AGAIN);
+      expect([stopped, note]).toEqual([stopped, 'entry-asked id-of-entry-asked']);
+      expect(shownEntries()).toEqual({});
+    }
   });
 
   it.each([

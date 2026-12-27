@@ -5126,11 +5126,11 @@ inside one session too (below).
      fails.
   3. *Not for a moment.* With `DOMContentLoaded` held 1.5 seconds after the parser has
      finished, a recorder injected ahead of the page's own script reads every animation
-     frame of every document of the tab from B's step Back on: 417 frames in Chrome and 446
-     in Firefox with the cache off, 418 and 448 with it on, none with a put-back value in a
-     control that was on screen; the frames of the document built from history are all
-     hidden. The control that takes the hiding out fails in Firefox, cache off and on (90
-     and 83 frames showing a put-back value; Chrome puts the values back only once
+     frame of every document of the tab from B's step Back on: 415 to 448 frames a run, in
+     both engines with the cache off and on, none with a put-back value in a control that
+     was on screen; the frames of the document built from history are all
+     hidden. The control that takes the hiding out fails in Firefox, cache off and on (83
+     to 91 frames showing a put-back value; Chrome puts the values back only once
      `DOMContentLoaded` has passed, so it has none to show there).
   4. *The three earlier walks pass whole on this tree*: #1923's 16 cases of 16, #1924's
      34 of 34 in each engine, #1925's 50 of 50 in Chrome and 47 of 47 in Firefox. One
@@ -5139,7 +5139,8 @@ inside one session too (below).
      the cache off is a new request that shows the next account, where it was htmx's
      `popstate` inside the same document; the rule's half of that case (the
      earlier account is never shown, and the third Back is the task list) is as it was.
-- **Three finds of the review of the first head (`2db7965a7`), each fixed before the merge.**
+- **Five finds of the review, each fixed before the merge**: three in the first head
+  (`2db7965a7`), two in the second (`14899771a`).
   1. *A sign-in whose answer is no document.* The document that answers a sign-in passes a
      door as it loads. Where the answer is no document (a download, the Stop button, Back
      pressed before it comes), the next document the tab loads answers it; when that was
@@ -5162,6 +5163,17 @@ inside one session too (below).
      slashes, given alone, is read as another site's address (the 404 page loads the
      script at any path). The ask now names the origin. A unit case; no browser was driven
      to such a path.
+  4. *An ask stopped twice.* The ask that followed a stopped one wrote a note any answer
+     satisfied, so that no engine would be asked without end; after a second stop the old
+     entry, loaded again, was taken for the answer and shown as the browser built it.
+     Driven on the second head: B's reload after the second stop is shown with one request
+     and no ask, holding 13 of A's controls in Firefox, cache off and on (Chrome puts
+     nothing back on a reload). Now the note names the entry's id every time,
+     and the old entry is asked for again however many asks were stopped. Nothing asks
+     without end on its own: by the HTML Standard an entry that replaces another has a new
+     id (seen in both engines), and each further ask follows a load a person made.
+  5. *The unit pin read a route that takes only HEAD or OPTIONS as one that answers a
+     POST* (no route is one). It now asks for an unsafe method; controls for each.
 - **Nothing is left hidden.** Where the ask finds no server: with the worker installed, the
   worker answers with the page it kept for the live session, B's own (both engines; where
   it kept none it answers the offline page: read in the worker, not driven); with no
@@ -5169,7 +5181,8 @@ inside one session too (below).
   `about:neterror`); in each, once the server answers again, a reload is B's page with
   nothing put back. Where the ask is stopped before it is answered (the Stop button, driven
   as the driver's stop-loading), the page stays hidden and blank, and a reload of it asks
-  again and is B's page with nothing put back; the control that takes the note's key alone
+  again; that ask stopped too, the next reload asks again and is B's page with nothing put
+  back; the control that takes the note's key alone
   for an answer fails there in all four runs. Where the tab's `sessionStorage` or `localStorage`
   is refused the page is shown as the browser built it (unit cases; no browser was driven
   with storage refused).
@@ -5243,8 +5256,9 @@ inside one session too (below).
      Back; no control carries one. A tab closed on a later page put nothing back. Chrome's
      reopened tab was not driven.
   2. *A session restored when the browser starts again*: not driven in either engine.
-  3. *The ask stopped by hand* leaves a blank page until it is reloaded. On an engine with
-     no Navigation API the page loaded after a stopped ask is taken for the answer.
+  3. *The ask stopped by hand* leaves a blank page until it is reloaded; each reload asks
+     again, however many asks were stopped. On an engine with no Navigation API no entry
+     is named, and the document the tab loads after a stopped ask is taken for the answer.
   4. *A tab left open* across the next account's sign-in still shows what the earlier
      account typed in it, as it shows the rest of that page (#1924's section); reloaded, it
      is the next account's page with nothing put back.
@@ -5271,30 +5285,33 @@ inside one session too (below).
   the sign-out. One more request at the sign-in page's entry (above). On an engine with no
   Navigation API a learner's own typed text is not put back into a page built again.
 - **Counts.** On the pushed tree: this change's walk, one command, 19 cases in each engine
-  with the cache off and on, 76 passing; the same walk on `6e1a65de6`'s script 39 passing
-  and 37 failing (Chrome, cache off: 13 of 19 fail; Firefox, off: 12; Chrome, on: 1, the
-  stopped ask; Firefox, on: 11; the five same-session cases pass in all four, as they
-  must). The controls, each a change to this script served to the walk: every page built
+  with the cache off and on, 76 passing; the same walk on `6e1a65de6`'s script fails in
+  each of the four (Chrome, cache off: 13 of 19 fail; Firefox, off: 12; Firefox, on: 11;
+  Chrome, on: the stopped ask in every run and, over three whole runs, none, one or two
+  more, each a case in which Chrome did not keep the page in its cache that time and
+  built it from history; the five same-session cases pass in all four, as they must). The
+  controls, each a change to this script served to the walk: every page built
   from history asked for again, 12 of 12 same-session runs fail; no hiding, the frames
   case fails in Firefox, cache off and on; the note's key alone taken for an answer, the
   stopped ask fails in all four; a write that removes every other entry's item, or the
   entries the Navigation API does not list, the two cases that read the tab's memory fail
   (4 of 4, and 2 of 2 with the cache off); a document that answers a sign-in never asked
   for, that case fails in three runs of four (not in Firefox with the cache on, where the
-  reloaded page reads an old `sessionStorage` without the sign-in's note). vitest 291
-  passed in 25 files (the script's file 72; on `6e1a65de6`'s script 28 of the 72 fail);
-  each of the 50 changes made in turn to the new lines of the script fails at least one.
-  Unit tier 21307 passed, 2 xfailed. The integration file of #1925, alone at the CORE
+  reloaded page reads an old `sessionStorage` without the sign-in's note). vitest 290
+  passed in 25 files (the script's file 71; on `6e1a65de6`'s script 27 of the 71 fail);
+  each of the 48 changes made in turn to the new lines of the script fails at least one.
+  Unit tier 21308 passed, 2 xfailed. The integration file of #1925, alone at the CORE
   tier, 144 passed; the integration tier was not run whole on the laptop (CI runs it).
 - **Three fixes in the tests of #1925**, owed from its review (its item 7), with no source
   change. The integration file's fixture replaces the vision service's LLM service and the
   report generator's chat port with nothing for its span and restores them after; with a
   stand-in that records and raises put where the FULL tier composes a client, the file
   passes with nothing recorded, and fails once the replacement is taken out (7 cases, the
-  stand-in reached). The unit pin exempts a route that takes GET and no other: of the 851
-  routes read, 307 do not take GET and none of those takes HEAD or OPTIONS; a control
-  registers a POST beside each and fails on the old condition. The two comparisons read
-  `EntityType.PRINCIPLE.plural_slug()`.
+  stand-in reached). The unit pin reads every route that takes an unsafe method and does
+  not take GET: of the 851 routes read, 307 do not take GET and none of those takes HEAD
+  or OPTIONS; one control registers a POST beside HEAD and beside OPTIONS (both read),
+  another a route of HEAD or OPTIONS alone (not read), and each fails on an earlier
+  condition. The two comparisons read `EntityType.PRINCIPLE.plural_slug()`.
 - **Found and not fixed.**
   1. *The browser's own form history offers what an account typed and sent.* Read in
      Firefox's form-history store after the walk: the sign-in `username` and a sent task
