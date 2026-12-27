@@ -87,7 +87,8 @@
 
     // The old mark is removed before the new one is written: where the new one
     // cannot be kept (a store that reads and does not write), none is left, and
-    // a page that finds none reloads.
+    // a page that finds none reloads. What the tab remembers of its entries is
+    // of the mark that ends here, and goes with it.
     function sessionChangesHands() {
         var mark = Array.from(window.crypto.getRandomValues(new Uint32Array(4)), function(part) {
             return part.toString(16).padStart(8, '0');
@@ -98,6 +99,13 @@
             window.localStorage.setItem(SESSION_MARK, mark);
         } catch (_refused) {
             // htmx keeps no snapshot either where localStorage is refused.
+        }
+        try {
+            Object.keys(window.sessionStorage).forEach(function(item) {
+                if (item.indexOf(ENTRY_SHOWN) === 0) window.sessionStorage.removeItem(item);
+            });
+        } catch (_refused) {
+            // Nothing was remembered there.
         }
     }
 
@@ -172,7 +180,11 @@
     //
     // One item an entry, not one list: Firefox shows a page its back/forward
     // cache restores the sessionStorage it had when it was put away, so a list
-    // such a page wrote back would drop the entries shown since.
+    // such a page wrote back would drop the entries shown since. The items last
+    // until a door is passed in this tab (sessionChangesHands) or the tab is
+    // closed. No write removes another entry's item: the Navigation API lists
+    // only the entries of this origin around the current one, so an entry it
+    // does not list may still be in the tab, on the far side of another site.
     function historyEntry() {
         try {
             var entry = window.navigation.currentEntry;
@@ -183,21 +195,12 @@
     }
 
     // Only a page of the live mark is remembered: one whose mark has moved on is
-    // of a session that has ended. The items of entries the tab no longer has
-    // are removed at each write.
+    // of a session that has ended.
     function thisEntryIsShown() {
         var entry = historyEntry();
         var mark = sessionMark();
         if (!entry || !mark || mark !== markAtLoad) return;
         try {
-            var inThisTab = window.navigation.entries().map(function(other) {
-                return ENTRY_SHOWN + other.key;
-            });
-            Object.keys(window.sessionStorage).forEach(function(item) {
-                if (item.indexOf(ENTRY_SHOWN) === 0 && inThisTab.indexOf(item) === -1) {
-                    window.sessionStorage.removeItem(item);
-                }
-            });
             window.sessionStorage.setItem(ENTRY_SHOWN + entry.key, mark);
         } catch (_refused) {
             // Not remembered: built again, this entry is asked for again.
@@ -250,7 +253,8 @@
     }
 
     // The address goes without its fragment: a move to the same address with
-    // one loads nothing.
+    // one loads nothing. It is written whole, origin first: a path that begins
+    // with two slashes, given alone, would be read as another site's address.
     function askForItAgain(stoppedBefore) {
         var entry = historyEntry();
         var note = entry ? entry.key + ' ' + (stoppedBefore ? ANY_ANSWER : entry.id) : NO_ENTRY;
@@ -259,34 +263,43 @@
         } catch (_refused) {
             return false;
         }
-        window.location.replace(window.location.pathname + window.location.search);
+        window.location.replace(window.location.origin + window.location.pathname + window.location.search);
         return true;
     }
 
     // A document that passes a door for the session it is itself part of, or for
     // none, keeps up with the mark it writes, so the back/forward cache may show
     // it again.
-    function passTheDoorAndKeepUp() {
+    function passTheDoor() {
         sessionChangesHands();
         markAtLoad = sessionMark();
-        thisEntryIsShown();
     }
 
-    // Where no mark is kept yet, this page writes the first one, and removes
-    // the snapshots written before any mark was.
-    if (answersASignIn() || !markAtLoad) passTheDoorAndKeepUp();
+    function passTheDoorAndKeepUp() {
+        passTheDoor();
+        thisEntryIsShown();
+    }
 
     var asked = noteOfAnAsk();
     var thisEntry = historyEntry();
     var isTheEntryAsked = asked[0] === (thisEntry ? thisEntry.key : NO_ENTRY);
     var isTheAnswer = isTheEntryAsked && (!thisEntry || asked[1] !== thisEntry.id);
 
+    // Read before this document passes a door of its own: a sign-in whose
+    // answer was no document (a download, a stop, Back pressed first) is
+    // answered by the next document the tab loads, and that can be an earlier
+    // account's page built from history. Where no mark is kept there is no
+    // session to tell apart, and the page is left as the browser built it.
+    var lastShownUnderAnotherMark =
+        !isTheAnswer && !!markAtLoad && isBuiltFromHistory() && !isShownUnderTheLiveMark();
+
+    // Where no mark is kept yet, this page writes the first one, and removes
+    // the snapshots written before any mark was.
+    if (answersASignIn() || !markAtLoad) passTheDoor();
+
     // Hidden as the script runs, in the head: Firefox has the values in place
     // while it parses, Chrome once it has parsed, and either would paint them.
-    // Where no mark is kept there is no session to tell apart, and the page is
-    // left as the browser built it.
-    var lastShownUnderAnotherMark =
-        !isTheAnswer && !!sessionMark() && isBuiltFromHistory() && !isShownUnderTheLiveMark();
+    // A page hidden here is not remembered: only its answer is.
     if (lastShownUnderAnotherMark) {
         document.documentElement.hidden = true;
     } else {

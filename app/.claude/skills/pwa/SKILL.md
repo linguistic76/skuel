@@ -98,11 +98,14 @@ of 2026-12-26):
   that list, and `tests/unit/adapters/test_page_session_doors.py` holds what may be in it;
 - a page the browser builds again from the tab's history (navigation timing `back_forward` or
   `reload`) for an entry that was last shown under another mark is hidden as the script runs
-  and, at `DOMContentLoaded`, asked for again with `location.replace` (its path and query):
+  and, at `DOMContentLoaded`, asked for again with `location.replace` (its origin, path and query):
   the new entry holds none of the form values the browser kept for the old one. The tab
   remembers, in `sessionStorage`, one item for each of its entries shown
   (`skuel-entry-shown-<the Navigation API key>`, holding the mark it was last shown under),
-  and nothing else; `sessionStorage['skuel-asked-again']` names
+  and nothing else; a door passed in the tab removes those items, and no write removes
+  another entry's (the Navigation API does not list an entry across another site); the check
+  reads the mark the document found, before any door of its own;
+  `sessionStorage['skuel-asked-again']` names
   the entry asked for (key and id) for the one document that answers. An entry shown under the
   live mark is left as the browser built it, so a learner's own typed text comes back as
   before. On an engine with no Navigation API (before Chrome 102, Firefox 147, Safari 26.2)

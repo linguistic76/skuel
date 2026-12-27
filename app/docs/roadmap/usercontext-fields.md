@@ -1,6 +1,6 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
-updated: 2026-12-26
+updated: 2026-12-27
 status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6, 6b, 7 and 8 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1920, #1913, #1922); row 9, the record, is left"
 registered: 2026-12-22
 ---
@@ -18,7 +18,7 @@ and the one that fix's review found: no signed-in page answers a POST with a who
 (#1925, [§ measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)),
 and the one that fix measured and left: what an account typed and did not send is not put
 back for the next account (#1926,
-[§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-26-1926)).
+[§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-27-1926)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -4985,7 +4985,7 @@ script changes; `static/js/skuel.js`, the worker and the CSRF check are as they 
   file's valid vision sends and report generations reached one (item 7 below).
 - **Found and not fixed.**
   1. *What a learner typed and never sent can be shown to the next account* (fixed in
-     #1926, [§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-26-1926)). A browser puts
+     #1926, [§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-27-1926)). A browser puts
      a form's values back when it shows the page again. Measured on `3a1582324`: Firefox as
      it ships, and Chrome and Firefox with the back/forward cache off, show text A typed
      into the vision or the task form and did not send in B's form after the sign-out and
@@ -5030,7 +5030,7 @@ tab's history, with the server's request log beside it. Three things answer Back
 (the kept answer of a POST, a fresh GET with the fields put back, the back/forward cache),
 they look alike on the screen, and only the log tells which one is being fixed.
 
-## What an account typed and did not send is not put back for the next account, measured (2026-12-26, #1926)
+## What an account typed and did not send is not put back for the next account, measured (2026-12-27, #1926)
 
 `main` was at `6e1a65de6`. A security fix built after #1925, whose section recorded this as
 found and not fixed (its item 1) with the owner's ruling of 2026-12-26: a fix of its own,
@@ -5071,19 +5071,21 @@ inside one session too (below).
 - **What was built.** A page the browser builds from the tab's history (its navigation
   timing says `back_forward` or `reload`) for an entry that was last shown under another
   mark is hidden as the script runs in the head, and at `DOMContentLoaded` asks for itself
-  again with `location.replace` (its path and query): a new navigation, whose entry holds
-  none of the old one's values. The tab remembers the mark each of its entries was last
-  shown under, in its `sessionStorage`: one item an entry, named by the Navigation API's key
-  for the entry and holding the mark, nothing of the account and nothing typed; a second
-  item, written before the ask and removed by the next document, names the entry asked for
-  by key and id, so that the answer is told from the old entry loaded again. The mechanism
+  again with `location.replace` (its origin, path and query): a new navigation, whose entry
+  holds none of the old one's values. The tab remembers the mark each of its entries was
+  last shown under, in its `sessionStorage`: one item an entry, named by the Navigation
+  API's key for the entry and holding the mark, nothing of the account and nothing typed,
+  kept until a door is passed in the tab or the tab is closed; a second item, written
+  before the ask and removed by the next document, names the entry asked for by key and
+  id, so that the answer is told from the old entry loaded again. The check reads the mark
+  the document found, before any door of its own. The mechanism
   and what each engine was seen to do are in
   [PWA Architecture § The page's own memory follows the account](../architecture/PWA_ARCHITECTURE.md#the-pages-own-memory-follows-the-account);
   what the HTML Standard and MDN say, and the mechanisms weighed, in
   [ADR-050](../decisions/ADR-050-pwa-mobile-strategy.md), amendment of 2026-12-26.
 - **The rules, and what holds each.** The walk is one command: the composed app over its own
-  throwaway graph, two seeded accounts, 17 cases in each engine with the back/forward cache
-  off and on (68 runs), exit 0 only when every one passes.
+  throwaway graph, two seeded accounts, 19 cases in each engine with the back/forward cache
+  off and on (76 runs), exit 0 only when every one passes.
   1. *After the session changes hands, nothing A typed or chose is in a control of B's
      page.* Driven in both engines, cache off and on. A fills the vision page's own box and
      a block of controls the rig adds to that page, of the kinds no page of the app holds,
@@ -5095,23 +5097,27 @@ inside one session too (below).
      by a script; A refused by the form's fragment and typing on (the case #1925 left); the
      hands changing in a second tab, and the first tab then reloaded, reloaded by a script,
      and gone Back to; A signing in again after B and going Back to its own page (asked for
-     again: its entries are of an earlier mark). Each step: no control holds a value the browser put back or a
-     value of A's, the page is B's own and not hidden. On `6e1a65de6`'s script the same
+     again: its entries are of an earlier mark); B going Back before the page that answers
+     its sign-in has come, so that A's page, built from history, is the document that
+     answers the sign-in (the review's first find, below). Each step: no control holds a
+     value the browser put back or a value of A's, the page is B's own and not hidden. On `6e1a65de6`'s script the same
      cases fail where the browser puts values back: in Chrome with the cache off (the vision
      page 11 controls put back, the task form 6, the search page 1) and in Firefox with it
      off and on (13, 6, 1). In Chrome with the cache on #1924's reload already asks for the
      page and Chrome puts nothing back on a reload, so those cases pass there on either
      script.
-  2. *Inside one session nothing changes.* Four cases serve `6e1a65de6`'s script and this
+  2. *Inside one session nothing changes.* Five cases serve `6e1a65de6`'s script and this
      change's to the same steps and compare, step by step, the controls the browser put
      back and what they hold, whether the page is hidden, and the page requests the server
      saw: A types, follows a link, goes Back, Forward, Back again, reloads, types again,
      reloads by a script, types again, follows two links and goes two entries back, at the
-     vision page, the task form and the search page; and Back to a page, a `replaceState`
-     there as htmx makes one, then Forward to the page typed in. Equal at every step, in
+     vision page, the task form and the search page; Back to a page, a `replaceState`
+     there as htmx makes one, then Forward to the page typed in; and a page typed in,
+     another site in the same tab, this site again by its address, and Back twice to the
+     page typed in (the review's second find). Equal at every step, in
      both engines, cache off and on (table below). The control that asks for every page
-     built from history fails all twelve runs of the first three; the control whose write
-     removes every other entry's item fails the fourth in all four. Two runs are compared
+     built from history fails all twelve runs of the first three (the other controls are
+     under Counts). Two runs are compared
      only when the browser answered each traversal the same way in both, from its
      back/forward cache or by building the page again: a driven browser now and then does
      not use its cache for a page, under either script (below), and a page restored and a
@@ -5120,11 +5126,11 @@ inside one session too (below).
      fails.
   3. *Not for a moment.* With `DOMContentLoaded` held 1.5 seconds after the parser has
      finished, a recorder injected ahead of the page's own script reads every animation
-     frame of every document of the tab from B's step Back on: 420 frames in Chrome and 447
-     in Firefox with the cache off, 420 and 448 with it on, none with a put-back value in a
+     frame of every document of the tab from B's step Back on: 417 frames in Chrome and 446
+     in Firefox with the cache off, 418 and 448 with it on, none with a put-back value in a
      control that was on screen; the frames of the document built from history are all
-     hidden. The control that takes the hiding out fails in Firefox, cache off and on (91
-     and 90 frames showing a put-back value; Chrome puts the values back only once
+     hidden. The control that takes the hiding out fails in Firefox, cache off and on (90
+     and 83 frames showing a put-back value; Chrome puts the values back only once
      `DOMContentLoaded` has passed, so it has none to show there).
   4. *The three earlier walks pass whole on this tree*: #1923's 16 cases of 16, #1924's
      34 of 34 in each engine, #1925's 50 of 50 in Chrome and 47 of 47 in Firefox. One
@@ -5133,6 +5139,29 @@ inside one session too (below).
      the cache off is a new request that shows the next account, where it was htmx's
      `popstate` inside the same document; the rule's half of that case (the
      earlier account is never shown, and the third Back is the task list) is as it was.
+- **Three finds of the review of the first head (`2db7965a7`), each fixed before the merge.**
+  1. *A sign-in whose answer is no document.* The document that answers a sign-in passes a
+     door as it loads. Where the answer is no document (a download, the Stop button, Back
+     pressed before it comes), the next document the tab loads answers it; when that was
+     the earlier account's page built from history, it passed the door, was remembered
+     under the new mark and was left as the browser built it. Driven on that head: B sends
+     the sign-in form and goes Back after the form is answered and before the page it sends
+     on to has come, and B's page holds 11 of A's controls in Chrome and 13 in Firefox,
+     cache off (with the cache on the restored page is reloaded, and neither engine showed
+     a value). Now the check reads the mark the document found, before the door, and a
+     page hidden there is not remembered: nothing put back, in all four.
+  2. *A draft across another site.* Each write removed the items of entries the Navigation
+     API did not list, and it lists only this origin's entries around the current one
+     (seen: one entry listed on the page reached again). A learner who typed, went to
+     another site in the same tab and came back by an address lost the item of the page
+     typed in, and Back to it was asked for again: on that head 0 controls where
+     `6e1a65de6`'s script has 11 (Chrome, cache off), and one request more in Firefox.
+     Now no write removes another entry's item; a door passed in the tab removes them all.
+     Firefox with its cache off puts nothing back across another site under any script.
+  3. *The ask named the page by its path and query alone*, and a path that begins with two
+     slashes, given alone, is read as another site's address (the 404 page loads the
+     script at any path). The ask now names the origin. A unit case; no browser was driven
+     to such a path.
 - **Nothing is left hidden.** Where the ask finds no server: with the worker installed, the
   worker answers with the page it kept for the live session, B's own (both engines; where
   it kept none it answers the offline page: read in the worker, not driven); with no
@@ -5176,7 +5205,9 @@ inside one session too (below).
   Chrome and 13 in Firefox with the cache off, 16 from Chrome's cache with it on, under both
   scripts, and no request. (In Firefox with the cache on the page was given an `unload`
   listener so that its cache would not keep it; Firefox then put nothing back, under both
-  scripts.)
+  scripts.) Back twice to the page typed in, across another site: 11 controls put back in
+  Chrome with the cache off, 16 from the cache in both engines with it on, none in Firefox
+  with it off, under both scripts, and no request.
 
   One step inside a session does change, by one request and nothing on screen: Back to the
   sign-in page from the session that began on it, where the browser builds the page again.
@@ -5199,7 +5230,7 @@ inside one session too (below).
   in 1 of 4 runs of this change's script with its `sessionStorage` write taken out;
   Chrome's word to the driver, the one time it was read, was `IgnoreEventAndEvict`, under
   `6e1a65de6`'s script. With the walk waiting for the worker and for its recorder before a
-  page is left, none in the 15 pairs that followed, and no pair was set aside. Read as the
+  page is left, none in the whole walks run since, and no pair was set aside. Read as the
   driver's timing and not as this change's doing; not proved.
 - **What it does not reach.**
   1. *A closed tab the next account reopens in Firefox.* Firefox's session store keeps a
@@ -5239,13 +5270,21 @@ inside one session too (below).
   Back to. A learner who signs out and in again is not given back what they typed before
   the sign-out. One more request at the sign-in page's entry (above). On an engine with no
   Navigation API a learner's own typed text is not put back into a page built again.
-- **Counts.** On the pushed tree: this change's walk, one command, 17 cases in each engine
-  with the cache off and on, 68 passing; the same walk on `6e1a65de6`'s script 34 passing
-  and 34 failing (Chrome, cache off: 12 of 17 fail; Firefox, off: 11; Chrome, on: 1, the
-  stopped ask; Firefox, on: 10; the four same-session cases pass in all four, as they
-  must). vitest 286 passed in 25 files (the script's file 67; on `6e1a65de6`'s script 23 of the 67
-  fail); each of the 42 changes made in turn to the new lines of the script fails at least
-  one. Unit tier 21307 passed, 2 xfailed. The integration file of #1925, alone at the CORE
+- **Counts.** On the pushed tree: this change's walk, one command, 19 cases in each engine
+  with the cache off and on, 76 passing; the same walk on `6e1a65de6`'s script 39 passing
+  and 37 failing (Chrome, cache off: 13 of 19 fail; Firefox, off: 12; Chrome, on: 1, the
+  stopped ask; Firefox, on: 11; the five same-session cases pass in all four, as they
+  must). The controls, each a change to this script served to the walk: every page built
+  from history asked for again, 12 of 12 same-session runs fail; no hiding, the frames
+  case fails in Firefox, cache off and on; the note's key alone taken for an answer, the
+  stopped ask fails in all four; a write that removes every other entry's item, or the
+  entries the Navigation API does not list, the two cases that read the tab's memory fail
+  (4 of 4, and 2 of 2 with the cache off); a document that answers a sign-in never asked
+  for, that case fails in three runs of four (not in Firefox with the cache on, where the
+  reloaded page reads an old `sessionStorage` without the sign-in's note). vitest 291
+  passed in 25 files (the script's file 72; on `6e1a65de6`'s script 28 of the 72 fail);
+  each of the 50 changes made in turn to the new lines of the script fails at least one.
+  Unit tier 21307 passed, 2 xfailed. The integration file of #1925, alone at the CORE
   tier, 144 passed; the integration tier was not run whole on the laptop (CI runs it).
 - **Three fixes in the tests of #1925**, owed from its review (its item 7), with no source
   change. The integration file's fixture replaces the vision service's LLM service and the

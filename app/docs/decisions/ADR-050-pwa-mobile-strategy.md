@@ -1,6 +1,6 @@
 ---
 title: "ADR-050: PWA as Mobile Strategy"
-updated: 2026-12-26
+updated: 2026-12-27
 status: current
 category: decisions
 tags: [adr, decisions, mobile, pwa, service-worker]
@@ -204,7 +204,7 @@ The pages come back as they are next visited online.
 
 **The rule (ruled 2026-12-26).** After a session changes hands, no page the next account reaches by Back, Forward, a reload or any other step through the tab's history shows in a form control a value the earlier account typed or chose and did not send, not even for a moment. Inside one session nothing changes: a learner's own typed text is put back as before.
 
-**The decision.** `static/js/skuel.js` asks again, as a new navigation, for a page the browser builds from the tab's history for an entry last shown under another mark. The tab remembers the mark each of its entries was last shown under, in its `sessionStorage`: one item an entry, named by the Navigation API's key and holding the mark, and the items of entries the tab no longer has are removed at each write. A page whose navigation timing says `back_forward` or `reload`, where a mark is kept and the tab holds no item for its entry's key with that mark, is hidden as the script runs in the head and at `DOMContentLoaded` calls `location.replace` with its own path and query; a note in `sessionStorage` names the entry asked for, by key and id, for the one document that answers. No server change, no header, no cookie, no attribute on any form.
+**The decision.** `static/js/skuel.js` asks again, as a new navigation, for a page the browser builds from the tab's history for an entry last shown under another mark. The tab remembers the mark each of its entries was last shown under, in its `sessionStorage`: one item an entry, named by the Navigation API's key and holding the mark; a door passed in the tab removes them all, and no write removes another entry's item (the Navigation API lists only this origin's entries around the current one, so an entry it does not list may still be in the tab, across another site). A page whose navigation timing says `back_forward` or `reload`, where a mark is kept and the tab holds no item for its entry's key with that mark, is hidden as the script runs in the head and at `DOMContentLoaded` calls `location.replace` with its own origin, path and query; the check reads the mark the document found, before any door of its own (a sign-in whose answer was no document is answered by the next document the tab loads, which can be an earlier account's page); a note in `sessionStorage` names the entry asked for, by key and id, for the one document that answers. No server change, no header, no cookie, no attribute on any form.
 
 **What the documentation says.**
 

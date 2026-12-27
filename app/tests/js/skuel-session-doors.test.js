@@ -588,6 +588,55 @@ describe('a page the browser builds again from the tab\'s history', () => {
     expect(window.location.pathname + window.location.search).toBe('/lifepath/vision?from=today');
   });
 
+  it('is asked for on this origin, whatever its path: two slashes alone would name another site', () => {
+    const { window, root, reloads } = builtPage({
+      stored: B_SESSION,
+      built: 'back_forward',
+      entry: 'entry-of-a',
+      at: '//elsewhere.test/lifepath/vision?from=today#themes',
+    });
+
+    expect(root.hidden).toBe(true);
+    expect(window.location.href).toBe('https://skuel.test//elsewhere.test/lifepath/vision?from=today');
+    expect(reloads).toEqual([]);
+  });
+
+  it.each(['back_forward', 'reload'])(
+    'that answers a sign-in is checked against the mark it found, not the one it writes (%s)',
+    (built) => {
+      // The sign-in's own answer was no document (a download, a stop, Back pressed first), so
+      // the next document the tab loads answers it: here, a page an earlier account typed in.
+      const { root, askedAgain, storage, tab, shownEntries } = builtPage({
+        body: VISION_FORM,
+        stored: { [MARK]: 'mark-at-send' },
+        signInSent: true,
+        built,
+        entry: 'entry-a-typed-in',
+        tabStored: shownUnder('mark-of-a', ['entry-a-typed-in']),
+      });
+
+      expect([root.hidden, askedAgain()]).toEqual([true, true]);
+      expect(tab.getItem(ASKED_AGAIN)).toBe('entry-a-typed-in id-of-entry-a-typed-in');
+      expect(tab.getItem(SIGN_IN_SENT)).toBeNull();
+      expect(storage.getItem(MARK)).not.toBe('mark-at-send');
+      expect(shownEntries()).toEqual({});
+    },
+  );
+
+  it('that answers a sign-in is left as built when its entry was shown under the mark it found', () => {
+    const { root, askedAgain, storage, shownEntries } = builtPage({
+      stored: { [MARK]: 'mark-at-send' },
+      signInSent: true,
+      built: 'reload',
+      entry: 'entry-shown-at-send',
+      tabStored: shownUnder('mark-at-send', ['entry-shown-at-send']),
+    });
+
+    expect([root.hidden, askedAgain()]).toEqual([false, false]);
+    expect(storage.getItem(MARK)).not.toBe('mark-at-send');
+    expect(shownEntries()).toEqual({ 'entry-shown-at-send': storage.getItem(MARK) });
+  });
+
   it('is left as the browser built it when its entry was shown under the live mark', () => {
     const { root, askedAgain, tab } = builtPage({
       body: VISION_FORM,
@@ -613,7 +662,7 @@ describe('a page the browser builds again from the tab\'s history', () => {
 
     expect(root.hidden).toBe(false);
     expect(askedAgain()).toBe(false);
-    expect(shownEntries()).toEqual({ 'entry-new': 'mark-of-b' });
+    expect(shownEntries()).toEqual({ 'entry-of-a': 'mark-of-a', 'entry-new': 'mark-of-b' });
   });
 
   it('is not asked for twice: the entry that answers has the key asked for under another id', () => {
@@ -736,21 +785,27 @@ describe('the tab remembers the mark each of its entries was last shown under', 
     expect({ ...tab }).toEqual({ [`${ENTRY_SHOWN}entry-one`]: 'mark-of-a', [`${ENTRY_SHOWN}entry-two`]: 'mark-of-a' });
   });
 
-  it('adds the entry htmx pushes, and drops the entries the tab no longer has', () => {
+  it('adds the entry htmx pushes, and removes no other: an entry the Navigation API does not list may be across another site', () => {
+    // navigation.entries() lists the entries of this origin around the current one. A page
+    // reached again by a link from another site lists itself alone, and the entry typed in
+    // before that site is still in the tab's history.
     const { pushes, shownEntries, tab } = page({
       stored: { ...A_SESSION },
-      entry: 'entry-two',
-      entries: ['entry-one', 'entry-two', 'entry-forward'],
+      entry: 'entry-after-another-site',
+      entries: ['entry-after-another-site'],
       tabStored: {
-        ...shownUnder('mark-of-a', ['entry-one', 'entry-two', 'entry-forward', 'entry-of-a-closed-branch']),
+        ...shownUnder('mark-of-a', ['entry-typed-in-before-another-site']),
         'another-script-item': 'kept',
       },
     });
-    expect(Object.keys(shownEntries()).sort()).toEqual(['entry-forward', 'entry-one', 'entry-two']);
 
     pushes('entry-pushed');
 
-    expect(Object.keys(shownEntries()).sort()).toEqual(['entry-one', 'entry-pushed', 'entry-two']);
+    expect(Object.keys(shownEntries()).sort()).toEqual([
+      'entry-after-another-site',
+      'entry-pushed',
+      'entry-typed-in-before-another-site',
+    ]);
     expect(tab.getItem('another-script-item')).toBe('kept');
   });
 
@@ -777,24 +832,37 @@ describe('the tab remembers the mark each of its entries was last shown under', 
 
     pushes('entry-pushed');
 
-    expect(writes).toEqual([
-      ['remove', `${ENTRY_SHOWN}entry-shown-since`],
-      ['set', `${ENTRY_SHOWN}entry-pushed`],
-    ]);
+    expect(writes).toEqual([['set', `${ENTRY_SHOWN}entry-pushed`]]);
   });
 
-  it('an entry of the earlier mark is not one of the live mark, at a door and after it', () => {
-    const { storage, shownEntries } = page({
+  it('a door passed in this tab ends what the tab remembered, and nothing else of the tab\'s', () => {
+    const { storage, shownEntries, tab } = page({
       body: SIGN_IN_FORM,
       stored: { ...A_SESSION },
       entry: 'entry-sign-in',
       entries: ['entry-of-a', 'entry-sign-in'],
-      tabStored: shownUnder('mark-of-a', ['entry-of-a']),
+      tabStored: { ...shownUnder('mark-of-a', ['entry-of-a']), 'another-script-item': 'kept' },
       at: '/login',
     });
 
     expect(storage.getItem(MARK)).not.toBe('mark-of-a');
-    expect(shownEntries()).toEqual({ 'entry-of-a': 'mark-of-a', 'entry-sign-in': storage.getItem(MARK) });
+    expect(shownEntries()).toEqual({ 'entry-sign-in': storage.getItem(MARK) });
+    expect(tab.getItem('another-script-item')).toBe('kept');
+  });
+
+  it('the sign-out link is such a door: the page it is followed from is no longer remembered', () => {
+    const { click, shownEntries, tab } = page({
+      body: NAVBAR,
+      stored: { ...A_SESSION },
+      entry: 'entry-two',
+      tabStored: { ...shownUnder('mark-of-a', ['entry-one']), 'another-script-item': 'kept' },
+    });
+    expect(shownEntries()).toEqual({ 'entry-one': 'mark-of-a', 'entry-two': 'mark-of-a' });
+
+    click('out');
+
+    expect(shownEntries()).toEqual({});
+    expect(tab.getItem('another-script-item')).toBe('kept');
   });
 
   it('does not remember an entry for a page whose mark has moved on', () => {
