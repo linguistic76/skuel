@@ -237,9 +237,15 @@
     // the id, and is shown: an engine that reports the answer as built from
     // history would otherwise ask for it without end. One that has both is the
     // old entry loaded again (the ask was stopped): it is asked for again, each
-    // time, and never shown as the browser built it. Where no entry is named,
-    // the next document is the answer.
+    // time, and never shown as the browser built it.
+    //
+    // Where no entry is named the note counts the asks made in a row, and a
+    // page built from history is no answer to one: Back pressed again before
+    // the answer came builds another entry. After ASKS_IN_A_ROW such pages the
+    // next is shown, so that an engine that reports the answer as built from
+    // history is not asked without end.
     const NO_ENTRY = 'no-entry';
+    const ASKS_IN_A_ROW = 3;
 
     function noteOfAnAsk() {
         try {
@@ -256,7 +262,7 @@
     // with two slashes, given alone, would be read as another site's address.
     function askForItAgain() {
         var entry = historyEntry();
-        var note = entry ? entry.key + ' ' + entry.id : NO_ENTRY;
+        var note = entry ? entry.key + ' ' + entry.id : NO_ENTRY + ' ' + (asksInARow + 1);
         try {
             window.sessionStorage.setItem(ASKED_AGAIN, note);
         } catch (_refused) {
@@ -281,8 +287,10 @@
 
     var asked = noteOfAnAsk();
     var thisEntry = historyEntry();
-    var isTheEntryAsked = asked[0] === (thisEntry ? thisEntry.key : NO_ENTRY);
-    var isTheAnswer = isTheEntryAsked && (!thisEntry || asked[1] !== thisEntry.id);
+    var asksInARow = !thisEntry && asked[0] === NO_ENTRY ? parseInt(asked[1], 10) || 0 : 0;
+    var isTheAnswer = thisEntry
+        ? asked[0] === thisEntry.key && asked[1] !== thisEntry.id
+        : asksInARow >= ASKS_IN_A_ROW;
 
     // Read before this document passes a door of its own: a sign-in whose
     // answer was no document (a download, a stop, Back pressed first) is
@@ -348,12 +356,19 @@
     // passes no door: it has nothing to hide, and reloading one that answered a
     // refused sign-in has the browser ask to send that form again, behind a
     // hidden page.
+    //
+    // A page put away hidden, its ask not yet answered (Back pressed again
+    // first), is restored hidden under the mark it loaded with, and no
+    // DOMContentLoaded comes again: it is asked for again here.
     window.addEventListener('pageshow', function(event) {
+        if (!event.persisted) return;
         var mark = sessionMark();
-        if (event.persisted && (!mark || mark !== markAtLoad) && !isOfNoSession()) {
+        if ((!mark || mark !== markAtLoad) && !isOfNoSession()) {
             noMoreSnapshots();
             document.documentElement.hidden = true;
             window.location.reload();
+        } else if (lastShownUnderAnotherMark && document.documentElement.hidden && !askForItAgain()) {
+            document.documentElement.hidden = false;
         }
     });
 

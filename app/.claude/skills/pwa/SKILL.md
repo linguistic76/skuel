@@ -109,7 +109,9 @@ of 2026-12-26):
   the entry asked for (key and id) for the one document that answers. An entry shown under the
   live mark is left as the browser built it, so a learner's own typed text comes back as
   before. On an engine with no Navigation API (before Chrome 102, Firefox 147, Safari 26.2)
-  every page built from history while a mark is kept is asked for again;
+  every page built from history while a mark is kept is asked for again (the note counts the
+  asks in a row there, and the page after three unanswered ones is shown); a page put away
+  hidden, its ask unanswered, is asked for again when the back/forward cache shows it;
 - a page whose mark is no longer the mark sets `hx-history="false"` on its document, so it
   writes no more snapshots: a tab that sees the mark change (`storage` event; it is not
   reloaded, typed text would be lost, and it removes nothing: the snapshots may by then be

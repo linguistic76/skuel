@@ -702,7 +702,8 @@ describe('a page the browser builds again from the tab\'s history', () => {
 
   it.each([
     ['another entry', 'entry-asked-while-offline id-of-entry-asked-while-offline'],
-    ['no entry', 'no-entry'],
+    ['no entry', 'no-entry 1'],
+    ['no entry, three asks in a row', 'no-entry 3'],
   ])('a note that names %s excuses nothing, and is not kept', (_name, note) => {
     const { root, askedAgain, tab } = builtPage({
       stored: B_SESSION,
@@ -745,6 +746,61 @@ describe('a page the browser builds again from the tab\'s history', () => {
 
     expect(root.hidden).toBe(true);
     expect(askedAgain()).toBe(true);
+  });
+
+  it('is asked for again when the back/forward cache shows it still hidden: its ask was never answered', () => {
+    // Back pressed again before the answer came puts the hidden page away; shown again under
+    // the same mark, no DOMContentLoaded comes, and the page would stay blank.
+    const { root, askedAgain, tab, window, restore, reloads } = builtPage({
+      body: VISION_FORM,
+      stored: B_SESSION,
+      built: 'back_forward',
+      entry: 'entry-put-away-hidden',
+    });
+    expect([root.hidden, askedAgain()]).toEqual([true, true]);
+    tab.removeItem(ASKED_AGAIN);
+    window.location.hash = 'typed';
+
+    restore();
+
+    expect([root.hidden, askedAgain(), reloads]).toEqual([true, true, []]);
+    expect(tab.getItem(ASKED_AGAIN)).toBe('entry-put-away-hidden id-of-entry-put-away-hidden');
+  });
+
+  it('is shown when the cache shows it still hidden and the note can no longer be written', () => {
+    const { root, askedAgain, window, restore } = builtPage({
+      stored: B_SESSION,
+      built: 'back_forward',
+      entry: 'entry-put-away-hidden',
+    });
+    window.location.hash = 'typed';
+    window.Storage.prototype.setItem = () => {
+      throw new window.DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    };
+
+    restore();
+
+    expect([root.hidden, askedAgain()]).toEqual([false, false]);
+  });
+
+  it.each([
+    ['was shown as the browser built it', { tabStored: shownUnder('mark-of-b', ['entry-restored']) }],
+    ['is of no session', { body: SIGN_IN_FORM, at: '/login#typed' }],
+    ['is only loaded, and not restored', { persisted: false }],
+  ])('is not asked for at a pageshow when it %s', (_name, { persisted = true, ...options }) => {
+    const { root, askedAgain, window, restore, tab } = builtPage({
+      stored: B_SESSION,
+      built: 'back_forward',
+      entry: 'entry-restored',
+      ...options,
+    });
+    const wasHidden = root.hidden;
+    tab.removeItem(ASKED_AGAIN);
+    window.location.hash = 'typed';
+
+    restore(persisted);
+
+    expect([root.hidden, askedAgain(), tab.getItem(ASKED_AGAIN)]).toEqual([wasHidden, false, null]);
   });
 
   it('and the back/forward cache\'s reload is one: the reloaded page is asked for again', () => {
@@ -896,15 +952,69 @@ describe('an engine with no Navigation API', () => {
 
     expect(root.hidden).toBe(true);
     expect(askedAgain()).toBe(true);
-    expect({ ...tab }).toEqual({ [ASKED_AGAIN]: 'no-entry' });
+    expect({ ...tab }).toEqual({ [ASKED_AGAIN]: 'no-entry 1' });
   });
 
-  it('shows the document that answers, and a page it did not build from history', () => {
-    const answer = builtPage({ stored: B_SESSION, built: 'reload', tabStored: { [ASKED_AGAIN]: 'no-entry' } });
+  it('shows the document that answers: the one it did not build from history, which takes the note', () => {
+    const answer = builtPage({ stored: B_SESSION, built: 'navigate', tabStored: { [ASKED_AGAIN]: 'no-entry 1' } });
     const fresh = builtPage({ stored: B_SESSION, built: 'navigate' });
 
     expect([answer.root.hidden, answer.askedAgain(), answer.tab.getItem(ASKED_AGAIN)]).toEqual([false, false, null]);
     expect([fresh.root.hidden, fresh.askedAgain()]).toEqual([false, false]);
+  });
+
+  it.each([
+    ['back_forward', 'no-entry 1', 'no-entry 2'],
+    ['reload', 'no-entry 1', 'no-entry 2'],
+    ['back_forward', 'no-entry 2', 'no-entry 3'],
+    ['reload', 'no-entry 2', 'no-entry 3'],
+  ])(
+    'takes no page it built from history for the answer to an ask (%s after %s): Back again before the answer came builds another entry',
+    (built, waiting, written) => {
+      const { root, askedAgain, tab } = builtPage({
+        body: VISION_FORM,
+        stored: B_SESSION,
+        built,
+        tabStored: { [ASKED_AGAIN]: waiting },
+      });
+
+      expect([root.hidden, askedAgain()]).toEqual([true, true]);
+      expect(tab.getItem(ASKED_AGAIN)).toBe(written);
+    },
+  );
+
+  it.each(['back_forward', 'reload'])(
+    'shows the page that follows three asks in a row (%s): an engine that reports the answer as built from history is not asked without end',
+    (built) => {
+      const { root, askedAgain, tab } = builtPage({ stored: B_SESSION, built, tabStored: { [ASKED_AGAIN]: 'no-entry 3' } });
+
+      expect([root.hidden, askedAgain(), tab.getItem(ASKED_AGAIN)]).toEqual([false, false, null]);
+    },
+  );
+
+  it.each(['no-entry', 'no-entry x', 'x 3'])(
+    'counts a note it cannot read (%s) as no ask',
+    (note) => {
+      const { root, askedAgain, tab } = builtPage({ stored: B_SESSION, built: 'back_forward', tabStored: { [ASKED_AGAIN]: note } });
+
+      expect([root.hidden, askedAgain()]).toEqual([true, true]);
+      expect(tab.getItem(ASKED_AGAIN)).toBe('no-entry 1');
+    },
+  );
+
+  it('asks again, one ask further, for a page put away hidden that the cache shows again', () => {
+    const { root, askedAgain, tab, window, restore } = builtPage({
+      stored: B_SESSION,
+      built: 'back_forward',
+      tabStored: { [ASKED_AGAIN]: 'no-entry 1' },
+    });
+    expect(tab.getItem(ASKED_AGAIN)).toBe('no-entry 2');
+    tab.removeItem(ASKED_AGAIN);
+    window.location.hash = 'typed';
+
+    restore();
+
+    expect([root.hidden, askedAgain(), tab.getItem(ASKED_AGAIN)]).toEqual([true, true, 'no-entry 2']);
   });
 
   it('takes a note that names an entry for no answer', () => {

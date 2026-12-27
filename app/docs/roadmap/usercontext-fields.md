@@ -5084,8 +5084,8 @@ inside one session too (below).
   what the HTML Standard and MDN say, and the mechanisms weighed, in
   [ADR-050](../decisions/ADR-050-pwa-mobile-strategy.md), amendment of 2026-12-26.
 - **The rules, and what holds each.** The walk is one command: the composed app over its own
-  throwaway graph, two seeded accounts, 19 cases in each engine with the back/forward cache
-  off and on (76 runs), exit 0 only when every one passes.
+  throwaway graph, two seeded accounts, 21 cases in each engine with the back/forward cache
+  off and on (84 runs), exit 0 only when every one passes.
   1. *After the session changes hands, nothing A typed or chose is in a control of B's
      page.* Driven in both engines, cache off and on. A fills the vision page's own box and
      a block of controls the rig adds to that page, of the kinds no page of the app holds,
@@ -5139,8 +5139,8 @@ inside one session too (below).
      the cache off is a new request that shows the next account, where it was htmx's
      `popstate` inside the same document; the rule's half of that case (the
      earlier account is never shown, and the third Back is the task list) is as it was.
-- **Five finds of the review, each fixed before the merge**: three in the first head
-  (`2db7965a7`), two in the second (`14899771a`).
+- **Seven finds of the review, each fixed before the merge**: three in the first head
+  (`2db7965a7`), two in the second (`14899771a`), two in the third (`0f9d2e9b4`).
   1. *A sign-in whose answer is no document.* The document that answers a sign-in passes a
      door as it loads. Where the answer is no document (a download, the Stop button, Back
      pressed before it comes), the next document the tab loads answers it; when that was
@@ -5174,6 +5174,24 @@ inside one session too (below).
      id (seen in both engines), and each further ask follows a load a person made.
   5. *The unit pin read a route that takes only HEAD or OPTIONS as one that answers a
      POST* (no route is one). It now asks for an unsafe method; controls for each.
+  6. *With no Navigation API, Back pressed again before the ask was answered.* The note
+     there named no entry, and the next document the tab loaded was taken for the answer.
+     Back pressed again before the answer came builds another entry from history, and
+     that page took the note. Driven on the third head with the API taken away, the ask
+     held by the server: the page the earlier account typed in is shown as the browser
+     built it, 11 controls put back in Chrome and 13 in Firefox with the cache off (with
+     it on, Chrome reloads the restored page and puts nothing back, and Firefox reads an
+     older `sessionStorage` and asks again). Now the note counts the asks made in a row,
+     and a page built from history is no answer to one: it is asked for again in its
+     turn. The page after three unanswered asks in a row is shown, so that an engine that
+     reported the answer itself as built from history would not be asked without end
+     (Chrome 159 and Firefox 162 report it as `navigate` every time; Safari was not run).
+  7. *A page put away hidden came back blank.* A page whose ask is not answered before
+     the reader goes to another address can go into the back/forward cache hidden; shown
+     again under the same mark it got no second `DOMContentLoaded` and no reload. Driven
+     on the third head in Chrome with the cache on: Back shows the page hidden, from the
+     cache. The `pageshow` handler now asks for such a page again. (Firefox built the
+     page again in the same steps.)
 - **Nothing is left hidden.** Where the ask finds no server: with the worker installed, the
   worker answers with the page it kept for the live session, B's own (both engines; where
   it kept none it answers the offline page: read in the worker, not driven); with no
@@ -5183,7 +5201,9 @@ inside one session too (below).
   as the driver's stop-loading), the page stays hidden and blank, and a reload of it asks
   again; that ask stopped too, the next reload asks again and is B's page with nothing put
   back; the control that takes the note's key alone
-  for an answer fails there in all four runs. Where the tab's `sessionStorage` or `localStorage`
+  for an answer fails there in all four runs. A page put away hidden, its ask unanswered,
+  and shown again by the cache is asked for again (find 7; the control that takes that
+  out leaves it blank in Chrome with the cache on). Where the tab's `sessionStorage` or `localStorage`
   is refused the page is shown as the browser built it (unit cases; no browser was driven
   with storage refused).
 - **An engine with no Navigation API** (before Chrome 102, Firefox 147, Safari 26.2, by
@@ -5193,7 +5213,10 @@ inside one session too (below).
   session a page the cache restores is left as it is (16 controls with what A typed, no
   request), and a page built from history is asked for again and comes back empty (one
   request more). Decided for the owner while the arc ran, on the ground that the rule is
-  the security rule; it is one condition in the script (`isShownUnderTheLiveMark`).
+  the security rule; it is one condition in the script (`isShownUnderTheLiveMark`). The
+  note there counts the asks in a row (find 6 above): Back, and Back again before the
+  ask is answered, driven in both engines with the cache off and on, ends on B's page
+  with nothing put back.
 - **Inside one session, before and after.** The walk's count at each step (the controls
   the browser put back, plus the controls holding A's text), the same under `6e1a65de6`'s
   script and this change's, control for control, with the same page requests. With the
@@ -5258,7 +5281,9 @@ inside one session too (below).
   2. *A session restored when the browser starts again*: not driven in either engine.
   3. *The ask stopped by hand* leaves a blank page until it is reloaded; each reload asks
      again, however many asks were stopped. On an engine with no Navigation API no entry
-     is named, and the document the tab loads after a stopped ask is taken for the answer.
+     is named: a page built from history that follows three asks in a row, none answered
+     (Back pressed again before each answer, or each ask stopped and the page reloaded),
+     is shown as the browser built it.
   4. *A tab left open* across the next account's sign-in still shows what the earlier
      account typed in it, as it shows the rest of that page (#1924's section); reloaded, it
      is the next account's page with nothing put back.
@@ -5284,22 +5309,27 @@ inside one session too (below).
   Back to. A learner who signs out and in again is not given back what they typed before
   the sign-out. One more request at the sign-in page's entry (above). On an engine with no
   Navigation API a learner's own typed text is not put back into a page built again.
-- **Counts.** On the pushed tree: this change's walk, one command, 19 cases in each engine
-  with the cache off and on, 76 passing; the same walk on `6e1a65de6`'s script fails in
-  each of the four (Chrome, cache off: 13 of 19 fail; Firefox, off: 12; Firefox, on: 11;
-  Chrome, on: the stopped ask in every run and, over three whole runs, none, one or two
-  more, each a case in which Chrome did not keep the page in its cache that time and
-  built it from history; the five same-session cases pass in all four, as they must). The
+- **Counts.** On the pushed tree: this change's walk, one command, 21 cases in each engine
+  with the cache off and on, 84 passing; the same walk on `6e1a65de6`'s script fails in
+  each of the four (Chrome, cache off: 15 of 21 fail; Firefox, off: 14; Firefox, on: 13;
+  Chrome, on: 3, the stopped ask and the two cases that wait on an ask that script never
+  makes; over three earlier whole runs Chrome with the cache on failed none, one or two
+  more, each a case in which it did not keep the page in its cache that time and built
+  it from history; the five same-session cases pass in all four, as they must). The
   controls, each a change to this script served to the walk: every page built
   from history asked for again, 12 of 12 same-session runs fail; no hiding, the frames
   case fails in Firefox, cache off and on; the note's key alone taken for an answer, the
   stopped ask fails in all four; a write that removes every other entry's item, or the
   entries the Navigation API does not list, the two cases that read the tab's memory fail
   (4 of 4, and 2 of 2 with the cache off); a document that answers a sign-in never asked
-  for, that case fails in three runs of four (not in Firefox with the cache on, where the
-  reloaded page reads an old `sessionStorage` without the sign-in's note). vitest 290
-  passed in 25 files (the script's file 71; on `6e1a65de6`'s script 27 of the 71 fail);
-  each of the 48 changes made in turn to the new lines of the script fails at least one.
+  for, that case fails with the cache off in both engines (with it on, Chrome reloads
+  the restored page and puts nothing back, unless it did not keep the page, and in
+  Firefox the reloaded page reads an old `sessionStorage` without the sign-in's note);
+  with no Navigation API, the next document taken for the answer, Back again before the
+  answer fails with the cache off in both engines; no ask at a restored hidden page, that
+  case fails in Chrome with the cache on. vitest 306
+  passed in 25 files (the script's file 87; on `6e1a65de6`'s script 39 of the 87 fail);
+  each of the 60 changes made in turn to the new lines of the script fails at least one.
   Unit tier 21308 passed, 2 xfailed. The integration file of #1925, alone at the CORE
   tier, 144 passed; the integration tier was not run whole on the laptop (CI runs it).
 - **Three fixes in the tests of #1925**, owed from its review (its item 7), with no source
