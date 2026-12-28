@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from neo4j import AsyncDriver
 
     from adapters.persistence.neo4j.lifepath_backend import LifePathBackend
+    from adapters.persistence.neo4j.user_backend import UserBackend
     from core.ports.query_types import LifePathDesignationRow
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -74,10 +75,11 @@ async def _held(driver: AsyncDriver) -> list[tuple[str, datetime]]:
 
 
 async def _hold(driver: AsyncDriver, *paths: str) -> None:
-    """Leave the user holding exactly these paths, each dated ``HELD_AT``, and no snapshot."""
+    """Leave the user holding exactly these paths, each dated ``HELD_AT``, with no snapshot
+    and no enrolment: a write beside the designation has an edge to create again."""
     await _run(
         driver,
-        "MATCH (:User {uid: $user})-[r:ULTIMATE_PATH|ALIGNMENT_SNAPSHOT]->() DELETE r",
+        "MATCH (:User {uid: $user})-[r:ULTIMATE_PATH|ALIGNMENT_SNAPSHOT|ENROLLED_IN]->() DELETE r",
         user=USER,
     )
     await _run(
@@ -112,6 +114,11 @@ async def graph(neo4j_driver: AsyncDriver) -> AsyncIterator[AsyncDriver]:
 @pytest.fixture
 def backend(production_backends: dict[str, Any]) -> LifePathBackend:  # boundary: backends by name
     return production_backends["lifepath_backend"]
+
+
+@pytest.fixture
+def users(production_backends: dict[str, Any]) -> UserBackend:  # boundary: backends by name
+    return production_backends["users_backend"]
 
 
 def _answer(result: Result[LifePathDesignationRow | None]) -> tuple[str, datetime]:
@@ -336,6 +343,23 @@ async def test_a_designation_beside_the_scores_two_writes_ends_neither(
         assert _answer(designation) == (SECOND, _stamp(1)), round_number
         assert snapshot.is_ok, (round_number, snapshot)
         assert score.is_ok, (round_number, score)
+        assert await _held(graph) == [(SECOND, _stamp(1))], round_number
+
+
+async def test_a_designation_beside_an_enrolment_in_its_path_ends_neither(
+    graph: AsyncDriver, backend: LifePathBackend, users: UserBackend
+) -> None:
+    """An enrolment merges an edge between the same two nodes too: without the user's lock
+    first, the server ends it."""
+    for round_number in range(ROUNDS * 2):
+        await _hold(graph, FIRST)
+        designation, enrolment = await asyncio.gather(
+            backend.designate_life_path(USER, SECOND, _stamp(1).isoformat()),
+            users.enroll_in_learning_path(USER, SECOND),
+        )
+        assert _answer(designation) == (SECOND, _stamp(1)), round_number
+        assert enrolment.is_ok, (round_number, enrolment)
+        assert enrolment.value is True, round_number
         assert await _held(graph) == [(SECOND, _stamp(1))], round_number
 
 

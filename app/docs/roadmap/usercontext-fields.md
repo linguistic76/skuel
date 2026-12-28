@@ -5494,17 +5494,24 @@ No page, context field, relationship type, constraint or stored type changes.
      both. No writer makes them.)
 - **After.** The same pairings, 60 rounds each, twice: 2,880 rounds, one edge at the end of
   each, no deadlock on the bare driver and nothing sent again on the app's.
-- **Beside the other writers** of the user, the path or the edge: fourteen, 40 rounds each on
-  each driver, before and after. After, no pair ends in an error on the app's driver but the
-  last below, and one edge is left beside each write that does not itself remove it.
-  - *Gone:* a focus move and a Ku mastered beside a designation were ended 9 and 8 times of 40
-    on the bare driver, and are never ended now that both take the user's lock first.
-  - *Made and closed here:* the day's snapshot, which follows each designation, merges an edge
-    between the same two nodes. With the designation taking the user's lock first it was ended
-    16 times of 40 (0 before), so it takes that lock first too: 0.
-  - *Left:* an enrolment in a path merges without the user's lock and is ended more often than
-    before (16 and 15 of 40 on the bare driver, 1 and 3 before); on the app's driver it is sent
-    again (2 and 3 of 40) and answers.
+- **Beside the other writers** of the user, the path or the edge: seventeen, 40 or 60 rounds
+  each on each driver, before and after. After, no pair ends in an error on the app's driver
+  but the last below, and one edge is left beside each write that does not itself remove it.
+  - *Gone, for the writers that take the user first too:* on the bare driver a sign-in ended
+    the designation 24 rounds of 60 and was ended by it 18, a focus move and a Ku mastered were
+    ended 9 and 8 of 40; none is ended now.
+  - *Made and closed here:* two writes merge an edge between the same two nodes the designation
+    locks. With the designation taking the user first, the day's snapshot, which follows each
+    designation, was ended 16 rounds of 40 (0 before), and an enrolment in the path 16 (1
+    before; the review's find). Both take the user's lock first now: 0 of 60, and nothing sent
+    again. The enrolment beside its other neighbours: a focus move, a Ku mastered, the snapshot
+    and a sign-in ended it 8, 4, 5 of 40 and 37 of 60, and none does now.
+  - *What the lock costs:* a write that creates an edge of the user without taking the lock (a
+    goal created, an interest expressed) holds the user shared and then waits for more. Beside
+    the designation, one of the two is ended 20 and 25 rounds of 60 on the bare driver (8 and 2
+    before); beside the snapshot 8 and 11 (0), beside the enrolment 9 and 18 (0). On the app's
+    driver it is sent again, 6 to 17 times in 60 rounds, and answers. It is the lock's own cost, the
+    same for each learner-state write that takes it.
   - *As before:* a path deleted while a designation waits to merge to it (the vault sync's
     deletion) ends the designation with `EntityNotFound`, 18 and 18 rounds of 40, 19 and 20
     before.
@@ -5524,18 +5531,18 @@ No page, context field, relationship type, constraint or stored type changes.
   `RelationshipName.is_one_per_user_and_kind`, which now answers for `ULTIMATE_PATH` as for
   `FOCUSES_ON`: no registry entry and no new refusal, a test per writer. No test or seed wrote
   the edge through either.
-- **Counts.** The new files: 21 and 7 tests; on `750c9c825`'s source 13 and 6 fail.
-  18 mutations of the statement, the two score writes, the service and the predicate: 16 fail a
-  test. Four of those first survived for a case the tests lacked and were given (a step
-  designated as a path; the snapshot, which an edge left by an earlier round kept from
-  merging; the context built between the two writes; the score of the path that replaced the
-  one asked for), and a fifth was a mutation that changed nothing and was rewritten. Two are
-  equivalent: without `DISTINCT` the answer is the first of equal rows, and without the guard
-  on a missing path the score's statement matches nothing.
+- **Counts.** The new files: 22 and 7 tests; on `750c9c825`'s source 13 and 6 fail (which of the
+  race cases do differs by a run). 19 mutations of the statement, the two score writes, the
+  enrolment, the service and the predicate: 17 fail a test. Four of those first survived for a
+  case the tests lacked and were given (a step designated as a path; the snapshot, which an edge
+  left by an earlier round kept from merging; the context built between the two writes; the
+  score of the path that replaced the one asked for), and a fifth was a mutation that changed
+  nothing and was rewritten. Two are equivalent: without `DISTINCT` the answer is the first of
+  equal rows, and without the guard on a missing path the score's statement matches nothing.
 - **Found and not fixed.**
-  1. *An enrolment takes no user's lock before it merges*
-     (`UserBackend.enroll_in_learning_path`): the figures above. The remedy is the snapshot's,
-     one line.
+  1. *The writes that create a user's edge without the user's lock* (each entity's creation,
+     through its `OWNS` edge, and `UserBackend._merge_user_edge`): the figures above. The remedy
+     is the same line in each, and each create would then wait for the user's other writes.
   2. *A designation whose path is deleted under it is answered as a database error, not as not
      found*: the figures above. `UserBackend._focus_state` reads that server code as nothing
      there.
@@ -5546,14 +5553,18 @@ No page, context field, relationship type, constraint or stored type changes.
      each under its own uid. Each is true of the moment it was read.
   5. *The vision's date is still a naive string* (`LifePathCoreService.save_vision`), as is
      `calculated_at` in the alignment's answer: the UTC arc's writers.
+  6. *A context build already running when the cache is dropped is cached after it*, so the
+     window of row 8's item 9 is a designation's too (raised again in this review). It is every
+     write's, and its remedy is the cache's.
 
 **Lesson:** a lock added to one statement is a new order for each statement that touches the
 same nodes, and the first to meet it is the one that follows it in the same request. The
 snapshot had never deadlocked with a designation; it did in 16 rounds of 40 once the designation
-took the user first. The mix is measured again after the fix, beside each other writer, and a
-round starts from a graph in which each of them still has something to write: the test of this
-pair first passed without the snapshot's lock because the round before had left the snapshot's
-edge in place.
+took the user first. The enrolment was the second, measured and at first left as a find: a
+deadlock the change makes is the change's to close. The mix is measured again after the fix,
+beside each other writer, and a round starts from a graph in which each of them still has
+something to write: the test of this pair first passed without the snapshot's lock because the
+round before had left the snapshot's edge in place.
 
 ## Left out, on purpose
 
