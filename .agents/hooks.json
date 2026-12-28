@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "PY=../app/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" ../app/scripts/post_commit_docs_check.py --antigravity-post-tool",
-            "timeout": 10
+            "command": "cd ../app && PY=$PWD/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" scripts/post_commit_docs_check.py --hook antigravity",
+            "timeout": 15
           }
         ]
       }
@@ -15,7 +15,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "g=$(git rev-parse --absolute-git-dir 2>/dev/null); [ -n \"$g\" ] && [ -f \"$g/skuel-docs-check-pending\" ] || { printf '{}'; exit 0; }; PY=../app/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" ../app/scripts/post_commit_docs_check.py --antigravity-pre-invocation",
+        "command": "cd ../app && PY=$PWD/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" scripts/post_commit_docs_check.py --hook antigravity",
         "timeout": 15
       }
     ]

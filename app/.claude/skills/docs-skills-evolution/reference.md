@@ -566,7 +566,7 @@ know there is nothing to change.
 
 **Location**: `.claude/hooks/post-commit-docs.sh`
 
-**Fires after any Bash command invoking `git commit` (compound chains included):**
+**Fires after a Bash command that made a commit (git's reflog says which):**
 - Collects changed code files (`.py`/`.js`/`.css`/`.sh`/`.toml`/`.yaml`, deletions included)
 - Finds docs/skills referencing those files
 - Injects context so Claude evaluates staleness semantically

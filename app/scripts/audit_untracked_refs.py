@@ -16,7 +16,7 @@ absolute ``/home/mike/...`` paths committed to a public repo. Nothing detected t
 ``scripts/health/dead_doc_links.py`` validates links inside ``.md`` files only, so a
 dead path inside a Python docstring was never checked.
 
-Two violation classes:
+Four violation classes:
 
 1. **A tracked file cites a scratch document** — any path of the shape
    ``plans/<name>.<ext>`` (with or without a leading ``/``, ``.claude/``, or an

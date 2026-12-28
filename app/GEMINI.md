@@ -1,14 +1,37 @@
 # SKUEL — Antigravity Workspace Guide
 
 Concise orientation and routing index for working in `app/` (kept well under the
-24 KB rule limit). Detailed per-subsystem givens live in `/CLAUDE.md`, the
-plain-English system map in `/docs/architecture/CORE_ARCHITECTURE_MAP.md`, the
-generated graph schema in `/docs/reference/GRAPH_CONTRACT.yaml`, and PR/Codex
-review mechanics in `../AGENTS.md`.
+24 KB rule limit). `../.agents/rules.json` registers it, so it loads whether a
+session starts in `app/` or at the repository root. Commands run from `app/`, and
+a path that starts with `/` is relative to `app/`.
 
-All 30 SKUEL skills under `app/.claude/skills/` are registered via
+Detailed per-subsystem givens live in `/CLAUDE.md`, the plain-English system map
+in `/docs/architecture/CORE_ARCHITECTURE_MAP.md`, the generated graph schema in
+`/docs/reference/GRAPH_CONTRACT.yaml`, and PR/Codex review mechanics in
+`../AGENTS.md`.
+
+The SKUEL skills under `app/.claude/skills/` are registered via
 `../.agents/skills.json` and load on demand — activate the relevant skill before
 making non-trivial changes in its area.
+
+---
+
+## Live Systems — Only Mike Can Allow These
+
+The development laptop's `.env` is the live setup: it points at the graph SKUEL
+runs on (AuraDB) and selects the FULL tier, with real provider keys. Ask Mike
+before any of these, every time:
+
+- **A write to the live graph.** Reading it is fine. Composing the app is a
+  write: `./dev serve`, or any script that calls `compose_services`, syncs the
+  indexes and deletes expired sessions and tokens at boot. A probe that only
+  reads builds the driver and the one service it needs. `./dev` commands that
+  sync, backfill, reconcile or prune write to it too.
+- **A call to OpenAI, Anthropic or Deepgram.** Put `INTELLIGENCE_TIER=core`
+  before every `pytest` command that touches `tests/integration`, including one
+  copied from another doc. The test app takes its tier and keys from `.env`, so
+  without the prefix a test can send text to a provider.
+- **A write to a real vault, a sign-in, or a deploy.**
 
 ---
 
@@ -143,6 +166,8 @@ These are mechanically enforced by `./dev quality` and unit tests:
    assistant memory/artifact paths.** Graduate anything citable to
    `docs/roadmap/` (open) or `docs/roadmap/done/` (executed). Keep cross-session
    working notes in `app/plans/` or `docs/roadmap/` so every assistant sees them.
+   A rule for one machine goes in `../.agents/rules/<name>.local.md`, which git
+   ignores.
 
 ---
 
@@ -157,12 +182,12 @@ These are mechanically enforced by `./dev quality` and unit tests:
 ./dev docs-check              # Flag docs and skills referencing files changed in HEAD (pass a ref for another commit)
 ./dev bloat                   # Dead-code & PLANNED_* audit
 uv run pytest tests/unit/     # Unit test tier (or target a specific file)
-uv run pytest tests/integration/<file>.py  # Integration tier (Neo4j testcontainers)
+INTELLIGENCE_TIER=core uv run pytest tests/integration/<file>.py  # One integration file (Neo4j testcontainers)
 ./dev pre-merge <PR#>         # Verify CI Gate + Codex Review Gate + reviewed head before gh pr merge
 ```
 
 **Laptop rule:** Never run the unit and integration tiers simultaneously on the
-development laptop.
+development laptop, and leave the whole integration tier to CI.
 
 ---
 
@@ -179,4 +204,5 @@ development laptop.
 | Error handling & typing | `result-pattern`, `python`, `pydantic` skills, `/docs/patterns/ERROR_HANDLING.md` |
 | Auth, ownership, CSRF, security | `security` skill, `/docs/patterns/AUTH_PATTERNS.md`, `/docs/patterns/OWNERSHIP_VERIFICATION.md` |
 | Ingestion & Obsidian VaultBridge | `/docs/patterns/UNIFIED_INGESTION_GUIDE.md`, `/docs/decisions/ADR-070-bidirectional-vault-bridge.md` |
+| Tests | `pytest` skill, `/TESTING.md` |
 | PR & multi-PR arc workflow | `../AGENTS.md`, `/docs/development/PR_WORKFLOW.md`, `/docs/development/ARC_WORKFLOW.md` |
