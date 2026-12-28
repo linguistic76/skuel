@@ -1,7 +1,10 @@
 ---
-title: PWA Skill
-description: Expert guide for SKUEL's Progressive Web App — service worker, manifest, offline support, caching strategies
-trigger: Use when working on service worker, web app manifest, offline support, caching, PWA installability, push notifications, or when the user mentions PWA, service worker, offline, installable, or mobile strategy.
+name: pwa
+description: >-
+  Expert guide for SKUEL's Progressive Web App — service worker, web app
+  manifest, offline support, caching strategies, and session-scoped runtime
+  cache clearing. Use when working on PWA installability, service workers,
+  offline fallbacks, or mobile web behavior.
 ---
 
 # PWA (Progressive Web App) Skill

@@ -86,7 +86,7 @@ case "$1" in
 
   quality)
     echo -e "${YELLOW}Running all quality checks...${NC}"
-    uv run python scripts/run_quality_checks.py
+    uv run python scripts/run_quality_checks.py "${@:2}"
     ;;
 
   quality-fix)
@@ -368,7 +368,7 @@ case "$1" in
 
   docs-check)
     echo -e "${YELLOW}Running post-commit docs check...${NC}"
-    echo '{"tool_input":{"command":"git commit"},"tool_response":"simulated"}' | bash .claude/hooks/post-commit-docs.sh | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('additionalContext','No suggestions.'))" 2>/dev/null || echo "Hook not available"
+    uv run python scripts/post_commit_docs_check.py "${@:2}"
     ;;
 
   up)
@@ -452,7 +452,7 @@ case "$1" in
     echo "  ./dev deps                    - List outdated direct deps + how to read the list (alias: outdated)"
     echo ""
     echo "Documentation:"
-    echo "  ./dev docs-check      - Check if docs need updating (runs post-commit hook)"
+    echo "  ./dev docs-check [REV] - Check docs and skills referencing files changed in a commit (default: HEAD)"
     echo ""
     echo "Docker:"
     echo "  ./dev up             - Start Neo4j + App (monitoring excluded by default)"

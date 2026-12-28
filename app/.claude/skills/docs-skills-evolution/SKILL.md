@@ -1,3 +1,12 @@
+---
+name: docs-skills-evolution
+description: >-
+  Guide for evolving SKUEL's documentation and skills in rhythm with library
+  upgrades and internal refactors. Use when updating docs or skills after a
+  dependency upgrade, auditing doc staleness, writing ADRs, or maintaining
+  cross-references.
+---
+
 # Documentation & Skills Evolution
 
 **Expert guide for how SKUEL's documentation and skills evolve in rhythm with the ecosystem.**
@@ -79,7 +88,7 @@ Doc evolution has two equally important triggers:
 - New cross-cutting concerns emerge
 - Internal refactors change file layouts referenced in skills
 
-**Claude Code PostToolUse hook** (`.claude/hooks/post-commit-docs.sh`) detects changed files and prompts doc/skill review. Cross-reference validation (`validate_cross_references.py`, `./dev health-xref`) runs in `./dev health` and the weekly janitor; it also lists **stale skills** — those whose `primary_docs` have a commit after the skill's `last_reviewed` (see reference.md § Skill Staleness).
+**Post-commit docs check** (`scripts/post_commit_docs_check.py`, wired via `../.agents/hooks.json`, `.claude/hooks/post-commit-docs.sh`, and `./dev docs-check`) detects changed files and prompts doc/skill review. Cross-reference validation (`validate_cross_references.py`, `./dev health-xref`) runs in `./dev health` and the weekly janitor; it also lists **stale skills** — those whose `primary_docs` have a commit after the skill's `last_reviewed` (see reference.md § Skill Staleness).
 
 ---
 
@@ -98,7 +107,7 @@ For the full step-by-step workflows — library upgrades, pattern deprecation, s
 | Health check scripts | `scripts/health/` — see `docs/tools/HEALTH_CHECKS.md` for the roster (a list here goes stale the moment a check is added) |
 | Health check docs | `docs/tools/HEALTH_CHECKS.md` |
 | Skills metadata | `.claude/skills/skills_metadata.yaml` |
-| Post-commit doc check | `.claude/hooks/post-commit-docs.sh` (Claude Code PostToolUse hook) |
+| Post-commit doc check | `scripts/post_commit_docs_check.py` (wired via `../.agents/hooks.json`, `.claude/hooks/post-commit-docs.sh`, `./dev docs-check`) |
 | Post-merge hook | `scripts/git-hooks/post-merge` |
 | Cross-reference validator | `scripts/validate_cross_references.py` |
 | Library change detector | `scripts/detect_library_changes.py` |

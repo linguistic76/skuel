@@ -1,6 +1,11 @@
 ---
 name: skuel-ui
-description: Expert guide for building UI in SKUEL — covers page architecture, component composition, navigation, sidebar pages, and forms. Self-contained with inline CSS and interactivity guidance. Use when building any SKUEL page or feature, creating forms, navigation, components, layouts, or sidebars. Triggers for: "build a page", "create a form", "navigation", "component", "layout", "sidebar", "BasePage", "TaskCard", "PageHeader", or any SKUEL-specific UI work.
+description: >-
+  Expert guide for building UI in SKUEL — covers page architecture, component
+  composition, navigation, sidebar pages, and forms. Self-contained with inline
+  CSS and interactivity guidance. Use when building any SKUEL page or feature,
+  creating forms, navigation, components, layouts, or sidebars (BasePage,
+  TaskCard, PageHeader, SidebarPage).
 allowed-tools: Read, Grep, Glob
 ---
 

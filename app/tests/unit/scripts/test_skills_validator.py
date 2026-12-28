@@ -78,6 +78,7 @@ class TestJsonStdoutContract:
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
 from skills_validator import (  # type: ignore[import-not-found]  # noqa: E402
+    validate_skill_frontmatter,
     validate_skill_md_adr_closure,
 )
 
@@ -153,3 +154,47 @@ class TestSkillMdAdrClosure:
             [{"name": "s", "related_adrs": ["ADR-054"]}], tmp_path
         )
         assert [e.context["adr"] for e in errors] == ["ADR-013"]
+
+
+class TestSkillFrontmatter:
+    """Every SKILL.md declares valid YAML frontmatter with matching name and description."""
+
+    def test_valid_frontmatter_passes(self, tmp_path: Path) -> None:
+        _skill(
+            tmp_path,
+            "my-skill",
+            "---\nname: my-skill\ndescription: Use when testing frontmatter.\n---\n\n# My Skill\n",
+        )
+        assert validate_skill_frontmatter([{"name": "my-skill"}], tmp_path) == []
+
+    def test_missing_frontmatter_reports_name_and_description(self, tmp_path: Path) -> None:
+        _skill(tmp_path, "my-skill", "# My Skill\n\nNo frontmatter here.\n")
+        errors = validate_skill_frontmatter([{"name": "my-skill"}], tmp_path)
+        assert len(errors) == 2
+        assert all(e.check == "skill_frontmatter" and e.severity == "error" for e in errors)
+
+    def test_mismatched_name_fails(self, tmp_path: Path) -> None:
+        _skill(
+            tmp_path,
+            "my-skill",
+            "---\nname: other-skill\ndescription: Valid description.\n---\n\n# Body\n",
+        )
+        errors = validate_skill_frontmatter([{"name": "my-skill"}], tmp_path)
+        assert len(errors) == 1
+        assert "my-skill" in errors[0].message
+
+    def test_missing_description_fails(self, tmp_path: Path) -> None:
+        _skill(tmp_path, "my-skill", "---\nname: my-skill\n---\n\n# Body\n")
+        errors = validate_skill_frontmatter([{"name": "my-skill"}], tmp_path)
+        assert len(errors) == 1
+        assert "description" in errors[0].message
+
+    def test_invalid_yaml_fails_loudly(self, tmp_path: Path) -> None:
+        _skill(
+            tmp_path,
+            "my-skill",
+            '---\nname: my-skill\ndescription: Triggers for: "broken colon"\n---\n\n# Body\n',
+        )
+        errors = validate_skill_frontmatter([{"name": "my-skill"}], tmp_path)
+        assert len(errors) == 1
+        assert "Invalid YAML frontmatter" in errors[0].message

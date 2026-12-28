@@ -12,6 +12,7 @@ Validates the skills metadata registry and skill directory structure:
 7. related_skills references resolve to real skills
 8. Every ADR a SKILL.md cites is listed in that skill's related_adrs (the closure;
    curated extras allowed, reference files free to mention)
+9. Every SKILL.md declares valid YAML frontmatter with matching name and non-empty description
 
 Usage:
     uv run python scripts/skills_validator.py           # Full validation
@@ -329,6 +330,69 @@ def validate_skill_md_adr_closure(skills: list[dict], skills_dir: Path) -> list[
     return errors
 
 
+def validate_skill_frontmatter(skills: list[dict], skills_dir: Path) -> list[ValidationError]:
+    """Check every SKILL.md has valid YAML frontmatter with matching name and description.
+
+    Both Antigravity and Claude Code rely on ``name`` and ``description`` in YAML
+    frontmatter for progressive-disclosure skill discovery. Missing frontmatter,
+    unquoted colons that break YAML parsing, or a mismatched ``name`` silently
+    prevent a skill from registering.
+    """
+    errors: list[ValidationError] = []
+
+    for skill in skills:
+        skill_name = skill.get("name")
+        if not skill_name:
+            continue
+
+        skill_md = skills_dir / skill_name / "SKILL.md"
+        if not skill_md.exists():
+            continue
+
+        parsed = _parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+        if parsed.is_error:
+            errors.append(
+                ValidationError(
+                    check="skill_frontmatter",
+                    severity="error",
+                    message=(
+                        f"Invalid YAML frontmatter in {skill_name}/SKILL.md: "
+                        f"{parsed.expect_error().display_message}"
+                    ),
+                    context={"skill": skill_name, "path": str(skill_md)},
+                )
+            )
+            continue
+
+        frontmatter = parsed.value[0]
+        declared_name = frontmatter.get("name")
+        if declared_name != skill_name:
+            errors.append(
+                ValidationError(
+                    check="skill_frontmatter",
+                    severity="error",
+                    message=(
+                        f"{skill_name}/SKILL.md frontmatter 'name' must equal "
+                        f"'{skill_name}' (got {declared_name!r})"
+                    ),
+                    context={"skill": skill_name, "declared_name": declared_name},
+                )
+            )
+
+        description = frontmatter.get("description")
+        if not isinstance(description, str) or not description.strip():
+            errors.append(
+                ValidationError(
+                    check="skill_frontmatter",
+                    severity="error",
+                    message=f"{skill_name}/SKILL.md frontmatter missing non-empty 'description'",
+                    context={"skill": skill_name},
+                )
+            )
+
+    return errors
+
+
 def build_dependency_graph(skills: list[dict]) -> dict[str, list[str]]:
     """Build dependency graph from skills metadata."""
     graph: dict[str, list[str]] = {}
@@ -610,9 +674,18 @@ def run_validation(project_root: Path) -> ValidationReport:
     else:
         _progress("   ✅ Every ADR cited in a SKILL.md is listed in its related_adrs")
 
+    # Check 9: every SKILL.md declares valid YAML frontmatter (name + description)
+    _progress("9. Checking SKILL.md YAML frontmatter...")
+    errors = validate_skill_frontmatter(skills, skills_dir)
+    all_errors.extend(errors)
+    if errors:
+        _progress(f"   ❌ Found {len(errors)} frontmatter error(s)")
+    else:
+        _progress("   ✅ Every SKILL.md has valid frontmatter with name and description")
+
     _progress()
 
-    total_checks = 8
+    total_checks = 9
 
     # Generate report
     error_count = len([e for e in all_errors if e.severity == "error"])

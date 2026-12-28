@@ -1,15 +1,19 @@
 ---
-updated: 2026-09-17
+updated: 2026-12-28
 ---
 
 # Automatic Documentation Check
-**Status:** Active (Claude Code PostToolUse hook)
+**Status:** Active (shared analyzer + Antigravity and Claude Code hooks)
 **Date Added:** 2026-01-30
-**Replaced:** 2026-03-30 (migrated from the former `docs_contextual_check.py` / `docs_contextual_check_v2.py` scripts + git post-commit hook to Claude Code hook)
+**Replaced:** 2026-03-30 (migrated from the former `docs_contextual_check.py` / `docs_contextual_check_v2.py` scripts + git post-commit hook to assistant hooks)
 
 ## Overview
 
-SKUEL automatically checks if documentation needs updating after every git commit. A Claude Code PostToolUse hook (`.claude/hooks/post-commit-docs.sh`) fires after any Bash command that invokes `git commit`, analyzes changed files, finds referencing docs and skills, and injects context so Claude can evaluate staleness.
+SKUEL automatically checks if documentation needs updating after every git commit. A shared analyzer (`scripts/post_commit_docs_check.py`) collects changed code files, finds referencing docs and skills (including `CLAUDE.md` and `GEMINI.md`), and cross-references `skills_metadata.yaml`. Three doors call the same analyzer:
+
+- **Antigravity hooks** (`../../../.agents/hooks.json`) — `PostToolUse` on `run_command` writes a pending commit marker after `git commit`, and `PreInvocation` injects the advisory on the next model call (with a shell fast-path when no marker is present).
+- **Claude Code `PostToolUse` hook** (`.claude/hooks/post-commit-docs.sh`) — fires after any Bash command invoking `git commit` and emits `hookSpecificOutput.additionalContext` + `systemMessage`.
+- **Direct CLI** (`./dev docs-check [REV]`) — runs the analyzer directly on `HEAD` (or any revision) without hook recency or deduplication gates.
 
 ## How It Works
 
@@ -132,7 +136,9 @@ lifecycle convention (archive or prune resolved reviews), not in-place edits.
 
 | File | Purpose |
 |------|---------|
-| `.claude/hooks/post-commit-docs.sh` | Claude Code PostToolUse hook — fires after any Bash command invoking `git commit` |
+| `scripts/post_commit_docs_check.py` | Shared commit analyzer, `./dev docs-check` CLI, and hook formatters |
+| `../../../.agents/hooks.json` | Antigravity `PostToolUse` + `PreInvocation` hook wiring |
+| `.claude/hooks/post-commit-docs.sh` | Claude Code `PostToolUse` hook wrapper — filters Bash `git commit` calls and delegates analysis |
 | `.claude/skills/skills_metadata.yaml` | Skill registry (source of truth for skill metadata) |
 | `scripts/docs_freshness.py` | Traditional mtime-based staleness checker |
 | `scripts/docs_update.py` | LLM-assisted doc updater |

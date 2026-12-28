@@ -1,3 +1,12 @@
+---
+name: activity-domains
+description: >-
+  Activity domain patterns for SKUEL's six structured Activity Domains (Tasks,
+  Goals, Habits, Events, Choices, Principles). Use when building features,
+  implementing facade or sub-service methods, wiring cross-domain relationships
+  or knowledge substance connections, or debugging domain-specific behavior.
+---
+
 # Activity Domains Skill
 
 > Use when building features for Tasks, Goals, Habits, Events, Choices, or Principles (the 6 Activity Domains).
