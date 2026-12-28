@@ -12,7 +12,14 @@ from its current frontmatter — and nothing else: an edge of the same type
 written by an app door (lateral routes, prerequisite approval, exercise
 curriculum links) is not in the file's fingerprint and is never touched. An
 edge MERGEd by both a file and an app door is one edge; the file's retraction
-deletes it — the vault is the author (ADR-070 Decision 10).
+deletes it — the vault is the author (ADR-070 Decision 10). One edge of that
+diff is left alone: one whose opposite the file now declares, which the link
+statement replaces (``retracted_edges``).
+
+The previous fingerprint also tells a line the file merely still holds from one
+written since. Where the edge a line writes takes another's place, the old line
+leaves the other edge standing: the app moved it (``already_named_targets``;
+ADR-070 Decision 11, point 8).
 
 Scope is the entity's registered relationship fields
 (``EntityIngestionConfig.relationship_config``) — the same fields the
@@ -101,15 +108,30 @@ def parse_authored_edge(key: str) -> AuthoredEdge | None:
     )
 
 
+def _opposite_key(edge: AuthoredEdge) -> str | None:
+    """The key of the edge that takes ``edge``'s place between the same two nodes, and
+    runs the other way; ``None`` for a type nothing replaces."""
+    opposite = edge.rel_type.replaces_reverse()
+    if opposite is None:
+        return None
+    direction = "outgoing" if edge.direction == "incoming" else "incoming"
+    return _KEY_SEPARATOR.join((opposite.value, direction, edge.target_uid))
+
+
 def retracted_edges(prior: Iterable[str], current: Iterable[str]) -> list[AuthoredEdge]:
     """The edges the previous ingest authored that the current declaration
     drops — decoded for the delete primitive, in key order.
+
+    An edge whose place the current declaration gives to its opposite
+    (``RelationshipName.replaces_reverse``) is not one of them: the statement that
+    writes the opposite deletes it, and a second delete could take a link made since.
 
     A dropped key that names no edge is skipped with a warning: the edge it once
     recorded is not retracted, and the caller re-stamps the row without the key, so
     the warning is the only trace that a stored edge of a retired type may remain.
     """
-    dropped = sorted(set(prior) - set(current))
+    declared = set(current)
+    dropped = sorted(set(prior) - declared)
     edges: list[AuthoredEdge] = []
     for key in dropped:
         edge = parse_authored_edge(key)
@@ -120,8 +142,32 @@ def retracted_edges(prior: Iterable[str], current: Iterable[str]) -> list[Author
                 extra={"authored_edge_key": key},
             )
             continue
+        if _opposite_key(edge) in declared:
+            continue
         edges.append(edge)
     return edges
+
+
+def already_named_targets(
+    prior: Iterable[str], relationship_config: Mapping[str, RelationshipConfig]
+) -> dict[str, list[str]]:
+    """Field → the targets the previous ingest already named under it, for each field
+    whose edge takes another link's place (``RelationshipName.replaces_reverse``).
+
+    What tells a line the file merely still holds from one its author has written since.
+    The relationship template writes the first only where the other link is not there: a
+    choice the app has moved from "Informed by" to "Went against" stays moved, though its
+    file still names the principle as informing it.
+    """
+    named: dict[str, list[str]] = {}
+    for field_name, rel_info in relationship_config.items():
+        if RelationshipName(rel_info["rel_type"]).replaces_reverse() is None:
+            continue
+        head = _KEY_SEPARATOR.join((rel_info["rel_type"], _edge_direction(rel_info), ""))
+        targets = [key.removeprefix(head) for key in prior if key.startswith(head)]
+        if targets:
+            named[field_name] = targets
+    return named
 
 
 def goals_losing_contributions(edges: Iterable[AuthoredEdge]) -> list[str]:
@@ -155,6 +201,7 @@ def goals_losing_habits(edges: Iterable[AuthoredEdge], source_uid: str) -> list[
 
 
 __all__ = [
+    "already_named_targets",
     "authored_edge_fingerprint",
     "goals_losing_contributions",
     "goals_losing_habits",

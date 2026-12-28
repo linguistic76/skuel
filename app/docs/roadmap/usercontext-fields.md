@@ -22,7 +22,10 @@ back for the next account (#1926,
 and one that #1925's review brought up: the tests' composed app is at the CORE tier unless
 the run says `--live-ai` (#1930, [§ The Test App's Tier](/TESTING.md#the-test-apps-tier)),
 and one that row 8 found: a learner has one life path, whatever two requests at once do
-(#1931, [§ measured](#one-life-path-under-designations-at-once-measured-2026-12-28-1931)).
+(#1931, [§ measured](#one-life-path-under-designations-at-once-measured-2026-12-28-1931)),
+and what row 6b and the review log left a choice's file unable to say: it can mark a principle the
+choice went against, and its old line does not undo a move made in the app (#1932,
+[§ measured](#what-a-choice-file-can-say-measured-2026-12-28-1932)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -76,6 +79,8 @@ It is the fourth item of the review, after the values page
 | 2026-12-24 | To two recommendations put to him together: "let's go with both of your recommendations". The first of the two, in words: a task's knowledge prerequisites are the Kus it requires (`REQUIRES_KNOWLEDGE`). Applying knowledge is how a learner comes to master it, so the Kus a task applies never withhold it from the daily plan. Built between rows 7 and 8 (#1918): [§ A task's prerequisites are what it requires, measured](#a-tasks-prerequisites-are-what-it-requires-measured-2026-12-24-1918). |
 | 2026-12-24 | By the same answer ("let's go with both of your recommendations"), the second of the two, in words: ZPD's "prerequisites met" stays as it is, counted from what the learner has engaged with, because its zone is built from lived engagement on purpose. Only its wording changes, to "prerequisites engaged", when ZPD is next changed. Nothing is built for it. |
 | 2026-12-26 | To the recommendation that the integration tests' app is CORE unless a test asks for FULL: "yes". On 2026-12-28 he put it first in the order, ahead of the fixes still to build and row 9. In words: a run of the tests reaches no paid provider unless its command line asks. |
+| 2026-12-28 | To two recommendations put to him together: "yes". The first, in words: a line already in the note at its last sync no longer undoes a mark made in the app since, in either direction; a line the learner adds or changes still counts; the old line stays in the note, out of date, until they edit it. A link they only remove in the app is still put back by its line at the note's next edit, as every link written in a note is. He was told both costs. It is built with the key he had ruled on 2026-12-25, by which a choice's file marks a principle the choice went against (#1932): [§ What a choice file can say, measured](#what-a-choice-file-can-say-measured-2026-12-28-1932). |
+| 2026-12-28 | The second, by the same "yes", in words: a choice's reviews stay in the app for now, and a file naming `reviews:` stays refused. The design (the note's reviews follow the note, the app's are never touched) is written down and not built: [its case file](choice-reviews-from-a-file.md). He was told that someone who works only in Obsidian has to open the app to add a review, and that deleting the note still deletes the choice and its reviews. |
 
 ### Three readings of his answers, confirmed
 
@@ -3327,7 +3332,8 @@ stays staged (it is about two principles in tension, a different fact).
   generic write checks a type against the first view of it, so it writes a conflict between
   two principles and refuses the type from a principle to a choice, as on `main` (one case,
   through the backend).
-- **The vault.** No file field marks a choice: `connections.conflicts_with_principle`,
+- **The vault.** (As this row left it; #1932 gave the choice's file its key and ended the flip.)
+  No file field marks a choice: `connections.conflicts_with_principle`,
   `connections.went_against` and `connections.principles_gone_against` are each refused by the
   sync, as on `main`. The latest write wins at every door, the vault included, and nothing is
   merged. **The flip, measured:** a choice file names a principle under
@@ -3444,8 +3450,10 @@ stays staged (it is about two principles in tension, a different fact).
      the node upsert each time it was read. It is the upsert's, not the link's, and older than
      this row; the concurrent vault test here runs the link statement, not a whole sync.
   2. The flip above: a file cannot tell a line its author just wrote from one it merely still
-     holds. The tracker's `authored_edges` fingerprint could.
-  3. No file field marks a choice as going against a principle.
+     holds. The tracker's `authored_edges` fingerprint could. (Fixed in #1932, with that
+     fingerprint: [§ What a choice file can say, measured](#what-a-choice-file-can-say-measured-2026-12-28-1932).)
+  3. No file field marks a choice as going against a principle. (`connections.went_against` does,
+     since #1932.)
   4. `POST /api/choices/link-principle` and the page's door now write the same edge.
   5. A picker's search box had a placeholder and no accessible name. The picker takes one since
      this row (`aria_label`); the choice's form and the goal page's habit form pass it. The
@@ -3601,7 +3609,8 @@ holds 148 fields and the same 47 staged marks, and nothing under
   app's. The rule is one table, `APP_WRITTEN_FIELDS`
   (`core/services/ingestion/vault_policy.py`). A choice born of a file holds its reviews in the
   graph alone: no sync writes them into the file, and deleting the file deletes the choice and
-  its reviews with it.
+  its reviews with it. (Ruled 2026-12-28 to stay so for now; how a file could hold them is
+  [a case file](choice-reviews-from-a-file.md).)
 - **The page.** A "Reviews" section after "Principles" on the choice's page: the five newest,
   each its day in the reader's zone (as text; the page's other dates are text too) over its
   note with line breaks kept; the rest behind "Show N earlier reviews" (a `<details>`; "Show 1
@@ -5393,7 +5402,7 @@ inside one session too (below).
      token typed into `/reset-password` by a visitor who is not signed in was not shown:
      the server sends a signed-in reader on from that address, in all four runs under
      both scripts (a page the cache restored there would be left as it is; none was in
-     these runs). Ruled 2026-12-28: filed for a later decision together with the other
+     these runs). Ruled 2026-12-27: filed for a later decision together with the other
      sign-in-form items (2 and 4 above); nothing built here.
   8. *The tab keeps one item for each entry it showed until a door is passed in it or it
      is closed.* Where the tab's store is full an entry is not remembered, and is asked
@@ -5510,8 +5519,12 @@ No page, context field, relationship type, constraint or stored type changes.
     goal created, an interest expressed) holds the user shared and then waits for more. Beside
     the designation, one of the two is ended 20 and 25 rounds of 60 on the bare driver (8 and 2
     before); beside the snapshot 8 and 11 (0), beside the enrolment 9 and 18 (0). On the app's
-    driver it is sent again, 6 to 17 times in 60 rounds, and answers. It is the lock's own cost, the
-    same for each learner-state write that takes it.
+    driver an auto-commit statement is sent again, 6 to 17 times in 60 rounds, and answers. A
+    statement inside an explicit transaction is never sent again, and the vault sync's node batch,
+    which merges the owner's `OWNS` edge, is one: beside a designation a one-file batch was ended
+    10 times of 1,400 on `750c9c825` and 12 of 1,400 after, beside the enrolment and the day's
+    snapshot never. Its files are taken by the next sync. What the creates above meet is the lock's
+    own cost, the same for each learner-state write that takes it.
   - *As before:* a path deleted while a designation waits to merge to it (the vault sync's
     deletion) ends the designation with `EntityNotFound`, 18 and 18 rounds of 40, 19 and 20
     before.
@@ -5565,6 +5578,162 @@ deadlock the change makes is the change's to close. The mix is measured again af
 beside each other writer, and a round starts from a graph in which each of them still has
 something to write: the test of this pair first passed without the snapshot's lock because the
 round before had left the snapshot's edge in place.
+
+## What a choice file can say, measured (2026-12-28, #1932)
+
+`main` was at `c94f352d9`. #1920 left two things a choice's file could not do: say that the choice
+went against a principle, and keep from undoing a mark made in the app. #1921 left a file's
+`reviews:` refused. The owner ruled on 2026-12-25 that the file gets a key for the mark and that the
+reviews are designed with it, and on 2026-12-28 what an old line does and that the reviews stay in
+the app for now. No page, context field, relationship type, constraint or stored property changes.
+
+- **Measured on `main`.** `connections.went_against` was refused as no field of a choice. A file
+  named a principle as informing, the page marked the choice against it, and the file was read again:
+  an unchanged file is not read, so the mark stood; the body edited, `--force`, a rename, the
+  single-file door, and the principle's own file (`connections.informs_choice`) edited each put the
+  informing link back and the mark was gone. With the key and without the second rule, the same
+  held the other way: a file's `went_against` line undid a move to "Informed by".
+- **The key** is `connections.went_against`, one `yaml_field_path` on the choice's
+  `principles_gone_against` in the registry, so the field's guard, its link, its retraction, the
+  refusal of an unknown field and the preview are the ones each link field has. The principle's
+  file has no key for the mark: the choice is what went against it.
+- **What a choice's file can say, as built.**
+
+  | The file | What its ingest does | Test |
+  |---|---|---|
+  | names a principle under `went_against` | the mark, on the owner's principle and no one else's (another user's, or one that is not there, is a warning and no link) | `test_personal_vault_doors.py`, three doors |
+  | moves it from one key to the other | the link moves | `test_choice_against_principle_doors.py` |
+  | names two principles, one under each key | two links | same |
+  | names one under both keys | refused whole, naming the principle; the choice stored before is as it was; the preview lists it | `test_personal_vault_doors.py`, three doors and the preview |
+  | takes the line out | the link its line wrote goes | `test_choice_against_principle_doors.py` |
+  | still holds a line the app has moved since | nothing: the app's move stands, both ways, and still stands when the line is taken out | `test_personal_vault_doors.py`: edited through each of three doors, forced, renamed, renamed and edited; the principle's own file through three doors |
+  | is renamed and rewritten in one sync, still holding it | the same: the row of the file it was is asked | `test_choice_against_principle_doors.py` |
+  | gains the line since, or takes it out and later puts it back | the line is written, the move goes | `test_personal_vault_doors.py`, three doors, both ways |
+  | holds a line whose link was removed in the app | the line writes it again at the file's next ingest | same |
+  | names `reviews:` | refused whole, as before | #1921's |
+
+- **How an old line is told from a new one.** The tracker row's `authored_edges` fingerprint, which
+  retraction already reads, holds the lines of the file's last ingest. `already_named_targets` picks
+  the ones whose link takes another's place, both doors hand them to the link statement, and the
+  statement passes over such a target while the pair holds the other link. One condition; nothing
+  new is stored. The single-file door reads the row before it writes instead of after.
+  The condition asks whether the *other* link is there, not whether its own is missing: a link
+  removed in the app comes back, as each link written in a file does.
+- **When the last lines cannot be read,** each line counts as old. The directory door leaves the
+  file pending, so the next sync writes what is new in it; the single-file door stops before it
+  writes anything. Both report it. *Test:* one principle moved in the app and one newly named, with
+  the read failing once: neither move is undone, and the next sync writes the new line alone.
+- **A move back in the app while the file is being read** (found in review). A line moved to the
+  other key took the old link out twice: in the statement that wrote the new one, and again in the
+  retraction that follows. A move back made between the two left the pair with no link. The
+  retraction now leaves out what the statement replaced. *Test:* the page's write put between the
+  two, three doors, both ways.
+- **Two files that share a link behave as on `main`,** and that is not one rule. Four link types can
+  be declared from both ends, and each file is diffed alone. A line moved from one file to the other
+  in one sync, each way and each file saved last, after a property was set on the link by hand,
+  measured alike on `main` and here:
+
+  | The pair | After the sync |
+  |---|---|
+  | a goal and a habit (`essentiality`, set through the app) | no link in 2 of 4, the default tier in 2 |
+  | a goal and a principle (`weight`) | no link in 2 of 4, the default in 2 |
+  | a goal and its sub-goal (`progress_weight`) | no link in 4 of 4 |
+  | a choice and a principle | no link in 2 of 4 |
+  | a path and a step (`sequence`) | no link in 2 of 4; the list position or none in 2 |
+
+  The link is lost when the file that received the line is the one saved last (between two goals,
+  each time): its link is written, and then the other file's is retracted. The receiving file's next
+  read writes it again. Two ways of
+  keeping it were built, and review found a fault in each. Leaving an edge that another file of the
+  sync declares kept, among others, a link nobody names when that file's own write failed. Making
+  each retraction first, for every file of every type, took a file's old link away when the write of
+  its new one failed: an exercise whose `teacher:` changed had none until a later sync succeeded.
+  Mike had agreed beforehand that the handling comes out if the second failed too. *Test* of what
+  that one broke: `test_a_changed_target_whose_write_failed_keeps_its_old_edge`.
+- **Two cases come with the new key,** since a choice's file and a principle's can now disagree. Both
+  measured.
+  1. *Both new to one sync:* the one whose type's links are written last decides. The files are read
+     newest first and each type's links are written in the order its first file was met, so of two
+     files it is the one saved first, and a third file of either type can change it.
+  2. *The choice's file drops its line while the principle's still says it informs:* the pair is left
+     with no link when the principle's file is not read in that sync, or is the one saved last; its
+     next read writes the informing link.
+- **At once.** The file still holds its informing line while the page marks the choice. The
+  link statement beside the page's door, its start moved through the door's request, 100 rounds
+  each, twice:
+
+  | The statement | The pair at the start | Rounds that ended with the mark gone | Rounds the two overlapped | Rounds the server showed one waiting for the other |
+  |---|---|---|---|---|
+  | `main`'s | informed | 113 of 200 | 150 | 42 |
+  | `main`'s | no link | 127 of 200 | 121 | 29 |
+  | this one | informed | 0 of 200 | 107 | 31 |
+  | this one | no link | 0 of 200 | 108 | 29 |
+  | this one without its lock | informed | 0 of 200 | 96 | 6 |
+  | this one without its lock | no link | 16 of 200 | 100 | 24 |
+
+  The server's waits were polled, so they are a floor. A whole sync of the edited file beside the
+  page, 60 rounds: the mark stood in each, no sync reported anything, and a wait was seen in 5.
+  *Tests:* the statement beside the page, 25 rounds for each of the two files; and the mark's
+  transaction held open while the file's statement starts, with the unlocked statement as its
+  control, which undoes the mark every time.
+- **A link statement the server ends.** A sync's link batch is an explicit transaction, and nothing
+  sends one again. Each writer of the two links takes its locks in uid order, so the ring was made
+  by hand: a second writer holding a principle and asking for the choice, 16 times. The server ended the
+  one holding fewer locks: the other writer 8 times, and the sync the 8 times that writer held 200
+  more. The sync then reported the batch and the server's reason, the pair was as the app had left
+  it, the file stayed pending, and the next sync wrote its new lines, 8 of 8: the row still says
+  which lines are new. *Test:* the statement failing once, three doors.
+- **The reviews stay in the app** (ruled 2026-12-28). A file that names `reviews:` is refused as
+  before. The design, what was measured for it and its one open question are in
+  [its case file](choice-reviews-from-a-file.md).
+- **Counts.** On `main`'s source 40 of `test_personal_vault_doors.py`'s 120 tests fail and 10 of
+  `test_choice_against_principle_doors.py`'s 63, and two unit files do not load. The three tests
+  added to `test_frontmatter_edge_retraction.py` pass there too: they hold what `main` does when a
+  link write, a retraction or the read of the last lines fails. 28 mutations of the source as it
+  stands, each caught; one first survived (a key's value read letter by letter) and was given a case.
+- **What it costs the learner.** An old line stays in the note, out of date, until they edit it, and
+  no sync says so. A line they only leave in place after pressing Remove in the app puts the link
+  back. Mike was told both.
+- **Found and not fixed.**
+  1. *An unquoted date inside `metadata:` in one file stops the whole sync.* YAML reads
+     `metadata: {seen: 2026-12-01}` as a date, `json.dumps` in the node write raises `TypeError`,
+     and the reconciler's sync ends with nothing stored, the healthy file beside it included; the
+     single-file door answers a system error; the date in quotes is stored. Measured on `main`.
+  2. *Where the last lines are not on record the file still wins*: a row with no fingerprint, a lost
+     row whose file is then edited, a sync that wrote the link and failed to stamp the row. Each
+     reads the line as new.
+  3. *A line moved back before a failed sync is retried is taken for an old one.* A choice's file
+     moves a principle to the other key, the link is written, and the row is not: the delete of
+     another line the file dropped failed, or the stamp itself did, and of a failed stamp the sync
+     says nothing. The author moves the line back before the next sync. The row still holds it from
+     before, so it is passed over as old, the row is stamped, and the pair keeps the link the author
+     took back; a forced sync does not change it. Measured, three doors. It needs a server's failure
+     and an undo before the next sync, and `main` cannot reach it (the key is refused there). The
+     way out: move it on the choice's page, or take the line out, sync, and put it back. An idea,
+     not built: record the file's current lines and the deletes still owed when a delete fails. A
+     failed stamp has nowhere to record it.
+  4. *Both files hold an old line, the app has removed the link, and one sync reads both*: the first
+     of the two written stands, and the other is passed over. That is the file saved last.
+  5. *An Edge file writes its link each time it is read*, over a later move. It is the content
+     vault's, and its one link is all it says.
+  6. *An edge two files declare* goes when one of them drops its line and the other is not read in
+     that sync, though the other still names it. Read at source, as on `main`; the row of each
+     file knows what it declared. The same end is reached when a line moves and the file that
+     *gave it up* fails, in its retraction or in its link pass: the link is there after that sync,
+     which reports the failure, and the next sync retracts it while the receiving file, already
+     stamped, is not read. Measured on `main`: 8 of 8. And when the choice's file drops its mark, the
+     principle's newly says it informs, and the learner marks the choice again in the app between
+     the two writes of that sync, the pair is left with no link until the principle's file is next
+     read. Measured.
+  7. *A principle nobody owns* is admitted by the file's guard as unowned published content and
+     refused by the page's door. No door makes one.
+
+**Lesson:** a race test has to be seen failing on the statement it is about. The one written for the
+old line passed on `main`: both writes were started together, the page's is the slower, and so the
+mark always landed last. With the file's start moved through the door's request it fails there
+by the ninth round. The held-open case beside it says which order it measures, and does not hang on timing.
+A second: an order changed for one pair of files is changed for each file of each type, so the cases
+to ask of it are the ones with a single file and a write that fails.
 
 ## Left out, on purpose
 

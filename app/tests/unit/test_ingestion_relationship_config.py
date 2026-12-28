@@ -99,6 +99,34 @@ class TestIngestionRelationshipConfig:
             "Choice",
         )
 
+    def test_a_choice_file_writes_the_went_against_link_from_its_own_side(self):
+        """``connections.went_against`` writes the edge the choice page's "Went against"
+        writes, ``(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)``."""
+        choice = ENTITY_CONFIGS[EntityType.CHOICE].relationship_config
+        assert choice is not None
+        spec = choice["connections.went_against"]
+        assert (spec["rel_type"], spec["direction"], spec["target_label"]) == (
+            RelationshipName.CONFLICTS_WITH_PRINCIPLE.value,
+            "outgoing",
+            "Principle",
+        )
+
+    def test_the_file_fields_that_link_a_choice_and_a_principle(self):
+        """Every type's fields, read for the two links a choice and a principle can hold:
+        a choice file writes either, a principle's file the informing one alone."""
+        labels = {EntityType.CHOICE: "Choice", EntityType.PRINCIPLE: "Principle"}
+        writers = {
+            (entity_type, field, spec["rel_type"])
+            for entity_type, config in ENTITY_CONFIGS.items()
+            for field, spec in (config.relationship_config or {}).items()
+            if {labels.get(entity_type), spec["target_label"]} == {"Choice", "Principle"}
+        }
+        assert writers == {
+            (EntityType.CHOICE, "connections.informing_principles", "INFORMS_CHOICE"),
+            (EntityType.CHOICE, "connections.went_against", "CONFLICTS_WITH_PRINCIPLE"),
+            (EntityType.PRINCIPLE, "connections.informs_choice", "INFORMS_CHOICE"),
+        }
+
     def test_the_retired_principle_choice_field_authors_nothing(self):
         """``connections.guided_by_principle`` wrote the retired INFORMED_BY_PRINCIPLE."""
         choice = ENTITY_CONFIGS[EntityType.CHOICE].relationship_config

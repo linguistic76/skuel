@@ -40,6 +40,7 @@ from core.utils.logging import get_logger
 from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
 
 from .authored_edges import (
+    already_named_targets,
     authored_edge_fingerprint,
     goals_losing_contributions,
     goals_losing_habits,
@@ -1623,13 +1624,14 @@ async def ingest_directory(
     # Phase 2: relationships for every successfully-upserted type batch, plus
     # the frontmatter retraction: the edges a file authored at its previous
     # ingest (its tracker row's ``authored_edges`` fingerprint) but omits from
-    # its current frontmatter are deleted. MERGE and retraction address disjoint edge sets,
-    # so their order is irrelevant; the retraction runs only once the pass's
-    # MERGE landed. A file whose prior fingerprint could not be read, or whose
-    # retraction failed, is dropped from the metadata stamp below so the next
-    # sync re-processes it against the row it still has — a stamped file is
-    # skipped before phase 2 runs, so a stamped-but-unretracted drop would
-    # never retry.
+    # its current frontmatter are deleted. One file's MERGE and its retraction
+    # address disjoint edge sets; the retraction runs only once the pass's
+    # MERGE landed, so a failed pass takes nothing away. The same fingerprint
+    # tells the pass which lines are old (``already_named_targets``). A file
+    # whose prior fingerprint could not be read, or whose retraction failed, is
+    # dropped from the metadata stamp below so the next sync re-processes it
+    # against the row it still has — a stamped file is skipped before phase 2
+    # runs, so a stamped-but-unretracted drop would never retry.
     uid_to_file = {uid: file_str for file_str, (_, uid) in file_entity_map.items() if uid}
     prior_authored_edges: dict[str, list[str]] = {}
     prior_lookup_failed = False
@@ -1705,6 +1707,18 @@ async def ingest_directory(
         config = ENTITY_CONFIGS.get(entity_type)
         if not config or bulk_backend is None:
             continue
+        # What each file already named, so that an old line does not undo a move made in
+        # the app since. Unread, every line counts as old: a move stands, and the file is
+        # left pending below, so its next ingest writes what is new in it.
+        already_named: dict[str, dict[str, list[str]]] = {}
+        for entity in entities:
+            uid = str(entity["uid"])
+            prior = (
+                authored_edge_fingerprint(entity, rel_config)
+                if prior_lookup_failed
+                else prior_authored_edges.get(uid_to_file.get(uid, ""), [])
+            )
+            already_named[uid] = already_named_targets(prior, rel_config)
         rel_result = await bulk_backend.create_relationships(
             entity_label=config.entity_label,
             base_label=config.base_label,
@@ -1712,6 +1726,7 @@ async def ingest_directory(
             relationship_config=rel_config,
             batch_size=batch_size,
             entity_class=ingested_model_class(entity_type),
+            already_named=already_named,
         )
         if rel_result.is_error:
             rel_error = IngestionError(

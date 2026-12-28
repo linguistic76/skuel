@@ -9,6 +9,10 @@ template and the Edge file's writer — read that: they take every node's lock i
 order first, and delete the other link in the statement that merges their own. These
 tests read the statements; the doors are walked on a graph in
 ``tests/integration/routes/test_choice_against_principle_doors.py``.
+
+A choice file has a key for each link. One that names a principle under both says two
+things of one pair, so it is refused before anything of it is written; the vault's doors
+are walked in ``tests/integration/test_personal_vault_doors.py``.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from adapters.persistence.neo4j.endpoint_queries import (
 )
 from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
 from core.ingestion.ingestion_types import RelationshipConfig
+from core.models.enums.entity_enums import EntityType
 from core.models.relationship_names import RelationshipName
 from core.models.relationship_registry import (
     CHOICES_CONFIG,
@@ -36,7 +41,10 @@ from core.models.relationship_registry import (
     get_lateral_spec,
     get_relationship_metadata,
 )
-from core.utils.result_simplified import Result
+from core.models.type_hints import UserUID
+from core.services.ingestion.validator import validate_entity_data, validate_file
+from core.services.ingestion.vault_policy import principle_under_both_keys_refusal
+from core.utils.result_simplified import ErrorCategory, Result
 from tests.helpers.production_backends import build_production_backends
 
 INFORMS = RelationshipName.INFORMS_CHOICE
@@ -151,6 +159,13 @@ def _vault_field(config: DomainRelationshipConfig, key: str) -> dict[str, Relati
             "(n)-[_reverse:CONFLICTS_WITH_PRINCIPLE]->(target)",
         ),
         (
+            "Choice",
+            CHOICES_CONFIG,
+            "principles_gone_against",
+            "MERGE (n)-[_r:CONFLICTS_WITH_PRINCIPLE]->(target)",
+            "(target)-[_reverse:INFORMS_CHOICE]->(n)",
+        ),
+        (
             "Principle",
             PRINCIPLES_CONFIG,
             "informed_choices",
@@ -158,7 +173,7 @@ def _vault_field(config: DomainRelationshipConfig, key: str) -> dict[str, Relati
             "(target)-[_reverse:CONFLICTS_WITH_PRINCIPLE]->(n)",
         ),
     ],
-    ids=["a choice file", "a principle file"],
+    ids=["a choice file, informed by", "a choice file, went against", "a principle file"],
 )
 def test_a_vault_file_locks_the_batch_in_uid_order_and_deletes_the_other_link(
     label: str, config: DomainRelationshipConfig, key: str, merge: str, delete: str
@@ -177,8 +192,12 @@ def test_a_vault_file_locks_the_batch_in_uid_order_and_deletes_the_other_link(
     assert statement.index(merge) < statement.index(
         f"FOREACH (_gone IN [{delete} | _reverse] | DELETE _gone)"
     )
+    # a target the file already named is passed over while the other link is there
+    held = f"EXISTS {{ {delete.replace('_reverse', '')} }}"
+    named = f"_target_uid IN coalesce(item.already_named.`{key}`, [])"
+    assert f"{{uid: _target_uid}}) WHERE NOT ({named} AND {held}) {merge}" in statement
     # the other field's edge replaces nothing
-    assert statement.count("DELETE") == 1
+    assert statement.count("DELETE") == statement.count("already_named") == 1
 
 
 def test_a_vault_file_whose_links_replace_nothing_takes_no_lock_of_its_own() -> None:
@@ -417,3 +436,115 @@ def test_a_principles_conflict_is_validated_as_principle_to_principle() -> None:
     from_a_choice = get_relationship_metadata("Choice", AGAINST.value)
     assert from_a_choice is not None
     assert from_a_choice.target_labels == ["Principle"]
+
+
+# --------------------------------------------------------------------------------------
+# A choice file names a principle under one key
+# --------------------------------------------------------------------------------------
+
+INFORMING_KEY, AGAINST_KEY = "connections.informing_principles", "connections.went_against"
+FIRST, SECOND, THIRD = "principle_a1", "principle_b2", "principle_c3"
+
+
+def _reason(principle: str) -> str:
+    return (
+        f"'{principle}' is under both '{INFORMING_KEY}' and '{AGAINST_KEY}': a principle "
+        "informed this choice or the choice went against it, not both. Remove it from one"
+    )
+
+
+@pytest.mark.parametrize(
+    ("informing", "against"),
+    [
+        ([FIRST], [FIRST]),
+        (FIRST, FIRST),
+        (FIRST, [FIRST]),
+        ([FIRST], FIRST),
+        ([SECOND, FIRST], [THIRD, FIRST]),
+        ([FIRST, FIRST], [FIRST]),
+        ([None, FIRST], ["", FIRST]),
+    ],
+    ids=["lists", "text", "text-and-list", "list-and-text", "among-others", "twice", "with-blanks"],
+)
+def test_a_choice_file_naming_a_principle_under_both_keys_is_refused(
+    informing: object, against: object
+) -> None:
+    data = {"title": "Where to live", INFORMING_KEY: informing, AGAINST_KEY: against}
+
+    refused = validate_entity_data(EntityType.CHOICE, data, Path("Where to live.md"))
+
+    assert refused.is_error
+    error = refused.expect_error()
+    assert error.category is ErrorCategory.VALIDATION
+    assert error.message == _reason(FIRST)
+    assert error.details["field"] == AGAINST_KEY
+    assert error.display_message == f"File Where to live.md (choice): {_reason(FIRST)}."
+
+
+def test_the_refusal_names_the_first_such_principle_of_the_went_against_line() -> None:
+    data = {INFORMING_KEY: [FIRST, SECOND, THIRD], AGAINST_KEY: [THIRD, SECOND], "title": "x"}
+
+    refused = validate_entity_data(EntityType.CHOICE, data, Path("x.md"))
+
+    assert refused.expect_error().message == _reason(THIRD)
+
+
+@pytest.mark.parametrize(
+    "connections",
+    [
+        {},
+        {INFORMING_KEY: [FIRST]},
+        {AGAINST_KEY: [FIRST]},
+        {INFORMING_KEY: [FIRST], AGAINST_KEY: [SECOND]},
+        {INFORMING_KEY: FIRST, AGAINST_KEY: f"{FIRST}0"},
+        {INFORMING_KEY: f"{FIRST}0", AGAINST_KEY: FIRST},
+        {INFORMING_KEY: [None], AGAINST_KEY: [None]},
+    ],
+    ids=[
+        "neither",
+        "informing",
+        "against",
+        "one-each",
+        "a-longer-uid",
+        "a-shorter-uid",
+        "blank-items",
+    ],
+)
+def test_a_choice_file_naming_each_principle_under_one_key_is_admitted(
+    connections: dict[str, object],
+) -> None:
+    data = {"title": "Where to live", **connections}
+
+    assert validate_entity_data(EntityType.CHOICE, data, Path("Where to live.md")).is_ok
+
+
+@pytest.mark.parametrize(
+    "entity_type", [member for member in EntityType if member is not EntityType.CHOICE]
+)
+def test_the_rule_reads_a_choice_file_alone(entity_type: EntityType) -> None:
+    """No other type has the two keys: a file of one that spells them is refused at the
+    write, as naming no field of its own."""
+    data = {"title": "x", INFORMING_KEY: [FIRST], AGAINST_KEY: [FIRST]}
+
+    assert principle_under_both_keys_refusal(entity_type, data) is None
+
+
+async def test_the_dry_run_validator_reports_a_principle_under_both_keys(tmp_path: Path) -> None:
+    path = tmp_path / "where-to-live.md"
+    head = "---\ntype: choice\ntitle: Where to live\nconnections:\n"
+    path.write_text(
+        f"{head}  informing_principles: [{FIRST}]\n  went_against: [{FIRST}]\n---\n\nCity.\n"
+    )
+    owner = UserUID("user_0123456789abcdef")
+
+    refused = await validate_file(path, owner)
+    path.write_text(
+        f"{head}  informing_principles: [{FIRST}]\n  went_against: [{SECOND}]\n---\n\nCity.\n"
+    )
+    admitted = await validate_file(path, owner)
+
+    assert refused.is_ok and admitted.is_ok
+    assert refused.value.valid is False
+    assert refused.value.errors == [f"File where-to-live.md (choice): {_reason(FIRST)}."]
+    assert admitted.value.valid is True, admitted.value.errors
+    assert admitted.value.relationship_targets == {INFORMING_KEY: [FIRST], AGAINST_KEY: [SECOND]}

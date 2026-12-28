@@ -74,6 +74,7 @@ class _Bulk:
         batch_size: int = 500,
         *,
         entity_class: type,
+        already_named: dict[str, dict[str, list[str]]],
     ) -> Result[IngestionResult]:
         return self.relationships
 

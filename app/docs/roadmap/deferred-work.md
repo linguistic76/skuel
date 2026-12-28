@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 # Deferred Work
@@ -282,6 +282,10 @@ renders them as a table in Obsidian, and a session derives the same table with
 ## Per-Domain Progress Design
 
 [Per-Domain Progress Design](per-domain-progress-design.md) — eleven `UserContext` fields for progress, pace, consistency and time per domain; ten have no writer, so their readers show the default to every user. They wait on one design: what each figure means per `Domain`, and from which stored facts.
+
+## A Choice's Reviews From Its File
+
+[A Choice's Reviews From Its File](choice-reviews-from-a-file.md) — a file naming `reviews:` stays refused; the ruled design (the note's reviews follow the note, the app's are never touched) is written down and not built.
 
 ## Review Schedule
 

@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-24
+updated: 2026-12-28
 category: patterns
 related_skills: []
 related_docs:
@@ -1037,6 +1037,14 @@ preview and the dry-run validator read it, and a file already synced that gains 
 changes nothing on its choice. A choice's reviews live in the graph alone: deleting the
 choice's file deletes the choice and its reviews with it.
 
+**So is one principle under both of a choice's keys.** A principle informed a choice
+(`connections.informing_principles`) or the choice went against it (`connections.went_against`),
+and the graph holds one of the two links at most. A choice file that names a principle under both
+is refused whole at the same place, by both ingest doors, the preview and the dry-run validator,
+with the reason `'principle_…' is under both 'connections.informing_principles' and
+'connections.went_against': a principle informed this choice or the choice went against it, not
+both. Remove it from one`. Two principles, one under each key, are two links.
+
 **So is a value no JSON answer can send.** The mapper stores a dict, or a list holding one
 (`metadata`, a curriculum entity's `structured_learning_objectives`), as JSON text, and reads
 a value authored as JSON text (`metadata: '{"weight": 1e400}'`) the same way; Python's JSON holds
@@ -1346,19 +1354,37 @@ directory sync). Each file's `IngestionMetadata` row stamps the edge set its
 frontmatter authored (`authored_edges`: `rel_type|direction|target_uid` keys,
 computed by `core/services/ingestion/authored_edges.py` over exactly the
 registered fields); the next ingest deletes `prior − current` — the edges this
-file authored but omits from its current frontmatter, nothing else. An edge of the same type
-written by an app door (lateral routes, prerequisite approval, exercise
-curriculum links) is not in the file's fingerprint and survives. An edge MERGEd
-by both a file and an app door is one edge, and the file's retraction deletes
-it — the vault is the author (ADR-070 Decision 10). A row with no recorded
+file authored but omits from its current frontmatter, nothing else. Some edges
+can be declared from either end (a goal's `supporting_habits`, a habit's
+`supports_goal`), and each file is diffed alone: the edge goes when one file drops
+it, though the other still names it, until that other file is next read. So a line
+moved from one file to the other in one sync can lose its link. An edge of the same
+type written by an app door (lateral routes, prerequisite approval, exercise
+curriculum links) is not in the file's fingerprint and survives. An edge MERGEd by
+both a file and an app door is one edge, and the file's retraction deletes it —
+the vault is the author (ADR-070 Decision 10). A row with no recorded
 fingerprint (null `authored_edges`) is diffed as empty: that ingest records the
 fingerprint and retracts nothing; `./dev vault-sync --force` records one for
-every file. A file with no row at its path is diffed against the row of the
-**uid it authors** when that row's own file is gone — the moved-from row of a
-rename and an edit landing in one sync, which the directory door's move
-pre-pass cannot claim (no matchable body) and the single-file door never sees
-(no pre-pass); a same-uid row whose file still exists is a conflict, not a
-move, and is never borrowed.
+every file. A file with no row at its path is diffed against the row of the **uid it authors** when that row's own
+file is gone — the moved-from row of a rename and an edit landing in one sync,
+which the directory door's move pre-pass cannot claim (no matchable body) and
+the single-file door never sees (no pre-pass); a same-uid row whose file still
+exists is a conflict, not a move, and is never borrowed.
+
+**An old line does not undo a move made in the app.** Two links take each other's place: a
+principle informed a choice (`INFORMS_CHOICE`), or the choice went against it
+(`CONFLICTS_WITH_PRINCIPLE`). For the three fields that write either (a choice's
+`informing_principles` and `went_against`, a principle's `informs_choice`) the same fingerprint
+says which lines the file already held at its last ingest (`already_named_targets`), and the link
+statement passes over such a line while the pair holds the other link: the learner moved the
+principle in the app since. A line the last ingest did not hold is written, and takes the other
+link's place. Where neither link is there, an old line is written as any line is, so a link removed
+in the app returns on the file's next ingest. If the fingerprints cannot be read, the directory door
+treats every line as old and leaves the file pending, so what is new in it is written on the next
+sync; the single-file door writes nothing. Of a choice's file and a principle's that are both new to
+one sync and disagree, the one whose type's links are written last decides: files are read newest
+first, and each type's links are written in the order its first file was met. When the choice's file
+then drops its line, the pair can be left with no link until the principle's file is next read.
 
 ### Available Relationship Types
 
@@ -1383,6 +1409,7 @@ move, and is never borrowed.
 | `informed_by_knowledge` | INFORMED_BY_KNOWLEDGE | Entity | Choice |
 | `requires_knowledge_for_decision` | REQUIRES_KNOWLEDGE_FOR_DECISION | Entity | Choice |
 | `informing_principles` | INFORMS_CHOICE (incoming) | Principle | Choice |
+| `went_against` | CONFLICTS_WITH_PRINCIPLE | Principle | Choice |
 | `affects_goal` | AFFECTS_GOAL | Goal | Choice |
 | `impacts_habit` | IMPACTS_HABIT | Entity | Choice |
 | `contributes_to_goal` | CONTRIBUTES_TO_GOAL | Goal | Event |

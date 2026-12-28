@@ -1,6 +1,6 @@
 ---
 title: "ADR-070: Bidirectional VaultBridge — Obsidian ↔ SKUEL Task Sync"
-updated: 2026-12-21
+updated: 2026-12-28
 status: accepted
 category: decisions
 tags: [adr, decisions, vault, obsidian, bidirectional-sync, vault-bridge]
@@ -425,6 +425,14 @@ targets linked across users; a Group file's `owner_uid` beat the vault owner; a 
    two curriculum drafts typed `user_entry`, each owned by the admin account the vault acts as; no
    learner-facing reader returned them. Mike ruled the samples become templates and the drafts
    plain notes.
+8. **An old line does not undo a later move in the app** (ruled with Mike, 2026-12-28). A principle
+   informs a choice or the choice went against it, never both ([ADR-090](ADR-090-one-link-per-fact-a-view-per-domain.md)
+   § 3), so a file's line for one link deletes the other. A line the file already held at its last
+   sync (its row's `authored_edges` fingerprint) is passed over while the pair holds the other link.
+   A line the learner adds or changes counts. The old line stays in the note, out of date, until
+   they edit it: SKUEL writes nothing into a note but its task lines. A link removed in the app
+   comes back on the file's next ingest while the line is there, as every link written in a file
+   does.
 
 **See:** `core/services/ingestion/vault_policy.py`, `tests/integration/test_personal_vault_doors.py`
 (every rule through all three doors), `tests/unit/services/ingestion/test_vault_writer_census.py`.
@@ -559,3 +567,4 @@ targets linked across users; a Group file's `owner_uid` beat the vault owner; a 
 | 2026-10-18 | Mike + Claude Code | **Decision 11 amended — a personal file never authors a `uid:` line.** Its identity is always derived from owner + path; a file with one is refused with a reason telling its author to remove the line. Authored dot uids belong to the content vault (ADR-013 § Amendment 2026-10-18). |
 | 2026-10-12 | Mike + Claude Code | **Decision 10's in-app exception superseded by ADR-091** (S4, N3): exercises are authored only in the content vault, and the prerequisite-approval vault write goes. Implementation pending; both stay live until ADR-091's change removes them. |
 | 2026-12-21 | Mike + Claude Code | **Decision 1 amended — a deletion waits for a new file the sync could not store** (rule A of the groundwork ledger's row 6). While a file the sync read, or on `local_agent` could not fetch, holds no tracker row, no entity or Edge is deleted and one warning names the file; the valves and the refused-claimant hold are unchanged; the sweep's grace starts once the file is stored or removed. Rule B: a renamed personal Activity file keeps its entity when its title is unchanged (the move pass's title pass; the one same-title wrong pair accepted). |
+| 2026-12-28 | Mike + Claude Code | **Decision 11 amended — an old line does not undo a later move in the app** (point 8; #1932). It concerns the two links a choice and a principle may hold, of which a pair has one at most; a choice file can now write either (`connections.went_against`). |

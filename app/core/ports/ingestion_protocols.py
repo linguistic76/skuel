@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from core.ingestion.ingestion_types import (
         AuthoredEdge,
@@ -265,6 +265,12 @@ class BulkUpsertOperations(Protocol):
 
     Uniqueness constraints are NOT this backend's job: they are created at
     startup by ``Neo4jAdapter`` bootstrap + ``Neo4jSchemaManager``.
+
+    ``already_named`` is, by entity uid and then by relationship field, the targets the
+    entity's file already named at its last ingest
+    (``authored_edges.already_named_targets``): a link to one is not written where the
+    link it would take the place of has been written since. Every caller hands it, empty
+    where no earlier ingest is on record.
     """
 
     async def upsert_nodes(
@@ -287,6 +293,7 @@ class BulkUpsertOperations(Protocol):
         batch_size: int = 500,
         *,
         entity_class: type,
+        already_named: Mapping[str, Mapping[str, list[str]]],
     ) -> Result[IngestionResult]: ...
 
     async def upsert_with_relationships(
@@ -298,4 +305,5 @@ class BulkUpsertOperations(Protocol):
         batch_size: int = 500,
         *,
         entity_class: type,
+        already_named: Mapping[str, Mapping[str, list[str]]],
     ) -> Result[IngestionResult]: ...

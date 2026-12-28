@@ -20,6 +20,9 @@ Decision 11, ADR-091):
   choice's ``reviews`` are added on the choice's page, each dated when it is added.
   A file that names one is refused whole, so a sync never replaces what the door
   wrote.
+- **No choice file** names one principle under both ``connections.informing_principles``
+  and ``connections.went_against``: a choice holds one of the two links to a principle,
+  and the file would not say which.
 
 A refused file is reported as ignored-with-reason and writes nothing — never
 half-written. A personal vault narrows two things more:
@@ -128,6 +131,32 @@ def app_written_field_refusal(
     for field, where in APP_WRITTEN_FIELDS.get(entity_type, {}).items():
         if field in entity_data:
             return field, f"'{field}' is not a line a file can hold: {where}. Remove the line"
+    return None
+
+
+def principle_under_both_keys_refusal(
+    entity_type: EntityType | NonEntityDomain,
+    # boundary: one prepared vault file's fields
+    entity_data: Mapping[str, Any],
+) -> tuple[str, str] | None:
+    """The field and the reason a choice file is refused for naming one principle both as
+    informing the choice and as gone against; ``None`` when it names none so.
+
+    A choice holds at most one of the two links to a principle
+    (``RelationshipName.replaces_reverse``). Written, such a file would leave whichever
+    link the statement merges last, and say nothing.
+    """
+    if entity_type is not EntityType.CHOICE:
+        return None
+    informing = set(_targets(entity_data.get("connections.informing_principles")))
+    for principle in _targets(entity_data.get("connections.went_against")):
+        if principle in informing:
+            return (
+                "connections.went_against",
+                f"'{principle}' is under both 'connections.informing_principles' and "
+                "'connections.went_against': a principle informed this choice or the choice "
+                "went against it, not both. Remove it from one",
+            )
     return None
 
 

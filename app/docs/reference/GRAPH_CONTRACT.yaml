@@ -421,7 +421,7 @@ relationships:
     contract:
       - config: Choice
         definitions:
-          - {direction: outgoing, target: Principle, context_field: principles_gone_against, method: principles_gone_against}
+          - {direction: outgoing, target: Principle, context_field: principles_gone_against, method: principles_gone_against, ingestion_field: connections.went_against}
       - config: Principle
         roles: [bidirectional]
         definitions:

@@ -13,9 +13,10 @@ two doors change the lists:
 every statement that merges either edge deletes the other in the same statement, under
 both nodes' locks taken in uid order (``RelationshipName.replaces_reverse``). The
 writers are the page's door, ``POST /api/choices/link-principle``,
-``POST /api/principles/link``, a choice file's ``connections.informing_principles``, a
-principle file's ``connections.informs_choice`` and an Edge file of either type; each is
-walked here onto a pair that holds the other link first. No file key marks a choice.
+``POST /api/principles/link``, a choice file's ``connections.informing_principles`` and
+``connections.went_against``, a principle file's ``connections.informs_choice`` and an
+Edge file of either type; each is walked here onto a pair that holds the other link first.
+No other file key marks a choice, and a principle's file has none.
 
 The rich build counts the learner's choices that went against one of their own
 principles as ``decisions_against_principles``; the sidebar's Principles dot and the
@@ -29,7 +30,7 @@ import json
 import logging
 import re
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -42,6 +43,10 @@ from adapters.inbound.fasthtml_types import FastHTMLApp
 from adapters.persistence.neo4j.bulk_upsert_backend import (
     build_relationship_template,
     relationship_template_params,
+)
+from adapters.persistence.neo4j.endpoint_queries import (
+    build_reverse_delete,
+    build_uid_ordered_lock,
 )
 from adapters.persistence.neo4j.timed_driver import SENT_AGAIN
 from core.models.enums import EntityStatus
@@ -503,6 +508,10 @@ async def _vault_files(env: Env, name: str, **connections: dict[str, list[str]])
     return pair
 
 
+# The key of a choice file's ``connections`` that writes each link.
+CHOICE_FILE_KEYS = {INFORMED: "informing_principles", AGAINST: "went_against"}
+
+
 async def _by_the_page_door(env: Env, name: str, writes: str) -> Pair:
     pair = await _own_pair(env, name)
     await _seed(env, pair, _other(writes))
@@ -535,7 +544,8 @@ async def _by_the_principles_door(env: Env, name: str, writes: str) -> Pair:
 async def _by_a_choice_file(env: Env, name: str, writes: str) -> Pair:
     pair = await _vault_files(env, name)
     await _seed(env, pair, _other(writes))
-    return await _vault_files(env, name, choice={"informing_principles": [pair.principle]})
+    key = CHOICE_FILE_KEYS[writes]
+    return await _vault_files(env, name, choice={key: [pair.principle]})
 
 
 async def _by_a_principle_file(env: Env, name: str, writes: str) -> Pair:
@@ -622,6 +632,7 @@ WRITERS = [
     Writer("POST /api/choices/link-principle", INFORMED, _by_link_principle),
     Writer("POST /api/principles/link", INFORMED, _by_the_principles_door),
     Writer("a choice file's informing_principles", INFORMED, _by_a_choice_file),
+    Writer("a choice file's went_against", AGAINST, _by_a_choice_file),
     Writer("a principle file's informs_choice", INFORMED, _by_a_principle_file),
     Writer("an Edge file, INFORMS_CHOICE", INFORMED, _by_an_edge_file),
     Writer("an Edge file, CONFLICTS_WITH_PRINCIPLE", AGAINST, _by_an_edge_file),
@@ -690,12 +701,10 @@ async def test_two_principles_in_tension_are_still_written_by_the_backend(env: E
         assert (await result.single())["n"] == 1
 
 
-@pytest.mark.parametrize(
-    "key", ["conflicts_with_principle", "principles_gone_against", "went_against"]
-)
-async def test_no_file_key_marks_a_choice(env: Env, key: str) -> None:
-    """A choice file cannot write the mark: the sync refuses the file, and the pair keeps
-    what it held."""
+@pytest.mark.parametrize("key", ["conflicts_with_principle", "principles_gone_against"])
+async def test_no_other_key_of_a_choice_file_marks_it(env: Env, key: str) -> None:
+    """``went_against`` is the one key for the mark: the sync refuses a file that spells it
+    another way, and the pair keeps what it held."""
     name = f"no-key-{key.replace('_', '-')}"
     pair = await _vault_files(env, name)
     await _seed(env, pair, INFORMED)
@@ -722,16 +731,110 @@ async def test_no_file_key_marks_a_choice(env: Env, key: str) -> None:
     assert await _holds(env, pair) == INFORMS_ONLY
 
 
-async def test_a_file_that_still_names_the_principle_takes_the_mark_back_on_its_next_ingest(
-    env: Env,
-) -> None:
-    """Latest write wins at every door, the vault included. A mark made in the app removes
-    the informing link a file wrote; the file is not read again until it changes, and when
-    it is, its line is written again and the mark goes."""
-    name = "flip"
-    pair = await _vault_files(
-        env, name, choice={"informing_principles": [_vault_pair(name).principle]}
+async def _write_the_choice_file(env: Env, pair: Pair, **connections: list[str]) -> None:
+    """The pair's choice file as it stands from now on, synced."""
+    vault = env.vault_root / pair.choice.rsplit(".", 1)[1]
+    write_vault_file(
+        vault,
+        pair.choice_title,
+        entity_type="choice",
+        uid=pair.choice,
+        owner=UIDS["main"],
+        connections=connections or None,
     )
+    await sync_vault(env.driver, vault)
+
+
+async def test_a_choice_file_writes_the_mark_and_its_line_keeps_it(env: Env) -> None:
+    """The file's line is the edge the page's door writes: the page lists it, a sync that
+    does not read the file and one that reads it again leave it, and a line taken out
+    takes it away."""
+    name = "file-mark"
+    principle = _vault_pair(name).principle
+    pair = await _vault_files(env, name, choice={"went_against": [principle]})
+    vault = env.vault_root / name
+
+    edges = await edges_between(env.driver, pair.choice, pair.principle)
+    assert [(e.type, e.source, e.target) for e in edges] == [
+        (CONFLICTS, pair.choice, pair.principle)
+    ]
+    page = await env.main.get(f"/choices/detail/content?uid={pair.choice}")
+    assert pair.principle_title in _list(page.text, AGAINST)
+    assert pair.principle_title not in _list(page.text, INFORMED)
+
+    await sync_vault(env.driver, vault)  # unchanged, so not read
+    assert await _holds(env, pair) == AGAINST_ONLY
+    choice_file = vault / f"{pair.choice_title}.md"
+    choice_file.write_text(choice_file.read_text().replace("Body.", "Body, edited."))
+    touch_forward(choice_file)
+    await sync_vault(env.driver, vault)
+    assert await _holds(env, pair) == AGAINST_ONLY
+    await sync_vault(env.driver, vault, force=True)
+    assert await _holds(env, pair) == AGAINST_ONLY
+
+    await _write_the_choice_file(env, pair)
+    assert await _holds(env, pair) == []
+
+
+async def test_a_principle_moved_between_the_two_keys_moves_its_link(env: Env) -> None:
+    """The line taken out of one key and put under the other: the edge the file wrote
+    goes and the other comes, both ways."""
+    name = "file-moves"
+    principle = _vault_pair(name).principle
+    pair = await _vault_files(env, name, choice={"informing_principles": [principle]})
+    assert await _holds(env, pair) == INFORMS_ONLY
+
+    await _write_the_choice_file(env, pair, went_against=[principle])
+    assert await _holds(env, pair) == AGAINST_ONLY
+
+    await _write_the_choice_file(env, pair, informing_principles=[principle])
+    assert await _holds(env, pair) == INFORMS_ONLY
+
+
+async def test_one_choice_file_names_one_principle_under_each_key(env: Env) -> None:
+    """Two principles, one under each key: each pair holds its own link, and swapping the
+    two lines swaps the two links."""
+    pair = await _vault_files(env, "file-each")
+    other = await _vault_files(env, "file-each-other")
+
+    async def held() -> tuple[list[str], list[str]]:
+        second = replace(pair, principle=other.principle)
+        return await _holds(env, pair), await _holds(env, second)
+
+    await _write_the_choice_file(
+        env, pair, informing_principles=[pair.principle], went_against=[other.principle]
+    )
+    assert await held() == (INFORMS_ONLY, AGAINST_ONLY)
+
+    await _write_the_choice_file(
+        env, pair, informing_principles=[other.principle], went_against=[pair.principle]
+    )
+    assert await held() == (AGAINST_ONLY, INFORMS_ONLY)
+
+
+async def test_a_mark_a_file_writes_is_counted_as_the_pages_is(env: Env) -> None:
+    async def against() -> int:
+        built = await env.services.context.context_builder.build_rich(UIDS["main"])
+        assert built.is_ok, built
+        return built.value.decisions_against_principles
+
+    pair = await _vault_files(env, "file-counted")
+    before = await against()
+
+    await _write_the_choice_file(env, pair, went_against=[pair.principle])
+
+    assert await against() == before + 1
+
+
+async def test_a_file_that_still_names_the_principle_leaves_the_mark_made_since(env: Env) -> None:
+    """A mark made on the page removes the informing link a file wrote. The file's line
+    is older than the mark, so it is not written over it however often the file is read
+    again: unchanged, edited, forced, or renamed and rewritten in one sync (whose earlier
+    lines are the row's it was renamed from). A line taken out and written again is newer
+    than the mark, and counts."""
+    name = "flip"
+    principle = _vault_pair(name).principle
+    pair = await _vault_files(env, name, choice={"informing_principles": [principle]})
     assert await _holds(env, pair) == INFORMS_ONLY
 
     assert (await _page_door(env.main, pair.choice, pair.principle, AGAINST)).status_code == 200
@@ -745,15 +848,22 @@ async def test_a_file_that_still_names_the_principle_takes_the_mark_back_on_its_
     choice_file.write_text(choice_file.read_text().replace("Body.", "Body, edited."))
     touch_forward(choice_file)
     await sync_vault(env.driver, vault)
-    assert await _holds(env, pair) == INFORMS_ONLY
+    assert await _holds(env, pair) == AGAINST_ONLY
+    await sync_vault(env.driver, vault, force=True)
+    assert await _holds(env, pair) == AGAINST_ONLY
 
-    # and a file that drops its line leaves a mark alone
-    assert (await _page_door(env.main, pair.choice, pair.principle, AGAINST)).status_code == 200
-    write_vault_file(
-        vault, pair.choice_title, entity_type="choice", uid=pair.choice, owner=UIDS["main"]
-    )
+    renamed = choice_file.rename(vault / "renamed.md")
+    renamed.write_text(renamed.read_text().replace("Body, edited.", "Nothing it said before."))
+    touch_forward(renamed)
     await sync_vault(env.driver, vault)
     assert await _holds(env, pair) == AGAINST_ONLY
+    renamed.rename(choice_file)
+
+    # a file that drops its line leaves the mark; the line written again takes it back
+    await _write_the_choice_file(env, pair)
+    assert await _holds(env, pair) == AGAINST_ONLY
+    await _write_the_choice_file(env, pair, informing_principles=[principle])
+    assert await _holds(env, pair) == INFORMS_ONLY
 
 
 # --------------------------------------------------------------------------------------
@@ -816,11 +926,19 @@ async def test_the_principles_door_and_the_choices_door_at_once_leave_one_link(e
 
 
 async def _write_as_a_vault_file(
-    env: Env, entity_type: EntityType, uid: str, targets: list[str]
+    env: Env,
+    entity_type: EntityType,
+    uid: str,
+    targets: list[str],
+    *,
+    already_named: bool = False,
+    unlocked: bool = False,
 ) -> None:
     """Run the statement a ``entity_type`` file's links are written by, for one file
     that names ``targets`` in its informing field, in an explicit transaction: the
-    vault's own kind, which no driver sends again, so a deadlock is this call's error."""
+    vault's own kind, which no driver sends again, so a deadlock is this call's error.
+    ``already_named`` is a file that held the same line at its last sync; ``unlocked``
+    takes the statement's lock out, as a control."""
     config = generate_ingestion_relationship_config(entity_type)
     assert config is not None
     field = {
@@ -829,13 +947,15 @@ async def _write_as_a_vault_file(
     }[entity_type]
     assert RelationshipName(config[field]["rel_type"]) is RelationshipName.INFORMS_CHOICE
     label = {EntityType.CHOICE: "Choice", EntityType.PRINCIPLE: "Principle"}[entity_type]
-    template = build_relationship_template(label, "Entity", config)
+    statement = build_relationship_template(label, "Entity", config).template
+    if unlocked:
+        statement = statement[statement.index("UNWIND $items AS item") :]
+    item = {"uid": uid, field: targets, "already_named": {field: targets} if already_named else {}}
     async with env.driver.session() as session:
         tx = await session.begin_transaction()
         try:
             result = await tx.run(
-                template.template,
-                {"items": [{"uid": uid, field: targets}], **relationship_template_params(config)},
+                statement, {"items": [item], **relationship_template_params(config)}
             )
             await result.consume()
             await tx.commit()
@@ -844,20 +964,26 @@ async def _write_as_a_vault_file(
             raise
 
 
-@pytest.mark.parametrize(
+VAULT_FILES = pytest.mark.parametrize(
     "file", [EntityType.CHOICE, EntityType.PRINCIPLE], ids=["choice", "principle"]
 )
+
+
+def _ends(pair: Pair, file: EntityType) -> tuple[str, str]:
+    """The uid of the file's own entity, and of the one its informing line names."""
+    if file is EntityType.CHOICE:
+        return pair.choice, pair.principle
+    return pair.principle, pair.choice
+
+
+@VAULT_FILES
 async def test_a_vault_files_statement_and_the_choices_door_at_once_leave_one_link(
     env: Env, file: EntityType
 ) -> None:
     """The statement only: a whole sync also upserts the file's node, in a statement of
     its own that this rule does not order."""
     pair = await _own_pair(env, f"vault race {file.value}")
-    uid, target = (
-        (pair.choice, pair.principle)
-        if file is EntityType.CHOICE
-        else (pair.principle, pair.choice)
-    )
+    uid, target = _ends(pair, file)
 
     with _statements_a_deadlock_ended() as resent:
         for round_number in range(RACE_ROUNDS):
@@ -870,6 +996,81 @@ async def test_a_vault_files_statement_and_the_choices_door_at_once_leave_one_li
             assert held in (INFORMS_ONLY, AGAINST_ONLY), (round_number, held)
 
     assert resent == [], resent
+
+
+@VAULT_FILES
+async def test_a_file_read_again_as_the_mark_is_made_never_undoes_it(
+    env: Env, file: EntityType
+) -> None:
+    """The file held its informing line at its last sync. Its statement starts a little
+    later each round, from before the page's request to after it: whichever of the two
+    writes lands first, the mark is what is left."""
+    pair = await _own_pair(env, f"old line race {file.value}")
+    uid, target = _ends(pair, file)
+
+    async def read_again(after: float) -> None:
+        await asyncio.sleep(after)
+        await _write_as_a_vault_file(env, file, uid, [target], already_named=True)
+
+    with _statements_a_deadlock_ended() as resent:
+        for round_number in range(RACE_ROUNDS):
+            informed = await _page_door(env.main, pair.choice, pair.principle, INFORMED)
+            assert informed.status_code == 200, (round_number, informed.text[:300])
+            _, against = await asyncio.gather(
+                read_again(round_number * 0.002),
+                _page_door(env.main, pair.choice, pair.principle, AGAINST),
+            )
+            assert against.status_code == 200, (round_number, against.text[:300])
+            assert await _holds(env, pair) == AGAINST_ONLY, round_number
+
+    assert resent == [], resent
+
+
+async def _once_a_transaction_waits(env: Env) -> None:
+    """Return when the server reports a transaction waiting for a lock."""
+    async with env.driver.session() as session:
+        for _ in range(500):
+            result = await session.run(
+                "SHOW TRANSACTIONS YIELD status WHERE status STARTS WITH 'Blocked' "
+                "RETURN count(*) AS n"
+            )
+            if (await result.single(strict=True))["n"]:
+                return
+            await asyncio.sleep(0.01)
+    raise AssertionError("no transaction waited for a lock")
+
+
+@VAULT_FILES
+@pytest.mark.parametrize("unlocked", [False, True], ids=["as-written", "control-without-the-lock"])
+async def test_the_older_line_waits_for_a_mark_being_made(
+    env: Env, file: EntityType, unlocked: bool
+) -> None:
+    """The pair's link was removed on the page, and the choice is being marked as its file
+    is read: the mark's transaction is held open while the file's statement starts. The
+    file waits for the pair's locks, then reads the mark and leaves it. The control, the
+    same statement without its lock, reads the pair before the mark lands and undoes it."""
+    pair = await _own_pair(env, f"held open {file.value} {unlocked}")
+    uid, target = _ends(pair, file)
+
+    async with env.driver.session() as session:
+        mark = await session.begin_transaction()
+        await mark.run(
+            f"{build_uid_ordered_lock('$uids')} "
+            f"MATCH (c {{uid: $choice}}), (p {{uid: $principle}}) "
+            f"MERGE (c)-[:{CONFLICTS}]->(p) "
+            f"{build_reverse_delete(RelationshipName.CONFLICTS_WITH_PRINCIPLE, 'c', 'p')}",
+            uids=[pair.choice, pair.principle],
+            choice=pair.choice,
+            principle=pair.principle,
+        )
+        reading = asyncio.create_task(
+            _write_as_a_vault_file(env, file, uid, [target], already_named=True, unlocked=unlocked)
+        )
+        await _once_a_transaction_waits(env)
+        await mark.commit()
+    await reading
+
+    assert (await _holds(env, pair) == AGAINST_ONLY) is not unlocked
 
 
 # --------------------------------------------------------------------------------------

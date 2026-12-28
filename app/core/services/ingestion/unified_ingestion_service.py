@@ -87,6 +87,7 @@ from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
 from .authored_edges import (
+    already_named_targets,
     authored_edge_fingerprint,
     goals_losing_contributions,
     goals_losing_habits,
@@ -1431,6 +1432,20 @@ class UnifiedIngestionService:
                 return Result.fail(admitted)
             target_warnings = admitted.value
 
+        # The edges this file authored at its last ingest: what the statement below reads
+        # to leave a move made in the app since, and what the retraction after it diffs.
+        # Read before anything is written, so a failed read writes nothing. Without a
+        # tracker (minimal composes) there is no prior, and no stamp.
+        source_uid = str(entity_data["uid"])
+        prior_authored_edges: list[str] = []
+        if self.ingestion_backend is not None:
+            prior_result = await IngestionTracker(self.ingestion_backend).get_authored_edges(
+                [file_path], uids_by_path={str(file_path): source_uid}
+            )
+            if prior_result.is_error:
+                return Result.fail(prior_result)
+            prior_authored_edges = prior_result.value.get(str(file_path), [])
+
         # Ingest with relationships (node upsert + edge creation below the boundary)
         result = await self._bulk_backend.upsert_with_relationships(
             entity_label=config.entity_label,
@@ -1438,6 +1453,7 @@ class UnifiedIngestionService:
             entities=[entity_data],
             relationship_config=rel_config,
             entity_class=ingested_model_class(entity_type),
+            already_named={source_uid: already_named_targets(prior_authored_edges, rel_config)},
         )
 
         if result.is_error:
@@ -1514,18 +1530,11 @@ class UnifiedIngestionService:
         # a target dropped from ``organizes:`` but still body-linked is
         # re-MERGEd inside this call. A failed retraction is loud: the entity
         # and its new edges landed, but the graph would otherwise keep an edge
-        # the file has dropped, with nothing left to retry it. Without a
-        # tracker (minimal composes) there is no prior to diff and no stamp.
-        source_uid = str(entity_data["uid"])
+        # the file has dropped, with nothing left to retry it.
         authored_edges = authored_edge_fingerprint(entity_data, rel_config)
         if self.ingestion_backend is not None:
             tracker = IngestionTracker(self.ingestion_backend)
-            prior_result = await tracker.get_authored_edges(
-                [file_path], uids_by_path={str(file_path): source_uid}
-            )
-            if prior_result.is_error:
-                return Result.fail(prior_result)
-            dropped = retracted_edges(prior_result.value.get(str(file_path), []), authored_edges)
+            dropped = retracted_edges(prior_authored_edges, authored_edges)
             if dropped:
                 try:
                     deleted = await self._write_backend.delete_authored_edges(source_uid, dropped)

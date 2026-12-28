@@ -1,7 +1,7 @@
 ---
 title: YAML Authoring Guide
 created: 2026-03-21
-updated: 2026-11-24
+updated: 2026-12-28
 status: current
 category: guides
 tags: [yaml, ingestion, authoring, substance, relationships, curriculum, activity-domains]
@@ -394,9 +394,13 @@ connections:
 connections:
   informed_by_knowledge: [ps.namespace.path-step-slug]   # INFORMED_BY_KNOWLEDGE → PathStep/Ku
   informing_principles: [principle.name]             # INFORMS_CHOICE ← Principle
+  went_against: [principle.other-name]               # CONFLICTS_WITH_PRINCIPLE → Principle
   affects_goal: [goal.goal-name]                     # AFFECTS_GOAL → Goal
   impacts_habit: [habit.habit-name]                  # IMPACTS_HABIT → Habit
 ```
+
+A principle is under `informing_principles` or `went_against`, never both: a file that names one
+under both is refused.
 
 ### Principle Connections
 

@@ -1,6 +1,6 @@
 ---
 title: "ADR-090: One Link per Fact, a View per Domain"
-updated: 2026-12-24
+updated: 2026-12-28
 status: implemented
 category: decisions
 tags: [adr, decisions, relationships, activity-domains, graph-schema, registry, goals, principles]
@@ -134,7 +134,8 @@ choice (`INFORMS_CHOICE`, principle → choice) and a choice *went against* a pr
 (`CONFLICTS_WITH_PRINCIPLE`, choice → principle; ruled 2026-12-24). They are opposites, so one
 choice and one principle hold at most one of them: the statement that writes either deletes the
 other between the same two, at every writer, the latest write winning
-(`RelationshipName.replaces_reverse()`). Each is one stored fact under §1, declared at both ends
+(`RelationshipName.replaces_reverse()`); a line a vault file already held at its last sync is no
+later write ([ADR-070](ADR-070-bidirectional-vault-bridge.md) Decision 11, point 8). Each is one stored fact under §1, declared at both ends
 and headed on both pages.
 
 ### 4. The same verb across domains where the meaning is the same (R4)
@@ -337,3 +338,5 @@ integration test and a census mode that re-verifies the live graph.
 - 2026-12-24 — A choice that went against a principle (#1920; ruled 2026-12-22 and 2026-12-24):
   `CONFLICTS_WITH_PRINCIPLE` from the choice to the principle, declared at both ends and headed on
   both pages (§3, §6); one choice and one principle hold it or `INFORMS_CHOICE`, never both.
+- 2026-12-28 — A choice's file writes that link too (`connections.went_against`), and an old line in
+  a file does not undo a move made in the app since (§3; #1932).
