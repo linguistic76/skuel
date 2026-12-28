@@ -223,7 +223,7 @@ average of all four when that is the larger: the learning factor counts when it 
 the average of the others and is left out otherwise. A learner with no habit and no load reads
 75% with up to three recently mastered Kus, 78% with four and 88% with five or more. Ruled
 2026-12-24; measured in
-[UserContext fields § Momentum](../roadmap/usercontext-fields.md#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916).
+[UserContext fields § Momentum](../roadmap/done/usercontext-fields.md#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916).
 
 Two other numbers are called momentum and are not this one: the five-dimension alignment's
 (`LifePathAlignmentService._calculate_momentum`, the rate of new path-aligned tasks and

@@ -38,7 +38,7 @@ keyword sites, the same sites the census of that day recorded for each field.
 The probe sees typed accesses. A field read by its name as a string (`getattr`, a list of field
 names) is found by searching for the name. On 2026-12-28 all 148 fields were deleted at once and
 each name was searched for as well: no unmarked field was found that should carry a mark, and the
-47 marks stand ([ledger](done/usercontext-fields.md), row 9).
+47 marks stand ([ledger § Row 9, measured](done/usercontext-fields.md#row-9-measured-2026-12-28-1934)).
 
 ## Staged, no writer (8)
 

@@ -1,6 +1,6 @@
 ---
 title: "Per-Domain Progress Design"
-updated: 2026-12-22
+updated: 2026-12-28
 status: "staged — eleven UserContext fields wait on one design; ten have no writer, and their readers show the default to every user"
 registered: "2026-12-22 (UserContext fields arc, row 0)"
 ruled: "2026-12-22 — Mike: per-domain progress, velocity and time are 'designed or staged to be designed in the future'; a page that shows a writer-less field's default keeps showing it"
@@ -16,7 +16,7 @@ check: "grep -rn -E '(domain_progress|velocity_by_domain|time_invested_hours_by_
 progress, pace, consistency and time, most of them one figure per `Domain`. Nothing computes a
 per-domain figure. Ten of the eleven have no writer, so every context holds their default, and
 five of those ten are read by production code. Each carries a `# STAGED:` comment naming this
-file. The arc that marked them is [UserContext's Fields — Ledger](usercontext-fields.md); the
+file. The arc that marked them is [UserContext's Fields — Ledger](done/usercontext-fields.md); the
 other staged fields are in [Staged Context Fields](staged-context-fields.md).
 
 ## The eleven fields

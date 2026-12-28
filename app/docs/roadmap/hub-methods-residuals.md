@@ -1,6 +1,6 @@
 ---
 title: "Hub Methods Build — Registered Residuals"
-updated: 2026-12-24
+updated: 2026-12-28
 status: "registered"
 registered: "2026-10-08 to 2026-10-09 (the F8 rows — the hub methods, realized)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -28,7 +28,7 @@ second door in [askesis-intelligence-doors.md](askesis-intelligence-doors.md).
    and a Ku whose only prerequisite is in progress is offered as if it were met. The populated
    analogue is `context.mastered_knowledge_uids`. Third source of the daily plan's learning slot
    and of hub method 1; found by F8-6 part 1.~~ Struck by the one meaning of mastered
-   ([UserContext fields § One meaning of mastered](usercontext-fields.md)):
+   ([UserContext fields § One meaning of mastered](done/usercontext-fields.md)):
    both reads hand on `sorted(context.mastered_knowledge_uids)`, the Kus the user holds a
    `MASTERED` edge to. A Ku in study is offered once its prerequisites are mastered, and a Ku
    whose prerequisite is only in study is not.

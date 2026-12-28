@@ -1,6 +1,6 @@
 ---
 title: "Habit-Completion Persistence Bundle — Orphans, UID Collisions, Non-Atomic Day Uniqueness"
-updated: 2026-12-23
+updated: 2026-12-28
 status: "ruled — build waits on the trigger"
 registered: 2026-08-28
 trigger: "lived habit-completion use, or the next touch of the completion write path"
@@ -327,7 +327,7 @@ caller.
   True for an identity habit, the context's `keystone_count` counts them and
   `get_keystone_habits` returns them. The planner's keystone bonus sits in a method no caller
   reaches. The record:
-  [the UserContext fields ledger, § Row 3, measured](usercontext-fields.md#row-3-measured-2026-12-22-1899).
+  [the UserContext fields ledger, § Row 3, measured](done/usercontext-fields.md#row-3-measured-2026-12-22-1899).
 - **The ADR-048 learned state is read raw (closed 2026-10-11).** The five learning properties
   stay off the `Habit` model: `HabitsBackend.get_habit_learning_states` reads them per habit in
   one statement for `/api/habits/analytics`' `learned_insights`, and

@@ -1,6 +1,6 @@
 ---
 title: "Activity Links Arc — Registered Residuals"
-updated: 2026-12-24
+updated: 2026-12-28
 status: "registered"
 registered: "2026-10-04 to 2026-10-08 (the censuses of Activity Links arc PRs 1c–5)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -62,7 +62,7 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    struck by F8-2c, which reads `principles_by_goal`.)
 12. ~~`UserContext.decisions_against_principles` has no writer, so the sidebar's Principles dot
    and life-path intelligence read it as 0.~~ Struck by row 6b of
-   [the UserContext fields arc](usercontext-fields.md) (#1920): the rich build writes it as the
+   [the UserContext fields arc](done/usercontext-fields.md) (#1920): the rich build writes it as the
    count of the user's choices marked as going against a principle they own
    (`(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`, the mark made on the choice's page),
    pinned by `tests/integration/routes/test_choice_against_principle_doors.py`.
@@ -104,7 +104,7 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
 17. ~~`cross_domain_backend.py`'s `_CHOICE_CONFLICT_COUNT_QUERY` counts
    `(choice)-[:CONFLICTS_WITH_PRINCIPLE]->(principle)`, an edge no choice writes (the registry
    defines the type principle → principle only), so the conflict count is always 0.~~ Struck by
-   row 6b of [the UserContext fields arc](usercontext-fields.md) (#1920): the choice's page writes
+   row 6b of [the UserContext fields arc](done/usercontext-fields.md) (#1920): the choice's page writes
    the edge and the registry declares it at both ends. The statement is unchanged, and it counts
    a different set from `decisions_against_principles`: choices created in its window that hold
    the edge to any principle, the user's own or not (that ledger's § Row 6b, measured) —

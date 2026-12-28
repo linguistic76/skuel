@@ -1,7 +1,7 @@
 ---
 title: KU (Knowledge Unit) Domain
 created: 2025-12-04
-updated: 2026-12-24
+updated: 2026-12-28
 status: current
 category: domains
 tags:
@@ -190,7 +190,7 @@ The knowledge statement of the MEGA-QUERY (`RICH_CONTEXT_STATEMENTS`) fills thes
 
 - `knowledge_mastery` — `dict[str, float]`, uid → score: how well, never whether. At rich depth each Ku in either set below (a `MASTERED` edge's `mastery_score`, an `IN_PROGRESS` edge's `progress`; a Ku holding both edges by its `MASTERED` edge); at standard depth the mastered Kus only (`mastery_confidence_scores` carries the confidence beside it)
 - `mastered_knowledge_uids` — `set[str]`: the Kus the user holds a `MASTERED` edge to, whatever the edge's score, at both depths
-- `in_progress_knowledge_uids` — `set[str]`: the Kus the user holds an `IN_PROGRESS` edge to and no `MASTERED` edge, at both depths; the two sets share no Ku (one definition: `core/models/pathways/knowledge_standing.py`; measured: [UserContext fields § One meaning of mastered](../roadmap/usercontext-fields.md))
+- `in_progress_knowledge_uids` — `set[str]`: the Kus the user holds an `IN_PROGRESS` edge to and no `MASTERED` edge, at both depths; the two sets share no Ku (one definition: `core/models/pathways/knowledge_standing.py`; measured: [UserContext fields § One meaning of mastered](../roadmap/done/usercontext-fields.md))
 - `recently_mastered_uids` — `set[str]`, the Kus of `mastered_knowledge_uids` whose `mastered_at` is at or after the start of the rich build's window (RICH build only; the standard build has no window and leaves it empty)
 - `knowledge_units_rich` — `dict[str, RichKnowledgeUnitItem]`, full KU data with graph context (RICH build only)
 
