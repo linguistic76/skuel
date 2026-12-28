@@ -1,6 +1,6 @@
 ---
 title: Documentation Freshness Guide
-updated: 2026-09-17
+updated: 2026-12-28
 status: current
 category: user-guides
 tags: [documentation, freshness, health-checks, hooks, cross-references, staleness]
@@ -33,8 +33,8 @@ Any time
 ## System 1: Claude Code Post-Commit Hook
 
 **File:** `.claude/hooks/post-commit-docs.sh`
-**Trigger:** Fires after any Bash command invoking `git commit` (compound chains included)
-**Cost:** ~0ms for non-commits, ~80ms for commits
+**Trigger:** A Bash command that made a commit (git's reflog says which)
+**Cost:** a few ms for a command that mentions no commit, ~100ms for one that does
 
 After a commit, the hook:
 1. Collects changed code files (`.py`/`.js`/`.css`/`.sh`/`.toml`/`.yaml`, deletions included)
@@ -74,7 +74,7 @@ A skill is flagged when either:
 
 - No `.py` files in the commit
 - No docs reference the changed filenames
-- The commit failed (`nothing to commit`)
+- No commit was made, a failed `git commit` included, or it was already reported
 
 ---
 

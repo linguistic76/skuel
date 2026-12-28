@@ -9,56 +9,36 @@ updated: 2026-12-28
 
 ## Overview
 
-SKUEL automatically checks if documentation needs updating after every git commit. A shared analyzer (`scripts/post_commit_docs_check.py`) collects changed code files, finds referencing docs and skills (including `CLAUDE.md` and `GEMINI.md`), and cross-references `skills_metadata.yaml`. Three doors call the same analyzer:
+SKUEL automatically checks if documentation needs updating after every git commit an assistant makes. A shared analyzer (`scripts/post_commit_docs_check.py`) collects changed code files, finds referencing docs and skills (including `CLAUDE.md` and `GEMINI.md`), and cross-references `skills_metadata.yaml`. Three doors call the same analyzer:
 
-- **Antigravity hooks** (`../../../.agents/hooks.json`) — `PostToolUse` on `run_command` writes a pending commit marker after `git commit`, and `PreInvocation` injects the advisory on the next model call (with a shell fast-path when no marker is present).
-- **Claude Code `PostToolUse` hook** (`.claude/hooks/post-commit-docs.sh`) — fires after any Bash command invoking `git commit` and emits `hookSpecificOutput.additionalContext` + `systemMessage`.
-- **Direct CLI** (`./dev docs-check [REV]`) — runs the analyzer directly on `HEAD` (or any revision) without hook recency or deduplication gates.
+- **Claude Code** — a `PostToolUse` hook on Bash (`.claude/hooks/post-commit-docs.sh`). It adds the advisory to the model's context (`hookSpecificOutput.additionalContext`) and shows the user a one-line `systemMessage`.
+- **Antigravity** — two hooks (`../../../.agents/hooks.json`). `PostToolUse` on `run_command` cannot add context, so it leaves a marker when a command mentions a commit, and `PreInvocation` injects the advisory before the next model call.
+- **Direct CLI** (`./dev docs-check [REV]`) — runs the analyzer on `HEAD` or any revision, as often as it is asked.
 
 ## How It Works
 
-### Trigger: Claude Code PostToolUse Hook
+### Which commit a hook reports
 
-Every time you commit code via Claude Code's Bash tool, the hook automatically:
+A hook runs after every command an assistant runs. When the record of that command mentions a commit, the script asks git for the newest one made in this worktree:
+
+```bash
+git rev-list --walk-reflogs --max-count=1 --since='30 minutes ago' --grep-reflog='^commit' HEAD
+```
+
+HEAD's reflog is git's own record of it: `git commit` writes one `commit` entry there for each commit it makes, however the command was written and whatever ran after it. Nothing here reads the command line to find the commit.
+
+- **This worktree only.** Each worktree has its own HEAD reflog, so a commit made in another worktree or repository is not reported here. A checkout, a merge and a pull write other kinds of entry.
+- **Once.** The sha is kept in `skuel-docs-check-last` in the worktree's git directory, which both assistants read, so each commit is reported at most once. A commit that flagged nothing counts as reported.
+- **Half an hour.** An older commit is not offered. The window leaves room for a commit at the head of a long command chain (`git commit ... && ./dev quality`).
+- **Not one made by hand.** A command that mentions no commit asks git nothing, so a commit you make yourself is not put to an assistant that is busy with something else. If its next command does mention one within the half hour, it gets one advisory for a real, recent commit.
+
+`gh pr merge` makes its commit on the server, so it is never reported. That is by design: branch content is checked at local commit time.
+
+### What it reports
+
 1. Collects changed code files (`.py`/`.js`/`.css`/`.sh`/`.toml`/`.yaml`, deletions included) from the commit
-2. Finds docs/skills that reference those filenames (via `grep`)
+2. Finds docs/skills that reference those filenames
 3. Cross-references `skills_metadata.yaml` to identify affected skills
-4. Returns `hookSpecificOutput.additionalContext` (full detail, injected into Claude's context) plus a `systemMessage` summary (visible to the user)
-
-**Trigger mechanics (fixed 2026-06-10, hardened twice same day):** the
-PostToolUse matcher fires on every Bash call; the script filters for a
-`git commit` invocation at a command-segment boundary, so compound chains
-like `git add ... && git commit ...` are covered (the original prefix-only
-check missed them, which kept the hook silent for most real commits).
-
-The primary guard is **commit-identity dedupe**: the last-checked HEAD sha
-persists in `.git/skuel-docs-check-last` (per-worktree, survives sessions),
-and each commit sha is checked AT MOST ONCE — a command that merely
-*mentions* "git commit" (e.g. a grep pattern) re-matches the regex but finds
-the sha already checked and stays silent. A no-findings analysis still
-records the sha (a completed check is a completed check).
-
-Recency is a SANITY bound, not the evidence: with the stats marker
-(`N files changed`) confirming a commit in the tool output, the standard
-window applies (`SKUEL_DOCS_CHECK_MAX_AGE_S`, default 300s); when the marker
-is hidden — piped output (`git commit ... | tail -5`) or
-`git commit --quiet`, which silently skipped a 58-file commit before the
-hardening — a generous fallback window applies
-(`SKUEL_DOCS_CHECK_FALLBACK_AGE_S`, default 1800s). The dedupe is what makes
-1800s safe: it closes the long-chain blind spot
-(`git commit | tail && gh pr checks --watch` outlived the previous 60s
-window) without re-introducing duplicate advisories. The residual false
-positive — a "git commit"-mentioning non-commit command firing on a
-never-checked HEAD younger than the window — costs one advisory for a real
-recent commit, at most once per sha.
-
-The original output also placed `additionalContext` at the JSON top level,
-where PostToolUse ignores it — it must be nested under
-`hookSpecificOutput`.
-
-Note: merges via `gh pr merge` never trigger the hook (no local `git commit`;
-the squash commit is created server-side). That is by design — branch content
-is checked at local commit time.
 
 ```
 POST-COMMIT DOCS CHECK: A commit just landed...
@@ -78,7 +58,7 @@ Skills that may need review (1):
 ACTION: ...determine if any of the flagged docs are actually stale...
 ```
 
-Claude then reads the flagged docs, compares them against what actually changed, and either updates stale content or confirms nothing needs changing.
+The assistant then reads the flagged docs, compares them against what actually changed, and either updates stale content or confirms nothing needs changing.
 
 ### Staleness Decision Policy — Present-Tense Docs vs Pinned Snapshots
 
@@ -111,7 +91,7 @@ lifecycle convention (archive or prune resolved reviews), not in-place edits.
 
 - Cross-references: docs that mention changed code files
 - Skill staleness: skills whose primary docs or skill files reference changed code
-- Statistical updates: Claude semantically evaluates whether counts/metrics are stale
+- Statistical updates: the assistant semantically evaluates whether counts/metrics are stale
 
 ### What It Can't Detect
 
@@ -123,10 +103,9 @@ lifecycle convention (archive or prune resolved reviews), not in-place edits.
 
 - No code files (`.py`/`.js`/`.css`/`.sh`/`.toml`/`.yaml`) in the commit
 - No docs reference the changed filenames
-- The commit failed (`nothing to commit`)
-- HEAD sha already checked (`.git/skuel-docs-check-last` — each commit is checked at most once)
-- HEAD is older than the recency window — 300s with the stats marker, 1800s without (sanity bound against false regex matches)
-- Running outside Claude Code (standard git commits bypass the hook)
+- No commit was made in this worktree in the last half hour, a failed `git commit` included
+- The commit was already reported (`skuel-docs-check-last`)
+- The commit was made outside an assistant (standard git commits bypass the hooks)
 
 ---
 
@@ -138,7 +117,7 @@ lifecycle convention (archive or prune resolved reviews), not in-place edits.
 |------|---------|
 | `scripts/post_commit_docs_check.py` | Shared commit analyzer, `./dev docs-check` CLI, and hook formatters |
 | `../../../.agents/hooks.json` | Antigravity `PostToolUse` + `PreInvocation` hook wiring |
-| `.claude/hooks/post-commit-docs.sh` | Claude Code `PostToolUse` hook wrapper — filters Bash `git commit` calls and delegates analysis |
+| `.claude/hooks/post-commit-docs.sh` | Claude Code `PostToolUse` hook, wired in `.claude/settings.json` |
 | `.claude/skills/skills_metadata.yaml` | Skill registry (source of truth for skill metadata) |
 | `scripts/docs_freshness.py` | Traditional mtime-based staleness checker |
 | `scripts/docs_update.py` | LLM-assisted doc updater |
@@ -146,18 +125,17 @@ lifecycle convention (archive or prune resolved reviews), not in-place edits.
 ### Detection Flow
 
 ```
-Git Commit (via Claude Code Bash tool)
+An assistant runs a command that mentions a commit
     |
-PostToolUse hook fires
+Its hook starts post_commit_docs_check.py --hook claude|antigravity
+    |-- 1. Ask git for the newest commit made here; stop if there is none, or it was reported
+    |-- 2. Collect the changed code files
+    |-- 3. Search docs/skills for references to those files
+    |-- 4. Cross-reference skills_metadata.yaml
     |
-post-commit-docs.sh
-    |-- 1. Collect changed code files
-    |-- 2. Grep docs/skills for references to those files
-    |-- 3. Cross-reference skills_metadata.yaml
+Advisory added to the assistant's context
     |
-System message injected into Claude context
-    |
-Claude evaluates semantic staleness
+The assistant evaluates semantic staleness
     |-- Updates stale docs
     |-- Or confirms nothing needs changing
 ```
@@ -166,17 +144,17 @@ Claude evaluates semantic staleness
 
 ## Comparison with docs_freshness.py
 
-| Feature | Claude Code hook | docs_freshness.py |
+| Feature | Post-commit hook | docs_freshness.py |
 |---------|-----------------|-------------------|
-| **Trigger** | After git commits (Claude Code) | Manual/scheduled |
+| **Trigger** | After an assistant's git commits | Manual/scheduled |
 | **Detection** | Git-aware + semantic eval | Mtime + file refs |
 | **Speed** | ~80ms | Instant |
-| **Cost** | $0 (uses active Claude session) | Free |
+| **Cost** | $0 (uses the active session) | Free |
 | **Accuracy** | ~80% coverage | ~20% coverage |
 | **Use Case** | Real-time after changes | Scheduled audits |
 
 **Recommendation:** Use both!
-- Claude Code hook: after commits (real-time, semantic)
+- Post-commit hook: after commits (real-time, semantic)
 - `docs_freshness.py`: weekly/monthly audits (scheduled, mtime-based)
 
 ---

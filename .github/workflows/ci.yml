@@ -168,6 +168,12 @@ jobs:
               - 'app/scripts/**'
               - 'app/dev'
               - 'app/.claude/hooks/**'
+              # What wires the post-commit docs check into each assistant, and the
+              # Antigravity manifests. tests/unit/scripts/test_post_commit_docs_check.py
+              # runs the wiring and tests/unit/test_antigravity_workspace.py reads the
+              # manifests, so an edit to one of these alone must run them.
+              - 'app/.claude/settings.json'
+              - '.agents/**'
             docs:
               - 'app/docs/**'
               - 'app/.claude/skills/**'
