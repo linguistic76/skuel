@@ -25,15 +25,33 @@ from core.models.type_hints import UserUID
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 from .lifepath_types import LifePathDesignation
 
 if TYPE_CHECKING:
     from core.ports.lifepath_protocols import LifePathBackendOperations
-    from core.ports.query_types import AlignmentDimensions, LifePathComposition
+    from core.ports.query_types import (
+        AlignmentDimensions,
+        LifePathComposition,
+        LifePathDesignationRow,
+    )
     from core.services.lp_service import LpService
 
 logger = get_logger(__name__)
+
+
+def _designation(user_uid: UserUID, row: LifePathDesignationRow) -> LifePathDesignation:
+    """The designation a statement read or wrote, as its row holds it."""
+    return LifePathDesignation(
+        user_uid=user_uid,
+        vision_statement=row["vision_statement"] or "",
+        vision_themes=tuple(row["vision_themes"]),
+        vision_captured_at=row["vision_captured_at"],
+        life_path_uid=row["life_path_uid"],
+        designated_at=row["designated_at"],
+        alignment_score=row["alignment_score"] or 0.0,
+    )
 
 
 class LifePathCoreService:
@@ -86,23 +104,11 @@ class LifePathCoreService:
             return Result.ok(None)
 
         # User exists but may not have a designation
-        vision_statement = row["vision_statement"] or ""
-
-        if not vision_statement and not row["life_path_uid"]:
+        if not row["vision_statement"] and not row["life_path_uid"]:
             # No vision or designation yet
             return Result.ok(None)
 
-        designation = LifePathDesignation(
-            user_uid=user_uid,
-            vision_statement=vision_statement,
-            vision_themes=tuple(row["vision_themes"]),
-            vision_captured_at=row["vision_captured_at"],
-            life_path_uid=row["life_path_uid"],
-            designated_at=row["designated_at"],
-            alignment_score=row["alignment_score"] or 0.0,
-        )
-
-        return Result.ok(designation)
+        return Result.ok(_designation(user_uid, row))
 
     async def save_vision(
         self,
@@ -167,17 +173,21 @@ class LifePathCoreService:
         life_path_uid: str,
     ) -> Result[LifePathDesignation]:
         """
-        Designate a Learning Path as the user's life path.
+        Make a Learning Path the user's life path, in place of any other.
 
-        Creates the ULTIMATE_PATH relationship; the LearningPath node itself is
-        not changed.
+        A user has one life path, whatever requests arrive at once: the write
+        decides, and the last one to run is the designation that stands. The
+        LearningPath node itself is not changed.
+
+        Backend: ``LifePathBackend.designate_life_path``
 
         Args:
             user_uid: User identifier
             life_path_uid: UID of the LP to designate
 
         Returns:
-            Result[LifePathDesignation] with updated data
+            Result[LifePathDesignation]: the designation the write left, with the date
+            it already had when this path was the user's life path before the call
         """
         if not self.backend:
             return Result.fail(
@@ -191,12 +201,10 @@ class LifePathCoreService:
             if lp_result.is_error:
                 return Result.fail(lp_result)
 
-        now = datetime.now()
-
         result = await self.backend.designate_life_path(
             user_uid=user_uid,
             life_path_uid=life_path_uid,
-            designated_at=now.isoformat(),
+            designated_at=now_utc().isoformat(),
         )
 
         if result.is_error:
@@ -206,20 +214,7 @@ class LifePathCoreService:
         if row is None:
             return Result.fail(Errors.not_found("User or LP", f"{user_uid} or {life_path_uid}"))
         logger.info(f"Life path {life_path_uid} designated for user {user_uid}")
-
-        # The timestamp is read BACK rather than reported as `now`. Designation
-        # is idempotent, so re-designating the current path preserves the date
-        # the learner originally committed to it.
-        return Result.ok(
-            LifePathDesignation(
-                user_uid=user_uid,
-                vision_statement=row["vision_statement"] or "",
-                vision_themes=tuple(row["vision_themes"]),
-                vision_captured_at=row["vision_captured_at"],
-                life_path_uid=life_path_uid,
-                designated_at=row["designated_at"] or now,
-            )
-        )
+        return Result.ok(_designation(user_uid, row))
 
     async def remove_designation(self, user_uid: UserUID) -> Result[bool]:
         """
@@ -273,21 +268,25 @@ class LifePathCoreService:
     async def update_alignment_score(
         self,
         user_uid: UserUID,
+        life_path_uid: str,
         alignment_score: float,
         dimension_scores: AlignmentDimensions | None = None,
     ) -> Result[bool]:
         """
-        Update life path alignment score on the ULTIMATE_PATH relationship.
+        Store an alignment score on the user's designation of the path it measures.
 
-        Called by LifePathAlignmentService after calculation.
+        Called by ``LifePathService.designate_and_calculate`` after calculation. A
+        score computed for a path the user has since replaced is not stored: it
+        would read as the alignment with the path that took its place.
 
         Args:
             user_uid: User identifier
+            life_path_uid: The path the score was computed for
             alignment_score: Overall alignment (0.0-1.0)
             dimension_scores: Optional per-dimension scores
 
         Returns:
-            Result[bool] True if updated
+            Result[bool] True if updated, False if the path is not the user's life path
         """
         if not self.backend:
             return Result.fail(
@@ -298,6 +297,7 @@ class LifePathCoreService:
 
         params: dict[str, Any] = {
             "user_uid": user_uid,
+            "life_path_uid": life_path_uid,
             "alignment_score": alignment_score,
             "alignment_level": alignment_level.value,
         }
@@ -330,7 +330,7 @@ class LifePathCoreService:
                     f"Alignment score updated for {user_uid}: {alignment_score:.2f} ({alignment_level.value})"
                 )
                 snapshot_result = await self.backend.record_alignment_snapshot(
-                    user_uid=user_uid, score=alignment_score
+                    user_uid=user_uid, life_path_uid=life_path_uid, score=alignment_score
                 )
                 if snapshot_result.is_error:
                     logger.warning(

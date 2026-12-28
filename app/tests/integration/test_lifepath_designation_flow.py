@@ -230,6 +230,7 @@ class TestAlignmentScoreAndSnapshots:
 
         result = await core_service.update_alignment_score(
             _USER_UID,
+            _LP_A,
             alignment_score=0.62,
             dimension_scores={
                 "knowledge": 0.5,
@@ -271,8 +272,8 @@ class TestAlignmentScoreAndSnapshots:
     ):
         assert (await core_service.designate_life_path(_USER_UID, _LP_A)).is_ok
 
-        assert (await core_service.update_alignment_score(_USER_UID, 0.4)).is_ok
-        assert (await core_service.update_alignment_score(_USER_UID, 0.55)).is_ok
+        assert (await core_service.update_alignment_score(_USER_UID, _LP_A, 0.4)).is_ok
+        assert (await core_service.update_alignment_score(_USER_UID, _LP_A, 0.55)).is_ok
 
         async with neo4j_driver.session() as session:
             result = await session.run(
@@ -290,7 +291,7 @@ class TestAlignmentScoreAndSnapshots:
     async def test_update_alignment_score_without_designation_returns_false(
         self, core_service, designation_graph
     ):
-        result = await core_service.update_alignment_score(_USER_UID, 0.5)
+        result = await core_service.update_alignment_score(_USER_UID, _LP_A, 0.5)
 
         assert result.is_ok
         assert result.value is False
@@ -299,7 +300,7 @@ class TestAlignmentScoreAndSnapshots:
         self, core_service, designation_graph, neo4j_driver
     ):
         assert (await core_service.designate_life_path(_USER_UID, _LP_A)).is_ok
-        assert (await core_service.update_alignment_score(_USER_UID, 0.7)).is_ok
+        assert (await core_service.update_alignment_score(_USER_UID, _LP_A, 0.7)).is_ok
 
         # Seed an older snapshot directly (the service can only write "today")
         async with neo4j_driver.session() as session:

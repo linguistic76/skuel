@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from adapters.persistence.neo4j._learning_state_mixin import LOCK_LEARNER
 from adapters.persistence.neo4j.query.cypher import CURRICULUM_COMPOSITION_EDGES
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.relationship_names import RelationshipName
@@ -383,47 +384,33 @@ class LifePathBackend:
         life_path_uid: str,
         designated_at: str,
     ) -> Result[LifePathDesignationRow | None]:
-        """Designate a LearningPath as this user's life path. IDEMPOTENT.
+        """Make a LearningPath this user's one life path, in place of any other.
 
-        Answers the designation as it now stands, ``None`` when the user or the path
-        does not exist.
+        The designation is the ``ULTIMATE_PATH`` edge alone: the path's node is not
+        changed, so it stays an ordinary LearningPath to every other reader and to a
+        vault sync.
 
-        The designation lives on the ``ULTIMATE_PATH`` edge and NOWHERE else.
-        This writer used to also flip the node's ``entity_type`` to
-        ``'life_path'`` in place while leaving its ``:LearningPath`` label
-        untouched, which put the label and the discriminator into permanent
-        disagreement and cost three separate things:
+        One statement. It takes the user node's exclusive lock first
+        (``LOCK_LEARNER``, the order every learner-state write takes), deletes the
+        user's edges to every other path and merges this one, stamping
+        ``designated_at`` when the edge is created: re-designating the current path
+        keeps its date. Designations sent at once for one user wait on the one lock,
+        so each reads the edge the one before it left, and the user holds one.
 
-        * ``LpService`` reads of a designated path RAISED (``LearningPath``'s
-          honest-leaf-identity guard, G6) and the safety-net decorator turned
-          that into an indistinguishable-from-outage ``Result.fail``, so the
-          alignment payload named every designated learner's path "Unknown".
-        * Re-designation was impossible: this query matched the target only
-          while its ``entity_type`` was still ``'learning_path'``.
-        * A content-vault re-sync silently UN-designated the path — bulk ingest
-          is ``MERGE (n:Entity:LearningPath {uid}) ... ON MATCH SET n += props``,
-          and ``props`` carries ``entity_type: 'learning_path'``.
-
-        Only the previous designation to a DIFFERENT path is deleted, so
-        re-designating the current one is a no-op that preserves the original
-        ``designated_at`` rather than resetting it.
+        Answers the designation the statement leaves, read under the same lock;
+        ``None`` when the user or the path does not exist.
         """
         return await self._executor.execute(
-            query="""
-            MATCH (u:User {uid: $user_uid})
-            MATCH (lp:Entity {uid: $life_path_uid, entity_type: $learning_path_type})
-
-            // One life path per user: drop any designation of a DIFFERENT path.
-            // Scoped by uid rather than deleted wholesale so re-designating the
-            // current path does not delete-and-recreate its own edge.
-            OPTIONAL MATCH (u)-[old:ULTIMATE_PATH]->(old_lp:Entity)
-            WHERE old_lp.uid <> $life_path_uid
+            query=f"""
+            MATCH (u:User {{uid: $user_uid}})
+            {LOCK_LEARNER}
+            MATCH (lp:Entity {{uid: $life_path_uid, entity_type: $learning_path_type}})
+            OPTIONAL MATCH (u)-[old:ULTIMATE_PATH]->(other:Entity)
+            WHERE other <> lp
             DELETE old
-
-            WITH u, lp
+            WITH DISTINCT u, lp
             MERGE (u)-[r:ULTIMATE_PATH]->(lp)
               ON CREATE SET r.designated_at = $designated_at
-
             RETURN u.vision_statement AS vision_statement,
                    u.vision_themes AS vision_themes,
                    u.vision_captured_at AS vision_captured_at,
@@ -458,12 +445,16 @@ class LifePathBackend:
         )
 
     async def update_alignment_score(self, params: dict[str, Any]) -> Result[list[dict[str, Any]]]:
-        """Update alignment scores on the ULTIMATE_PATH relationship."""
+        """Store the scores on the user's designation of the path they were computed for.
+
+        ``params["life_path_uid"]`` names that path: once the user has designated
+        another, the statement matches no edge, writes nothing and answers no row.
+        """
         # Build query dynamically based on whether dimension scores are provided
         has_dimensions = "knowledge_alignment" in params
 
         query = """
-        MATCH (u:User {uid: $user_uid})-[r:ULTIMATE_PATH]->(lp:Entity)
+        MATCH (u:User {uid: $user_uid})-[r:ULTIMATE_PATH]->(lp:Entity {uid: $life_path_uid})
         SET r.alignment_score = $alignment_score,
             r.alignment_level = $alignment_level,
             r.alignment_updated_at = datetime()
@@ -483,24 +474,32 @@ class LifePathBackend:
         return await self._executor.execute_query(query, params)
 
     async def record_alignment_snapshot(
-        self, user_uid: str, score: float
+        self, user_uid: str, life_path_uid: str, score: float
     ) -> Result[list[dict[str, Any]]]:
-        """Record today's alignment score as a daily snapshot (idempotent per day).
+        """Record today's alignment with the designated path as a daily snapshot
+        (idempotent per day); nothing when the user has designated another path since.
+
+        The user's lock comes first, as it does in the designation: the merge locks
+        the user node and the path, and one that starts without it deadlocks with a
+        designation running beside it.
 
         The snapshot's ``date`` is ``$today`` — today in the current zone (the
         user's own, in their request) — so an evening's snapshot is filed under
         the user's day, not the database server's UTC ``date()``.
         """
         return await self._executor.execute_query(
-            """
-            MATCH (u:User {uid: $user_uid})-[:ULTIMATE_PATH]->(lp:Entity)
-            MERGE (u)-[r:ALIGNMENT_SNAPSHOT {date: date($today)}]->(lp)
+            f"""
+            MATCH (u:User {{uid: $user_uid}})
+            {LOCK_LEARNER}
+            MATCH (u)-[:ULTIMATE_PATH]->(lp:Entity {{uid: $life_path_uid}})
+            MERGE (u)-[r:ALIGNMENT_SNAPSHOT {{date: date($today)}}]->(lp)
             ON CREATE SET r.score = $score, r.recorded_at = datetime()
             ON MATCH SET r.score = $score, r.recorded_at = datetime()
             RETURN r.score AS score, toString(r.date) AS date_str
             """,
             {
                 "user_uid": user_uid,
+                "life_path_uid": life_path_uid,
                 "score": score,
                 "today": today_in(current_zone()).isoformat(),
             },

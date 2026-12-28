@@ -284,7 +284,7 @@ class TestADefaultUserInTheVancouverEvening:
 
         clock.at(_at(utc_day, 2))
         with zone_scope(zone):
-            scored = await lifepath.update_alignment_score(uid, 0.6)
+            scored = await lifepath.update_alignment_score(uid, LIFE_PATH, 0.6)
 
         assert scored.is_ok, scored
         assert scored.value is True

@@ -1,7 +1,7 @@
 ---
 title: LifePath Domain
 created: 2025-12-04
-updated: 2026-12-26
+updated: 2026-12-28
 status: current
 category: domains
 tags: [lifepath, destination-domain, domain]
@@ -219,8 +219,28 @@ See: [DomainRouteConfig Pattern](../patterns/DOMAIN_ROUTE_CONFIG_PATTERN.md)
 | Relationship | Direction | Source | Description |
 |--------------|-----------|--------|-------------|
 | `SERVES_LIFE_PATH` | Incoming | All Domains | Everything flows toward life path |
-| `ULTIMATE_PATH` | `(User)-[:ULTIMATE_PATH]->(Lp)` | User → LP | User's designated life path; carries current alignment score + dimension scores |
+| `ULTIMATE_PATH` | `(User)-[:ULTIMATE_PATH]->(Lp)` | User → LP | User's designated life path, one per user; carries `designated_at`, the current alignment score and the dimension scores |
 | `ALIGNMENT_SNAPSHOT` | `(User)-[:ALIGNMENT_SNAPSHOT {date, score}]->(Lp)` | User → LP | Daily alignment history — one per day, idempotent; powers trend analysis |
+
+### One life path per user
+
+`LifePathBackend.designate_life_path` is the statement that moves the edge. It takes the user
+node's lock first (`LOCK_LEARNER`, the order every learner-state write takes), deletes the user's
+edges to every other path and merges the edge to this one, so designations sent at once run one
+after the other and leave one edge, to one of the paths asked for; each is answered as stored, the
+earlier ones being designations that a later one replaced. A user found holding more than one edge
+holds one after their next designation. `designated_at` is stamped when the edge is created (an
+ISO string in UTC, with its offset): designating the current path again keeps the date.
+
+The score belongs to the path it was computed for. `update_alignment_score` and
+`record_alignment_snapshot` name that path, so a score calculated before another request moved the
+designation is stored nowhere. After each of the two writes `designate_and_calculate` drops the
+user's cached context, which holds the path and its score, so the next reader (an Insights card,
+the daily plan) builds one that has the new path.
+
+Held by `tests/integration/test_one_life_path_at_once.py` (the statement, and the control that
+leaves two edges without the lock) and
+`tests/integration/routes/test_life_path_designation_doors.py` (the two doors).
 
 ## Usage Example
 
