@@ -1036,9 +1036,8 @@ Quoted or not, a date is stored the same; an unquoted instant takes the ISO spel
 (`2026-12-01 09:30:00` is stored as `2026-12-01T09:30:00`). What JSON text has no form for
 refuses its file as above, and the report says what to write instead: a set (`!!set`), binary
 (`!!binary`), a map that holds itself through an anchor, a whole number of more than 4,300
-digits. An item of a list that cannot be read is named by what it holds: a milestone or an option
-without its `uid:` is reported as `in the item {'title': 'Practised'}, 'uid': is absent, and the
-field requires a value`. A `user_entry` note is stored through `create_entry`: the same date rule
+digits. An item of a list that cannot be read is named by its place: a milestone or an option
+without its `uid:` is reported as `in item 2, 'uid': is absent, and the field requires a value`. A `user_entry` note is stored through `create_entry`: the same date rule
 holds for its `metadata`'s values, while a date as a *key* there, or a value of the kinds above,
 is reported as an error on that note.
 

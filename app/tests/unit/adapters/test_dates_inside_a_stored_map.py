@@ -35,6 +35,7 @@ from core.models.goal.milestone import Milestone
 from core.services.ingestion.preparer import prepare_entity_data
 from core.services.ingestion.vault_policy import unstorable_value_reason
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
+from tests.helpers.log_capture import capture_with_call_sites, lines_from
 
 _DAY = date(2026, 12, 1)
 _STAMPS = {"created_at": "2026-12-01T00:00:00+00:00", "updated_at": "2026-12-01T00:00:00+00:00"}
@@ -133,7 +134,8 @@ def test_a_milestones_date_is_read_back_as_a_date(quote: str) -> None:
 
 _HUGE = "0x" + "F" * 4000
 _NO_PLACE = "data has no place in it: write text, a number, a date, a list or a map"
-_ITSELF = "it holds itself, or nests too deeply: write its values out"
+_ITSELF = "it holds itself: write its values out"
+_TOO_DEEP = "it nests too deeply: write it with fewer levels"
 _TOO_LONG = "a number in it is too long to write: quote it"
 
 
@@ -144,6 +146,7 @@ _TOO_LONG = "a number in it is too long to write: quote it"
         pytest.param("{a: [!!binary aGk=]}", "b'hi'", f"bytes {_NO_PLACE}", id="binary"),
         pytest.param("{!!binary aGk=: 1}", "b'hi'", f"bytes {_NO_PLACE}", id="a-binary-key"),
         pytest.param("&m {a: *m}", "{'a': {...}}", _ITSELF, id="a-map-holding-itself"),
+        pytest.param("{a: &l [1, [*l]]}", "[1, [[...]]]", _ITSELF, id="a-list-holding-itself"),
         pytest.param(
             f"{{a: {_HUGE}}}", "'a value too long to print'", _TOO_LONG, id="a-number-too-long"
         ),
@@ -183,8 +186,16 @@ def test_each_writer_refuses_naming_the_node_and_the_field(write) -> None:
     assert (refusal.entity_class, refusal.uid, refusal.field) == ("Choice", "choice_1", "metadata")
 
 
-def test_a_value_nested_past_the_walk_refuses_its_file_alone() -> None:
-    deep: dict[str, Any] = {"leaf": 1}  # boundary: a JSON object
+def test_a_map_written_once_and_used_twice_is_stored() -> None:
+    [stored], refused = _prepared(EntityType.CHOICE, "metadata: {a: &m {n: 1}, b: [*m, *m]}\n")
+
+    assert refused == []
+    assert stored["metadata"] == '{"a": {"n": 1}, "b": [{"n": 1}, {"n": 1}]}'
+
+
+@pytest.mark.parametrize("leaf", [1, 16**4000], ids=["printable", "no-message-prints"])
+def test_a_value_nested_past_the_walk_refuses_its_file_alone(leaf: int) -> None:
+    deep: dict[str, Any] = {"leaf": leaf}  # boundary: a JSON object
     for _ in range(1100):
         deep = {"a": deep}
 
@@ -193,34 +204,33 @@ def test_a_value_nested_past_the_walk_refuses_its_file_alone() -> None:
     )
 
     assert [item["uid"] for item in items] == ["choice_2"]
-    assert (refusal.uid, refusal.reason) == ("choice_1", _ITSELF)
+    assert (refusal.uid, refusal.reason) == ("choice_1", _TOO_DEEP)
 
 
-def test_a_refused_list_item_is_named_by_what_it_holds() -> None:
+def test_a_refused_list_item_is_named_by_its_place() -> None:
     note = "milestones:\n- uid: ms.1\n  title: Kept\n- title: Left out\n"
 
     items, [refusal] = _prepared(EntityType.GOAL, note, "")
 
     assert [item["title"] for item in items] == ["note 1"]
-    assert refusal.field == "milestones"
-    assert refusal.reason == (
-        "in the item {'title': 'Left out'}, 'uid': is absent, and the field requires a value"
+    assert (refusal.field, refusal.reason) == (
+        "milestones",
+        "in item 2, 'uid': is absent, and the field requires a value",
     )
 
 
-def test_a_stored_list_item_that_cannot_be_read_is_named_the_same_way() -> None:
+def test_the_log_of_an_unreadable_item_holds_nothing_else_the_item_holds() -> None:
     stored = {
         **_STAMPS,
-        "uid": "goal_1",
+        "uid": "choice_1",
         "user_uid": "user_1",
         "title": "T",
-        "milestones": '[{"uid": "ms.1", "title": "M", "target_date": "soon"}]',
+        "reviews": '[{"note": "private words"}]',
     }
 
-    with pytest.raises(UnreadableStoredValueError) as refused:
-        from_neo4j_node(stored, Goal)
+    with capture_with_call_sites() as logs, pytest.raises(UnreadableStoredValueError):
+        from_neo4j_node(stored, Choice)
 
-    assert refused.value.field == "milestones"
-    assert "in the item {'uid': 'ms.1', 'title': 'M', 'target_date': 'soon'}, 'target_date': " in (
-        refused.value.reason
-    )
+    [line] = lines_from(logs, "adapters/persistence/neo4j/neo4j_mapper.py")
+    assert line["reason"].startswith("in item 1, 'reviewed_at': is absent")
+    assert "private words" not in str(line)

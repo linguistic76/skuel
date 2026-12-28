@@ -301,7 +301,8 @@ Three fields take a list of maps rather than a list of strings: `GoalTemplate.mi
 
 **`milestones` and `options` require a `uid:` on every item.** The sync refuses a file with
 an item that has none: nothing of the file is written, the files beside it are, and the
-file is listed as *ignored* with the field, the item and `'uid': is absent`. The UID only
+file is listed as *ignored* with the field, the item's place in the list and `'uid': is
+absent`. The UID only
 has to be unique within its own template.
 
 ```yaml

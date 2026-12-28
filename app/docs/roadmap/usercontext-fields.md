@@ -5778,7 +5778,10 @@ and what was stored before is stored with the same bytes.
   builds twelve kinds, and each was tried.
 - **Why a walk of our own.** `json.dumps` asks its `default` hook about a value it cannot write and
   never about a key. Pydantic's `to_jsonable_python` would answer for both, and would store a set as
-  a list, binary as text and an empty key as `"None"`.
+  a list, binary as text and an empty key as `"None"`. A map that holds itself is met again within
+  itself and refused there. The first form walked it until Python's stack ended, copying what lay
+  beside the loop at each level (found in review): a list of 20,000 small maps beside one took 36
+  seconds and 3.8 GB, and takes 0.04 seconds and 3 MB now.
 - **What each thing in a map does now.** *Tests:*
   `tests/unit/adapters/test_dates_inside_a_stored_map.py`, and one through three doors,
   `test_personal_vault_doors.py`: a goal, a choice, a refused choice and a plain one in one sync.
@@ -5804,13 +5807,16 @@ and what was stored before is stored with the same bytes.
 - **The same bytes.** 7,200 generated maps over each field of each stored class that could take one,
   through both writers, `main`'s source and this one: 16,010 answers were stored on `main`, and each
   is the same text here. With a key written another way the comparison reports 8,172.
-- **A list item is named by what it holds.** A milestone or an option without its `uid` was already
-  refused at the sync, as `Milestone None`; the report now shows the item. Two documents said it was
-  stored and came back as text; they say what happens, and
+- **A list item is named by its place.** A milestone or an option without its `uid` was already
+  refused at the sync, as `Milestone None`; the report now says `in item 2`. It says nothing else the
+  item holds: the same words are the log line of a stored item no read can read, and a review's note
+  goes into no log line (found in review, where the report first showed the item). Two documents
+  said such an item was stored and came back as text; they say what happens, and
   [its case file](done/structured-list-items-need-a-nested-uid.md) is closed.
-- **Counts.** On `main`'s source 26 of the new file's 29 tests fail and the integration test fails
-  through each of its three doors. 29 mutations, each caught. The cost of the walk: 5 µs for a daily
-  note's metadata, 0.1 ms for ten milestones, 5 ms for a map of 72 KB.
+- **Counts.** On `main`'s source 28 of the new file's 32 tests fail and the integration test fails
+  through each of its three doors. 35 mutations, each caught; one first survived for a case the tests
+  lacked (a deep value no message can print) and was given it. The cost of the walk: 4 µs for a daily
+  note's metadata, 0.06 ms for ten milestones, 4 ms for a map of 72 KB.
 - **Found and not fixed.**
   1. *Three top-level values still end the sync:* a whole number past 64 bits
      (`duration_minutes: 12345678901234567890`), a lone surrogate (`title: "T\uDC80"`), and a number

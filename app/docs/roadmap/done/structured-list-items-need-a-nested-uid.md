@@ -1,7 +1,7 @@
 ---
 title: "Structured-List Items Silently Corrupt Without a Nested `uid:`"
 updated: 2026-12-28
-status: "done — the write gate both ingest doors share refuses the one file whose milestone or option has no uid, and names the item"
+status: "done — the write gate both ingest doors share refuses the one file whose milestone or option has no uid, and names the item's place"
 registered: 2026-09-06
 trigger: "the next touch of Goal/Choice authoring, or the first vault-authored milestone or option that comes back wrong"
 check: "`uv run pytest tests/unit/adapters/test_dates_inside_a_stored_map.py -k list_item` — a goal file whose milestone has no uid is refused, its neighbour prepared"
@@ -17,8 +17,8 @@ stores a value its field's type cannot read (#1706): `to_neo4j_patch` rebuilds e
 `milestones` and `options` as its dataclass before anything is written, so an item without its
 `uid` refuses its one file at both ingest doors, and the files beside it are stored. The required
 keys come from the element dataclass, as asked below. The report first named the item `Milestone
-None`; it now names it by what it holds: `in the item {'title': 'M'}, 'uid': is absent, and the
-field requires a value`. The preview does not list this refusal, as it lists none the write gate
+None`; it now names its place in the list: `in item 2, 'uid': is absent, and the field requires a
+value`. The preview does not list this refusal, as it lists none the write gate
 makes ([UNIFIED_INGESTION_GUIDE.md](../../patterns/UNIFIED_INGESTION_GUIDE.md)). What follows is the
 file as it was registered.
 

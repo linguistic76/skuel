@@ -194,7 +194,7 @@ def _json_text(
         shown = _printable(error.held)
         raise UnstorableValueError(entity_class, uid, name, shown, str(error)) from error
     except RecursionError as error:
-        reason = "it holds itself, or nests too deeply: write its values out"
+        reason = "it nests too deeply: write it with fewer levels"
         raise UnstorableValueError(entity_class, uid, name, _printable(value), reason) from error
     except ValueError as error:
         # The one value left to refuse: a whole number past the interpreter's digit limit.
@@ -212,32 +212,43 @@ def _printable(value: Any) -> Any:  # boundary: the refused value, of any shape
 
 
 class _NoJsonFormError(Exception):
-    """A value of a kind JSON has no form for; ``held`` is that value, not the map around it."""
+    """A value JSON has no form for; ``held`` is that value, not the map around it."""
 
-    def __init__(self, held: object) -> None:
+    def __init__(self, held: object, reason: str) -> None:
         self.held = held
-        super().__init__(
-            f"{type(held).__name__} data has no place in it: "
-            "write text, a number, a date, a list or a map"
-        )
+        super().__init__(reason)
 
 
-def _dates_as_text(value: Any) -> Any:  # boundary: plain nested data of any shape
+def _dates_as_text(
+    value: Any,  # boundary: plain nested data of any shape
+    inside: frozenset[int] = frozenset(),
+) -> Any:  # boundary: the same data, its dates as text
     """``value`` with each date and instant in it, a map's keys included, as its ISO text.
 
     ``json.dumps`` asks its ``default`` hook about the values it cannot write and never
     about a key, so the dates are turned into text before it runs. Any other kind JSON
-    has no form for (a set, binary) is refused, never converted.
+    has no form for (a set, binary) is refused, never converted. ``inside`` is the
+    identities of the maps and lists ``value`` lies in: one met again within itself is
+    refused there, before anything it holds is copied a second time.
     """
     if isinstance(value, date):
         return value.isoformat()
-    if isinstance(value, dict):
-        return {_dates_as_text(key): _dates_as_text(item) for key, item in value.items()}
-    if isinstance(value, list | tuple):
-        return [_dates_as_text(item) for item in value]
     if value is None or isinstance(value, str | int | float):
         return value
-    raise _NoJsonFormError(value)
+    if not isinstance(value, dict | list | tuple):
+        kind = type(value).__name__
+        raise _NoJsonFormError(
+            value,
+            f"{kind} data has no place in it: write text, a number, a date, a list or a map",
+        )
+    if id(value) in inside:
+        raise _NoJsonFormError(value, "it holds itself: write its values out")
+    inside = inside | {id(value)}
+    if isinstance(value, dict):
+        return {
+            _dates_as_text(key, inside): _dates_as_text(item, inside) for key, item in value.items()
+        }
+    return [_dates_as_text(item, inside) for item in value]
 
 
 def without_embedding_props(props: dict[str, Any]) -> dict[str, Any]:
@@ -597,24 +608,18 @@ class Neo4jGenericMapper:
             raise ValueError(_not_a(value, "time"))
 
         # Handle tuples and lists: a JSON string or a stored list, each item read
-        # as the element type (``_read_element``)
+        # as the element type (``_read_items``)
         elif origin is tuple or origin is list:
             type_args = get_args(target_type)
             element_type = type_args[0] if type_args else None
-            items = [
-                _read_element(item, element_type)
-                for item in _sequence_items(value, origin.__name__, field_name)
-            ]
+            items = _read_items(_sequence_items(value, origin.__name__, field_name), element_type)
             return tuple(items) if origin is tuple else items
 
         # Handle sets: the same items, each read as the element type
         elif origin is set:
             type_args = get_args(target_type)
             element_type = type_args[0] if type_args else None
-            return {
-                _read_element(item, element_type)
-                for item in _sequence_items(value, "set", field_name)
-            }
+            return set(_read_items(_sequence_items(value, "set", field_name), element_type))
 
         # Handle dicts
         elif origin is dict or target_type is dict:
@@ -868,6 +873,23 @@ def _sequence_items(
     return [value]
 
 
+def _read_items(
+    items: list[Any], element_type: Any
+) -> list[Any]:  # boundary: a stored collection's items and their annotation
+    """Each item read as the element type (``_read_element``).
+
+    An item that cannot be is named by its place, counted from one: it may lack the uid
+    that would name it, and what else it holds (a review's note) is for no log line.
+    """
+    read = []
+    for place, item in enumerate(items, start=1):
+        try:
+            read.append(_read_element(item, element_type))
+        except UnreadableStoredValueError as refusal:
+            raise ValueError(f"in item {place}, '{refusal.field}': {refusal.reason}") from refusal
+    return read
+
+
 def _read_element(
     item: Any, element_type: Any
 ) -> Any:  # boundary: one stored item and its annotation
@@ -883,13 +905,7 @@ def _read_element(
         if isinstance(item, element_type):
             return item
         if isinstance(item, Mapping):
-            try:
-                return Neo4jGenericMapper.from_node(item, element_type)
-            except UnreadableStoredValueError as refusal:
-                # Named by what the item holds: it may lack the uid that would name it.
-                raise ValueError(
-                    f"in the item {dict(item)!r:.80}, '{refusal.field}': {refusal.reason}"
-                ) from refusal
+            return Neo4jGenericMapper.from_node(item, element_type)
         raise ValueError(_not_a(item, element_type.__name__, "an item is"))
     if inspect.isclass(element_type) and issubclass(element_type, Enum):
         if isinstance(item, element_type):

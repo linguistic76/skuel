@@ -101,7 +101,7 @@ renders them as a table in Obsidian, and a session derives the same table with
 
 ## Structured-List Items Silently Corrupt Without a Nested `uid:`
 
-[Structured-List Items Silently Corrupt Without a Nested uid](done/structured-list-items-need-a-nested-uid.md) — CLOSED 2026-12-28: the write gate both ingest doors share refuses a file with a milestone or an option that has no `uid`, and names the item.
+[Structured-List Items Silently Corrupt Without a Nested uid](done/structured-list-items-need-a-nested-uid.md) — CLOSED 2026-12-28: the write gate both ingest doors share refuses a file with a milestone or an option that has no `uid`, and names the item's place.
 
 ## A Frontmatter Edge Whose Target Does Not Exist Yet Is Silent
 
