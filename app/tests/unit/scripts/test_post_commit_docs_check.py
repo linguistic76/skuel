@@ -1,4 +1,4 @@
-"""Tests for the post-commit docs check and for how each assistant is told about a commit."""
+"""Tests for the post-commit docs check and for what each assistant is told after a commit."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from post_commit_docs_check import (  # type: ignore[import-not-found]  # noqa: 
     analyze_commit,
     find_flagged_skills,
     find_referencing_docs,
-    newest_commit_made_here,
 )
 
 # What wires the check into each assistant. The hook tests run these files themselves.
@@ -40,18 +39,19 @@ def _own_git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.com")
 
 
-def _git(repo: Path, *args: str) -> str:
+def _git(repo: Path, *args: str, **env: str) -> str:
     completed = subprocess.run(
         ["git", "-C", str(repo), *args],
         capture_output=True,
         text=True,
         check=True,
+        env={**os.environ, **env},
     )
     return completed.stdout.strip()
 
 
 def _init_sample_repo(tmp_path: Path) -> tuple[Path, Path]:
-    """Create a minimal repo with ``app/`` layout and one commit touching a code file."""
+    """Create a minimal repo with ``app/`` layout and one commit, years old, adding a code file."""
     repo = tmp_path / "repo"
     app_root = repo / "app"
     (app_root / "core" / "services").mkdir(parents=True)
@@ -79,70 +79,20 @@ def _init_sample_repo(tmp_path: Path) -> tuple[Path, Path]:
 
     _git(repo, "init", "-b", "main")
     _git(repo, "add", ".")
-    _git(repo, "commit", "-m", "Add sample service and docs")
+    _git(
+        repo,
+        "commit",
+        "-m",
+        "Add sample service and docs",
+        GIT_COMMITTER_DATE="2020-01-01T00:00:00Z",
+    )
     return repo, app_root
 
 
-class TestNewestCommitMadeHere:
-    """Git names the commit, so how the command was written does not matter."""
-
-    @pytest.mark.parametrize(
-        "command",
-        [
-            pytest.param(
-                "git add -A  # stage it\ngit commit --allow-empty -m new", id="after-a-comment"
-            ),
-            pytest.param(
-                "git commit --allow-empty -m new && git switch -c later HEAD~1",
-                id="then-another-branch",
-            ),
-            pytest.param('D=.; git -C "$D" commit --allow-empty -m new', id="folder-in-a-variable"),
-            pytest.param(
-                "echo 'git commit --allow-empty -m new' > ../run.sh; bash ../run.sh",
-                id="inside-a-script",
-            ),
-            pytest.param("git commit --amend -m new", id="amended"),
-        ],
-    )
-    def test_names_a_commit_made_in_this_worktree(self, tmp_path: Path, command: str) -> None:
-        repo, app_root = _init_sample_repo(tmp_path)
-        subprocess.run(["bash", "-c", command], cwd=repo, check=True, capture_output=True)
-
-        sha = newest_commit_made_here(app_root)
-        assert sha is not None
-        assert _git(repo, "log", "-1", "--format=%s", sha) == "new"
-
-    @pytest.mark.parametrize(
-        "command",
-        [
-            pytest.param("git log --grep=commit", id="only-mentions-one"),
-            pytest.param("git commit -m 'nothing staged' || true", id="commit-that-failed"),
-            pytest.param("git switch -c later && git switch main", id="checkout"),
-            pytest.param(
-                "git worktree add -b other ../wt && git -C ../wt commit --allow-empty -m other",
-                id="in-another-worktree",
-            ),
-            pytest.param(
-                "git init ../other && "
-                'GIT_DIR=../other/.git git -C "$PWD" commit --allow-empty -m other',
-                id="in-another-repository",
-            ),
-        ],
-    )
-    def test_no_other_command_changes_the_answer(self, tmp_path: Path, command: str) -> None:
-        repo, app_root = _init_sample_repo(tmp_path)
-        before = newest_commit_made_here(app_root)
-        subprocess.run(["bash", "-c", command], cwd=repo, check=True, capture_output=True)
-
-        assert before is not None
-        assert newest_commit_made_here(app_root) == before
-
-    def test_an_old_commit_is_not_offered(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
-        _repo, app_root = _init_sample_repo(tmp_path)
-        assert newest_commit_made_here(app_root) is None
+def _change_the_service(app_root: Path) -> None:
+    """Change, without a commit, the code file the sample docs mention."""
+    with (app_root / "core" / "services" / "sample_service.py").open("a", encoding="utf-8") as code:
+        code.write("x += 1\n")
 
 
 class TestDocAndSkillDiscovery:
@@ -214,70 +164,166 @@ class TestDocAndSkillDiscovery:
         assert report.diff_stat != ""
 
 
-def _run_hook(command: str, cwd: Path, payload: dict[str, object]) -> dict[str, object]:
+def _shell(repo: Path, command: str) -> str:
+    """Run a command as an assistant's shell does and return what it printed."""
     completed = subprocess.run(
-        ["sh", "-c", command],
+        ["bash", "-c", command], cwd=repo, capture_output=True, text=True, check=True
+    )
+    return completed.stdout
+
+
+def _answer(hook: str, cwd: Path, call: dict) -> dict:
+    """Run a wired hook command with the assistant's record of the call on stdin."""
+    completed = subprocess.run(
+        ["sh", "-c", hook],
         cwd=cwd,
-        input=json.dumps(payload),
+        input=json.dumps(call),
         capture_output=True,
         text=True,
         check=True,
     )
-    output = json.loads(completed.stdout)
-    assert isinstance(output, dict)
-    return output
+    return json.loads(completed.stdout)
 
 
-def _told_by_claude_hook(repo: Path, command: str) -> object:
-    """Return what Claude Code would show the model after running ``command``, or None."""
+def _claude_runs(repo: Path, command: str) -> str | None:
+    """Run a command and its hook as Claude Code does; return what the model is told."""
     settings = json.loads((repo / "app/.claude/settings.json").read_text(encoding="utf-8"))
+    call = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": command, "description": "Commit, as the user asked"},
+        "tool_response": {"stdout": _shell(repo, command), "stderr": ""},
+    }
     hook = settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
-    output: dict = _run_hook(
-        hook, repo / "app", {"tool_name": "Bash", "tool_input": {"command": command}}
-    )
-    return output["hookSpecificOutput"]["additionalContext"] if output else None
+    answer = _answer(hook, repo / "app", call)
+    return answer["hookSpecificOutput"]["additionalContext"] if answer else None
 
 
-def _told_by_antigravity_hooks(repo: Path, command: str) -> object:
-    """Return what Antigravity would show the model at the call after ``command``, or None."""
+def _antigravity_hooks(repo: Path) -> dict:
     config = json.loads((repo / ".agents/hooks.json").read_text(encoding="utf-8"))
-    hooks = config["post-commit-docs"]
-    tool_call = {"name": "run_command", "args": {"CommandLine": command}}
-    after_command = hooks["PostToolUse"][0]["hooks"][0]["command"]
-    assert _run_hook(after_command, repo / ".agents", {"toolCall": tool_call}) == {}
-
-    before_model_call = hooks["PreInvocation"][0]["command"]
-    output: dict = _run_hook(before_model_call, repo / ".agents", {"invocationNum": 1})
-    return output["injectSteps"][0]["systemMessage"]["systemMessage"] if output else None
+    return config["post-commit-docs"]
 
 
-@pytest.mark.parametrize("told", [_told_by_claude_hook, _told_by_antigravity_hooks])
+def _antigravity_after_command(repo: Path, command: str) -> None:
+    """Run a command and the hook after it, which can tell the model nothing."""
+    call = {
+        "hookEventName": "PostToolUse",
+        "lastUserInput": "Commit this.",
+        "result": f"Command output:\n{_shell(repo, command)}",
+        "toolCall": {"name": "run_command", "args": {"CommandLine": command}},
+    }
+    hook = _antigravity_hooks(repo)["PostToolUse"][0]["hooks"][0]["command"]
+    assert _answer(hook, repo / ".agents", call) == {}
+
+
+def _antigravity_before_model_call(repo: Path) -> str | None:
+    """Run the hook before a model call; return what it adds for the model to read."""
+    call = {"hookEventName": "PreInvocation", "lastUserInput": "Commit this."}
+    hook = _antigravity_hooks(repo)["PreInvocation"][0]["command"]
+    answer = _answer(hook, repo / ".agents", call)
+    return answer["injectSteps"][0]["systemMessage"]["systemMessage"] if answer else None
+
+
+def _antigravity_runs(repo: Path, command: str) -> str | None:
+    """Run a command and both hooks as Antigravity does; return what the model is told."""
+    _antigravity_after_command(repo, command)
+    return _antigravity_before_model_call(repo)
+
+
+@pytest.mark.parametrize("runs", [_claude_runs, _antigravity_runs])
 class TestEachAssistantsHook:
-    """The wiring files, run as each assistant runs them."""
+    """The real wiring files, given the record each assistant sends them."""
 
-    def test_reports_a_commit_once(
-        self, tmp_path: Path, told: Callable[[Path, str], object]
+    @pytest.mark.parametrize(
+        "command",
+        [
+            pytest.param("git add -A  # stage it\ngit commit -m new", id="after-a-comment"),
+            pytest.param(
+                "git commit -am new && git switch -c later HEAD~1", id="then-another-branch"
+            ),
+            pytest.param('D=.; git -C "$D" commit -am new', id="folder-in-a-variable"),
+            pytest.param("git commit -a --amend -m new", id="amended"),
+        ],
+    )
+    def test_tells_of_a_commit_once(
+        self, tmp_path: Path, runs: Callable[[Path, str], str | None], command: str
+    ) -> None:
+        repo, app_root = _init_sample_repo(tmp_path)
+        _change_the_service(app_root)
+
+        told = runs(repo, command)
+        assert told is not None
+        assert f"Commit: {_git(repo, 'rev-parse', 'main')[:12]}" in told
+        assert "docs/patterns/SAMPLE.md" in told
+        assert runs(repo, "git log --grep=commit") is None
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            pytest.param("git log --grep=commit", id="only-mentions-one"),
+            pytest.param("git commit -m 'nothing staged' || true", id="commit-that-failed"),
+            pytest.param("git switch -c commit-later && git switch main", id="checkout"),
+            pytest.param(
+                "git worktree add -b other ../wt && "
+                "echo 'x = 2' > ../wt/app/core/services/sample_service.py && "
+                "git -C ../wt commit -am other",
+                id="in-another-worktree",
+            ),
+            pytest.param(
+                "git init ../other && export GIT_DIR=../other/.git && "
+                'git -C "$PWD" add app && git -C "$PWD" commit -m other',
+                id="in-another-repository",
+            ),
+        ],
+    )
+    def test_is_silent_when_no_commit_was_made_here(
+        self, tmp_path: Path, runs: Callable[[Path, str], str | None], command: str
     ) -> None:
         repo, _app_root = _init_sample_repo(tmp_path)
+        assert runs(repo, command) is None
 
-        assert told(repo, "git status") is None
-        assert "docs/patterns/SAMPLE.md" in str(told(repo, "git commit -m 'Add sample'"))
-        assert told(repo, "git log --grep=commit") is None
+    def test_does_not_bring_up_a_commit_made_by_hand(
+        self, tmp_path: Path, runs: Callable[[Path, str], str | None]
+    ) -> None:
+        """Only the command counts: git's own output mentions commits all the time."""
+        repo, app_root = _init_sample_repo(tmp_path)
+        _change_the_service(app_root)
+        _git(repo, "commit", "-am", "By hand")
+
+        assert "commit" in _shell(repo, "git status")
+        assert runs(repo, "git status") is None
 
     def test_is_silent_about_a_commit_that_flags_nothing(
-        self, tmp_path: Path, told: Callable[[Path, str], object]
+        self, tmp_path: Path, runs: Callable[[Path, str], str | None]
     ) -> None:
         repo, app_root = _init_sample_repo(tmp_path)
         (app_root / "docs" / "patterns" / "SAMPLE.md").write_text("Reworded.\n", encoding="utf-8")
-        _git(repo, "commit", "-am", "Reword a doc")
 
-        assert told(repo, "git commit -am 'Reword a doc'") is None
+        assert runs(repo, "git commit -am 'Reword a doc'") is None
 
     def test_does_not_repeat_what_the_other_assistant_was_told(
-        self, tmp_path: Path, told: Callable[[Path, str], object]
+        self, tmp_path: Path, runs: Callable[[Path, str], str | None]
     ) -> None:
-        repo, _app_root = _init_sample_repo(tmp_path)
+        repo, app_root = _init_sample_repo(tmp_path)
+        _change_the_service(app_root)
 
-        assert told(repo, "git commit -m 'Add sample'") is not None
-        for other in (_told_by_claude_hook, _told_by_antigravity_hooks):
-            assert other(repo, "git commit -m 'Add sample'") is None
+        assert runs(repo, "git commit -am new") is not None
+        for other in (_claude_runs, _antigravity_runs):
+            assert other(repo, "git log --grep=commit") is None
+
+
+def test_antigravity_is_told_of_each_commit_its_commands_made(tmp_path: Path) -> None:
+    """What happens before the next model call changes neither which commits nor how many."""
+    repo, app_root = _init_sample_repo(tmp_path)
+    made = []
+    for message in ("first", "second"):
+        _change_the_service(app_root)
+        _antigravity_after_command(repo, f"git commit -am {message}")
+        made.append(_git(repo, "rev-parse", "HEAD"))
+    _change_the_service(app_root)
+    _git(repo, "commit", "-am", "By hand")
+
+    told = _antigravity_before_model_call(repo)
+    assert told is not None
+    assert [sha for sha in made if f"Commit: {sha[:12]}" not in told] == []
+    assert _git(repo, "rev-parse", "HEAD")[:12] not in told

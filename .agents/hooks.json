@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case $(cat) in *commit*) touch \"$(git rev-parse --absolute-git-dir)/skuel-docs-check-pending\";; esac; printf '{}'",
-            "timeout": 10
+            "command": "cd ../app && PY=$PWD/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" scripts/post_commit_docs_check.py --hook antigravity",
+            "timeout": 15
           }
         ]
       }
@@ -15,7 +15,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "m=$(git rev-parse --absolute-git-dir)/skuel-docs-check-pending; [ -f \"$m\" ] || { printf '{}'; exit 0; }; rm -f \"$m\"; PY=../app/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" ../app/scripts/post_commit_docs_check.py --hook antigravity",
+        "command": "cd ../app && PY=$PWD/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" scripts/post_commit_docs_check.py --hook antigravity",
         "timeout": 15
       }
     ]

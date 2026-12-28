@@ -10,10 +10,12 @@ Serves three callers from one implementation:
    any commit, as often as it is asked.
 2. Claude Code's ``PostToolUse`` hook (``.claude/hooks/post-commit-docs.sh``) —
    ``--hook claude``.
-3. Antigravity's hooks (``../.agents/hooks.json``) — ``--hook antigravity``.
+3. Antigravity's ``PostToolUse`` and ``PreInvocation`` hooks
+   (``../.agents/hooks.json``) — ``--hook antigravity``.
 
-A hook starts this script when a command mentions a commit. Whether one was made,
-and which, is git's answer (``newest_commit_made_here``), and each is reported once.
+A hook reads the assistant's record of the call on stdin. When the command mentions a
+commit, whether one was made and which is git's answer (``newest_commit_made_here``),
+and each is reported once.
 
 See: /docs/tools/AUTOMATIC_DOCS_CHECK.md
 """
@@ -27,6 +29,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 try:
     import yaml
@@ -39,8 +42,11 @@ CODE_SUFFIXES = frozenset({".py", ".js", ".css", ".sh", ".toml", ".yaml", ".yml"
 MAX_BASENAME_PATTERNS = 20
 MAX_LISTED_ITEMS = 15
 
-CHECKED_COMMIT_NAME = "skuel-docs-check-last"
 COMMIT_WINDOW = "30 minutes ago"
+
+# Kept in the worktree's own git directory, where both assistants read them.
+LAST_CHECKED = "skuel-docs-check-last"
+PENDING_ADVISORY = "skuel-docs-check-pending"
 
 
 @dataclass(frozen=True)
@@ -314,9 +320,38 @@ def format_summary(report: CommitDocsReport) -> str:
     return ", ".join(parts)
 
 
-def format_claude_hook_output(report: CommitDocsReport | None) -> dict[str, object]:
-    """Build the Claude Code PostToolUse JSON payload."""
-    if report is None or not report.has_findings:
+def _state_file(app_root: Path, name: str) -> Path | None:
+    """Return where this worktree's git directory keeps ``name``, or None outside a repository."""
+    path = _run_git(app_root, "rev-parse", "--path-format=absolute", "--git-path", name)
+    return Path(path) if path else None
+
+
+def report_new_commit(app_root: Path, command: str) -> CommitDocsReport | None:
+    """Report on the newest commit made here, the first time a command mentions a commit.
+
+    None when there is nothing to tell: no commit, one already checked, or one that flags
+    nothing.
+    """
+    if "commit" not in command:
+        return None
+    sha = newest_commit_made_here(app_root)
+    checked = _state_file(app_root, LAST_CHECKED)
+    if sha is None or checked is None:
+        return None
+    if checked.is_file() and checked.read_text(encoding="utf-8").strip() == sha:
+        return None
+    checked.write_text(f"{sha}\n", encoding="utf-8")
+    report = analyze_commit(app_root, rev=sha)
+    return report if report is not None and report.has_findings else None
+
+
+def run_claude_hook(
+    app_root: Path,
+    call: Any,  # boundary: json hook payload
+) -> dict[str, object]:
+    """Answer Claude Code's PostToolUse: the advisory for the model, a summary for the user."""
+    report = report_new_commit(app_root, call["tool_input"]["command"])
+    if report is None:
         return {}
     return {
         "hookSpecificOutput": {
@@ -327,39 +362,32 @@ def format_claude_hook_output(report: CommitDocsReport | None) -> dict[str, obje
     }
 
 
-def format_antigravity_hook_output(report: CommitDocsReport | None) -> dict[str, object]:
-    """Build the Antigravity PreInvocation protojson payload."""
-    if report is None or not report.has_findings:
+def run_antigravity_hook(
+    app_root: Path,
+    call: Any,  # boundary: json hook payload
+) -> dict[str, object]:
+    """Answer Antigravity's PostToolUse or PreInvocation.
+
+    Only PreInvocation, which runs before each model call, can add to what the model reads.
+    So PostToolUse, which runs after a command, writes the advisory down for it.
+    """
+    pending = _state_file(app_root, PENDING_ADVISORY)
+    if pending is None:
         return {}
-    return {
-        "injectSteps": [
-            {
-                "systemMessage": {
-                    "systemMessage": format_advisory(report),
-                }
-            }
-        ]
-    }
-
-
-HOOK_FORMATS = {
-    "claude": format_claude_hook_output,
-    "antigravity": format_antigravity_hook_output,
-}
-
-
-def run_hook(app_root: Path, assistant: str) -> dict[str, object]:
-    """Report on the newest commit made in this worktree, the first time it is asked about."""
-    sha = newest_commit_made_here(app_root)
-    git_dir = _run_git(app_root, "rev-parse", "--absolute-git-dir")
-    if sha is None or git_dir is None:
+    if call["hookEventName"] == "PostToolUse":
+        report = report_new_commit(app_root, call["toolCall"]["args"]["CommandLine"])
+        if report is not None:
+            with pending.open("a", encoding="utf-8") as advisories:
+                advisories.write(f"{format_advisory(report)}\n\n")
         return {}
-
-    checked = Path(git_dir) / CHECKED_COMMIT_NAME
-    if checked.is_file() and checked.read_text(encoding="utf-8").strip() == sha:
+    if not pending.is_file():
         return {}
-    checked.write_text(f"{sha}\n", encoding="utf-8")
-    return HOOK_FORMATS[assistant](analyze_commit(app_root, rev=sha))
+    advisory = pending.read_text(encoding="utf-8").strip()
+    pending.unlink()
+    return {"injectSteps": [{"systemMessage": {"systemMessage": advisory}}]}
+
+
+HOOKS = {"claude": run_claude_hook, "antigravity": run_antigravity_hook}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -374,13 +402,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--hook",
-        choices=tuple(HOOK_FORMATS),
-        help="Run as this assistant's hook: the newest commit made here, once, as its JSON.",
+        choices=tuple(HOOKS),
+        help="Answer this assistant's hook: its record of the call on stdin, JSON on stdout.",
     )
     args = parser.parse_args(argv)
 
     if args.hook:
-        print(json.dumps(run_hook(APP_ROOT, args.hook)))
+        print(json.dumps(HOOKS[args.hook](APP_ROOT, json.load(sys.stdin))))
         return 0
 
     report = analyze_commit(APP_ROOT, rev=args.rev)

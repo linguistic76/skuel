@@ -9,35 +9,35 @@ updated: 2026-12-28
 
 ## Overview
 
-SKUEL automatically checks if documentation needs updating after every git commit an assistant makes. A shared analyzer (`scripts/post_commit_docs_check.py`) collects changed code files, finds referencing docs and skills (including `CLAUDE.md` and `GEMINI.md`), and cross-references `skills_metadata.yaml`. Three doors call the same analyzer:
+When an assistant makes a git commit, SKUEL checks whether documentation needs updating. A shared analyzer (`scripts/post_commit_docs_check.py`) collects changed code files, finds referencing docs and skills (including `CLAUDE.md` and `GEMINI.md`), and cross-references `skills_metadata.yaml`. Three doors call the same analyzer:
 
 - **Claude Code** — a `PostToolUse` hook on Bash (`.claude/hooks/post-commit-docs.sh`). It adds the advisory to the model's context (`hookSpecificOutput.additionalContext`) and shows the user a one-line `systemMessage`.
-- **Antigravity** — two hooks (`../../../.agents/hooks.json`). `PostToolUse` on `run_command` cannot add context, so it leaves a marker when a command mentions a commit, and `PreInvocation` injects the advisory before the next model call.
+- **Antigravity** — two hooks (`../../../.agents/hooks.json`). `PostToolUse` on `run_command` cannot add context, so it writes the advisory to `skuel-docs-check-pending` in the worktree's git directory, and `PreInvocation` hands it over before the next model call.
 - **Direct CLI** (`./dev docs-check [REV]`) — runs the analyzer on `HEAD` or any revision, as often as it is asked.
 
 ## How It Works
 
 ### Which commit a hook reports
 
-A hook runs after every command an assistant runs. When the record of that command mentions a commit, the script asks git for the newest one made in this worktree:
+A hook runs after every command an assistant runs. When the command mentions a commit, the script asks git for the newest one made in this worktree:
 
 ```bash
 git rev-list --walk-reflogs --max-count=1 --since='30 minutes ago' --grep-reflog='^commit' HEAD
 ```
 
-HEAD's reflog is git's own record of it: `git commit` writes one `commit` entry there for each commit it makes, however the command was written and whatever ran after it. Nothing here reads the command line to find the commit.
+HEAD's reflog is git's own record of it: `git commit` writes one `commit` entry there for each commit it makes, however the command was written and whatever ran after it. Nothing here works out the commit from the command line.
 
 - **This worktree only.** Each worktree has its own HEAD reflog, so a commit made in another worktree or repository is not reported here. A checkout, a merge and a pull write other kinds of entry.
 - **Once.** The sha is kept in `skuel-docs-check-last` in the worktree's git directory, which both assistants read, so each commit is reported at most once. A commit that flagged nothing counts as reported.
 - **Half an hour.** An older commit is not offered. The window leaves room for a commit at the head of a long command chain (`git commit ... && ./dev quality`).
-- **Not one made by hand.** A command that mentions no commit asks git nothing, so a commit you make yourself is not put to an assistant that is busy with something else. If its next command does mention one within the half hour, it gets one advisory for a real, recent commit.
+- **Not one made by hand.** Only the command counts, not its output (`git status` prints "nothing to commit") or your message. So a commit you make yourself is not put to an assistant that is busy with something else. If one of its commands does mention a commit within the half hour, it gets one advisory for a real, recent commit.
 
 `gh pr merge` makes its commit on the server, so it is never reported. That is by design: branch content is checked at local commit time.
 
 ### What it reports
 
 1. Collects changed code files (`.py`/`.js`/`.css`/`.sh`/`.toml`/`.yaml`, deletions included) from the commit
-2. Finds docs/skills that reference those filenames
+2. Finds docs/skills that reference those filenames, in the files checked out when it runs
 3. Cross-references `skills_metadata.yaml` to identify affected skills
 
 ```

@@ -2,9 +2,9 @@
 #
 # Claude Code PostToolUse hook on Bash: name the docs a commit may have made stale.
 #
-# It runs after every Bash call. One whose record never mentions a commit stops here, before
-# Python starts; for the rest, scripts/post_commit_docs_check.py asks git whether a commit
-# was made in this worktree and reports each one once.
+# It runs after every Bash call. One whose record nowhere mentions a commit stops here, before
+# Python starts. For the rest, scripts/post_commit_docs_check.py reads the command, asks git
+# whether a commit was made in this worktree, and reports each one once.
 #
 # See: /docs/tools/AUTOMATIC_DOCS_CHECK.md
 #
@@ -21,4 +21,4 @@ fi
 
 PY="$APP/.venv/bin/python"
 [[ -x "$PY" ]] || PY=python3
-exec "$PY" "$CHECK" --hook claude
+exec "$PY" "$CHECK" --hook claude <<<"$CALL"
