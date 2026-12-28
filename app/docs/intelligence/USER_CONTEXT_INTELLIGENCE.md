@@ -1,7 +1,7 @@
 ---
 related_skills:
 - user-context-intelligence
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 # UserContextIntelligence — the Hub Methods
 
@@ -137,7 +137,8 @@ intelligence = factory.create(context_result.value)
 plan_result = await intelligence.get_ready_to_work_on_today()
 ```
 
-What `build_rich()` reads, and why a new read is a new `RICH_CONTEXT_STATEMENTS` entry:
+What `build_rich()` reads, when a new read is a new `RICH_CONTEXT_STATEMENTS` entry, and which
+context fields are staged:
 [UNIFIED_USER_ARCHITECTURE.md](../architecture/UNIFIED_USER_ARCHITECTURE.md).
 
 ---

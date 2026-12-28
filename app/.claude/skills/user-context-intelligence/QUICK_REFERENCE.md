@@ -375,7 +375,7 @@ test needs the fields listed against the mixin it exercises.
 | `decisions_against_principles` | `int` | life path |
 | `decisions_aligned_with_principles` | `int` | life path |
 | `dual_track_checkins` | `dict[str, list[dict[str, Any]]]` | perception |
-| `entities_rich` | `EntitiesRich` | momentum |
+| `entities_rich` | `EntitiesRich` | learning, momentum |
 | `event_knowledge_applied` | `dict[str, list[str]]` | learning |
 | `events_by_habit` | `dict[str, list[str]]` | learning |
 | `goal_knowledge_required` | `dict[str, list[str]]` | learning, synergy (learning through `active_goals_requiring()`) |
@@ -401,7 +401,7 @@ test needs the fields listed against the mixin it exercises.
 | `pending_revised_exercises` | `list[PendingRevisedExerciseItem]` | daily plan |
 | `preferred_time` | `TimeOfDay` | schedule |
 | `primary_goal_focus` | `str` or `None` | daily plan, schedule |
-| `principle_alignment_by_domain` | `dict[Domain, float]` | life path |
+| `principle_alignment_by_domain` | `dict[Domain, float]` | life path (staged — no writer; `docs/roadmap/per-domain-progress-design.md`) |
 | `principle_knowledge_grounded` | `dict[str, list[str]]` | learning |
 | `principle_priorities` | `dict[str, float]` | synergy |
 | `principle_supported_goals` | `dict[str, list[str]]` | synergy |
@@ -464,7 +464,7 @@ decay. `/api/habits/analytics` and the ZPD knowledge signals call the same funct
 | `get_life_path_goal_uids()` | life path, schedule | no |
 | `get_principle_integration_score()` | life path | yes |
 | `get_ready_to_learn()` | learning, schedule | no |
-| `get_tasks_for_goal()` | life path, synergy | yes |
+| `get_tasks_for_goal()` | daily plan, life path, synergy | yes |
 | `active_goals_requiring(ku_uid)` | learning, synergy | no |
 | `unmet_prerequisites(ku_uid)` / `unmet_prerequisites_by_ku()` | learning | no |
 | `estimated_minutes(uid, default)` | learning, daily plan | no |

@@ -7,7 +7,8 @@ The UserContext wraps around everything, providing rich awareness
 of tasks, events, goals, habits, knowledge, principles, and progress.
 
 This context is:
-- Cached and maintained for performance (via UserContextCache)
+- Cached for five minutes when read through ``UserService.get_rich_unified_context``
+  (UserContextCache); a standard context is never cached
 - Built at one of two depths: standard (``build()``) or rich (``build_rich()``,
   which returns a ``RichUserContext``)
 - READ-ONLY aggregate view (mutations handled by domain services)
@@ -20,7 +21,8 @@ Architecture:
 - Mutations go through domain services, then cache is invalidated
 
 **Canonical Location (ADR-030):**
-This is THE single source for UserContext. The models layer re-exports from here.
+This is THE single source for UserContext: import it from here or from
+``core.services.user``.
 See: `/docs/decisions/ADR-030-usercontext-file-consolidation.md`
 
 UserContext Layers (Mental Map)
@@ -50,12 +52,13 @@ Field blocks (data):
                                 (entities_rich; rich-only via build_rich())
 13. Organizers                → ORGANIZER (EMERGENT MOC) AWARENESS
 
-A declared field is not always a written one. A field marked ``# STAGED:`` is kept
-for a capability nothing has built yet, and its comment names the roadmap file that
-says what it waits on: PROGRESS AWARENESS and GROUP AWARENESS whole, the counters
-of SUBMISSION & FEEDBACK AWARENESS, and single fields in the other blocks. The
-fields that have no writer and no mark are listed in
-/docs/roadmap/usercontext-fields.md.
+A field is one of two kinds. Most are written by the build and read by production
+code. The others are marked ``# STAGED:``, kept for a capability nothing has built
+yet: PROGRESS AWARENESS and GROUP AWARENESS whole, the counters of SUBMISSION &
+FEEDBACK AWARENESS, and single fields in the other blocks. Each mark names the
+roadmap file that says what the field waits on; the register is
+/docs/roadmap/staged-context-fields.md. FIELD STATES, in the ``UserContext``
+docstring, names the few unmarked fields that are a case of their own.
 
 Method blocks (read API):
 
@@ -120,30 +123,29 @@ class UserContext:
 
     MUTATION GOVERNANCE
     -------------------
-    While UserContext is declared READ-ONLY, some controlled mutations exist.
+    The build writes the fields (UserContextBuilder, through UserContextPopulator).
+    One field is written after it: UserContextCache stamps ``last_refresh`` when it
+    stores the context.
 
-    **ALLOWED mutations** (cache-local, non-authoritative):
-    - Derived/cached values: life_path_alignment_score, current_workload_score
-
-    **FORBIDDEN mutations** (domain-authoritative state):
-    - Task/Goal/Habit/Event UIDs or progress
-    - Knowledge mastery, prerequisites
-    - Any field the build writes (UserContextBuilder)
-
-    Rule: If a change should persist beyond the current context lifetime,
-    it MUST go through the domain service, not be mutated here.
+    Rule: a service that is handed a context does not write to it, a derived value
+    such as ``current_workload_score`` included. A change goes through the domain
+    service; the next build reads it back.
 
     FIELD STATES
     ------------
-    A declared field is not always a written one.
-
     - Most fields are written by the build and read by production code.
     - A field marked ``# STAGED:`` is kept for a capability nothing has built yet.
       One with no writer holds its default on every context; one the build writes
       has no production reader. Its comment names the roadmap file that says what
       it waits on; the register is /docs/roadmap/staged-context-fields.md.
-    - A field with no writer and no mark also holds its default on every context.
-      /docs/roadmap/usercontext-fields.md lists each one.
+    - Seven unmarked fields are a case of their own. ``username``, ``email`` and
+      ``user_role`` are the user's identity, written and kept although no production
+      code reads them here. ``mastery_timestamps`` and ``task_blockers`` are read by
+      the build alone, which derives other fields from them. ``context_version`` and
+      ``cache_ttl_seconds`` are constants: nothing writes them.
+
+    Adding a field takes its writer, at each depth its readers read it at, and its
+    reader, in one change; or the mark and a row in the register.
 
     SERIALIZATION POLICY
     --------------------
@@ -176,9 +178,9 @@ class UserContext:
     knowledge_checkins: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     # Context metadata
-    context_version: str = "3.0"  # Bumped to 3.0 for services layer move
+    context_version: str = "3.0"  # A label the context dashboard returns
     last_refresh: datetime = field(default_factory=datetime.now)
-    cache_ttl_seconds: int = 300  # 5 minutes default
+    cache_ttl_seconds: int = 300  # 5 minutes, read by is_cached_valid
 
     # Rich-only derived fields. None at standard depth — populated only by
     # build_rich() via populate_derived_fields() / populate_principle_choice_integration().
@@ -503,7 +505,8 @@ class UserContext:
     # consolidated (standard) statement and the rich build's learner-state statement
     # each carry it. The daily plan reads the uid and the period.
     latest_activity_report_uid: str | None = None
-    latest_activity_report_period: str | None = None  # "7d" | "14d" | "30d" | "90d"
+    # The report's period token: "7d" … "90d", or a calendar one ("2026-W37", "2026-09").
+    latest_activity_report_period: str | None = None
 
     # STAGED: written at both depths, no production reader; the three wait on a reader that
     # reasons over the latest Activity Report — /docs/roadmap/staged-context-fields.md
@@ -618,24 +621,10 @@ class UserContext:
     teacher_groups: list[GroupSummary] = field(default_factory=list)
 
     # =========================================================================
-    # RICH GRAPH CONTEXT (Optional - November 22, 2025)
+    # RICH GRAPH CONTEXT
     # =========================================================================
-    # These fields contain FULL entity details WITH graph neighborhoods.
-    # Only populated via UserService.get_rich_unified_context() (expensive MEGA-QUERY).
-    #
-    # Philosophy: "50-100 queries → 1 query"
-    # - Standard context: UIDs only (lightweight)
-    # - Rich context: Full entities + relationships (comprehensive)
-    #
-    # Use Cases:
-    # - Dashboard views (need full entity data)
-    # - Cross-domain intelligence (need relationship semantics)
-    # - Deep analytics (need graph patterns)
-    #
-    # Performance:
-    # - MEGA-QUERY fetches everything in ONE database round-trip
-    # - 3-4x faster than sequential get_with_context() calls
-    # - Cached for 5 minutes (same as standard context)
+    # Whole nodes, each read as its model, with their graph neighbourhoods. The rich
+    # build writes them; the standard build leaves them empty.
 
     # ACTIVITY DOMAINS — unified rich data (all 6 domains, one shape)
     # Populated by build_rich(). Status included on every entity — consumers filter.
@@ -651,22 +640,23 @@ class UserContext:
     # out of every list above and below, named here once each.
     unread_rich_nodes: tuple[UnreadRichNode, ...] = ()
 
-    # Rich knowledge data (full KU objects with graph neighborhoods)
+    # Each Ku the user has mastered or has in progress, by uid:
+    # - ku: the Ku
+    # - graph_context: {prerequisites, dependents}
     knowledge_units_rich: dict[str, RichKnowledgeUnitItem] = field(default_factory=dict)
-    # Key: knowledge_uid
-    # Value: {ku: Full KU properties, graph_context: {prerequisites, dependents, related, mastery, etc.}}
 
-    # Rich learning path data (full Lp objects with graph neighborhoods)
+    # Each learning path the user is enrolled in or owns:
+    # - path: the LearningPath
+    # - graph_context: {steps, prerequisite_knowledge, aligned_goals, embodied_principles,
+    #   total_steps, completed_steps, progress_percentage}
     enrolled_paths_rich: list[RichLearningPathItem] = field(default_factory=list)
-    # Each dict contains:
-    # - path: Full LearningPath entity properties
-    # - graph_context: {steps, prerequisite_knowledge, aligned_goals, embodied_principles, milestone_events, progress, etc.}
 
-    # Rich path step data (full Ls objects with graph neighborhoods)
+    # Each path step the user has in progress whose own status, if it states one, is open:
+    # - step: the PathStep
+    # - graph_context: {prerequisite_steps, practice_habits, practice_tasks,
+    #   knowledge_relationships, learning_path, total_prerequisites,
+    #   total_practice_opportunities, is_sequenced}
     active_path_steps_rich: list[RichPathStepItem] = field(default_factory=list)
-    # Each dict contains:
-    # - step: Full PathStep entity properties
-    # - graph_context: {knowledge, prerequisites, practice_opportunities, guiding_principles, learning_path, etc.}
 
     # =========================================================================
     # ORGANIZER (EMERGENT MOC) AWARENESS
@@ -1138,9 +1128,8 @@ class RichUserContext(UserContext):
       every method on a `RichUserContext`-typed consumer is provably called
       with rich data.
     - The accessors are the uniform read path for ALL consumers, including
-      ones typed against plain `UserContext` that branch on `is_rich()`.
-      They also act as the single audit chokepoint if the rich/standard
-      contract ever changes.
+      ones typed against plain `UserContext`. They also act as the single
+      audit chokepoint if the rich/standard contract ever changes.
 
     Narrowing the parameter type does **not** license inlining
     `self.context.habits_by_goal` in place of `self.context.get_habits_by_goal()`.
@@ -1174,9 +1163,10 @@ class RichUserContext(UserContext):
     # Canonical set of fields this subclass narrows. Populated only by the
     # rich build path; every entry has a matching `get_X()` strict accessor
     # and (except `principle_integration_score`) a matching `X_or_empty()`
-    # graceful accessor on `UserContext`. SKUEL018 references this set by
-    # name for its direct-access lint. Living on the subclass matches its
-    # role as metadata about what `RichUserContext` itself narrows.
+    # graceful accessor on `UserContext`. SKUEL018 lints direct access against
+    # its own copy of these names (`scripts/lint_skuel.py` imports nothing from
+    # `core/`). Living on the subclass matches its role as metadata about what
+    # `RichUserContext` itself narrows.
     RICH_ONLY_FIELDS: ClassVar[frozenset[str]] = frozenset(
         {
             "tasks_by_goal",

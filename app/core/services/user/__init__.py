@@ -4,16 +4,12 @@ User Services Module
 
 Service-layer components for user context management and intelligence.
 
-**Decomposed Architecture (December 2025):**
---------------------------------------------
-Context building decomposed from 1 file (2,100 lines) to 4 focused modules:
+Context building is four modules:
 
-- user_context_builder.py - Orchestration only (~330 lines)
-- user_context_queries.py - Cypher query definitions (~700 lines)
-- user_context_extractor.py - Result parsing (~400 lines)
-- user_context_populator.py - Context population (~300 lines)
-
-Benefits: Better separation of concerns, easier testing, reduced cognitive load.
+- user_context_builder.py - Orchestration
+- user_context_queries.py (adapters/persistence/neo4j/) - Cypher query definitions
+- user_context_extractor.py - Result parsing
+- user_context_populator.py - Context population
 
 Core Components:
 ----------------
