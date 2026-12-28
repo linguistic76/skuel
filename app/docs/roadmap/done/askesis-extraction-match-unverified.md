@@ -1,9 +1,9 @@
 ---
 title: "Askesis Entity-Extraction Match Is Unverified"
-updated: 2026-09-14
+updated: 2026-12-28
 status: "done — `test_ask_endpoint_entity_extraction` asks the question that names the in-progress PathStep and asserts the match and `has_citations is True`; the two design observations moved to askesis-extraction-lookup-shape.md"
 trigger: "any change to EntityExtractor, to known_or_engaged_ku_uids, to the MEGA-QUERY KNOWLEDGE section, or to the PREREQUISITE / HIERARCHICAL citations branch of QueryProcessor — or the next time test_askesis_ask_endpoint.py is opened for any reason"
-check: "grep -c 'Extracted 1 entities' in a `-s` run of tests/integration/test_askesis_ask_endpoint.py — exactly one live question logs a match, and the module asserts on `mentioned_entities` and `has_citations`"
+check: "grep -c 'Extracted 1 entities' in a `--live-ai -s` run of tests/integration/test_askesis_ask_endpoint.py — exactly one live question logs a match, and the module asserts on `mentioned_entities` and `has_citations`"
 registered: "2026-09-13 (PR #1326 — found while diagnosing the pipeline timeout; spec corrected after Codex review of #1327 and a live probe)"
 ---
 

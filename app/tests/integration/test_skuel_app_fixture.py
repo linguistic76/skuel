@@ -17,10 +17,10 @@ writes under its ``report_dir``, by default ``data/reports`` in the working tree
 The last test holds the fixture to a directory outside it, so a test that calls
 the writer leaves the tree as it was.
 
-The fixture boots at any tier; only FULL demands credentials
-(``EnvironmentValidator.REQUIRED_VARS``), so the one environment that cannot
-run this is FULL without ``OPENAI_API_KEY`` — CI runs the integration job at
-CORE and executes it.
+The app is at the CORE tier, where it holds no provider client, unless the run
+says ``--live-ai`` (``tests/conftest.py``); one test reads the tier back from the
+composed app. A ``--live-ai`` run without ``OPENAI_API_KEY``
+(``EnvironmentValidator.REQUIRED_VARS``) skips this file: FULL does not boot.
 """
 
 from pathlib import Path
@@ -29,6 +29,7 @@ import pytest
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from adapters.persistence.neo4j.graph_driver import open_async_driver
+from core.config.intelligence_tier import IntelligenceTier
 from tests.integration._app_boot import NEEDS_THE_APP
 from tests.integration._neo4j_pin import NEO4J_SERVER_VERSION, running_kernel_version
 
@@ -80,6 +81,15 @@ async def test_app_driver_reaches_the_app_fixtures_own_container(
                 await session.run("MATCH (p:FixtureProbe {uid: $uid}) DELETE p", uid=_MARKER_UID)
     finally:
         await direct.close()
+
+
+def test_the_app_is_on_the_tier_the_run_asked_for(
+    skuel_app: FastHTMLApp, pytestconfig: pytest.Config
+) -> None:
+    """CORE, or FULL when the command line says ``--live-ai``: the composed app's own answer."""
+    asked = IntelligenceTier.FULL if pytestconfig.getoption("--live-ai") else IntelligenceTier.CORE
+
+    assert skuel_app.state.services.intelligence_tier is asked
 
 
 def test_the_app_s_report_files_are_saved_outside_the_working_tree(skuel_app: FastHTMLApp) -> None:

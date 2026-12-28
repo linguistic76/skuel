@@ -177,9 +177,8 @@ class TestValidateAll:
 
     The intelligence tier is the ceiling on which credentials boot reads
     (ADR-043): FULL requires OpenAI and reads Deepgram; CORE reads neither.
-    Every test pins the tier — the developer's ``.env`` (loaded by the root
-    conftest) says ``full`` and CI's default is ``full``, so an unpinned test
-    would prove only that default.
+    Every test pins the tier — the run's own is CORE, or FULL under ``--live-ai``
+    (``tests/conftest.py``), so an unpinned test would prove only that one.
     """
 
     def test_validate_all_success(self, mock_get_credential, monkeypatch):

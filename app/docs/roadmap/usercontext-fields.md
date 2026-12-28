@@ -1,6 +1,6 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
-updated: 2026-12-27
+updated: 2026-12-28
 status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6, 6b, 7 and 8 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1920, #1913, #1922); row 9, the record, is left"
 registered: 2026-12-22
 ---
@@ -18,7 +18,9 @@ and the one that fix's review found: no signed-in page answers a POST with a who
 (#1925, [§ measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)),
 and the one that fix measured and left: what an account typed and did not send is not put
 back for the next account (#1926,
-[§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-27-1926)).
+[§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-27-1926)),
+and one that #1925's review brought up: the tests' composed app is at the CORE tier unless
+the run says `--live-ai` (#1930, [§ The Test App's Tier](/TESTING.md#the-test-apps-tier)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -71,6 +73,7 @@ It is the fourth item of the review, after the values page
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the third of the six recommendations put to him together, in words: focus is stored as an edge from the user to the task and to the goal (as the life path's `ULTIMATE_PATH` edge is), one at a time, written by one statement that moves it; one button on the task's page and one on the goal's; the task focus is cleared when the task is completed or cancelled. Where each button sits is his to move afterwards. Row 8 (#1922): [§ Row 8, measured](#row-8-measured-2026-12-25-1922). The edge is `(User)-[:FOCUSES_ON]->(Task)` and `->(Goal)`. Two things the row decided on his behalf, both his to reverse and both stated there: a paused or postponed task also reads as no focus, and the goal takes the task's rule (a goal that is not active reads as no primary goal). |
 | 2026-12-24 | To two recommendations put to him together: "let's go with both of your recommendations". The first of the two, in words: a task's knowledge prerequisites are the Kus it requires (`REQUIRES_KNOWLEDGE`). Applying knowledge is how a learner comes to master it, so the Kus a task applies never withhold it from the daily plan. Built between rows 7 and 8 (#1918): [§ A task's prerequisites are what it requires, measured](#a-tasks-prerequisites-are-what-it-requires-measured-2026-12-24-1918). |
 | 2026-12-24 | By the same answer ("let's go with both of your recommendations"), the second of the two, in words: ZPD's "prerequisites met" stays as it is, counted from what the learner has engaged with, because its zone is built from lived engagement on purpose. Only its wording changes, to "prerequisites engaged", when ZPD is next changed. Nothing is built for it. |
+| 2026-12-26 | To the recommendation that the integration tests' app is CORE unless a test asks for FULL: "yes". On 2026-12-28 he put it first in the order, ahead of the fixes still to build and row 9. In words: a run of the tests reaches no paid provider unless its command line asks. |
 
 ### Three readings of his answers, confirmed
 

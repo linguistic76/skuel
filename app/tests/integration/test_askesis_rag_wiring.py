@@ -3,8 +3,9 @@ Integration test for Askesis RAG pipeline wiring.
 
 Tests that all RAG dependencies are properly wired in bootstrap.
 
-NOTE: These tests need Docker (the app's testcontainer) and, through ``NEEDS_LIVE_AI``, the
-FULL tier with OPENAI_API_KEY configured (keychain or environment); without them they skip.
+NOTE: These tests need Docker (the app's testcontainer) and, through ``NEEDS_LIVE_AI``, a run
+with ``--live-ai`` (the FULL tier: TESTING.md, The Test App's Tier) and OPENAI_API_KEY
+configured (keychain or environment); without them they skip.
 """
 
 import pytest

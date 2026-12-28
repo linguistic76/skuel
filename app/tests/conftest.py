@@ -2,7 +2,8 @@
 Shared Test Fixtures for SKUEL
 ==============================
 
-Root conftest: loads ``.env`` and re-exports the embedding mocks for every tier.
+Root conftest: loads ``.env``, names the run's intelligence tier, and re-exports the
+embedding mocks for every test tier.
 
 No app or database fixture lives here. The app fixture (``skuel_app``) is in
 ``tests/integration/conftest.py``: it bootstraps the whole app, which needs a
@@ -11,12 +12,14 @@ never the graph ``.env``'s ``NEO4J_URI`` names, which is the production AuraDB
 instance.
 
 ``load_dotenv()`` runs here for everything else ``.env`` carries into the
-process — the credential-backend selector, the intelligence tier, vault paths —
-so an integration test sees the same non-database configuration the developer
-runs the app with. It does not override a variable that is already set. The two
-exceptions are ``SKUEL_DEFAULT_USER_UID`` and ``SKUEL_CONTENT_VAULT_OWNER``: the run
-names them (``tests/helpers/ingestion_owner.py``), so the owner never differs by
-machine.
+process — the credential-backend selector, vault paths — so an integration test
+sees the same non-database configuration the developer runs the app with. It does
+not override a variable that is already set. The run names three itself, so they
+never differ by machine: ``SKUEL_DEFAULT_USER_UID`` and ``SKUEL_CONTENT_VAULT_OWNER``
+(``tests/helpers/ingestion_owner.py``), and ``INTELLIGENCE_TIER``.
+
+The tier is CORE, where the composed app holds no provider client, or FULL when the
+command line says ``--live-ai`` (TESTING.md, The Test App's Tier).
 
 The process clock is pinned to UTC before anything else runs, as every entry
 point pins it (``core/utils/process_clock.py``): the graph driver factory refuses
@@ -41,15 +44,42 @@ load_dotenv()
 # any fixture builds a config that reads it.
 import os  # noqa: E402
 
+from core.config.intelligence_tier import IntelligenceTier  # noqa: E402
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER  # noqa: E402
 from tests.helpers.run_clock import hold_run_clock  # noqa: E402
 
 os.environ["SKUEL_DEFAULT_USER_UID"] = INGESTION_TEST_OWNER
 os.environ["SKUEL_CONTENT_VAULT_OWNER"] = INGESTION_TEST_OWNER
 
+# The run names its tier: CORE, or FULL when its command line says --live-ai
+# (pytest_configure, below). Assigned, not defaulted: a shell opened under app/
+# already exports .env, so a tier found in the environment does not say that this
+# run asked for it.
+os.environ["INTELLIGENCE_TIER"] = IntelligenceTier.CORE
+
 from collections.abc import Iterator  # noqa: E402
 
 import pytest  # noqa: E402
+
+# ============================================================================
+# THE RUN'S TIER
+# ============================================================================
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--live-ai",
+        action="store_true",
+        help="compose the test app at the FULL tier, with the machine's provider keys, and run "
+        "the live-AI tests: paid provider calls (first read TESTING.md, The Test App's Tier)",
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Put the run at the FULL tier when it asked, before any test is collected."""
+    if config.getoption("--live-ai"):
+        os.environ["INTELLIGENCE_TIER"] = IntelligenceTier.FULL
+
 
 # ============================================================================
 # EMBEDDING & VECTOR SEARCH FIXTURES

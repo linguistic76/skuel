@@ -5,7 +5,7 @@ set around the ingestion gate, the way a stray stored value arrives. The learner
 with the step that does not read and has the other in progress unengaged. Askesis guides on
 the step that reads and closes its answer by naming the one it could not open.
 
-Requires the live OpenAI API (FULL tier): the guided answer is generated.
+Requires the live OpenAI API (a run with ``--live-ai``): the guided answer is generated.
 """
 
 from __future__ import annotations

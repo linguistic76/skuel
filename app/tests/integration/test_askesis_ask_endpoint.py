@@ -5,8 +5,9 @@ Tests the complete RAG pipeline:
 - HTTP validation (sync TestClient — no DB needed)
 - RAG pipeline success, entity extraction, semantic search (async — direct service calls)
 
-NOTE: These tests need Docker (the app's testcontainer) and, through ``NEEDS_LIVE_AI``, the
-FULL tier with OPENAI_API_KEY configured (keychain or environment); without them they skip.
+NOTE: These tests need Docker (the app's testcontainer) and, through ``NEEDS_LIVE_AI``, a run
+with ``--live-ai`` (the FULL tier: TESTING.md, The Test App's Tier) and OPENAI_API_KEY
+configured (keychain or environment); without them they skip.
 
 LIVE-LATENCY NOTE: these tests exercise the live OpenAI API end-to-end, so they
 can fail transiently (network, rate limits, nondeterministic LLM output). The
@@ -28,7 +29,7 @@ import pytest
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from tests.integration._app_boot import NEEDS_LIVE_AI
 
-# Askesis requires the FULL tier and OPENAI_API_KEY — no degraded mode.
+# Askesis requires the FULL tier (--live-ai) and OPENAI_API_KEY — no degraded mode.
 pytestmark = NEEDS_LIVE_AI
 
 

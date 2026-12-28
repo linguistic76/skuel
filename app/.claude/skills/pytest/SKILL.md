@@ -16,7 +16,7 @@ All SKUEL services return `Result[T]`. Tests verify success via `result.is_ok` a
 
 ```
 tests/
-├── conftest.py                 # pin_process_clock_to_utc() FIRST, then load_dotenv(), the embedding mocks, laptop_zone, held_run_clock
+├── conftest.py                 # pin_process_clock_to_utc() FIRST, then load_dotenv(), the run's tier (--live-ai), the embedding mocks, laptop_zone, held_run_clock
 ├── fixtures/
 │   ├── service_factories.py    # create_mock_backend, create_mock_driver, create_tasks_service_for_testing, …
 │   ├── embedding_fixtures.py   # mock_embeddings_service, mock_vector_search_service, … (re-exported by the root conftest)
@@ -53,6 +53,7 @@ tests/
 | `./dev test-integration` / `uv run pytest tests/integration/` | Integration tier (needs local Docker) — **serial by ruling**: its session fixtures are three testcontainers + an app boot, and xdist would build a set per worker |
 | `./dev test` | Both tiers in ONE session, serial (the composed-session guard; its CI twin is the weekly `composed-test-run.yml`) |
 | `./dev test-quick` | Integration tier + the auth / error-handling unit files |
+| `… --live-ai` | The test app at the FULL tier, and the live Askesis tests run: **paid provider calls** — read TESTING.md § The Test App's Tier first. Without it every run is at CORE, whatever `.env` says |
 | `uv run pytest tests/unit/test_foo.py::test_bar -v` | One test; `-k "pattern"`, `-x`, `--tb=short`, `-s` as usual |
 | `./dev test --cov` | Coverage — opt-in, the one path (writes `coverage.xml` + `coverage.json` + `htmlcov/`); every pytest `./dev test*` arm accepts it |
 | `./dev coverage-summary` | The gap picture from `coverage.json` — per-package rates, zero-coverage files, large files under 50 % (`scripts/coverage_summary.py`). An instrument, never a threshold |
@@ -365,7 +366,7 @@ assert get_status_badge_class("active") != ""
 
 ## See Also
 
-- `/tests/conftest.py` - Root fixtures (the pin, `.env`, embedding mocks, `laptop_zone`, `held_run_clock`)
+- `/tests/conftest.py` - Root fixtures (the pin, `.env`, the run's tier and `--live-ai`, embedding mocks, `laptop_zone`, `held_run_clock`)
 - `/tests/integration/conftest.py` - TestContainers setup
 - `/tests/templates/integration_test_template.py` - Best practices template
 - `/TESTING.md` - Tiers, parallelism, CI, coverage, troubleshooting (orphaned containers, Ryuk)

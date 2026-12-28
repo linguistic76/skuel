@@ -19,8 +19,8 @@ stand-in vectors it would pick a branch by chance. Which answer branch runs is t
 learner's own state: a step in progress is the guided branch, a topic scope the
 context-aware one.
 
-FULL tier (Askesis exists only there), hence ``NEEDS_LIVE_AI``; the key is what the
-FULL-tier boot requires, and no request in this file uses it.
+FULL tier (Askesis exists only there), hence ``NEEDS_LIVE_AI`` and a run with ``--live-ai``;
+the key is what the FULL-tier boot requires, and no request in this file uses it.
 """
 
 from __future__ import annotations

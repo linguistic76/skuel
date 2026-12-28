@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-28
 ---
 
 # Askesis Intelligence - Cross-Cutting Life Context Synthesis
@@ -405,7 +405,8 @@ def process_user(askesis: AskesisOperations) -> Result[...]:
 # Unit tests
 uv run pytest tests/unit -k askesis -v
 
-# Integration tests
+# Integration tests (the live ones skip: they need --live-ai, a paid provider run —
+# TESTING.md § The Test App's Tier)
 uv run pytest tests/integration -k askesis -v
 
 # Protocol compliance

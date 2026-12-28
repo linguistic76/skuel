@@ -135,6 +135,27 @@ uv run pytest tests/integration/ -k "task" -v
 uv run pytest tests/unit/ --ignore=tests/unit/services
 ```
 
+### The Test App's Tier
+
+The app the tests compose (`skuel_app`) is at the CORE tier, whatever `.env` or the shell
+says: `tests/conftest.py` assigns `INTELLIGENCE_TIER`, so the app holds no LLM, embeddings or
+transcription client and no test can reach a provider through it. One pytest option asks for
+FULL:
+
+```bash
+uv run pytest --live-ai tests/integration/test_askesis_ask_endpoint.py
+```
+
+`--live-ai` composes the app at the FULL tier with the provider keys the machine holds, and
+runs the tests marked `NEEDS_LIVE_AI` (Askesis), which skip without it. **Those tests, and any
+other that drives the app, can then send text to a provider, and each call is paid: on the
+development laptop only Mike may allow such a run.** The pytest `./dev test*` arms forward the
+option.
+
+`INTELLIGENCE_TIER=full` before a command asks for nothing. A shell opened under `app/`
+already exports `.env`, so the variable cannot tell a run that asked from one that inherited
+it.
+
 ### Parallel Execution
 
 The **unit tier runs in parallel by default** — `./dev test-unit` (the `unit` mode of

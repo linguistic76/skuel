@@ -27,10 +27,11 @@ before any of these, every time:
   indexes and deletes expired sessions and tokens at boot. A probe that only
   reads builds the driver and the one service it needs. `./dev` commands that
   sync, backfill, reconcile or prune write to it too.
-- **A call to OpenAI, Anthropic or Deepgram.** Put `INTELLIGENCE_TIER=core`
-  before every `pytest` command that touches `tests/integration`, including one
-  copied from another doc. The test app takes its tier and keys from `.env`, so
-  without the prefix a test can send text to a provider.
+- **A call to OpenAI, Anthropic or Deepgram.** `pytest` composes the test app at
+  the CORE tier, with no provider client, whatever `.env` says. The `--live-ai`
+  option composes it at FULL with the real keys, and a test can then send text
+  to a provider: never pass it without asking (`/TESTING.md` § The Test App's
+  Tier).
 - **A write to a real vault, a sign-in, or a deploy.**
 
 ---
@@ -182,7 +183,7 @@ These are mechanically enforced by `./dev quality` and unit tests:
 ./dev docs-check              # Flag docs and skills referencing files changed in HEAD (pass a ref for another commit)
 ./dev bloat                   # Dead-code & PLANNED_* audit
 uv run pytest tests/unit/     # Unit test tier (or target a specific file)
-INTELLIGENCE_TIER=core uv run pytest tests/integration/<file>.py  # One integration file (Neo4j testcontainers)
+uv run pytest tests/integration/<file>.py  # One integration file (Neo4j testcontainers)
 ./dev pre-merge <PR#>         # Verify CI Gate + Codex Review Gate + reviewed head before gh pr merge
 ```
 
