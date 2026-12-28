@@ -70,6 +70,9 @@ class TestGitCommitMatcher:
         assert is_git_commit_command("git add . && git commit -m 'msg'")
         assert is_git_commit_command("echo hi; git commit --amend")
         assert is_git_commit_command("TZ=UTC git commit -m 'line1\nline2'")
+        assert is_git_commit_command("git add . &&\ngit commit -m 'msg'")
+        assert is_git_commit_command("git add .\n\ngit commit -m 'msg'")
+        assert is_git_commit_command("(echo ok)\ngit commit -m 'msg'")
 
     def test_ignores_non_commit_commands(self) -> None:
         assert not is_git_commit_command("git status")
@@ -129,11 +132,12 @@ class TestDocAndSkillDiscovery:
         _git(repo, "add", ".")
         _git(repo, "commit", "-m", "Update sample service on feature")
 
-        # Diverge the default branch so the merge creates a true 2-parent merge commit.
+        # Diverge the default branch with a code file that must NOT leak into the
+        # merge commit's first-parent diff (it appears only in the second-parent diff).
         _git(repo, "checkout", default_branch)
-        (app_root / "README.md").write_text("main change\n", encoding="utf-8")
+        (app_root / "core" / "services" / "main_only.py").write_text("y = 1\n", encoding="utf-8")
         _git(repo, "add", ".")
-        _git(repo, "commit", "-m", "Touch README on main")
+        _git(repo, "commit", "-m", "Add main-only code on main")
 
         _git(repo, "merge", "--no-ff", "feature", "-m", "Merge feature")
 
@@ -141,6 +145,7 @@ class TestDocAndSkillDiscovery:
         assert report is not None
         assert report.has_findings
         assert "app/core/services/sample_service.py" in report.changed_files
+        assert "app/core/services/main_only.py" not in report.changed_files
         assert "app/docs/patterns/NEW_DOC.md" in report.new_docs
         assert "docs/patterns/SAMPLE.md" in report.referencing_docs
         assert report.diff_stat != ""
@@ -232,12 +237,40 @@ class TestHookFormatsAndRoundTrip:
             )
             assert handle_antigravity_pre_invocation(app_root) == {}, f"should skip: {cmd}"
 
-        # A commit targeting a subdirectory of this worktree still registers cleanly.
+        # A commit targeting a subdirectory of this worktree via -C registers cleanly.
         handle_antigravity_post_tool(
             app_root,
             {
                 "cwd": str(tmp_path),
                 "toolCall": {"args": {"CommandLine": f"git -C {app_root} commit -m 'here'"}},
+            },
+        )
+        injected = handle_antigravity_pre_invocation(app_root)
+        assert "injectSteps" in injected
+
+    def test_resolves_commit_target_from_tool_arg_cwd(self, tmp_path: Path) -> None:
+        repo, app_root = _init_sample_repo(tmp_path)
+        other_wt = tmp_path / "other-worktree"
+        _git(repo, "worktree", "add", "-b", "other-branch-cwd", str(other_wt))
+
+        # Selecting the other worktree via toolCall.args.Cwd must skip this worktree.
+        handle_antigravity_post_tool(
+            app_root,
+            {
+                "cwd": str(app_root),
+                "toolCall": {
+                    "args": {"CommandLine": "git commit -m 'other'", "Cwd": str(other_wt)}
+                },
+            },
+        )
+        assert handle_antigravity_pre_invocation(app_root) == {}
+
+        # Selecting this worktree solely via toolCall.args.Cwd registers cleanly.
+        handle_antigravity_post_tool(
+            app_root,
+            {
+                "cwd": str(other_wt),
+                "toolCall": {"args": {"CommandLine": "git commit -m 'here'", "Cwd": str(app_root)}},
             },
         )
         injected = handle_antigravity_pre_invocation(app_root)

@@ -45,7 +45,7 @@ MAX_LISTED_ITEMS = 15
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _GIT_VALUE_OPTS = frozenset({"-c", "--namespace", "--super-prefix", "--config-env"})
 _GIT_REPO_OVERRIDE_OPTS = frozenset({"--git-dir", "--work-tree"})
-_SEGMENT_DELIMITERS = frozenset({";", "&", "&&", "|", "||", "\n"})
+_PUNCT_CHARS = frozenset(";&|()\n")
 
 PENDING_MARKER_NAME = "skuel-docs-check-pending"
 LAST_CHECKED_NAME = "skuel-docs-check-last"
@@ -71,9 +71,14 @@ class CommitDocsReport:
 
 def _resolve_dir_step(base: Path | None, raw_path: str) -> Path | None:
     """Resolve ``raw_path`` against ``base``; return None for dynamic shell tokens."""
-    if base is None or not raw_path or "$" in raw_path or "`" in raw_path:
+    if not raw_path or "$" in raw_path or "`" in raw_path:
         return None
-    return (base / Path(raw_path).expanduser()).resolve()
+    candidate = Path(raw_path).expanduser()
+    if candidate.is_absolute():
+        return candidate.resolve()
+    if base is None:
+        return None
+    return (base / candidate).resolve()
 
 
 def _parse_git_segment(
@@ -112,7 +117,7 @@ def _parse_git_segment(
     return (False, None)
 
 
-def _extract_git_commit_targets(command: str, default_cwd: Path) -> list[Path | None]:
+def _extract_git_commit_targets(command: str, default_cwd: Path | None) -> list[Path | None]:
     """Extract target directories for each ``git commit`` invocation in ``command``.
 
     Tracks ``cd`` commands, subshell ``( ... )`` scopes, and ``git -C <dir>``
@@ -128,7 +133,7 @@ def _extract_git_commit_targets(command: str, default_cwd: Path) -> list[Path | 
     except ValueError:
         return []
 
-    current_dir: Path | None = default_cwd.resolve()
+    current_dir: Path | None = default_cwd.resolve() if default_cwd is not None else None
     dir_stack: list[Path | None] = []
     commit_targets: list[Path | None] = []
     segment: list[str] = []
@@ -166,15 +171,17 @@ def _extract_git_commit_targets(command: str, default_cwd: Path) -> list[Path | 
                 commit_targets.append(target_dir)
 
     for tok in tokens:
-        if tok == "(":
-            flush_segment()
-            dir_stack.append(current_dir)
-        elif tok == ")":
-            flush_segment()
-            if dir_stack:
-                current_dir = dir_stack.pop()
-        elif tok in _SEGMENT_DELIMITERS:
-            flush_segment()
+        if tok and all(ch in _PUNCT_CHARS for ch in tok):
+            for ch in tok:
+                if ch == "(":
+                    flush_segment()
+                    dir_stack.append(current_dir)
+                elif ch == ")":
+                    flush_segment()
+                    if dir_stack:
+                        current_dir = dir_stack.pop()
+                else:
+                    flush_segment()
         else:
             segment.append(tok)
     flush_segment()
@@ -311,8 +318,7 @@ def analyze_commit(app_root: Path, rev: str = "HEAD") -> CommitDocsReport | None
     changed_raw = _run_git(
         repo_root,
         "diff-tree",
-        "-m",
-        "--first-parent",
+        "--diff-merges=first-parent",
         "--root",
         "--no-commit-id",
         "--name-only",
@@ -337,8 +343,7 @@ def analyze_commit(app_root: Path, rev: str = "HEAD") -> CommitDocsReport | None
     stat_raw = _run_git(
         repo_root,
         "diff-tree",
-        "-m",
-        "--first-parent",
+        "--diff-merges=first-parent",
         "--root",
         "--no-commit-id",
         "--stat",
@@ -352,8 +357,7 @@ def analyze_commit(app_root: Path, rev: str = "HEAD") -> CommitDocsReport | None
     added_raw = _run_git(
         repo_root,
         "diff-tree",
-        "-m",
-        "--first-parent",
+        "--diff-merges=first-parent",
         "--root",
         "--no-commit-id",
         "--diff-filter=A",
@@ -507,8 +511,17 @@ def handle_antigravity_post_tool(app_root: Path, payload: dict[str, object]) -> 
         return {}
 
     repo_root = app_root.parent.resolve()
-    cwd_raw = payload.get("cwd")
-    default_cwd = Path(cwd_raw).resolve() if isinstance(cwd_raw, str) and cwd_raw else repo_root
+    hook_cwd_raw = payload.get("cwd")
+    hook_cwd = (
+        Path(hook_cwd_raw).resolve()
+        if isinstance(hook_cwd_raw, str) and hook_cwd_raw
+        else repo_root
+    )
+    arg_cwd_raw = args.get("Cwd")
+    if isinstance(arg_cwd_raw, str) and arg_cwd_raw:
+        default_cwd = _resolve_dir_step(hook_cwd, arg_cwd_raw)
+    else:
+        default_cwd = hook_cwd
     commit_targets = _extract_git_commit_targets(command, default_cwd)
     if not any(_targets_worktree(target, repo_root) for target in commit_targets):
         return {}
