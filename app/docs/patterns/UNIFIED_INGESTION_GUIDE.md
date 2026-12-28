@@ -1025,7 +1025,21 @@ text, not a number`), and so are `title: 1984` (a number where text belongs; quo
 file is reported
 against that field (validation, ignored-with-reason) and left unstamped, and the rest of
 its batch is written — stored, the value would fail every read of its node and every list
-read of its owner. The dry-run validator (`validate_file`) does not see these refusals.
+read of its owner. Neither the preview nor the dry-run validator (`validate_file`) sees these
+refusals.
+
+**A map holds what JSON text holds, and dates.** A field that takes a map or a list of maps
+(`metadata`, a goal's `milestones`, an exercise's `form_schema`) is stored as JSON text. A date
+or an instant anywhere inside it, as a value or as a key, needs no quotes: it is stored as its
+ISO text, and read back as a date where the field declares one (a milestone's `target_date`).
+Quoted or not, a date is stored the same; an unquoted instant takes the ISO spelling
+(`2026-12-01 09:30:00` is stored as `2026-12-01T09:30:00`). What JSON text has no form for
+refuses its file as above, and the report says what to write instead: a set (`!!set`), binary
+(`!!binary`), a map that holds itself through an anchor, a whole number of more than 4,300
+digits. An item of a list that cannot be read is named by its place: a milestone or an option
+without its `uid:` is reported as `in item 2, 'uid': is absent, and the field requires a value`. A `user_entry` note is stored through `create_entry`: the same date rule
+holds for its `metadata`'s values, while a date as a *key* there, or a value of the kinds above,
+is reported as an error on that note.
 
 **A field the app alone writes is refused by name.** A choice's review log is added on the
 choice's page, one dated note at a time, and no file holds it. A choice file that names

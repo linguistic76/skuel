@@ -25,7 +25,10 @@ and one that row 8 found: a learner has one life path, whatever two requests at 
 (#1931, [§ measured](#one-life-path-under-designations-at-once-measured-2026-12-28-1931)),
 and what row 6b and the review log left a choice's file unable to say: it can mark a principle the
 choice went against, and its old line does not undo a move made in the app (#1932,
-[§ measured](#what-a-choice-file-can-say-measured-2026-12-28-1932)).
+[§ measured](#what-a-choice-file-can-say-measured-2026-12-28-1932)),
+and the first of what that one measured and left: a date inside a map in a vault note is stored,
+and a value no map can hold refuses its one note, where each had ended the whole sync (#1933,
+[§ measured](#a-value-inside-a-map-in-a-vault-note-measured-2026-12-28-1933)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -5699,6 +5702,7 @@ the app for now. No page, context field, relationship type, constraint or stored
      `metadata: {seen: 2026-12-01}` as a date, `json.dumps` in the node write raises `TypeError`,
      and the reconciler's sync ends with nothing stored, the healthy file beside it included; the
      single-file door answers a system error; the date in quotes is stored. Measured on `main`.
+     (Fixed in #1933: [§ measured](#a-value-inside-a-map-in-a-vault-note-measured-2026-12-28-1933).)
   2. *Where the last lines are not on record the file still wins*: a row with no fingerprint, a lost
      row whose file is then edited, a sync that wrote the link and failed to stamp the row. Each
      reads the line as new.
@@ -5711,7 +5715,9 @@ the app for now. No page, context field, relationship type, constraint or stored
      and an undo before the next sync, and `main` cannot reach it (the key is refused there). The
      way out: move it on the choice's page, or take the line out, sync, and put it back. An idea,
      not built: record the file's current lines and the deletes still owed when a delete fails. A
-     failed stamp has nowhere to record it.
+     failed stamp has nowhere to record it. There is a third way in: the link pass commits a batch
+     of 500 files at a time, and when a later batch fails after an earlier one was committed, the
+     earlier files' lines are not recorded either.
   4. *Both files hold an old line, the app has removed the link, and one sync reads both*: the first
      of the two written stands, and the other is passed over. That is the file saved last.
   5. *An Edge file writes its link each time it is read*, over a later move. It is the content
@@ -5727,6 +5733,12 @@ the app for now. No page, context field, relationship type, constraint or stored
      read. Measured.
   7. *A principle nobody owns* is admitted by the file's guard as unowned published content and
      refused by the page's door. No door makes one.
+  8. *A line naming a principle that is not there yet counts as new at the file's next edit.* The
+     target is dropped before the fingerprint is recorded, so once the principle exists and the app
+     has linked the pair the other way, any edit of the file undoes the app's link. Measured through
+     the directory sync and the reconciler, where it was the same before #1932; the single-file door
+     had already written the line. An idea, not built: record what the file declared apart from what
+     was linked.
 
 **Lesson:** a race test has to be seen failing on the statement it is about. The one written for the
 old line passed on `main`: both writes were started together, the page's is the slower, and so the
@@ -5734,6 +5746,91 @@ mark always landed last. With the file's start moved through the door's request 
 by the ninth round. The held-open case beside it says which order it measures, and does not hang on timing.
 A second: an order changed for one pair of files is changed for each file of each type, so the cases
 to ask of it are the ones with a single file and a write that fails.
+
+## A value inside a map in a vault note, measured (2026-12-28, #1933)
+
+`main` was at `e7b39b6f4`. #1932 found that an unquoted date inside `metadata:` in one file ends the
+whole sync (its item 1). No page, context field, relationship type, constraint or YAML rule changes,
+and what was stored before is stored with the same bytes.
+
+- **Measured on `main`.** YAML makes a date of `2026-12-01`. At the top level of a note the mapper
+  stores it as text; inside a map, or a list of maps, it went to `json.dumps`, which raised, and the
+  sync ended there. It is not only `metadata:`. A goal's milestone declares its `target_date` a
+  date, and a goal file whose milestone has one, unquoted, ended the sync; so did a goal's
+  `progress_history`, a principle's `alignment_history`, an exercise's `form_schema` and a goal
+  template's milestone. A set, binary, a map that holds itself and a whole number of more than
+  4,300 digits ended it too.
+- **What an ended sync left,** a vault of seven notes, one of them the goal, synced twice:
+
+  | | On `main` | Now |
+  |---|---|---|
+  | Notes stored | those whose type was written before the goals: five of six, or one, by which file was saved last | seven |
+  | Notes recorded as synced | none of the seven, so each is read again | seven |
+  | A note deleted since the last sync | still in the graph | gone |
+  | A knowledge note, after the second sync | two copies: its uid is kept in the row that was not written | one |
+
+- **The rule.** Both writers, for a model and for a patch, hand a map, a list holding one and a
+  nested dataclass to one function, `_json_text`. A date or an instant anywhere inside, a map's keys
+  included, is stored as its ISO text. A kind JSON has no form for refuses the write as a value its
+  field cannot read does, and the vault door refuses that one file: `'metadata' holds {'x'}, which
+  that field cannot read (set data has no place in it: write text, a number, a date, a list or a
+  map) — fix or remove the line`. What such a map can hold is a closed list: PyYAML's safe loader
+  builds twelve kinds, and each was tried.
+- **Why a walk of our own.** `json.dumps` asks its `default` hook about a value it cannot write and
+  never about a key. Pydantic's `to_jsonable_python` would answer for both, and would store a set as
+  a list, binary as text and an empty key as `"None"`. A map that holds itself is met again within
+  itself and refused there. The first form walked it until Python's stack ended, copying what lay
+  beside the loop at each level (found in review): a list of 20,000 small maps beside one took 36
+  seconds and 3.8 GB, and takes 0.04 seconds and 3 MB now.
+- **What each thing in a map does now.** *Tests:*
+  `tests/unit/adapters/test_dates_inside_a_stored_map.py`, and one through three doors,
+  `test_personal_vault_doors.py`: a goal, a choice, a refused choice and a plain one in one sync.
+
+  | In the map | Result |
+  |---|---|
+  | a date, quoted or not | stored as `2026-12-01`; a milestone's is read back as a date |
+  | an unquoted instant | stored in ISO form, `2026-12-01T09:30:00` |
+  | either as a key | its text; beside the same key in quotes, the later line stands |
+  | a set, binary (a key too), a map holding itself, a number too long | its one file refused |
+  | a value nested past about a thousand levels | its one file refused, by this rule instead of the one for what no answer can send |
+
+- **The doors.** 38 notes, each beside a healthy one, through the reconciler, the directory sync, the
+  single file, the preview and the dry run. The six activity types, a life path, a Ku, a path step, an
+  exercise, a template and a map of content follow the table. A `user_entry` note and a Group file never
+  ended a sync: each was reported as one failed file, and a date in either is now stored. An Edge
+  file's properties do not pass through the mapper: a date in `observed_at` is stored as a date, a
+  map in `evidence` is one failed file, as before. The preview lists none of these refusals, as it
+  lists none the write makes.
+- **The app's own doors hand no writer a map holding a date.** Each map handed to a writer was
+  recorded over the unit suite and thirteen integration files: 705, and the 20 that held a date
+  were this change's own tests.
+- **The same bytes.** 7,200 generated maps over each field of each stored class that could take one,
+  through both writers, `main`'s source and this one: 16,010 answers were stored on `main`, and each
+  is the same text here. With a key written another way the comparison reports 8,172.
+- **A list item is named by its place.** A milestone or an option without its `uid` was already
+  refused at the sync, as `Milestone None`; the report now says `in item 2`. It says nothing else the
+  item holds: the same words are the log line of a stored item no read can read, and a review's note
+  goes into no log line (found in review, where the report first showed the item). Two documents
+  said such an item was stored and came back as text; they say what happens, and
+  [its case file](done/structured-list-items-need-a-nested-uid.md) is closed.
+- **Counts.** On `main`'s source 28 of the new file's 32 tests fail and the integration test fails
+  through each of its three doors. 35 mutations, each caught; one first survived for a case the tests
+  lacked (a deep value no message can print) and was given it. The cost of the walk: 4 µs for a daily
+  note's metadata, 0.06 ms for ten milestones, 4 ms for a map of 72 KB.
+- **Found and not fixed.**
+  1. *Three top-level values still end the sync:* a whole number past 64 bits
+     (`duration_minutes: 12345678901234567890`), a lone surrogate (`title: "T\uDC80"`), and a number
+     of more than 4,300 digits. The driver refuses the first two, and no message can print the third.
+     An Edge file whose `evidence` is a set, or a map holding itself, ends it too.
+  2. *A sync ended by an exception makes another copy of each knowledge note it reads,* at each
+     try: the table above. It needs one of the values in item 1 now, or any other exception.
+  3. *A `user_entry` note with a date as a key in `metadata`* is one failed file: the request's model
+     asks for text keys, and the report is that model's own words.
+  4. *A `user_entry` note stores `metadata: {a: .nan}`,* which no JSON answer can send. The batch
+     refuses it; this door does not ask.
+
+**Lesson:** "it ends the sync" was the find, and what it leaves behind was the larger half. The
+second sync of the same vault showed the copies; the first shows a vault that looks half stored.
 
 ## Left out, on purpose
 

@@ -79,7 +79,8 @@ class UnstorableValueError(UnreadableValueError):
 
     ``to_neo4j_node`` and ``to_neo4j_patch`` read every property they serialize for a
     field of the class by the read's own rule, and raise this before anything is
-    written: neither stores a value that every later read of its node would refuse.
+    written: neither stores a value that every later read of its node would refuse,
+    nor a map or a list of maps that no JSON text holds (``_json_text``).
     A backend write answers it as a failed ``Result``; the vault door refuses the
     file that holds it.
     """
@@ -171,6 +172,85 @@ def unwrap_mapping_proxy(value: Any) -> Any:  # boundary: json-serialization
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
+def _json_text(
+    entity_class: type,
+    uid: object,
+    name: str,
+    value: Any,  # boundary: a map, or a list holding one
+) -> str:
+    """The JSON text a field's map, list of maps or nested dataclass is stored as.
+
+    Both writers serialize through here. A date or an instant anywhere in ``value`` is
+    stored as its ISO text (``_dates_as_text``), the form a top-level one takes, and the
+    read turns it back where a nested dataclass declares a date.
+
+    Raises:
+        UnstorableValueError: no JSON text holds the value; the reason says what to
+            write instead.
+    """
+    try:
+        return json.dumps(_dates_as_text(value))
+    except _NoJsonFormError as error:
+        shown = _printable(error.held)
+        raise UnstorableValueError(entity_class, uid, name, shown, str(error)) from error
+    except RecursionError as error:
+        reason = "it nests too deeply: write it with fewer levels"
+        raise UnstorableValueError(entity_class, uid, name, _printable(value), reason) from error
+    except ValueError as error:
+        # The one value left to refuse: a whole number past the interpreter's digit limit.
+        reason = "a number in it is too long to write: quote it"
+        raise UnstorableValueError(entity_class, uid, name, _printable(value), reason) from error
+
+
+def _printable(value: Any) -> Any:  # boundary: the refused value, of any shape
+    """``value``, or words for one no message can print."""
+    try:
+        repr(value)
+    except ValueError, RecursionError:
+        return "a value too long to print"
+    return value
+
+
+class _NoJsonFormError(Exception):
+    """A value JSON has no form for; ``held`` is that value, not the map around it."""
+
+    def __init__(self, held: object, reason: str) -> None:
+        self.held = held
+        super().__init__(reason)
+
+
+def _dates_as_text(
+    value: Any,  # boundary: plain nested data of any shape
+    inside: frozenset[int] = frozenset(),
+) -> Any:  # boundary: the same data, its dates as text
+    """``value`` with each date and instant in it, a map's keys included, as its ISO text.
+
+    ``json.dumps`` asks its ``default`` hook about the values it cannot write and never
+    about a key, so the dates are turned into text before it runs. Any other kind JSON
+    has no form for (a set, binary) is refused, never converted. ``inside`` is the
+    identities of the maps and lists ``value`` lies in: one met again within itself is
+    refused there, before anything it holds is copied a second time.
+    """
+    if isinstance(value, date):
+        return value.isoformat()
+    if value is None or isinstance(value, str | int | float):
+        return value
+    if not isinstance(value, dict | list | tuple):
+        kind = type(value).__name__
+        raise _NoJsonFormError(
+            value,
+            f"{kind} data has no place in it: write text, a number, a date, a list or a map",
+        )
+    if id(value) in inside:
+        raise _NoJsonFormError(value, "it holds itself: write its values out")
+    inside = inside | {id(value)}
+    if isinstance(value, dict):
+        return {
+            _dates_as_text(key, inside): _dates_as_text(item, inside) for key, item in value.items()
+        }
+    return [_dates_as_text(item, inside) for item in value]
+
+
 def without_embedding_props(props: dict[str, Any]) -> dict[str, Any]:
     """Return ``props`` minus the embedding writer's properties.
 
@@ -231,6 +311,7 @@ class Neo4jGenericMapper:
         if not is_dataclass(entity) or isinstance(entity, type):
             raise TypeError(f"Entity must be a dataclass instance, got {type(entity)}")
 
+        entity_class, uid = type(entity), getattr(entity, "uid", None)
         node_data: dict[str, Any] = {}
 
         for field in fields(entity):
@@ -287,7 +368,9 @@ class Neo4jGenericMapper:
                                 serializable_list.append(dict(item))
                             else:
                                 serializable_list.append(item)
-                        node_data[field.name] = json.dumps(serializable_list)
+                        node_data[field.name] = _json_text(
+                            entity_class, uid, field.name, serializable_list
+                        )
                     else:
                         # Simple collection - store as Neo4j list
                         # Convert enum objects to their values
@@ -306,14 +389,14 @@ class Neo4jGenericMapper:
                 # Convert dicts to JSON strings
                 # Neo4j properties must be primitives or arrays - dicts not supported
                 if value:
-                    node_data[field.name] = json.dumps(value)
+                    node_data[field.name] = _json_text(entity_class, uid, field.name, value)
                 else:
                     node_data[field.name] = None
             elif is_dataclass(value):
                 # Flatten nested dataclasses (like insights, metadata)
                 nested = Neo4jGenericMapper.to_node(value)
                 # Store as JSON string
-                node_data[field.name] = json.dumps(nested)
+                node_data[field.name] = _json_text(entity_class, uid, field.name, nested)
             else:
                 # Store primitive values directly
                 node_data[field.name] = value
@@ -323,8 +406,8 @@ class Neo4jGenericMapper:
     @staticmethod
     def _dict_to_node(
         entity: dict[str, Any],  # boundary: raw patch properties
-        *,
-        extra_skip: frozenset[str] = frozenset(),
+        entity_class: type,
+        uid: object,
     ) -> dict[str, Any]:
         """
         Convert a dict of properties to Neo4j node properties.
@@ -335,16 +418,19 @@ class Neo4jGenericMapper:
 
         Args:
             entity: Dict of entity properties
-            extra_skip: The non-stored fields of the class the node is read as
+            entity_class: The class the node is read as; its non-stored fields are
+                left out
+            uid: The node's uid, for a refusal's message
 
         Returns:
             Dictionary of Neo4j-compatible properties
         """
+        non_stored = non_stored_fields(entity_class)
         node_data: dict[str, Any] = {}
 
         for key, value in entity.items():
             # A non-stored field is no node property
-            if key in extra_skip:
+            if key in non_stored:
                 continue
 
             # Explicit null, as in to_node(): null-under-``+=`` retracts the property.
@@ -374,7 +460,7 @@ class Neo4jGenericMapper:
                                 serializable_list.append(item)
                             else:
                                 serializable_list.append(item)
-                        node_data[key] = json.dumps(serializable_list)
+                        node_data[key] = _json_text(entity_class, uid, key, serializable_list)
                     else:
                         # Simple list - convert enums if present
                         processed_value = []
@@ -388,12 +474,12 @@ class Neo4jGenericMapper:
                     node_data[key] = []
             elif isinstance(value, dict):
                 if value:
-                    node_data[key] = json.dumps(value)
+                    node_data[key] = _json_text(entity_class, uid, key, value)
                 else:
                     node_data[key] = None
             elif is_dataclass(value):
                 nested = Neo4jGenericMapper.to_node(value)
-                node_data[key] = json.dumps(nested)
+                node_data[key] = _json_text(entity_class, uid, key, nested)
             else:
                 # Store primitive values directly
                 node_data[key] = value
@@ -522,24 +608,18 @@ class Neo4jGenericMapper:
             raise ValueError(_not_a(value, "time"))
 
         # Handle tuples and lists: a JSON string or a stored list, each item read
-        # as the element type (``_read_element``)
+        # as the element type (``_read_items``)
         elif origin is tuple or origin is list:
             type_args = get_args(target_type)
             element_type = type_args[0] if type_args else None
-            items = [
-                _read_element(item, element_type)
-                for item in _sequence_items(value, origin.__name__, field_name)
-            ]
+            items = _read_items(_sequence_items(value, origin.__name__, field_name), element_type)
             return tuple(items) if origin is tuple else items
 
         # Handle sets: the same items, each read as the element type
         elif origin is set:
             type_args = get_args(target_type)
             element_type = type_args[0] if type_args else None
-            return {
-                _read_element(item, element_type)
-                for item in _sequence_items(value, "set", field_name)
-            }
+            return set(_read_items(_sequence_items(value, "set", field_name), element_type))
 
         # Handle dicts
         elif origin is dict or target_type is dict:
@@ -793,6 +873,23 @@ def _sequence_items(
     return [value]
 
 
+def _read_items(
+    items: list[Any], element_type: Any
+) -> list[Any]:  # boundary: a stored collection's items and their annotation
+    """Each item read as the element type (``_read_element``).
+
+    An item that cannot be is named by its place, counted from one: it may lack the uid
+    that would name it, and what else it holds (a review's note) is for no log line.
+    """
+    read = []
+    for place, item in enumerate(items, start=1):
+        try:
+            read.append(_read_element(item, element_type))
+        except UnreadableStoredValueError as refusal:
+            raise ValueError(f"in item {place}, '{refusal.field}': {refusal.reason}") from refusal
+    return read
+
+
 def _read_element(
     item: Any, element_type: Any
 ) -> Any:  # boundary: one stored item and its annotation
@@ -933,9 +1030,7 @@ def to_neo4j_patch(
     if unknown:
         raise UnknownFieldError(entity_class, uid, unknown)
     return _stored_form(
-        Neo4jGenericMapper._dict_to_node(dict(changes), extra_skip=non_stored_fields(entity_class)),
-        entity_class,
-        uid,
+        Neo4jGenericMapper._dict_to_node(dict(changes), entity_class, uid), entity_class, uid
     )
 
 

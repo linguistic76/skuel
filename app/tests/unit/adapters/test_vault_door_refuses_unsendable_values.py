@@ -6,9 +6,11 @@ lone surrogate and nesting no answer's serializer reaches.
 Each such file is refused (``UnsendableValueError``) with the field and the serializer's
 words, and the files beside it are prepared. The depth is measured as the model holds
 the value: a model keeps its ``metadata`` in a read-only view, which the serializer
-unwraps one level deeper; a value nested past what the model's construction can copy (about
-a thousand levels) is refused the same way, the file alone. The search hub's answer, built as its route builds it, sends
-the deepest value the door stores and fails on one level more.
+unwraps one level deeper; JSON text nested past what the model's construction can copy (about
+a thousand levels) is refused the same way, the file alone. The search hub's answer, built as
+its route builds it, sends the deepest value the door stores and fails on one level more.
+A value no JSON text holds at all is refused before this rule reads it
+(``test_dates_inside_a_stored_map.py``).
 """
 
 from __future__ import annotations
@@ -66,7 +68,6 @@ def _step(uid: str, metadata: object) -> dict[str, Any]:  # boundary: a prepared
         ('{"weight": 1e400}', "Out of range float values are not JSON compliant: inf"),
         ('{"a": NaN}', "Out of range float values are not JSON compliant: nan"),
         ('{"a": "\\udc80"}', "surrogates not allowed"),
-        (_nested(1100), "Maximum serialization depth exceeded"),
         (json.dumps(_nested(1100)), "Maximum serialization depth exceeded"),
     ],
     ids=[
@@ -78,7 +79,6 @@ def _step(uid: str, metadata: object) -> dict[str, Any]:  # boundary: a prepared
         "quoted-overflow",
         "quoted-nan",
         "quoted-surrogate",
-        "too-deep-to-read",
         "quoted-too-deep-to-read",
     ],
 )
