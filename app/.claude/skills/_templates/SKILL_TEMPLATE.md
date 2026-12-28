@@ -1,3 +1,9 @@
+---
+name: skill-name
+description: >-
+  One-sentence summary of what this skill covers and when to use it.
+---
+
 # [Skill Name] Skill
 
 > **Purpose**: [One-sentence description of what this skill helps with]

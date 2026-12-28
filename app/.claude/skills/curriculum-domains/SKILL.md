@@ -1,3 +1,12 @@
+---
+name: curriculum-domains
+description: >-
+  Curriculum domain patterns for Ku, PathStep (PS), LearningPath (LP), Exercise,
+  and emergent MOC organization. Use when working on shared World Layer content,
+  content-vault-authored curriculum, curriculum composition edges, or adaptive
+  learning path structure.
+---
+
 # Curriculum Domains Skill
 
 > Use when building features for PathStep (PS), KU (atomic knowledge units), LP (Learning Paths), Exercise, or MOC (Maps of Content).

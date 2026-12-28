@@ -1,4 +1,10 @@
 ---
+name: ui-error-handling
+description: >-
+  SKUEL UI error-handling patterns for propagating Result[T] failures into
+  user-visible error banners and inline form feedback. Use when building UI
+  routes, parsing query parameters strictly, handling service errors in HTMX
+  views, or rendering error banners.
 related_skills:
 - result-pattern
 - fasthtml

@@ -314,3 +314,29 @@ class TestScratchPathEdgeCases:
         assert not guard.SCRATCH_CITATION.search(
             "- Strategic Quality Initiatives Plan: `/docs/plans/STRATEGIC_QUALITY_INITIATIVES_PLAN.md`"
         )
+
+
+class TestExternalAgentStatePattern:
+    """External assistant state (Antigravity brain/artifacts, Claude project memory) is untracked."""
+
+    def test_flags_antigravity_brain_and_artifact_paths(self) -> None:
+        guard = _load_guard()
+        for line in (
+            "See ~/.gemini/antigravity-cli/brain/3dafbc1d-2568-41d1-9842-a6b8dc617817/plan.md",
+            "Artifact: /home/mike/.gemini/antigravity/artifacts/notes.md",
+            "Log: /home/mike/.gemini/antigravity-ide/brain/12345678-abcd-ef00-1234-567890abcdef",
+            "Memory file: ~/.claude/projects/-home-mike-skuel/memory/project_foo.md",
+        ):
+            assert guard.EXTERNAL_AGENT_STATE_CITATION.search(guard._probe(line)), (
+                f"should flag: {line}"
+            )
+
+    def test_does_not_flag_bare_directory_policy_prose(self) -> None:
+        guard = _load_guard()
+        for line in (
+            "Antigravity brain paths live under `~/.gemini/antigravity-cli/brain/`",
+            "Claude memory lives under `~/.claude/projects/<slug>/memory/`",
+        ):
+            assert not guard.EXTERNAL_AGENT_STATE_CITATION.search(guard._probe(line)), (
+                f"should NOT flag: {line}"
+            )

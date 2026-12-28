@@ -1,3 +1,12 @@
+---
+name: security
+description: >-
+  Expert guide for SKUEL's security posture, route security checklist, and code
+  review security checks. Use when adding or auditing routes, auth/role guards,
+  ownership checks, CSRF, session/cookie handling, vault sync privacy boundaries,
+  or Cypher interpolation validation.
+---
+
 # Security Skill
 
 Expert guide for SKUEL's security posture — existing protections, route security checklist, and code review checks.

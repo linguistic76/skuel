@@ -1,0 +1,8 @@
+{
+  "entries": [
+    {
+      "path": "app/.claude/skills",
+      "exclude": ["_templates"]
+    }
+  ]
+}

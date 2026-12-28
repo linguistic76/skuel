@@ -29,6 +29,9 @@ Two violation classes:
    and untracked in August 2026.
 3. **A tracked file cites a MEMORY document** — memory lives outside the repo
    (``~/.claude/projects/<slug>/memory/``), so the same three costs apply.
+4. **A tracked file cites external assistant state** — Antigravity brain/artifact
+   paths (``~/.gemini/antigravity*/brain/<id>/...``, ``.../artifacts/...``) or
+   explicit Claude project memory file paths (``~/.claude/projects/.../memory/<file>``).
 
 **Known limit, stated rather than hidden.** Class 3 matches only MARKED citations —
 the slug carries ``memory``, a ``memory/`` path, a ``(memory)`` tag, or a ``.md``
@@ -154,6 +157,24 @@ MEMORY_CITATION = re.compile(
     re.VERBOSE,
 )
 
+# A citation of external assistant state — Antigravity brain/artifact paths or
+# direct Claude project memory paths. Bare directory mentions in policy prose
+# (ending in `/` or containing placeholders like `<slug>`) are not flagged; a
+# concrete file or conversation-ID segment is.
+EXTERNAL_AGENT_STATE_CITATION = re.compile(
+    r"""
+    (?:
+        \.gemini/antigravity(?:-(?:cli|ide))?/
+        (?:
+            (?:brain|artifacts|scratch)/[\w./-]+\.[A-Za-z0-9]+
+          | (?:brain|artifacts)/[0-9a-f]{8}-[0-9a-f-]{4,}
+        )
+      | \.claude/projects/[\w.-]+/memory/[\w.-]+\.[A-Za-z0-9]+
+    )
+    """,
+    re.VERBOSE,
+)
+
 # NOTE: there is deliberately NO bare-wiki-link rule. An earlier version gated
 # ``[[slug]]`` on the reasoning that brackets are unambiguous — which is exactly
 # backwards HERE (Codex, PR #1047 round 5). ``[[target]]`` is first-class product
@@ -270,7 +291,11 @@ def find_violations() -> tuple[list[tuple[str, int, str]], list[str]]:
         for index, line in enumerate(lines):
             probe = _probe(line)
             memory_hit = _memory_citation(probe, tracked_basenames)
-            if SCRATCH_CITATION.search(probe) or memory_hit:
+            if (
+                SCRATCH_CITATION.search(probe)
+                or EXTERNAL_AGENT_STATE_CITATION.search(probe)
+                or memory_hit
+            ):
                 citations.append((rel, index + 1, line.strip()))
                 continue
             # A marker can end a line with its slug on the next ("See memory:\n

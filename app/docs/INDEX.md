@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-12-22
+updated: 2026-12-28
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -550,7 +550,6 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 
 | Document | Description |
 |----------|-------------|
-| [Claude Quick Start Guide](CLAUDE_QUICKSTART.md) | |
 | [SKUEL Documentation Hub](README.md) | |
 
 ---

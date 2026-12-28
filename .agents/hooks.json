@@ -1,0 +1,23 @@
+{
+  "post-commit-docs": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PY=../app/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" ../app/scripts/post_commit_docs_check.py --antigravity-post-tool",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "g=$(git rev-parse --absolute-git-dir 2>/dev/null); [ -n \"$g\" ] && [ -f \"$g/skuel-docs-check-pending\" ] || { printf '{}'; exit 0; }; PY=../app/.venv/bin/python; [ -x \"$PY\" ] || PY=python3; exec \"$PY\" ../app/scripts/post_commit_docs_check.py --antigravity-pre-invocation",
+        "timeout": 15
+      }
+    ]
+  }
+}

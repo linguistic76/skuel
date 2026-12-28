@@ -1,0 +1,176 @@
+"""Tests for the shared post-commit docs staleness checker and hook adapters."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+
+from post_commit_docs_check import (  # type: ignore[import-not-found]
+    CommitDocsReport,
+    analyze_commit,
+    find_flagged_skills,
+    find_referencing_docs,
+    format_antigravity_hook_output,
+    format_claude_hook_output,
+    handle_antigravity_post_tool,
+    handle_antigravity_pre_invocation,
+    is_git_commit_command,
+)
+
+
+def _git(repo: Path, *args: str) -> str:
+    completed = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return completed.stdout.strip()
+
+
+def _init_sample_repo(tmp_path: Path) -> tuple[Path, Path]:
+    """Create a minimal repo with ``app/`` layout and one commit touching a code file."""
+    repo = tmp_path / "repo"
+    app_root = repo / "app"
+    (app_root / "core" / "services").mkdir(parents=True)
+    (app_root / "docs" / "patterns").mkdir(parents=True)
+    (app_root / ".claude" / "skills" / "demo-skill").mkdir(parents=True)
+
+    (app_root / "core" / "services" / "sample_service.py").write_text("x = 1\n", encoding="utf-8")
+    (app_root / "docs" / "patterns" / "SAMPLE.md").write_text(
+        "See `sample_service.py` for details.\n", encoding="utf-8"
+    )
+    (app_root / "GEMINI.md").write_text(
+        "Router mentioning `sample_service.py`.\n", encoding="utf-8"
+    )
+    (app_root / ".claude" / "skills" / "demo-skill" / "SKILL.md").write_text(
+        "---\nname: demo-skill\ndescription: Demo.\n---\n\nMentions `sample_service.py`.\n",
+        encoding="utf-8",
+    )
+    (app_root / ".claude" / "skills" / "skills_metadata.yaml").write_text(
+        "skills:\n  - name: demo-skill\n    primary_docs:\n      - /docs/patterns/SAMPLE.md\n",
+        encoding="utf-8",
+    )
+
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "Add sample service and docs")
+    return repo, app_root
+
+
+class TestGitCommitMatcher:
+    def test_matches_direct_and_chained_git_commit(self) -> None:
+        assert is_git_commit_command("git commit -m 'msg'")
+        assert is_git_commit_command("git -C /home/mike/skuel commit -m 'msg'")
+        assert is_git_commit_command("git add . && git commit -m 'msg'")
+        assert is_git_commit_command("echo hi; git commit --amend")
+
+    def test_ignores_non_commit_commands(self) -> None:
+        assert not is_git_commit_command("git status")
+        assert not is_git_commit_command("git log -5")
+        assert not is_git_commit_command("git commit-tree abc")
+
+
+class TestDocAndSkillDiscovery:
+    def test_escapes_dots_in_filenames(self, tmp_path: Path) -> None:
+        app_root = tmp_path / "app"
+        (app_root / "docs").mkdir(parents=True)
+        (app_root / "docs" / "real.md").write_text("Uses foo.py\n", encoding="utf-8")
+        (app_root / "docs" / "false.md").write_text("Uses fooxpy\n", encoding="utf-8")
+
+        hits = find_referencing_docs(app_root, ["app/core/foo.py"])
+        assert hits == ["docs/real.md"]
+
+    def test_scans_gemini_md_and_flags_skills(self, tmp_path: Path) -> None:
+        _repo, app_root = _init_sample_repo(tmp_path)
+        report = analyze_commit(app_root, rev="HEAD")
+        assert report is not None
+        assert report.has_findings
+        assert "GEMINI.md" in report.referencing_docs
+        assert "docs/patterns/SAMPLE.md" in report.referencing_docs
+        assert ".claude/skills/demo-skill/SKILL.md" in report.referencing_docs
+        assert any("@demo-skill" in s for s in report.flagged_skills)
+
+    def test_flags_skill_via_primary_doc(self, tmp_path: Path) -> None:
+        app_root = tmp_path / "app"
+        (app_root / ".claude" / "skills").mkdir(parents=True)
+        (app_root / ".claude" / "skills" / "skills_metadata.yaml").write_text(
+            "skills:\n  - name: alpha\n    primary_docs:\n      - /docs/A.md\n",
+            encoding="utf-8",
+        )
+        flagged = find_flagged_skills(app_root, ["docs/A.md"])
+        assert flagged == ["  - @alpha (primary doc A.md references changed files)"]
+
+
+class TestHookFormatsAndRoundTrip:
+    def test_claude_and_antigravity_formats_match_contract(self) -> None:
+        report = CommitDocsReport(
+            sha="abcdef1234567890",
+            diff_stat="1 file changed",
+            changed_files=("app/core/x.py",),
+            new_docs=(),
+            referencing_docs=("docs/X.md",),
+            flagged_skills=("  - @demo (primary doc X.md references changed files)",),
+        )
+        claude = format_claude_hook_output(report)
+        assert "hookSpecificOutput" in claude
+        assert "systemMessage" in claude
+
+        ag = format_antigravity_hook_output(report)
+        assert "injectSteps" in ag
+        steps = ag["injectSteps"]
+        assert isinstance(steps, list) and len(steps) == 1
+        assert "POST-COMMIT DOCS CHECK" in steps[0]["systemMessage"]["systemMessage"]
+
+    def test_empty_report_emits_empty_objects(self) -> None:
+        empty = CommitDocsReport(
+            sha="abcdef1234567890",
+            diff_stat="",
+            changed_files=(),
+            new_docs=(),
+            referencing_docs=(),
+            flagged_skills=(),
+        )
+        assert format_claude_hook_output(empty) == {}
+        assert format_antigravity_hook_output(empty) == {}
+
+    def test_antigravity_post_tool_and_pre_invocation_dedupe_round_trip(
+        self, tmp_path: Path
+    ) -> None:
+        _repo, app_root = _init_sample_repo(tmp_path)
+
+        # Non-commit tool call writes no pending marker.
+        assert (
+            handle_antigravity_post_tool(
+                app_root, {"toolCall": {"args": {"CommandLine": "git status"}}}
+            )
+            == {}
+        )
+        assert handle_antigravity_pre_invocation(app_root) == {}
+
+        # Commit tool call writes pending marker; next PreInvocation injects once.
+        assert (
+            handle_antigravity_post_tool(
+                app_root,
+                {"toolCall": {"args": {"CommandLine": "git add . && git commit -m 'test'"}}},
+            )
+            == {}
+        )
+        first = handle_antigravity_pre_invocation(app_root)
+        assert "injectSteps" in first
+
+        # Subsequent PreInvocation and duplicate PostToolUse on same HEAD stay silent.
+        assert handle_antigravity_pre_invocation(app_root) == {}
+        assert (
+            handle_antigravity_post_tool(
+                app_root,
+                {"toolCall": {"args": {"CommandLine": "git commit -m 'noop'"}}},
+            )
+            == {}
+        )
+        assert handle_antigravity_pre_invocation(app_root) == {}
