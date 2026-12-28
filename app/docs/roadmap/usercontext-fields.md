@@ -5629,13 +5629,32 @@ the app for now. No page, context field, relationship type, constraint or stored
   on which file was written last, an unrelated choice's included. The choices' pass now runs last:
   a choice's file can write either link, a principle's one of them. *Test:* each of the three files
   the newest in turn, then each of the two read again. This order is the arc's reading, not a ruling.
-- **What a file dropped and something else still holds** (both found in review).
-  1. *A line taken out of the choice's file and written in the principle's in one sync.* On `main`
-     the link was lost when the file that received the line was the one saved last, either way
-     round: its link was written, and then the other file's was retracted. With the choices' pass
-     last it would have been lost on each move to the principle's file. The directory door now
-     leaves an edge that another file of the same sync declares, whatever its type. *Test:* both
-     moves, each file saved last.
+- **What a file dropped and something else still holds** (found in review, over two rounds).
+  1. *A line taken out of one file and written in the other's in one sync.* On `main` the link was
+     lost when the file that received the line was the one saved last: its link was written, and
+     then the other file's was retracted. The first answer, to leave an edge that another file of
+     the sync declares, was wrong three ways, each reproduced: a principle's line that had passed
+     over the choice's mark left the pair with no link once the choice's file dropped it; so did a
+     move back in the app made before the retraction; and an edge left for a file whose own write
+     then failed belonged to nobody. The directory door now retracts for every file, of every type,
+     before it writes any link. *Tests:* `test_personal_vault_doors.py` for each of the three;
+     both moves, each file saved last, for a choice and a principle, a habit and a goal
+     (`test_goal_habit_membership_doors.py`), a step and a path (`test_frontmatter_edge_retraction.py`).
+
+     Four link types can be declared from both ends. The line moved, each way and each file saved
+     last, after the property was set by hand:
+
+     | The pair | `main` | This row |
+     |---|---|---|
+     | a goal and a habit (`essentiality`, set through the app) | no link in 2 of 4, the default tier in 2 | the default tier in 4 |
+     | a goal and a principle (`weight`) | no link in 2 of 4, the default in 2 | the default in 4 |
+     | a goal and its sub-goal (`progress_weight`) | no link in 4 of 4 | the link in 4, without the property |
+     | a choice and a principle | no link in 2 of 4 | the link in 4 |
+     | a path and a step (`sequence`) | no link in 2 of 4; the list position or none in 2 | the list position in the path's file, none in the step's |
+
+     The goal's stored figure is right at the end of each. The link is counted as created, as it is
+     where `main` writes it; none of the four is a knowledge link, so nothing is credited for it, and
+     the goal recounts announced are the ones `main` announces.
   2. *A move back in the app while the file is being read.* A line moved to the other key took the
      old link out twice: in the statement that wrote the new one, and again in the retraction that
      follows. A move back made between the two left the pair with no link. The retraction now leaves
@@ -5669,9 +5688,10 @@ the app for now. No page, context field, relationship type, constraint or stored
 - **The reviews stay in the app** (ruled 2026-12-28). A file that names `reviews:` is refused as
   before. The design, what was measured for it and its one open question are in
   [its case file](choice-reviews-from-a-file.md).
-- **Counts.** On `main`'s source 45 of `test_personal_vault_doors.py`'s 127 tests and 10 of
-  `test_choice_against_principle_doors.py`'s 63 fail, and two unit files do not load. 28 mutations,
-  each caught; one first survived (a key's value read letter by letter) and was given a case.
+- **Counts.** On `main`'s source 47 of `test_personal_vault_doors.py`'s 130 tests fail, 10 of
+  `test_choice_against_principle_doors.py`'s 63, 2 of `test_frontmatter_edge_retraction.py`'s 19 and
+  2 of `test_goal_habit_membership_doors.py`'s 12, and two unit files do not load. 34 mutations, each
+  caught; one first survived (a key's value read letter by letter) and was given a case.
 - **What it costs the learner.** An old line stays in the note, out of date, until they edit it, and
   no sync says so. A line they only leave in place after pressing Remove in the app puts the link
   back. Mike was told both.
@@ -5690,7 +5710,12 @@ the app for now. No page, context field, relationship type, constraint or stored
      vault's, and its one link is all it says.
   5. *An edge two files declare* goes when one of them drops its line and the other is not read in
      that sync, though the other still names it. Read at source, as on `main`; the row of each
-     file knows what it declared.
+     file knows what it declared. The same end is reached when a line moves and the file that
+     *gave it up* fails, in its retraction or in its link pass: the link is there after that sync,
+     which reports the failure, and the next sync retracts it while the receiving file, already
+     stamped, is not read. Measured on `main` and here: 8 of 8 on each. And of two files that
+     disagree, the choice's line taken out in a sync that does not read the principle's leaves the
+     pair with no link until the principle's file is next read, which writes its own. Measured.
   6. *A principle nobody owns* is admitted by the file's guard as unowned published content and
      refused by the page's door. No door makes one.
 

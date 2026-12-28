@@ -1355,11 +1355,12 @@ frontmatter authored (`authored_edges`: `rel_type|direction|target_uid` keys,
 computed by `core/services/ingestion/authored_edges.py` over exactly the
 registered fields); the next ingest deletes `prior − current` — the edges this
 file authored but omits from its current frontmatter, nothing else. Some edges
-can be declared from either end (a choice's `informing_principles`, a
-principle's `informs_choice`): the directory door leaves one that another file
-of the same sync declares, so a line moved from one file to the other keeps its
-link. An edge of the same type written by an app door (lateral routes,
-prerequisite approval, exercise curriculum links) is not in the file's
+can be declared from either end (a goal's `supporting_habits`, a habit's
+`supports_goal`). The directory door retracts for every file before it writes
+any link, so a line moved from one file to the other keeps its link, written
+anew: what was set on it in the app since (a habit's tier on the goal) is the
+field's default again. An edge of the same type written by an app door (lateral
+routes, prerequisite approval, exercise curriculum links) is not in the file's
 fingerprint and survives. An edge MERGEd by both a file and an app door is one
 edge, and the file's retraction deletes it — the vault is the author (ADR-070
 Decision 10). A row with no recorded fingerprint (null `authored_edges`) is

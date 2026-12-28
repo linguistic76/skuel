@@ -148,7 +148,7 @@ def principle_under_both_keys_refusal(
     """
     if entity_type is not EntityType.CHOICE:
         return None
-    informing = _targets(entity_data.get("connections.informing_principles"))
+    informing = set(_targets(entity_data.get("connections.informing_principles")))
     for principle in _targets(entity_data.get("connections.went_against")):
         if principle in informing:
             return (

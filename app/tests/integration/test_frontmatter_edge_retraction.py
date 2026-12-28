@@ -20,6 +20,11 @@ The interaction cases the fix must hold:
 - (f) Edge YAML rows (``edge:`` identity) are untouched.
 - an ``incoming`` field drop retracts the incoming edge, not an outgoing one.
 - the single-file door retracts too and stamps its own tracker row.
+- an edge two types can declare (LP ``contains_steps``, PS ``learning_path_uids``):
+  a line moved from one file to the other in one sync keeps its edge, whichever file
+  was saved last; with the write that draws it refused, the next sync draws it.
+- the last sync's fingerprints unread, or the retraction refused by the server: the sync
+  says so, the dropped edge stays, and the next sync retracts it.
 - a rename AND an edit in ONE sync of an authored-uid file still retracts: the
   new path has no row, so the prior is found by the uid the file authors — the
   moved-from row, whose file is gone (both doors; the directory door's move
@@ -32,14 +37,21 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
+from neo4j.exceptions import TransientError
 
+from adapters.persistence.neo4j.bulk_upsert_backend import BulkUpsertBackend
+from adapters.persistence.neo4j.ingestion_write_backend import IngestionWriteBackend
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
+from core.services.ingestion.ingestion_tracker import IngestionTracker
 from core.services.ingestion.types import IncrementalStats
+from core.utils.result_simplified import Errors, Result
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
+from tests.integration._activity_link_rig import touch_forward
 
 _MARK = "zzzretract"
 _KU_A = f"ku.{_MARK}.a"
@@ -97,6 +109,18 @@ def _lp_file(vault: Path, name: str, uid: str, steps: list[str]) -> Path:
     path = vault / f"{name}.md"
     path.write_text("---\n" + "\n".join(lines) + "\n---\nBody.\n")
     return path
+
+
+def _step_and_path(vault: Path, *, line_in: str, saved_last: str) -> None:
+    """A PathStep's file and a LearningPath's, the line that joins them in one of the two."""
+    files = {
+        "ps": _ps_file(
+            vault, "one", _PS_ONE, learning_path_uids=[_LP_PATH] if line_in == "ps" else None
+        ),
+        "lp": _lp_file(vault, "path", _LP_PATH, [_PS_ONE] if line_in == "lp" else []),
+    }
+    for name in sorted(files, key=saved_last.__eq__):
+        touch_forward(files[name])
 
 
 async def _edge_exists(neo4j_driver, from_uid: str, rel: str, to_uid: str) -> bool:
@@ -311,6 +335,101 @@ class TestFrontmatterEdgeRetraction:
         assert not await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_TWO)
         assert await _edge_property(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_THREE, "sequence") == 0
         assert await _edge_property(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE, "sequence") == 1
+
+    @pytest.mark.parametrize("saved_last", ["ps", "lp"])
+    @pytest.mark.parametrize("moved_to", ["ps", "lp"])
+    async def test_a_line_moved_to_the_other_ends_file_keeps_its_edge(
+        self, retraction_service, neo4j_driver, tmp_path: Path, moved_to: str, saved_last: str
+    ):
+        _step_and_path(tmp_path, line_in="lp" if moved_to == "ps" else "ps", saved_last="lp")
+        await _sync(retraction_service, tmp_path)
+        assert await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE)
+
+        _step_and_path(tmp_path, line_in=moved_to, saved_last=saved_last)
+        await _sync(retraction_service, tmp_path)
+
+        assert await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE)
+
+    @pytest.mark.parametrize("moved_to", ["ps", "lp"])
+    async def test_a_moved_line_whose_write_failed_is_written_by_the_next_sync(
+        self, retraction_service, neo4j_driver, tmp_path: Path, monkeypatch, moved_to: str
+    ):
+        """The other file's line is retracted, then the pass that writes this file's fails:
+        the sync says so, and the next one, of files nobody edited, draws the edge."""
+        _step_and_path(tmp_path, line_in="lp" if moved_to == "ps" else "ps", saved_last="lp")
+        await _sync(retraction_service, tmp_path)
+        _step_and_path(tmp_path, line_in=moved_to, saved_last=moved_to)
+        write = BulkUpsertBackend.create_relationships
+
+        async def refuse_the_new_line(
+            self, *args: Any, **kwargs: Any
+        ) -> Any:  # boundary: the wrapped method
+            holder = _PS_ONE if moved_to == "ps" else _LP_PATH
+            if any(entity["uid"] == holder for entity in kwargs["entities"]):
+                return Result.fail(Errors.database("create_relationships", "ended"))
+            return await write(self, *args, **kwargs)
+
+        with monkeypatch.context() as down:
+            down.setattr(BulkUpsertBackend, "create_relationships", refuse_the_new_line)
+            result = await retraction_service.ingest_directory(tmp_path, ingestion_mode="smart")
+        assert result.is_ok
+        assert [e["stage"] for e in result.value.errors or []] == ["relationships"]
+        assert not await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE)
+
+        await _sync(retraction_service, tmp_path)
+
+        assert await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE)
+
+    async def test_a_retraction_the_server_refused_is_made_by_the_next_sync(
+        self, retraction_service, neo4j_driver, tmp_path: Path, monkeypatch
+    ):
+        _ku_file(tmp_path, "a", _KU_A)
+        _ku_file(tmp_path, "b", _KU_B)
+        _ps_file(tmp_path, "x", _PS_X, uses_kus=[_KU_A])
+        await _sync(retraction_service, tmp_path)
+        touch_forward(_ps_file(tmp_path, "x", _PS_X, uses_kus=[_KU_B]))
+
+        with monkeypatch.context() as down:
+            down.setattr(
+                IngestionWriteBackend,
+                "delete_authored_edges",
+                AsyncMock(side_effect=TransientError("ended")),
+            )
+            result = await retraction_service.ingest_directory(tmp_path, ingestion_mode="smart")
+        assert result.is_ok
+        assert [Path(e["file"]).name for e in result.value.errors or []] == ["x.md"]
+        assert await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_A)
+        assert await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_B)
+
+        await _sync(retraction_service, tmp_path)
+
+        assert not await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_A)
+        assert await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_B)
+
+    async def test_nothing_is_retracted_while_the_last_lines_cannot_be_read(
+        self, retraction_service, neo4j_driver, tmp_path: Path, monkeypatch
+    ):
+        _ku_file(tmp_path, "a", _KU_A)
+        _ku_file(tmp_path, "b", _KU_B)
+        _ps_file(tmp_path, "x", _PS_X, uses_kus=[_KU_A, _KU_B])
+        await _sync(retraction_service, tmp_path)
+        touch_forward(_ps_file(tmp_path, "x", _PS_X, uses_kus=[_KU_A]))
+
+        with monkeypatch.context() as down:
+            down.setattr(
+                IngestionTracker,
+                "get_authored_edges",
+                AsyncMock(return_value=Result.fail(Errors.database("get_authored_edges", "down"))),
+            )
+            result = await retraction_service.ingest_directory(tmp_path, ingestion_mode="smart")
+        assert result.is_ok
+        assert [e["file"] for e in result.value.errors or []] == ["<tracker>"]
+        assert await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_B)
+
+        await _sync(retraction_service, tmp_path)
+
+        assert await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_A)
+        assert not await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_B)
 
     async def test_edge_yaml_rows_are_untouched(
         self, retraction_service, neo4j_driver, tmp_path: Path

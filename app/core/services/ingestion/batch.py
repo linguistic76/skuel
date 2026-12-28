@@ -46,7 +46,6 @@ from .authored_edges import (
     goals_losing_habits,
     parse_authored_edge,
     retracted_edges,
-    stored_edge,
 )
 from .config import (
     DEFAULT_MAX_CONCURRENT_PARSING,
@@ -1633,18 +1632,16 @@ async def ingest_directory(
             )
             errors.append(batch_error.to_dict())
 
-    # Phase 2: relationships for every successfully-upserted type batch, plus
-    # the frontmatter retraction: the edges a file authored at its previous
-    # ingest (its tracker row's ``authored_edges`` fingerprint) but omits from
-    # its current frontmatter are deleted, unless another file of this sync
-    # declares them. MERGE and retraction address disjoint edge sets, so their
-    # order is irrelevant; the retraction runs only once the pass's MERGE
-    # landed. The same fingerprint tells the pass which lines are old
+    # Phase 2, for every successfully-upserted type batch: first the frontmatter
+    # retraction of every type, then the link passes, one per type. The
+    # retraction deletes the edges a file authored at its previous ingest (its
+    # tracker row's ``authored_edges`` fingerprint) but omits from its current
+    # frontmatter. The same fingerprint tells a pass which lines are old
     # (``already_named_targets``). A file whose prior fingerprint could not be
-    # read, or whose retraction failed, is dropped from the metadata stamp
-    # below so the next sync re-processes it against the row it still has — a
-    # stamped file is skipped before phase 2 runs, so a stamped-but-unretracted
-    # drop would never retry.
+    # read (nothing is retracted then), whose retraction failed or whose pass
+    # failed is dropped from the metadata stamp below so the next sync
+    # re-processes it against the row it still has — a stamped file is skipped
+    # before phase 2 runs, so a stamped-but-unretracted drop would never retry.
     uid_to_file = {uid: file_str for file_str, (_, uid) in file_entity_map.items() if uid}
     prior_authored_edges: dict[str, list[str]] = {}
     prior_lookup_failed = False
@@ -1725,14 +1722,52 @@ async def ingest_directory(
         for _, entities, rel_config in relationship_passes
         for entity in entities
     }
-    # An edge can be declared from either of its ends. One a file drops and another file
-    # of this sync declares is still a file's edge, so it is not retracted.
-    declared_edges = {
-        stored_edge(uid, edge)
-        for uid, fingerprint in fingerprints.items()
-        for key in fingerprint
-        if (edge := parse_authored_edge(key)) is not None
-    }
+    # Every retraction runs before any link is written. An edge can be declared from either
+    # end: a line moved from one file to another is retracted and then written, with the
+    # properties its field gives a new edge, and a retraction never takes what a pass wrote.
+    unretracted: set[str] = set()
+    for entity_type, entities, _ in relationship_passes:
+        for entity in entities:
+            source_uid = str(entity["uid"])
+            file_str = uid_to_file.get(source_uid)
+            if file_str is None or prior_lookup_failed:
+                continue
+            dropped = retracted_edges(
+                prior_authored_edges.get(file_str, []), fingerprints[source_uid]
+            )
+            if not dropped:
+                continue
+            if write_backend is None:
+                logger.warning(
+                    f"{source_uid}: {len(dropped)} dropped frontmatter edge(s) cannot be "
+                    "retracted without a write backend — file left unstamped"
+                )
+                unretracted.add(file_str)
+                continue
+            try:
+                deleted = await write_backend.delete_authored_edges(source_uid, dropped)
+            except NEO4J_EXCEPTIONS as e:
+                errors.append(
+                    IngestionError(
+                        file=file_str,
+                        error=(
+                            f"Failed to retract {len(dropped)} frontmatter edge(s) "
+                            f"{source_uid} no longer declares: {e}"
+                        ),
+                        stage="relationships",
+                        error_type="database",
+                        entity_type=entity_type.value,
+                        suggestion="Check Neo4j connection and database constraints.",
+                    ).to_dict()
+                )
+                unretracted.add(file_str)
+                continue
+            logger.info(
+                f"Retracted {deleted} frontmatter edge(s) {source_uid} no longer declares "
+                f"({len(dropped)} dropped from its registered fields)"
+            )
+            touched_goal_uids.update(goals_losing_contributions(dropped))
+            touched_habit_goal_uids.update(goals_losing_habits(dropped, source_uid))
     for entity_type, entities, rel_config in relationship_passes:
         config = ENTITY_CONFIGS.get(entity_type)
         if not config or bulk_backend is None:
@@ -1798,12 +1833,15 @@ async def ingest_directory(
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
                 continue
-            source_uid = str(entity["uid"])
-            fingerprint = fingerprints[source_uid]
+            if file_str in unretracted:
+                file_entity_map.pop(file_str, None)
+                retry_uids[file_str] = str(entity["uid"])
+                continue
+            fingerprint = fingerprints[str(entity["uid"])]
             # A target whose file this sync refused and whose node is not stored drew
             # no edge: the edge is named as missing and the file stays pending, read
             # again next sync, when the target's file may be fixed. Its other edges
-            # are handled as usual — what it dropped is retracted below — and the
+            # are handled as usual — what it dropped is retracted above — and the
             # pending row keeps this fingerprint, so the retry diffs against it.
             refused_targets = sorted(
                 {
@@ -1822,48 +1860,6 @@ async def ingest_directory(
                 retry_uids[file_str] = str(entity["uid"])
                 pending_edges_by_file[file_str] = fingerprint
             authored_edges_by_file[file_str] = fingerprint
-            dropped = [
-                edge
-                for edge in retracted_edges(prior_authored_edges.get(file_str, []), fingerprint)
-                if stored_edge(source_uid, edge) not in declared_edges
-            ]
-            if not dropped:
-                continue
-            if write_backend is None:
-                logger.warning(
-                    f"{source_uid}: {len(dropped)} dropped frontmatter edge(s) cannot be "
-                    "retracted without a write backend — file left unstamped"
-                )
-                file_entity_map.pop(file_str, None)
-                retry_uids[file_str] = source_uid
-                pending_edges_by_file.pop(file_str, None)
-                continue
-            try:
-                deleted = await write_backend.delete_authored_edges(source_uid, dropped)
-            except NEO4J_EXCEPTIONS as e:
-                errors.append(
-                    IngestionError(
-                        file=file_str,
-                        error=(
-                            f"Failed to retract {len(dropped)} frontmatter edge(s) "
-                            f"{source_uid} no longer declares: {e}"
-                        ),
-                        stage="relationships",
-                        error_type="database",
-                        entity_type=entity_type.value,
-                        suggestion="Check Neo4j connection and database constraints.",
-                    ).to_dict()
-                )
-                file_entity_map.pop(file_str, None)
-                retry_uids[file_str] = source_uid
-                pending_edges_by_file.pop(file_str, None)
-                continue
-            logger.info(
-                f"Retracted {deleted} frontmatter edge(s) {source_uid} no longer declares "
-                f"({len(dropped)} dropped from its registered fields)"
-            )
-            touched_goal_uids.update(goals_losing_contributions(dropped))
-            touched_habit_goal_uids.update(goals_losing_habits(dropped, source_uid))
 
     # Ingest edge files (after entities, so referenced nodes likely exist)
     edge_outcome = _EdgeBatchOutcome()

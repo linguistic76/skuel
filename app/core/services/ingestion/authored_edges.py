@@ -12,10 +12,11 @@ from its current frontmatter — and nothing else: an edge of the same type
 written by an app door (lateral routes, prerequisite approval, exercise
 curriculum links) is not in the file's fingerprint and is never touched. An
 edge MERGEd by both a file and an app door is one edge; the file's retraction
-deletes it — the vault is the author (ADR-070 Decision 10). Two edges of that
-diff are left alone: one whose opposite the file now declares, which the link
-statement has already replaced (``retracted_edges``), and one another file of the
-same sync declares from its other end (``stored_edge``).
+deletes it — the vault is the author (ADR-070 Decision 10). One edge of that
+diff is left alone: one whose opposite the file now declares, which the link
+statement replaces (``retracted_edges``). An edge can be declared from either
+end; the directory door retracts for every file before it writes any link, so
+one that a second file of the same sync declares is written again.
 
 The previous fingerprint also tells a line the file merely still holds from one
 written since. Where the edge a line writes takes another's place, the old line
@@ -119,21 +120,13 @@ def _opposite_key(edge: AuthoredEdge) -> str | None:
     return _KEY_SEPARATOR.join((opposite.value, direction, edge.target_uid))
 
 
-def stored_edge(source_uid: str, edge: AuthoredEdge) -> tuple[str, RelationshipName, str]:
-    """The stored edge a file's declaration names, as start, type and end: what two
-    files that declare one edge from its two ends have in common."""
-    if edge.direction == "incoming":
-        return edge.target_uid, edge.rel_type, source_uid
-    return source_uid, edge.rel_type, edge.target_uid
-
-
 def retracted_edges(prior: Iterable[str], current: Iterable[str]) -> list[AuthoredEdge]:
     """The edges the previous ingest authored that the current declaration
     drops — decoded for the delete primitive, in key order.
 
     An edge whose place the current declaration gives to its opposite
     (``RelationshipName.replaces_reverse``) is not one of them: the statement that
-    wrote the opposite deleted it, and a second delete would take a link made since.
+    writes the opposite deletes it, and a second delete could take a link made since.
 
     A dropped key that names no edge is skipped with a warning: the edge it once
     recorded is not retracted, and the caller re-stamps the row without the key, so
@@ -216,5 +209,4 @@ __all__ = [
     "goals_losing_habits",
     "parse_authored_edge",
     "retracted_edges",
-    "stored_edge",
 ]

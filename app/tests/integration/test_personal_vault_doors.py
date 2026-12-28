@@ -1384,6 +1384,89 @@ async def test_a_line_moved_to_the_other_ends_file_in_one_sync_keeps_the_link(
     assert await _principle_links(d, choice, principle) == INFORMED
 
 
+def _two_files(env: VaultEnv, choices: list[str] | None, principles: bool, body: str = "") -> None:
+    """Both files saved: the choice's with a line for ``choices`` or none, the principle's
+    with its informing line or without. ``body`` makes a file with the same lines new text,
+    without which a sync does not read it."""
+    choice_path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    path, principle = _personal(env, "alice", "principle.md", EntityType.PRINCIPLE)
+    _write_choice(choice_path, choices, principle, body)
+    line = _connections(informs_choice=[choice]) if principles else ""
+    _edit(path, _md("principle", "A principle", "statement: What it holds\n" + line) + body)
+
+
+async def _pair_links(env: VaultEnv) -> list[str]:
+    _, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _, principle = _personal(env, "alice", "principle.md", EntityType.PRINCIPLE)
+    return await _principle_links(env["driver"], choice, principle)
+
+
+async def test_the_other_files_line_is_written_once_the_choices_is_gone(env) -> None:
+    """The two files disagree and the choice's decides. The choice's line taken out, one
+    sync that reads both leaves the link the principle's file still names."""
+    _two_files(env, AGAINST, principles=True)
+    await _synced(env, "reconciler")
+    assert await _pair_links(env) == AGAINST
+
+    _two_files(env, None, principles=True, body="More.\n")
+    await _synced(env, "reconciler")
+
+    assert await _pair_links(env) == INFORMED
+
+
+async def test_a_move_back_after_the_other_file_replaced_the_link_stands(env, monkeypatch) -> None:
+    """The choice's file drops "went against" and the principle's newly says it informs.
+    A move back in the app straight after the principle's line is written is the later
+    write."""
+    _two_files(env, AGAINST, principles=False)
+    await _synced(env, "reconciler")
+    assert await _pair_links(env) == AGAINST
+    _two_files(env, None, principles=True)
+    _, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _, principle = _personal(env, "alice", "principle.md", EntityType.PRINCIPLE)
+    write_links = BulkUpsertBackend.create_relationships
+    moved_back: list[str] = []
+
+    async def then_the_app(self: BulkUpsertBackend, *args: object, **kwargs: object) -> object:
+        written = await write_links(self, *args, **kwargs)
+        if await _pair_links(env) == INFORMED and not moved_back:
+            await _move_in_the_app(env, choice, principle, AGAINST)
+            moved_back.append(choice)
+        return written
+
+    with monkeypatch.context() as during:
+        during.setattr(BulkUpsertBackend, "create_relationships", then_the_app)
+        await _synced(env, "reconciler")
+
+    assert moved_back == [choice]
+    assert await _pair_links(env) == AGAINST
+
+
+async def test_a_line_handed_to_a_file_that_failed_leaves_no_link_nobody_names(
+    env, monkeypatch
+) -> None:
+    """A line moves from the choice's file to the principle's, whose links fail to be
+    written; the learner then takes it out there too. No file names the link: it goes."""
+    _two_files(env, INFORMED, principles=False)
+    await _synced(env, "reconciler")
+    assert await _pair_links(env) == INFORMED
+    _two_files(env, None, principles=True)
+    write_links = BulkUpsertBackend.create_relationships
+
+    async def principles_fail(self: BulkUpsertBackend, *args: object, **kwargs: object) -> object:
+        if kwargs.get("entity_label") == "Principle":
+            return Result.fail(Errors.database("create_relationships", "ended"))
+        return await write_links(self, *args, **kwargs)
+
+    with monkeypatch.context() as down:
+        down.setattr(BulkUpsertBackend, "create_relationships", principles_fail)
+        assert (await _sync(env, "alice", "reconciler")).failed
+    _two_files(env, None, principles=False)
+    await _synced(env, "reconciler")
+
+    assert await _pair_links(env) == []
+
+
 @BOTH_WAYS
 @pytest.mark.parametrize("door", DOORS)
 async def test_a_move_back_in_the_app_while_the_file_is_being_synced_stands(

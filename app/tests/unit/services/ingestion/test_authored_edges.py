@@ -20,7 +20,6 @@ from core.services.ingestion.authored_edges import (
     authored_edge_fingerprint,
     parse_authored_edge,
     retracted_edges,
-    stored_edge,
 )
 from core.services.ingestion.config import ENTITY_CONFIGS
 from core.services.ingestion.ingestion_tracker import IngestionTracker
@@ -168,12 +167,6 @@ class TestRetractionBesideAnotherWriter:
             ["CONFLICTS_WITH_PRINCIPLE|outgoing|p.b", "CONFLICTS_WITH_PRINCIPLE|incoming|p.a"],
         )
         assert [edge.target_uid for edge in dropped] == ["p.a"]
-
-    def test_two_files_name_one_edge_from_either_end(self) -> None:
-        informed = AuthoredEdge(RelationshipName.INFORMS_CHOICE, "incoming", "principle_a")
-        informs = AuthoredEdge(RelationshipName.INFORMS_CHOICE, "outgoing", "choice_a")
-        edge = ("principle_a", RelationshipName.INFORMS_CHOICE, "choice_a")
-        assert stored_edge("choice_a", informed) == stored_edge("principle_a", informs) == edge
 
 
 class TestAlreadyNamedTargets:
