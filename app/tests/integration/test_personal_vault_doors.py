@@ -29,6 +29,8 @@ never an ``OWNS``), and a Group file's owner is the vault's resolved owner.
    one that does is refused whole, and its choice stays as it was.
 7. A line a file held at its last sync does not undo a move made in the app since,
    from "Informed by" to "Went against" or back. A line written since does.
+8. A date a note holds unquoted inside a map is stored as its text, and read as a date
+   where the field declares one. A value no map can store refuses its one file.
 
 Every refusal is paired with a positive control in the same sync, so a door that
 wrote nothing at all cannot pass. A refusal never names whose node it is.
@@ -40,6 +42,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import date
 from pathlib import Path
 from typing import Any, TypedDict, cast
 from unittest.mock import AsyncMock, Mock
@@ -1414,6 +1417,48 @@ async def test_a_new_line_whose_write_failed_is_still_new(env, door, monkeypatch
     await _synced(env, door)
 
     assert await _principle_links(d, choice, principle) == AGAINST
+
+
+# ---------------------------------------------------------------------------
+# Part 8 — what a map inside a note may hold
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_value_inside_a_map_never_stops_the_notes_beside_it(env, door) -> None:
+    d = env["driver"]
+    goal_path, goal_uid = _personal(env, "alice", "goal.md", EntityType.GOAL)
+    seen_path, seen_uid = _personal(env, "alice", "seen.md", EntityType.CHOICE)
+    set_path, set_uid = _personal(env, "alice", "set.md", EntityType.CHOICE)
+    plain_path, plain_uid = _personal(env, "alice", "plain.md", EntityType.CHOICE)
+    _write(
+        goal_path,
+        _md(
+            "goal",
+            "Walk the coast",
+            "milestones:\n- uid: ms.1\n  title: First leg\n  target_date: 2026-12-01\n",
+        ),
+    )
+    _write(seen_path, _md("choice", "Seen", "metadata:\n  seen: 2026-12-01\n  2026-12-02: again\n"))
+    _write(set_path, _md("choice", "A set", "metadata:\n  places: !!set {here}\n"))
+    _write(plain_path, _md("choice", "A plain choice"))
+
+    outcome = await _sync(env, "alice", door)
+
+    assert outcome.failed == {}, outcome.failed
+    assert set(outcome.refused) == {"set.md"}, outcome.refused
+    assert "'metadata' holds {'here'}" in outcome.refused["set.md"], outcome.refused
+    assert await _properties(d, set_uid) is None, "a refused file writes nothing"
+    plain = await _properties(d, plain_uid)
+    assert plain is not None and plain["title"] == "A plain choice"
+    seen = await _properties(d, seen_uid)
+    assert seen is not None
+    assert json.loads(seen["metadata"]) == {"seen": "2026-12-01", "2026-12-02": "again"}
+
+    goal = (await build_production_backends(d)["goals_backend"].get(goal_uid)).value
+    assert goal is not None
+    [milestone] = goal.milestones
+    assert milestone.target_date == date(2026, 12, 1)
 
 
 # ---------------------------------------------------------------------------
