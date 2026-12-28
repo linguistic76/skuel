@@ -1352,6 +1352,71 @@ async def test_of_two_new_files_that_disagree_the_choices_decides(env, newest) -
     assert await _principle_links(d, choice, principle) == AGAINST
 
 
+@pytest.mark.parametrize("newest", ["the choice", "the principle"])
+@pytest.mark.parametrize("to", ["the choice", "the principle"])
+async def test_a_line_moved_to_the_other_ends_file_in_one_sync_keeps_the_link(
+    env, to, newest
+) -> None:
+    """The informing link can be written in either file. Taken out of one and written in
+    the other before the next sync, it is one link that a file still names: it stays,
+    whichever of the two was saved last."""
+    d = env["driver"]
+    choice_path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    path, principle = _personal(env, "alice", "principle.md", EntityType.PRINCIPLE)
+    names = ["the choice", "the principle"]
+
+    def write(holder: str) -> None:
+        """Both files, ``holder``'s with the line and the other without; ``newest`` last."""
+        for which in sorted(names, key=newest.__eq__):
+            if which == "the choice":
+                _write_choice(choice_path, INFORMED if holder == which else None, principle)
+            else:
+                line = _connections(informs_choice=[choice]) if holder == which else ""
+                _edit(path, _md("principle", "A principle", "statement: What it holds\n" + line))
+
+    write(next(name for name in names if name != to))
+    await _synced(env, "reconciler")
+    assert await _principle_links(d, choice, principle) == INFORMED
+
+    write(to)
+    await _synced(env, "reconciler")
+
+    assert await _principle_links(d, choice, principle) == INFORMED
+
+
+@BOTH_WAYS
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_move_back_in_the_app_while_the_file_is_being_synced_stands(
+    env, door, line, move, monkeypatch
+) -> None:
+    """The learner moves a principle to the other key. The link statement takes the old
+    link out as it writes the new one; a move back made in the app straight after that,
+    before the sync has finished with the file, is the later write."""
+    d = env["driver"]
+    principle = _a_principle(env)
+    path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _write_choice(path, line, principle)
+    await _synced(env, door)
+    assert await _principle_links(d, choice, principle) == line
+    _write_choice(path, move, principle)
+    write_links = BulkUpsertBackend.create_relationships
+    moved_back: list[str] = []
+
+    async def then_the_app(self: BulkUpsertBackend, *args: object, **kwargs: object) -> object:
+        written = await write_links(self, *args, **kwargs)
+        if await _principle_links(d, choice, principle) == move and not moved_back:
+            await _move_in_the_app(env, choice, principle, line)
+            moved_back.append(choice)
+        return written
+
+    with monkeypatch.context() as during:
+        during.setattr(BulkUpsertBackend, "create_relationships", then_the_app)
+        await _synced(env, door)
+
+    assert moved_back == [choice]
+    assert await _principle_links(d, choice, principle) == line
+
+
 @pytest.mark.parametrize("door", DOORS)
 async def test_when_the_last_syncs_lines_cannot_be_read_the_apps_move_stands(
     env, door, monkeypatch

@@ -46,6 +46,7 @@ from .authored_edges import (
     goals_losing_habits,
     parse_authored_edge,
     retracted_edges,
+    stored_edge,
 )
 from .config import (
     DEFAULT_MAX_CONCURRENT_PARSING,
@@ -1635,9 +1636,10 @@ async def ingest_directory(
     # Phase 2: relationships for every successfully-upserted type batch, plus
     # the frontmatter retraction: the edges a file authored at its previous
     # ingest (its tracker row's ``authored_edges`` fingerprint) but omits from
-    # its current frontmatter are deleted. MERGE and retraction address disjoint edge sets,
-    # so their order is irrelevant; the retraction runs only once the pass's
-    # MERGE landed. The same fingerprint tells the pass which lines are old
+    # its current frontmatter are deleted, unless another file of this sync
+    # declares them. MERGE and retraction address disjoint edge sets, so their
+    # order is irrelevant; the retraction runs only once the pass's MERGE
+    # landed. The same fingerprint tells the pass which lines are old
     # (``already_named_targets``). A file whose prior fingerprint could not be
     # read, or whose retraction failed, is dropped from the metadata stamp
     # below so the next sync re-processes it against the row it still has — a
@@ -1718,6 +1720,19 @@ async def ingest_directory(
     # hold, a principle's file one of them: of two files new in one sync that disagree,
     # the later pass stands, so the choices' pass is the last.
     relationship_passes.sort(key=_is_choices_pass)
+    fingerprints = {
+        str(entity["uid"]): authored_edge_fingerprint(entity, rel_config)
+        for _, entities, rel_config in relationship_passes
+        for entity in entities
+    }
+    # An edge can be declared from either of its ends. One a file drops and another file
+    # of this sync declares is still a file's edge, so it is not retracted.
+    declared_edges = {
+        stored_edge(uid, edge)
+        for uid, fingerprint in fingerprints.items()
+        for key in fingerprint
+        if (edge := parse_authored_edge(key)) is not None
+    }
     for entity_type, entities, rel_config in relationship_passes:
         config = ENTITY_CONFIGS.get(entity_type)
         if not config or bulk_backend is None:
@@ -1729,7 +1744,7 @@ async def ingest_directory(
         for entity in entities:
             uid = str(entity["uid"])
             prior = (
-                authored_edge_fingerprint(entity, rel_config)
+                fingerprints[uid]
                 if prior_lookup_failed
                 else prior_authored_edges.get(uid_to_file.get(uid, ""), [])
             )
@@ -1783,7 +1798,8 @@ async def ingest_directory(
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
                 continue
-            fingerprint = authored_edge_fingerprint(entity, rel_config)
+            source_uid = str(entity["uid"])
+            fingerprint = fingerprints[source_uid]
             # A target whose file this sync refused and whose node is not stored drew
             # no edge: the edge is named as missing and the file stays pending, read
             # again next sync, when the target's file may be fixed. Its other edges
@@ -1806,10 +1822,13 @@ async def ingest_directory(
                 retry_uids[file_str] = str(entity["uid"])
                 pending_edges_by_file[file_str] = fingerprint
             authored_edges_by_file[file_str] = fingerprint
-            dropped = retracted_edges(prior_authored_edges.get(file_str, []), fingerprint)
+            dropped = [
+                edge
+                for edge in retracted_edges(prior_authored_edges.get(file_str, []), fingerprint)
+                if stored_edge(source_uid, edge) not in declared_edges
+            ]
             if not dropped:
                 continue
-            source_uid = str(entity["uid"])
             if write_backend is None:
                 logger.warning(
                     f"{source_uid}: {len(dropped)} dropped frontmatter edge(s) cannot be "

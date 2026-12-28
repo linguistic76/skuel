@@ -20,6 +20,7 @@ from core.services.ingestion.authored_edges import (
     authored_edge_fingerprint,
     parse_authored_edge,
     retracted_edges,
+    stored_edge,
 )
 from core.services.ingestion.config import ENTITY_CONFIGS
 from core.services.ingestion.ingestion_tracker import IngestionTracker
@@ -151,6 +152,28 @@ def _backend_with_rows(rows: list[dict]) -> MagicMock:
     backend.update_ingestion_metadata_batch = AsyncMock(return_value=Result.ok([{"updated": 1}]))
     backend.delete_ingestion_metadata = AsyncMock(return_value=Result.ok([{"deleted": 1}]))
     return backend
+
+
+class TestRetractionBesideAnotherWriter:
+    def test_a_link_its_opposite_replaced_is_not_retracted_again(self) -> None:
+        """The link statement deletes a link as it writes the one that takes its place:
+        a second delete, later, could only reach a link written since."""
+        informing, against = "INFORMS_CHOICE|incoming|p.a", "CONFLICTS_WITH_PRINCIPLE|outgoing|p.a"
+        assert retracted_edges([informing], [against]) == []
+        assert retracted_edges([against], [informing]) == []
+
+    def test_an_opposite_link_to_another_target_replaces_nothing(self) -> None:
+        dropped = retracted_edges(
+            ["INFORMS_CHOICE|incoming|p.a"],
+            ["CONFLICTS_WITH_PRINCIPLE|outgoing|p.b", "CONFLICTS_WITH_PRINCIPLE|incoming|p.a"],
+        )
+        assert [edge.target_uid for edge in dropped] == ["p.a"]
+
+    def test_two_files_name_one_edge_from_either_end(self) -> None:
+        informed = AuthoredEdge(RelationshipName.INFORMS_CHOICE, "incoming", "principle_a")
+        informs = AuthoredEdge(RelationshipName.INFORMS_CHOICE, "outgoing", "choice_a")
+        edge = ("principle_a", RelationshipName.INFORMS_CHOICE, "choice_a")
+        assert stored_edge("choice_a", informed) == stored_edge("principle_a", informs) == edge
 
 
 class TestAlreadyNamedTargets:

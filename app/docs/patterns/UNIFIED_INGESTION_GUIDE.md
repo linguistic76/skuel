@@ -1354,19 +1354,22 @@ directory sync). Each file's `IngestionMetadata` row stamps the edge set its
 frontmatter authored (`authored_edges`: `rel_type|direction|target_uid` keys,
 computed by `core/services/ingestion/authored_edges.py` over exactly the
 registered fields); the next ingest deletes `prior − current` — the edges this
-file authored but omits from its current frontmatter, nothing else. An edge of the same type
-written by an app door (lateral routes, prerequisite approval, exercise
-curriculum links) is not in the file's fingerprint and survives. An edge MERGEd
-by both a file and an app door is one edge, and the file's retraction deletes
-it — the vault is the author (ADR-070 Decision 10). A row with no recorded
-fingerprint (null `authored_edges`) is diffed as empty: that ingest records the
-fingerprint and retracts nothing; `./dev vault-sync --force` records one for
-every file. A file with no row at its path is diffed against the row of the
-**uid it authors** when that row's own file is gone — the moved-from row of a
-rename and an edit landing in one sync, which the directory door's move
-pre-pass cannot claim (no matchable body) and the single-file door never sees
-(no pre-pass); a same-uid row whose file still exists is a conflict, not a
-move, and is never borrowed.
+file authored but omits from its current frontmatter, nothing else. Some edges
+can be declared from either end (a choice's `informing_principles`, a
+principle's `informs_choice`): the directory door leaves one that another file
+of the same sync declares, so a line moved from one file to the other keeps its
+link. An edge of the same type written by an app door (lateral routes,
+prerequisite approval, exercise curriculum links) is not in the file's
+fingerprint and survives. An edge MERGEd by both a file and an app door is one
+edge, and the file's retraction deletes it — the vault is the author (ADR-070
+Decision 10). A row with no recorded fingerprint (null `authored_edges`) is
+diffed as empty: that ingest records the fingerprint and retracts nothing;
+`./dev vault-sync --force` records one for every file. A file with no row at its
+path is diffed against the row of the **uid it authors** when that row's own
+file is gone — the moved-from row of a rename and an edit landing in one sync,
+which the directory door's move pre-pass cannot claim (no matchable body) and
+the single-file door never sees (no pre-pass); a same-uid row whose file still
+exists is a conflict, not a move, and is never borrowed.
 
 **An old line does not undo a move made in the app.** Two links take each other's place: a
 principle informed a choice (`INFORMS_CHOICE`), or the choice went against it

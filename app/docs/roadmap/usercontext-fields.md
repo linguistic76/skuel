@@ -5629,6 +5629,18 @@ the app for now. No page, context field, relationship type, constraint or stored
   on which file was written last, an unrelated choice's included. The choices' pass now runs last:
   a choice's file can write either link, a principle's one of them. *Test:* each of the three files
   the newest in turn, then each of the two read again. This order is the arc's reading, not a ruling.
+- **What a file dropped and something else still holds** (both found in review).
+  1. *A line taken out of the choice's file and written in the principle's in one sync.* On `main`
+     the link was lost when the file that received the line was the one saved last, either way
+     round: its link was written, and then the other file's was retracted. With the choices' pass
+     last it would have been lost on each move to the principle's file. The directory door now
+     leaves an edge that another file of the same sync declares, whatever its type. *Test:* both
+     moves, each file saved last.
+  2. *A move back in the app while the file is being read.* A line moved to the other key took the
+     old link out twice: in the statement that wrote the new one, and again in the retraction that
+     follows. A move back made between the two left the pair with no link. The retraction now leaves
+     out what the statement replaced. *Test:* the page's write put between the two, three doors,
+     both ways.
 - **At once.** The file still holds its informing line while the page marks the choice. The
   link statement beside the page's door, its start moved through the door's request, 100 rounds
   each, twice:
@@ -5657,8 +5669,8 @@ the app for now. No page, context field, relationship type, constraint or stored
 - **The reviews stay in the app** (ruled 2026-12-28). A file that names `reviews:` is refused as
   before. The design, what was measured for it and its one open question are in
   [its case file](choice-reviews-from-a-file.md).
-- **Counts.** On `main`'s source 37 of `test_personal_vault_doors.py`'s 117 tests and 10 of
-  `test_choice_against_principle_doors.py`'s 63 fail, and two unit files do not load. 23 mutations,
+- **Counts.** On `main`'s source 45 of `test_personal_vault_doors.py`'s 127 tests and 10 of
+  `test_choice_against_principle_doors.py`'s 63 fail, and two unit files do not load. 28 mutations,
   each caught; one first survived (a key's value read letter by letter) and was given a case.
 - **What it costs the learner.** An old line stays in the note, out of date, until they edit it, and
   no sync says so. A line they only leave in place after pressing Remove in the app puts the link
@@ -5676,7 +5688,10 @@ the app for now. No page, context field, relationship type, constraint or stored
      takes two files that disagree.
   4. *An Edge file writes its link each time it is read*, over a later move. It is the content
      vault's, and its one link is all it says.
-  5. *A principle nobody owns* is admitted by the file's guard as unowned published content and
+  5. *An edge two files declare* goes when one of them drops its line and the other is not read in
+     that sync, though the other still names it. Read at source, as on `main`; the row of each
+     file knows what it declared.
+  6. *A principle nobody owns* is admitted by the file's guard as unowned published content and
      refused by the page's door. No door makes one.
 
 **Lesson:** a race test has to be seen failing on the statement it is about. The one written for the
