@@ -22,6 +22,8 @@ import pytest
 import pytest_asyncio
 
 from adapters.persistence.neo4j._learning_state_mixin import LOCK_LEARNER
+from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
+from core.models.relationship_names import RelationshipName
 from core.utils.result_simplified import Result
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import (
@@ -354,3 +356,54 @@ async def test_a_score_is_stored_on_the_path_it_was_computed_for_and_no_other(
 
     assert (await _score(backend, SECOND)).value == [{"score": 0.4}]
     assert len((await backend.record_alignment_snapshot(USER, SECOND, 0.4)).value) == 1
+
+
+# ---------------------------------------------------------------------------
+# No other writer can be handed the type
+# ---------------------------------------------------------------------------
+
+# (source, target): the edge as the life path is written, and its reverse.
+BOTH_WAYS = [
+    pytest.param(USER, FIRST, id="user to path"),
+    pytest.param(FIRST, USER, id="path to user"),
+]
+
+
+async def _every_edge(driver: AsyncDriver) -> list[dict[str, Any]]:  # boundary: raw rows
+    return await _run(
+        driver,
+        "MATCH (a)-[:ULTIMATE_PATH]->(b) WHERE $user IN [a.uid, b.uid] "
+        "RETURN a.uid AS a, b.uid AS b",
+        user=USER,
+    )
+
+
+@pytest.mark.parametrize(("source", "target"), BOTH_WAYS)
+async def test_the_writer_of_an_edge_with_properties_refuses_the_type(
+    graph: AsyncDriver,
+    production_backends: dict[str, Any],  # boundary: backends by name
+    source: str,
+    target: str,
+) -> None:
+    refused = await production_backends["lp_backend"].create_relationship_with_properties(
+        entity_uid=source,
+        target_uid=target,
+        relationship_type=RelationshipName.ULTIMATE_PATH,
+        direction="outgoing",
+        edge_properties={},
+    )
+
+    assert refused.is_error, refused
+    assert await _every_edge(graph) == []
+
+
+@pytest.mark.parametrize(("source", "target"), BOTH_WAYS)
+async def test_the_executors_batch_refuses_the_type(
+    graph: AsyncDriver, source: str, target: str
+) -> None:
+    with pytest.raises(ValueError, match="ULTIMATE_PATH is written only by"):
+        await Neo4jQueryExecutor(graph).create_relationships_batch(
+            [(source, target, RelationshipName.ULTIMATE_PATH.value, None)]
+        )
+
+    assert await _every_edge(graph) == []

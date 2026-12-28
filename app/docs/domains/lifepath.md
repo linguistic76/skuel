@@ -232,6 +232,9 @@ earlier ones being designations that a later one replaced. A user found holding 
 holds one after their next designation. `designated_at` is stamped when the edge is created (an
 ISO string in UTC, with its offset): designating the current path again keeps the date.
 
+No generic writer can be handed the type: the batch builder and the writer of an edge with
+properties refuse it by `RelationshipName.is_one_per_user_and_kind`.
+
 The score belongs to the path it was computed for. `update_alignment_score` and
 `record_alignment_snapshot` name that path, so a score calculated before another request moved the
 designation is stored nowhere. After each of the two writes `designate_and_calculate` drops the
