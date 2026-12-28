@@ -44,6 +44,10 @@ from adapters.persistence.neo4j.bulk_upsert_backend import (
     build_relationship_template,
     relationship_template_params,
 )
+from adapters.persistence.neo4j.endpoint_queries import (
+    build_reverse_delete,
+    build_uid_ordered_lock,
+)
 from adapters.persistence.neo4j.timed_driver import SENT_AGAIN
 from core.models.enums import EntityStatus
 from core.models.enums.entity_enums import EntityType
@@ -822,16 +826,15 @@ async def test_a_mark_a_file_writes_is_counted_as_the_pages_is(env: Env) -> None
     assert await against() == before + 1
 
 
-async def test_a_file_that_still_names_the_principle_takes_the_mark_back_on_its_next_ingest(
-    env: Env,
-) -> None:
-    """Latest write wins at every door, the vault included. A mark made in the app removes
-    the informing link a file wrote; the file is not read again until it changes, and when
-    it is, its line is written again and the mark goes."""
+async def test_a_file_that_still_names_the_principle_leaves_the_mark_made_since(env: Env) -> None:
+    """A mark made on the page removes the informing link a file wrote. The file's line
+    is older than the mark, so it is not written over it however often the file is read
+    again: unchanged, edited, forced, or renamed and rewritten in one sync (whose earlier
+    lines are the row's it was renamed from). A line taken out and written again is newer
+    than the mark, and counts."""
     name = "flip"
-    pair = await _vault_files(
-        env, name, choice={"informing_principles": [_vault_pair(name).principle]}
-    )
+    principle = _vault_pair(name).principle
+    pair = await _vault_files(env, name, choice={"informing_principles": [principle]})
     assert await _holds(env, pair) == INFORMS_ONLY
 
     assert (await _page_door(env.main, pair.choice, pair.principle, AGAINST)).status_code == 200
@@ -845,15 +848,22 @@ async def test_a_file_that_still_names_the_principle_takes_the_mark_back_on_its_
     choice_file.write_text(choice_file.read_text().replace("Body.", "Body, edited."))
     touch_forward(choice_file)
     await sync_vault(env.driver, vault)
-    assert await _holds(env, pair) == INFORMS_ONLY
+    assert await _holds(env, pair) == AGAINST_ONLY
+    await sync_vault(env.driver, vault, force=True)
+    assert await _holds(env, pair) == AGAINST_ONLY
 
-    # and a file that drops its line leaves a mark alone
-    assert (await _page_door(env.main, pair.choice, pair.principle, AGAINST)).status_code == 200
-    write_vault_file(
-        vault, pair.choice_title, entity_type="choice", uid=pair.choice, owner=UIDS["main"]
-    )
+    renamed = choice_file.rename(vault / "renamed.md")
+    renamed.write_text(renamed.read_text().replace("Body, edited.", "Nothing it said before."))
+    touch_forward(renamed)
     await sync_vault(env.driver, vault)
     assert await _holds(env, pair) == AGAINST_ONLY
+    renamed.rename(choice_file)
+
+    # a file that drops its line leaves the mark; the line written again takes it back
+    await _write_the_choice_file(env, pair)
+    assert await _holds(env, pair) == AGAINST_ONLY
+    await _write_the_choice_file(env, pair, informing_principles=[principle])
+    assert await _holds(env, pair) == INFORMS_ONLY
 
 
 # --------------------------------------------------------------------------------------
@@ -916,11 +926,19 @@ async def test_the_principles_door_and_the_choices_door_at_once_leave_one_link(e
 
 
 async def _write_as_a_vault_file(
-    env: Env, entity_type: EntityType, uid: str, targets: list[str]
+    env: Env,
+    entity_type: EntityType,
+    uid: str,
+    targets: list[str],
+    *,
+    already_named: bool = False,
+    unlocked: bool = False,
 ) -> None:
     """Run the statement a ``entity_type`` file's links are written by, for one file
     that names ``targets`` in its informing field, in an explicit transaction: the
-    vault's own kind, which no driver sends again, so a deadlock is this call's error."""
+    vault's own kind, which no driver sends again, so a deadlock is this call's error.
+    ``already_named`` is a file that held the same line at its last sync; ``unlocked``
+    takes the statement's lock out, as a control."""
     config = generate_ingestion_relationship_config(entity_type)
     assert config is not None
     field = {
@@ -929,13 +947,15 @@ async def _write_as_a_vault_file(
     }[entity_type]
     assert RelationshipName(config[field]["rel_type"]) is RelationshipName.INFORMS_CHOICE
     label = {EntityType.CHOICE: "Choice", EntityType.PRINCIPLE: "Principle"}[entity_type]
-    template = build_relationship_template(label, "Entity", config)
+    statement = build_relationship_template(label, "Entity", config).template
+    if unlocked:
+        statement = statement[statement.index("UNWIND $items AS item") :]
+    item = {"uid": uid, field: targets, "already_named": {field: targets} if already_named else {}}
     async with env.driver.session() as session:
         tx = await session.begin_transaction()
         try:
             result = await tx.run(
-                template.template,
-                {"items": [{"uid": uid, field: targets}], **relationship_template_params(config)},
+                statement, {"items": [item], **relationship_template_params(config)}
             )
             await result.consume()
             await tx.commit()
@@ -944,20 +964,26 @@ async def _write_as_a_vault_file(
             raise
 
 
-@pytest.mark.parametrize(
+VAULT_FILES = pytest.mark.parametrize(
     "file", [EntityType.CHOICE, EntityType.PRINCIPLE], ids=["choice", "principle"]
 )
+
+
+def _ends(pair: Pair, file: EntityType) -> tuple[str, str]:
+    """The uid of the file's own entity, and of the one its informing line names."""
+    if file is EntityType.CHOICE:
+        return pair.choice, pair.principle
+    return pair.principle, pair.choice
+
+
+@VAULT_FILES
 async def test_a_vault_files_statement_and_the_choices_door_at_once_leave_one_link(
     env: Env, file: EntityType
 ) -> None:
     """The statement only: a whole sync also upserts the file's node, in a statement of
     its own that this rule does not order."""
     pair = await _own_pair(env, f"vault race {file.value}")
-    uid, target = (
-        (pair.choice, pair.principle)
-        if file is EntityType.CHOICE
-        else (pair.principle, pair.choice)
-    )
+    uid, target = _ends(pair, file)
 
     with _statements_a_deadlock_ended() as resent:
         for round_number in range(RACE_ROUNDS):
@@ -970,6 +996,81 @@ async def test_a_vault_files_statement_and_the_choices_door_at_once_leave_one_li
             assert held in (INFORMS_ONLY, AGAINST_ONLY), (round_number, held)
 
     assert resent == [], resent
+
+
+@VAULT_FILES
+async def test_a_file_read_again_as_the_mark_is_made_never_undoes_it(
+    env: Env, file: EntityType
+) -> None:
+    """The file held its informing line at its last sync. Its statement starts a little
+    later each round, from before the page's request to after it: whichever of the two
+    writes lands first, the mark is what is left."""
+    pair = await _own_pair(env, f"old line race {file.value}")
+    uid, target = _ends(pair, file)
+
+    async def read_again(after: float) -> None:
+        await asyncio.sleep(after)
+        await _write_as_a_vault_file(env, file, uid, [target], already_named=True)
+
+    with _statements_a_deadlock_ended() as resent:
+        for round_number in range(RACE_ROUNDS):
+            informed = await _page_door(env.main, pair.choice, pair.principle, INFORMED)
+            assert informed.status_code == 200, (round_number, informed.text[:300])
+            _, against = await asyncio.gather(
+                read_again(round_number * 0.002),
+                _page_door(env.main, pair.choice, pair.principle, AGAINST),
+            )
+            assert against.status_code == 200, (round_number, against.text[:300])
+            assert await _holds(env, pair) == AGAINST_ONLY, round_number
+
+    assert resent == [], resent
+
+
+async def _once_a_transaction_waits(env: Env) -> None:
+    """Return when the server reports a transaction waiting for a lock."""
+    async with env.driver.session() as session:
+        for _ in range(500):
+            result = await session.run(
+                "SHOW TRANSACTIONS YIELD status WHERE status STARTS WITH 'Blocked' "
+                "RETURN count(*) AS n"
+            )
+            if (await result.single(strict=True))["n"]:
+                return
+            await asyncio.sleep(0.01)
+    raise AssertionError("no transaction waited for a lock")
+
+
+@VAULT_FILES
+@pytest.mark.parametrize("unlocked", [False, True], ids=["as-written", "control-without-the-lock"])
+async def test_the_older_line_waits_for_a_mark_being_made(
+    env: Env, file: EntityType, unlocked: bool
+) -> None:
+    """The pair's link was removed on the page, and the choice is being marked as its file
+    is read: the mark's transaction is held open while the file's statement starts. The
+    file waits for the pair's locks, then reads the mark and leaves it. The control, the
+    same statement without its lock, reads the pair before the mark lands and undoes it."""
+    pair = await _own_pair(env, f"held open {file.value} {unlocked}")
+    uid, target = _ends(pair, file)
+
+    async with env.driver.session() as session:
+        mark = await session.begin_transaction()
+        await mark.run(
+            f"{build_uid_ordered_lock('$uids')} "
+            f"MATCH (c {{uid: $choice}}), (p {{uid: $principle}}) "
+            f"MERGE (c)-[:{CONFLICTS}]->(p) "
+            f"{build_reverse_delete(RelationshipName.CONFLICTS_WITH_PRINCIPLE, 'c', 'p')}",
+            uids=[pair.choice, pair.principle],
+            choice=pair.choice,
+            principle=pair.principle,
+        )
+        reading = asyncio.create_task(
+            _write_as_a_vault_file(env, file, uid, [target], already_named=True, unlocked=unlocked)
+        )
+        await _once_a_transaction_waits(env)
+        await mark.commit()
+    await reading
+
+    assert (await _holds(env, pair) == AGAINST_ONLY) is not unlocked
 
 
 # --------------------------------------------------------------------------------------

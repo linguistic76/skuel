@@ -134,6 +134,15 @@ def build_reverse_delete(relationship: RelationshipName, source: str, target: st
     )
 
 
+def build_reverse_exists(relationship: RelationshipName, source: str, target: str) -> str:
+    """The predicate that the pair holds the link :func:`build_reverse_delete` deletes.
+    ``false`` for a type that replaces nothing."""
+    reverse = relationship.replaces_reverse()
+    if reverse is None:
+        return "false"
+    return f"EXISTS {{ ({target})-[:{reverse.value}]->({source}) }}"
+
+
 def build_guarded_link_query(
     relationship: RelationshipName,
     *,
@@ -250,6 +259,7 @@ __all__ = [
     "PUBLISHED_UIDS_BATCH_QUERY",
     "build_guarded_link_query",
     "build_reverse_delete",
+    "build_reverse_exists",
     "build_uid_ordered_lock",
     "build_uid_anchor",
 ]

@@ -142,7 +142,8 @@ it. `POST /api/principles/link` (`link_type=goal` or `choice`) writes it from th
 `POST /api/goals/link-principle` and `POST /api/choices/link-principle` (and the goal's and choice's
 frontmatter fields) write the same edge from the other, so both pages show it. Writing the
 principle ↔ choice link from either side removes a mark that the choice went against the same
-principle (one list at a time, the latest write winning).
+principle (one list at a time, the latest write winning); a file's line older than the mark does not
+([Choices § Mark a Principle the Choice Went Against](choices.md#mark-a-principle-the-choice-went-against)).
 
 ### Incoming (Other → Principle)
 
@@ -207,7 +208,7 @@ Principles in SKUEL are:
 
 The `CONFLICTS_WITH_PRINCIPLE` relationship helps identify when principles may be in tension, enabling thoughtful resolution.
 
-A choice carries the same edge type toward a principle it went against (the owner's mark on the choice's page). The principle's page lists those choices under "Choices that went against this principle", apart from the choices it informs and from the principles it conflicts with; a choice is in at most one of the first two for a given principle. See [Choices § Mark a Principle the Choice Went Against](choices.md#mark-a-principle-the-choice-went-against).
+A choice carries the same edge type toward a principle it went against (the owner's mark on the choice's page or a line in the choice's file). The principle's page lists those choices under "Choices that went against this principle", apart from the choices it informs and from the principles it conflicts with; a choice is in at most one of the first two for a given principle. See [Choices § Mark a Principle the Choice Went Against](choices.md#mark-a-principle-the-choice-went-against).
 
 ## Search Methods
 

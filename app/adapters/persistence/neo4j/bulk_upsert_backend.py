@@ -38,6 +38,7 @@ from adapters.persistence.neo4j.batch_preparer import UnsendableValueError, prep
 from adapters.persistence.neo4j.cypher_executor import CypherExecutor, CypherTemplate
 from adapters.persistence.neo4j.endpoint_queries import (
     build_reverse_delete,
+    build_reverse_exists,
     build_uid_ordered_lock,
 )
 from adapters.persistence.neo4j.neo4j_mapper import UnknownFieldError, UnstorableValueError
@@ -50,6 +51,8 @@ from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neo4j import AsyncDriver, AsyncSession
 
 logger = get_logger("skuel.adapters.bulk_upsert")
@@ -279,6 +282,10 @@ def build_relationship_template(
     merges. The statement then opens by taking the write lock of every source and
     target those fields name, across the whole batch, in uid order
     (``build_uid_ordered_lock``) — the order the app's doors take them in.
+    A target the file already named at its last ingest (``item.already_named``) is not
+    written while that other link is there: the link was written since, by an app door or
+    by the other end's file, and the file's older line does not undo it. The condition is
+    read under the lock, so a door's write that lands first is seen.
 
     Fields with ``order_property`` persist the YAML list index onto the edge
     (0-based, refreshed on every ingest so vault reorderings propagate). Fields with
@@ -311,10 +318,14 @@ def build_relationship_template(
         else:  # outgoing or bidirectional
             rel_pattern = f"(n)-[_r:{rel_type}]->(target)"
             source, far = "n", "target"
-        reverse_delete = ""
+        reverse_delete = unless_moved = ""
         if replacing is not None:
             replacing_fields.append(field_name)
             reverse_delete = f"\n  {build_reverse_delete(replacing, source, far)}"
+            unless_moved = (
+                f"\n  WHERE NOT (_target_uid IN coalesce(item.already_named.`{field_name}`, [])"
+                f" AND {build_reverse_exists(replacing, source, far)})"
+            )
 
         if order_property:
             targets = """  UNWIND range(0, size(_target_uids) - 1) AS _idx
@@ -332,7 +343,7 @@ def build_relationship_template(
 CALL (n, item) {{
   WITH n, coalesce(item.`{field_name}`, []) AS _target_uids
 {targets}
-  MATCH (target:{target_label} {{uid: _target_uid}})
+  MATCH (target:{target_label} {{uid: _target_uid}}){unless_moved}
   MERGE {rel_pattern}
     ON CREATE SET _r.{_CREATE_MARKER} = true{create_set}{reverse_delete}
   WITH {carried}, coalesce(_r.{_CREATE_MARKER}, false) AS _created
@@ -625,6 +636,7 @@ class BulkUpsertBackend:
         batch_size: int = 500,
         *,
         entity_class: type,
+        already_named: Mapping[str, Mapping[str, list[str]]],
     ) -> Result[IngestionResult]:
         """Relationships-only pass (phase 2) — every node batch already ran.
 
@@ -634,7 +646,9 @@ class BulkUpsertBackend:
         was written and retries the rest, whose edges the retry then creates.
 
         ``entities`` are the ones phase 1 wrote. One phase 1 refused as unstorable is
-        a caller's mistake, reported in ``errors`` and given no edges.
+        a caller's mistake, reported in ``errors`` and given no edges. ``already_named``
+        is each one's targets of its last ingest, by uid and field
+        (:func:`build_relationship_template` says what they decide).
         """
         if not relationship_config:
             return Result.ok(
@@ -655,6 +669,8 @@ class BulkUpsertBackend:
                 items, refusals = prepare_batch_items(
                     entities, entity_class, rel_config=relationship_config
                 )
+                for item in items:
+                    item["already_named"] = already_named.get(str(item["uid"]), {})
                 # boundary: the template's uid/created rows (see ``_created_targets``)
                 rows: list[dict[str, Any]] = []
                 relationships_created = 0
@@ -695,6 +711,7 @@ class BulkUpsertBackend:
         batch_size: int = 500,
         *,
         entity_class: type,
+        already_named: Mapping[str, Mapping[str, list[str]]],
     ) -> Result[IngestionResult]:
         """Upsert entities, then create their graph edges (two-phase).
 
@@ -727,6 +744,7 @@ class BulkUpsertBackend:
             relationship_config,
             batch_size,
             entity_class=entity_class,
+            already_named=already_named,
         )
         if rels_result.is_error:
             return rels_result

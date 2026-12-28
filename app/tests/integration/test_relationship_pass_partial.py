@@ -59,6 +59,7 @@ async def test_a_pass_that_fails_part_way_reports_its_committed_creations(
         CONFIG,
         batch_size=1,
         entity_class=LearningPath,
+        already_named={},
     )
 
     assert result.is_ok, result
@@ -97,6 +98,7 @@ async def test_a_pass_that_succeeds_reports_no_errors(
         CONFIG,
         batch_size=1,
         entity_class=LearningPath,
+        already_named={},
     )
     again = await backend.create_relationships(
         "LearningPath",
@@ -105,6 +107,7 @@ async def test_a_pass_that_succeeds_reports_no_errors(
         CONFIG,
         batch_size=1,
         entity_class=LearningPath,
+        already_named={},
     )
 
     assert first.is_ok and again.is_ok

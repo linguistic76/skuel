@@ -27,6 +27,8 @@ never an ``OWNS``), and a Group file's owner is the vault's resolved owner.
    ``reviews`` is refused whole, and the log its choice holds stays as it was.
 6. A choice file names a principle as informing it or as gone against, never as both:
    one that does is refused whole, and its choice stays as it was.
+7. A line a file held at its last sync does not undo a move made in the app since,
+   from "Informed by" to "Went against" or back. A line written since does.
 
 Every refusal is paired with a positive control in the same sync, so a door that
 wrote nothing at all cannot pass. A refusal never names whose node it is.
@@ -46,15 +48,18 @@ import pytest
 import pytest_asyncio
 from neo4j import AsyncDriver
 
+from adapters.persistence.neo4j.bulk_upsert_backend import BulkUpsertBackend
 from core.models.enums.entity_enums import EntityType
+from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.ports.vault_bridge_protocol import VaultBridgePort
 from core.services.ingestion.config import build_sync_allowlist
+from core.services.ingestion.ingestion_tracker import IngestionTracker
 from core.services.ingestion.unified_ingestion_service import UnifiedIngestionService
 from core.services.ingestion.vault_policy import personal_file_uid
 from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
 from core.services.vault.vault_reconciler import VaultReconciler
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 from core.utils.zone_context import default_zone
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
@@ -1039,6 +1044,10 @@ def _under_both_keys(principle: str) -> str:
     )
 
 
+INFORMED = ["INFORMS_CHOICE from the principle"]
+AGAINST = ["CONFLICTS_WITH_PRINCIPLE from the choice"]
+
+
 async def _principle_links(driver: AsyncDriver, choice: str, principle: str) -> list[str]:
     """What the pair holds, either way round, each as its type and its source."""
     names = {choice: "choice", principle: "principle"}
@@ -1076,7 +1085,7 @@ async def test_went_against_links_the_owners_principle_and_no_one_elses(env, doo
     outcome = await _sync(env, "alice", door)
 
     assert outcome.refused == {} and outcome.failed == {}, (outcome.refused, outcome.failed)
-    assert await _principle_links(d, choice, mine) == ["CONFLICTS_WITH_PRINCIPLE from the choice"]
+    assert await _principle_links(d, choice, mine) == AGAINST
     for uid in (bobs, plain, nowhere):
         assert await _principle_links(d, choice, uid) == []
         warned = [w for w in outcome.warnings if uid in w]
@@ -1101,8 +1110,7 @@ async def test_a_choice_file_naming_a_principle_under_both_keys_changes_nothing(
     _edit(choice_path, _md("choice", "Kept", before))
     first = await _sync(env, "alice", door)
     assert first.refused == {} and first.failed == {}, (first.refused, first.failed)
-    informed = ["INFORMS_CHOICE from the principle"]
-    assert await _principle_links(d, choice, principle) == informed
+    assert await _principle_links(d, choice, principle) == INFORMED
     stored = await _properties(d, choice)
 
     both = _connections(informing_principles=[principle], went_against=[other, principle])
@@ -1114,7 +1122,7 @@ async def test_a_choice_file_naming_a_principle_under_both_keys_changes_nothing(
     assert set(refused.refused) == {"choice.md"}, refused.refused
     assert _under_both_keys(principle) in refused.refused["choice.md"]
     assert await _properties(d, choice) == stored
-    assert await _principle_links(d, choice, principle) == informed
+    assert await _principle_links(d, choice, principle) == INFORMED
     assert await _principle_links(d, choice, other) == []
     held = await _properties(d, beside)
     assert held is not None and held["title"] == "Beside"
@@ -1126,9 +1134,286 @@ async def test_a_choice_file_naming_a_principle_under_both_keys_changes_nothing(
     assert admitted.refused == {} and admitted.failed == {}, (admitted.refused, admitted.failed)
     held = await _properties(d, choice)
     assert held is not None and held["description"] == "after"
-    against = ["CONFLICTS_WITH_PRINCIPLE from the choice"]
-    assert await _principle_links(d, choice, principle) == against
-    assert await _principle_links(d, choice, other) == against
+    assert await _principle_links(d, choice, principle) == AGAINST
+    assert await _principle_links(d, choice, other) == AGAINST
+
+
+# ---------------------------------------------------------------------------
+# Part 7 — a line the file already held does not undo the app's later move
+# ---------------------------------------------------------------------------
+
+KEY_OF = {tuple(INFORMED): "informing_principles", tuple(AGAINST): "went_against"}
+BOTH_WAYS = pytest.mark.parametrize(
+    ("line", "move"),
+    [(INFORMED, AGAINST), (AGAINST, INFORMED)],
+    ids=["informed-moved-to-against", "against-moved-to-informed"],
+)
+
+
+async def _synced(env: VaultEnv, door: str, *, force: bool = False) -> None:
+    """One sync that refuses nothing and fails nothing."""
+    if force:
+        result = await env["reconciler"].sync(VaultKind.PERSONAL, ALICE, force=True)
+        assert result.is_ok, result
+        assert (result.value.ignored, result.value.errors) == ([], []), result.value
+        return
+    outcome = await _sync(env, "alice", door)
+    assert outcome.refused == {} and outcome.failed == {}, (outcome.refused, outcome.failed)
+
+
+def _a_principle(env: VaultEnv, name: str = "a principle") -> str:
+    """A principle's file. The file-by-file door reads a vault in name order, so a name
+    before the choice's makes the principle exist when the choice's file names it."""
+    path, uid = _personal(env, "alice", f"{name}.md", EntityType.PRINCIPLE)
+    _edit(path, _principle_md(name))
+    return uid
+
+
+def _write_choice(path: Path, link: list[str] | None, principle: str, body: str = "") -> None:
+    """The choice's file, naming ``principle`` under the key that writes ``link``."""
+    lines = _connections(**{KEY_OF[tuple(link)]: [principle]}) if link else ""
+    _edit(path, _md("choice", "Where to live", lines) + body)
+
+
+async def _move_in_the_app(env: VaultEnv, choice: str, principle: str, to: list[str]) -> None:
+    """The link the choice page's door writes, by the domain backend's own write: it
+    takes the other's place, as every writer's does."""
+    source, target, edge = (
+        (choice, principle, RelationshipName.CONFLICTS_WITH_PRINCIPLE)
+        if to == AGAINST
+        else (principle, choice, RelationshipName.INFORMS_CHOICE)
+    )
+    backend = build_production_backends(env["driver"])["choices_backend"]
+    written = await backend.create_relationship(source, target, edge)
+    assert written.is_ok, written
+    assert await _principle_links(env["driver"], choice, principle) == to
+
+
+async def _edited(env: VaultEnv, path: Path, door: str) -> Path:
+    _edit(path, path.read_text() + "\nMore.\n")
+    await _synced(env, door)
+    return path
+
+
+async def _edited_through_the_directory(env: VaultEnv, path: Path) -> Path:
+    return await _edited(env, path, "directory")
+
+
+async def _edited_through_the_file_door(env: VaultEnv, path: Path) -> Path:
+    return await _edited(env, path, "file")
+
+
+async def _edited_through_the_reconciler(env: VaultEnv, path: Path) -> Path:
+    return await _edited(env, path, "reconciler")
+
+
+async def _forced(env: VaultEnv, path: Path) -> Path:
+    await _synced(env, "reconciler", force=True)
+    return path
+
+
+async def _renamed(env: VaultEnv, path: Path) -> Path:
+    moved = path.rename(path.with_name("renamed.md"))
+    await _synced(env, "reconciler")
+    return moved
+
+
+async def _renamed_and_edited(env: VaultEnv, path: Path) -> Path:
+    moved = path.rename(path.with_name("renamed.md"))
+    return await _edited(env, moved, "reconciler")
+
+
+REREADS = [
+    _edited_through_the_directory,
+    _edited_through_the_file_door,
+    _edited_through_the_reconciler,
+    _forced,
+    _renamed,
+    _renamed_and_edited,
+]
+
+
+@BOTH_WAYS
+@pytest.mark.parametrize("reread", REREADS, ids=[walk.__name__.strip("_") for walk in REREADS])
+async def test_a_line_the_file_already_held_leaves_the_apps_move(env, reread, line, move) -> None:
+    """Each way a file is read again: the line it held at its last sync is not written over
+    the move, and is not lost either: the next read says the same, and once the line is
+    taken out the move is still there."""
+    d = env["driver"]
+    principle = _a_principle(env)
+    path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _write_choice(path, line, principle)
+    await _synced(env, "reconciler")
+    assert await _principle_links(d, choice, principle) == line
+    await _move_in_the_app(env, choice, principle, move)
+
+    path = await reread(env, path)
+
+    assert await _principle_links(d, choice, principle) == move
+    read_again = await _uids_titled(d, "Where to live")
+    assert [row["uid"] for row in read_again] == [choice], "the same choice, read again"
+    await _edited(env, path, "reconciler")
+    assert await _principle_links(d, choice, principle) == move
+    _write_choice(path, None, principle)
+    await _synced(env, "reconciler")
+    assert await _principle_links(d, choice, principle) == move
+
+
+@pytest.mark.parametrize("door", DOORS)
+async def test_the_principles_own_file_leaves_the_mark_too(env, door) -> None:
+    """A principle's file names the choice it informs. The choice is marked as against it
+    in the app: the principle's file, read again, leaves the mark."""
+    d = env["driver"]
+    choice_path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _edit(choice_path, _md("choice", "Where to live"))
+    path, principle = _personal(env, "alice", "principle.md", EntityType.PRINCIPLE)
+    named = "statement: What it holds\n" + _connections(informs_choice=[choice])
+    _edit(path, _md("principle", "A principle", named))
+    await _synced(env, "reconciler")
+    assert await _principle_links(d, choice, principle) == INFORMED
+    await _move_in_the_app(env, choice, principle, AGAINST)
+
+    await _edited(env, path, door)
+
+    assert await _principle_links(d, choice, principle) == AGAINST
+
+
+@BOTH_WAYS
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_line_written_since_the_move_counts(env, door, line, move) -> None:
+    """The learner takes the line out, and later writes it again: a line the file did not
+    hold at its last sync, so it is written, and the move goes."""
+    d = env["driver"]
+    principle = _a_principle(env)
+    path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _write_choice(path, line, principle)
+    await _synced(env, door)
+    assert await _principle_links(d, choice, principle) == line
+    await _move_in_the_app(env, choice, principle, move)
+    _write_choice(path, None, principle)
+    await _synced(env, door)
+    assert await _principle_links(d, choice, principle) == move
+
+    _write_choice(path, line, principle)
+    await _synced(env, door)
+
+    assert await _principle_links(d, choice, principle) == line
+
+
+@BOTH_WAYS
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_link_removed_in_the_app_is_put_back_by_its_line(env, door, line, move) -> None:
+    """Nothing is in the old line's way: it is written at the file's next edit, as every
+    link written in a file is."""
+    d = env["driver"]
+    principle = _a_principle(env)
+    path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _write_choice(path, line, principle)
+    await _synced(env, door)
+    assert await _principle_links(d, choice, principle) == line
+    await _q(d, "MATCH (:Choice {uid: $c})-[r]-(:Principle) DELETE r", c=choice)
+    assert await _principle_links(d, choice, principle) == []
+
+    await _edited(env, path, door)
+
+    assert await _principle_links(d, choice, principle) == line
+
+
+@pytest.mark.parametrize("newest", ["the choice", "the principle", "another choice"])
+async def test_of_two_new_files_that_disagree_the_choices_decides(env, newest) -> None:
+    """The choice's file says it went against the principle, the principle's that it
+    informs the choice, and one sync reads both for the first time. The files are read
+    newest first; whichever is newest, the choice's file stands, and goes on standing as
+    either is read again."""
+    d = env["driver"]
+    choice_path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    path, principle = _personal(env, "alice", "principle.md", EntityType.PRINCIPLE)
+    other_path, _ = _personal(env, "alice", "other.md", EntityType.CHOICE)
+    named = "statement: What it holds\n" + _connections(informs_choice=[choice])
+
+    def write(which: str) -> None:
+        if which == "the choice":
+            _write_choice(choice_path, AGAINST, principle)
+        elif which == "the principle":
+            _edit(path, _md("principle", "A principle", named))
+        else:
+            _edit(other_path, _md("choice", "Another"))
+
+    names = ["the choice", "the principle", "another choice"]
+    for which in [*(name for name in names if name != newest), newest]:
+        write(which)
+
+    await _synced(env, "reconciler")
+
+    assert await _principle_links(d, choice, principle) == AGAINST
+    await _edited(env, path, "reconciler")
+    assert await _principle_links(d, choice, principle) == AGAINST
+    await _edited(env, choice_path, "reconciler")
+    assert await _principle_links(d, choice, principle) == AGAINST
+
+
+@pytest.mark.parametrize("door", DOORS)
+async def test_when_the_last_syncs_lines_cannot_be_read_the_apps_move_stands(
+    env, door, monkeypatch
+) -> None:
+    """The file held one principle's line, moved in the app since, and gains another's,
+    which is new. With the last sync's lines unread neither move is undone and the sync
+    says so; the next one, of the same file, writes the new line and leaves the old."""
+    d = env["driver"]
+    kept = _a_principle(env, "a kept principle")
+    changed = _a_principle(env, "a changed principle")
+    path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _write_choice(path, INFORMED, kept)
+    await _synced(env, door)
+    assert await _principle_links(d, choice, kept) == INFORMED
+    await _move_in_the_app(env, choice, kept, AGAINST)
+    await _move_in_the_app(env, choice, changed, INFORMED)
+    lines = _connections(informing_principles=[kept], went_against=[changed])
+    _edit(path, _md("choice", "Where to live", lines))
+
+    with monkeypatch.context() as down:
+        down.setattr(
+            IngestionTracker,
+            "get_authored_edges",
+            AsyncMock(return_value=Result.fail(Errors.database("get_authored_edges", "down"))),
+        )
+        failed = await _sync(env, "alice", door)
+    assert failed.failed, "the sync says it could not read the last lines"
+    assert await _principle_links(d, choice, kept) == AGAINST
+    assert await _principle_links(d, choice, changed) == INFORMED
+
+    await _synced(env, door)
+
+    assert await _principle_links(d, choice, kept) == AGAINST
+    assert await _principle_links(d, choice, changed) == AGAINST
+
+
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_new_line_whose_write_failed_is_still_new(env, door, monkeypatch) -> None:
+    """The server can end the statement that writes a file's links (a deadlock), and
+    nothing sends it again. The app's link stays, the sync says what failed, and the next
+    one writes the line as the new line it is."""
+    d = env["driver"]
+    principle = _a_principle(env)
+    path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    _write_choice(path, None, principle)
+    await _synced(env, door)
+    await _move_in_the_app(env, choice, principle, INFORMED)
+    _write_choice(path, AGAINST, principle)
+
+    with monkeypatch.context() as down:
+        down.setattr(
+            BulkUpsertBackend,
+            "create_relationships",
+            AsyncMock(return_value=Result.fail(Errors.database("create_relationships", "ended"))),
+        )
+        failed = await _sync(env, "alice", door)
+    assert failed.failed, "the sync says the links were not written"
+    assert await _principle_links(d, choice, principle) == INFORMED
+
+    await _synced(env, door)
+
+    assert await _principle_links(d, choice, principle) == AGAINST
 
 
 # ---------------------------------------------------------------------------

@@ -311,6 +311,7 @@ class _FakeBulkBackend:
         batch_size: int = 500,
         *,
         entity_class: type,
+        already_named: dict[str, dict[str, list[str]]],
     ) -> Any:
         from core.ingestion.ingestion_types import IngestionResult
         from core.utils.result_simplified import Result

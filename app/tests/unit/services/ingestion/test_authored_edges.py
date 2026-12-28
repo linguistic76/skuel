@@ -16,6 +16,7 @@ import pytest
 from core.ingestion.ingestion_types import AuthoredEdge, RelationshipConfig
 from core.models.relationship_names import RelationshipName
 from core.services.ingestion.authored_edges import (
+    already_named_targets,
     authored_edge_fingerprint,
     parse_authored_edge,
     retracted_edges,
@@ -150,6 +151,53 @@ def _backend_with_rows(rows: list[dict]) -> MagicMock:
     backend.update_ingestion_metadata_batch = AsyncMock(return_value=Result.ok([{"updated": 1}]))
     backend.delete_ingestion_metadata = AsyncMock(return_value=Result.ok([{"deleted": 1}]))
     return backend
+
+
+class TestAlreadyNamedTargets:
+    """What the last ingest named, for the fields whose edge takes another link's place."""
+
+    CONFIG: dict[str, RelationshipConfig] = {
+        "informing": {
+            "rel_type": "INFORMS_CHOICE",
+            "target_label": "Principle",
+            "direction": "incoming",
+        },
+        "against": {
+            "rel_type": "CONFLICTS_WITH_PRINCIPLE",
+            "target_label": "Principle",
+            "direction": "outgoing",
+        },
+        "goals": {"rel_type": "AFFECTS_GOAL", "target_label": "Goal", "direction": "outgoing"},
+    }
+
+    def test_each_target_is_under_the_field_that_named_it(self) -> None:
+        entity = {"informing": ["p.a", "p.b"], "against": "p.c", "goals": ["g.a"]}
+        prior = authored_edge_fingerprint(entity, self.CONFIG)
+        assert already_named_targets(prior, self.CONFIG) == {
+            "informing": ["p.a", "p.b"],
+            "against": ["p.c"],
+        }
+
+    def test_a_key_of_the_other_direction_is_another_edge(self) -> None:
+        prior = ["INFORMS_CHOICE|outgoing|p.a", "CONFLICTS_WITH_PRINCIPLE|incoming|p.b"]
+        assert already_named_targets(prior, self.CONFIG) == {}
+
+    def test_a_file_never_ingested_named_nothing(self) -> None:
+        assert already_named_targets([], self.CONFIG) == {}
+
+    def test_the_three_fields_that_can_write_a_principle_choice_link(self) -> None:
+        """Of every type's registered fields, these alone have an older line to tell
+        from a newer one."""
+        reading = {}
+        for entity_type, config in ENTITY_CONFIGS.items():
+            fields = config.relationship_config or {}
+            entity = {field: ["x.a"] for field in fields}
+            prior = authored_edge_fingerprint(entity, fields)
+            reading[entity_type.value] = set(already_named_targets(prior, fields))
+        assert {name: fields for name, fields in reading.items() if fields} == {
+            "choice": {"connections.informing_principles", "connections.went_against"},
+            "principle": {"connections.informs_choice"},
+        }
 
 
 class TestTrackerFingerprintPlumbing:

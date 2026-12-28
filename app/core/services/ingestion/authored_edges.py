@@ -14,6 +14,11 @@ curriculum links) is not in the file's fingerprint and is never touched. An
 edge MERGEd by both a file and an app door is one edge; the file's retraction
 deletes it — the vault is the author (ADR-070 Decision 10).
 
+The previous fingerprint also tells a line the file merely still holds from one
+written since. Where the edge a line writes takes another's place, the old line
+leaves the other edge standing: the app moved it (``already_named_targets``;
+ADR-070 Decision 11, point 8).
+
 Scope is the entity's registered relationship fields
 (``EntityIngestionConfig.relationship_config``) — the same fields the
 relationship template reads, so the fingerprint and the write cannot drift.
@@ -124,6 +129,28 @@ def retracted_edges(prior: Iterable[str], current: Iterable[str]) -> list[Author
     return edges
 
 
+def already_named_targets(
+    prior: Iterable[str], relationship_config: Mapping[str, RelationshipConfig]
+) -> dict[str, list[str]]:
+    """Field → the targets the previous ingest already named under it, for each field
+    whose edge takes another link's place (``RelationshipName.replaces_reverse``).
+
+    What tells a line the file merely still holds from one its author has written since.
+    The relationship template writes the first only where the other link is not there: a
+    choice the app has moved from "Informed by" to "Went against" stays moved, though its
+    file still names the principle as informing it.
+    """
+    named: dict[str, list[str]] = {}
+    for field_name, rel_info in relationship_config.items():
+        if RelationshipName(rel_info["rel_type"]).replaces_reverse() is None:
+            continue
+        head = _KEY_SEPARATOR.join((rel_info["rel_type"], _edge_direction(rel_info), ""))
+        targets = [key.removeprefix(head) for key in prior if key.startswith(head)]
+        if targets:
+            named[field_name] = targets
+    return named
+
+
 def goals_losing_contributions(edges: Iterable[AuthoredEdge]) -> list[str]:
     """The goals a retraction takes a contribution from — its outgoing CONTRIBUTES_TO_GOAL targets.
 
@@ -155,6 +182,7 @@ def goals_losing_habits(edges: Iterable[AuthoredEdge], source_uid: str) -> list[
 
 
 __all__ = [
+    "already_named_targets",
     "authored_edge_fingerprint",
     "goals_losing_contributions",
     "goals_losing_habits",

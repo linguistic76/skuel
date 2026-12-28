@@ -192,8 +192,12 @@ def test_a_vault_file_locks_the_batch_in_uid_order_and_deletes_the_other_link(
     assert statement.index(merge) < statement.index(
         f"FOREACH (_gone IN [{delete} | _reverse] | DELETE _gone)"
     )
+    # a target the file already named is passed over while the other link is there
+    held = f"EXISTS {{ {delete.replace('_reverse', '')} }}"
+    named = f"_target_uid IN coalesce(item.already_named.`{key}`, [])"
+    assert f"{{uid: _target_uid}}) WHERE NOT ({named} AND {held}) {merge}" in statement
     # the other field's edge replaces nothing
-    assert statement.count("DELETE") == 1
+    assert statement.count("DELETE") == statement.count("already_named") == 1
 
 
 def test_a_vault_file_whose_links_replace_nothing_takes_no_lock_of_its_own() -> None:

@@ -435,7 +435,8 @@ has no properties (no reason, note or severity). `unmark_choice_against_principl
 **A principle is in one list at a time.** A choice cannot be informed by a principle and go
 against the same one: the statement that writes either edge deletes the other between the same
 choice and principle (`RelationshipName.replaces_reverse()`; the two edges run opposite ways).
-The rule holds at every writer of either edge, the latest write winning: the choice page's door,
+The rule holds at every writer of either edge, the latest write winning (a file's line is as old
+as the sync that first read it, below): the choice page's door,
 `POST /api/choices/link-principle`, the principle's `POST /api/principles/link`, a choice file's
 `connections.informing_principles` and `connections.went_against`, a principle file's
 `connections.informs_choice` and an Edge file; a backend's generic `create_relationship`, `create_relationships_batch` and
@@ -451,9 +452,17 @@ as `connections.informing_principles` lists the ones that informed it; a princip
 key for the mark. A principle moved from one key to the other moves its link, and one taken out of
 the file loses the link its line wrote. A file that names one principle under both keys is refused
 whole, naming the principle (`principle_under_both_keys_refusal`,
-`core/services/ingestion/vault_policy.py`). A line is written each time its file is read, so a file
-that still names a principle under one key undoes a move made in the app to the other list on its
-next ingest.
+`core/services/ingestion/vault_policy.py`).
+
+*An old line does not undo a move made in the app since* (ruled 2026-12-28). A line the file already
+held at its last ingest, by its tracker row's `authored_edges` fingerprint, is passed over while the
+pair holds the other link: it stays in the file, out of date, until its author changes it. It holds in
+both directions, and for a principle file's `connections.informs_choice`. A line written since
+counts: a new one, one moved to the other key, one taken out in one sync and put back in a later
+one. A link *removed* in the app leaves nothing in the line's way, so the line writes it again on the
+file's next ingest, as any line does. When a choice's file and a principle's are both new to one sync
+and disagree, the choice's decides, whichever is newer. An Edge file writes its link each time it is
+read.
 
 **The page.** The choice's detail page has one "Principles" section with two lists, "Informed by"
 and "Went against" (each list's accessible name is its registry heading, "Principles that

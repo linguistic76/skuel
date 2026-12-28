@@ -1368,6 +1368,19 @@ pre-pass cannot claim (no matchable body) and the single-file door never sees
 (no pre-pass); a same-uid row whose file still exists is a conflict, not a
 move, and is never borrowed.
 
+**An old line does not undo a move made in the app.** Two links take each other's place: a
+principle informed a choice (`INFORMS_CHOICE`), or the choice went against it
+(`CONFLICTS_WITH_PRINCIPLE`). For the three fields that write either (a choice's
+`informing_principles` and `went_against`, a principle's `informs_choice`) the same fingerprint
+says which lines the file already held at its last ingest (`already_named_targets`), and the link
+statement passes over such a line while the pair holds the other link: the learner moved the
+principle in the app since. A line the last ingest did not hold is written, and takes the other
+link's place. Where neither link is there, an old line is written as any line is, so a link removed
+in the app returns on the file's next ingest. If the fingerprints cannot be read, the directory door
+treats every line as old and leaves the file pending, so what is new in it is written on the next
+sync; the single-file door writes nothing. The relationship passes run with the choices' last, so of
+a choice's file and a principle's that are both new to one sync and disagree, the choice's decides.
+
 ### Available Relationship Types
 
 | Connection Field | Relationship Type | Target Entity | Used By |
