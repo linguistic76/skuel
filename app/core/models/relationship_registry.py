@@ -1221,13 +1221,15 @@ CHOICES_CONFIG = DomainRelationshipConfig(
         ),
         # The choice went against a principle its owner holds. One choice holds this
         # link or the informing one to a principle, never both
-        # (``RelationshipName.replaces_reverse``). Written at the choice page's door.
+        # (``RelationshipName.replaces_reverse``). Written at the choice page's door and
+        # by a choice file.
         UnifiedRelationshipDefinition(
             RelationshipName.CONFLICTS_WITH_PRINCIPLE,
             "Principle",
             "outgoing",
             "principles_gone_against",
             "principles_gone_against",
+            yaml_field_path="connections.went_against",
             page_heading="Principles this choice went against",
         ),
         # Outgoing: Choice → LifePath (choice serves user's life path)

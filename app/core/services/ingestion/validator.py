@@ -49,7 +49,7 @@ from .detector import detect_entity_type, detect_format
 from .parser import parse_markdown, parse_yaml
 from .preparer import prepare_entity_data
 from .types import DirectoryValidationResult, RelationshipValidationResult, ValidationResult
-from .vault_policy import app_written_field_refusal
+from .vault_policy import app_written_field_refusal, principle_under_both_keys_refusal
 
 logger = get_logger("skuel.services.ingestion.validator")
 
@@ -177,8 +177,8 @@ def validate_entity_data(
     file_path: Path,
 ) -> Result[None]:
     """
-    Validate prepared entity data: app-written fields, enum vocabulary, status
-    legality, door policy, required fields.
+    Validate prepared entity data: app-written fields, a choice's two principle keys,
+    enum vocabulary, status legality, door policy, required fields.
 
     Called AFTER prepare_entity_data — defaults are applied, auto-generated
     fields are present, and ``canonicalize_enum_values`` has already resolved
@@ -217,10 +217,12 @@ def validate_entity_data(
     """
     # A field an app door alone writes is no line of a file (``vault_policy``): the
     # node write merges the keys a file names, so the file would replace what the
-    # door wrote.
-    app_written = app_written_field_refusal(entity_type, entity_data)
-    if app_written is not None:
-        field_name, reason = app_written
+    # door wrote. Nor does a choice file name one principle under both of its keys.
+    refusal = app_written_field_refusal(
+        entity_type, entity_data
+    ) or principle_under_both_keys_refusal(entity_type, entity_data)
+    if refusal is not None:
+        field_name, reason = refusal
         return Result.fail(
             Errors.validation(
                 reason,

@@ -25,6 +25,8 @@ never an ``OWNS``), and a Group file's owner is the vault's resolved owner.
 
 5. No file authors a field an app door alone writes: a choice file that names
    ``reviews`` is refused whole, and the log its choice holds stays as it was.
+6. A choice file names a principle as informing it or as gone against, never as both:
+   one that does is refused whole, and its choice stays as it was.
 
 Every refusal is paired with a positive control in the same sync, so a door that
 wrote nothing at all cannot pass. A refusal never names whose node it is.
@@ -1014,6 +1016,122 @@ async def test_a_vault_born_choices_log_goes_with_its_file(env, door) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Part 6 — a choice file names a principle under one key
+# ---------------------------------------------------------------------------
+
+
+def _connections(**fields: list[str]) -> str:
+    """The ``connections`` lines of a file's frontmatter, one key a line."""
+    return "connections:\n" + "".join(
+        f"  {key}: [{', '.join(targets)}]\n" for key, targets in fields.items()
+    )
+
+
+def _principle_md(title: str) -> str:
+    return _md("principle", title, "statement: What it holds\n")
+
+
+def _under_both_keys(principle: str) -> str:
+    return (
+        f"'{principle}' is under both 'connections.informing_principles' and "
+        "'connections.went_against': a principle informed this choice or the choice went "
+        "against it, not both. Remove it from one"
+    )
+
+
+async def _principle_links(driver: AsyncDriver, choice: str, principle: str) -> list[str]:
+    """What the pair holds, either way round, each as its type and its source."""
+    names = {choice: "choice", principle: "principle"}
+    rows = await _q(
+        driver,
+        "MATCH (a {uid: $a})-[r]-(b {uid: $b}) "
+        "RETURN DISTINCT type(r) AS t, startNode(r).uid AS s ORDER BY t",
+        a=choice,
+        b=principle,
+    )
+    return [f"{row['t']} from the {names[row['s']]}" for row in rows]
+
+
+@pytest.mark.parametrize("door", DOORS)
+async def test_went_against_links_the_owners_principle_and_no_one_elses(env, door) -> None:
+    """The key's targets pass the guard every frontmatter target does: another learner's
+    principle, a choice of one's own and a uid that names nothing draw no edge, and are
+    warned about in the same words."""
+    d = env["driver"]
+    bobs_path, bobs = _personal(env, "bob", "bobs.md", EntityType.PRINCIPLE)
+    _write(bobs_path, _principle_md("Bob principle"))
+    await _sync(env, "bob", "directory")
+    assert (await _node(d, bobs))["owners"] == [str(BOB)]
+    mine_path, mine = _personal(env, "alice", "mine.md", EntityType.PRINCIPLE)
+    plain_path, plain = _personal(env, "alice", "plain.md", EntityType.CHOICE)
+    choice_path, choice = _personal(env, "alice", "zz choice.md", EntityType.CHOICE)
+    nowhere = "principle_00000000000000aa"
+    _write(mine_path, _principle_md("Alice principle"))
+    _write(plain_path, _md("choice", "A plain choice"))
+    _write(
+        choice_path,
+        _md("choice", "Marked", _connections(went_against=[bobs, plain, nowhere, mine])),
+    )
+
+    outcome = await _sync(env, "alice", door)
+
+    assert outcome.refused == {} and outcome.failed == {}, (outcome.refused, outcome.failed)
+    assert await _principle_links(d, choice, mine) == ["CONFLICTS_WITH_PRINCIPLE from the choice"]
+    for uid in (bobs, plain, nowhere):
+        assert await _principle_links(d, choice, uid) == []
+        warned = [w for w in outcome.warnings if uid in w]
+        assert warned == [
+            f"{choice}: relationship target '{uid}' does not exist — edge not created"
+        ], outcome.warnings
+
+
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_choice_file_naming_a_principle_under_both_keys_changes_nothing(env, door) -> None:
+    """A synced choice's file gains the second key and a new description: refused whole, so
+    the description, the link and the other principle's new line are not written, and the
+    file beside it is. With the principle under one key the rest lands."""
+    d = env["driver"]
+    principle_path, principle = _personal(env, "alice", "a principle.md", EntityType.PRINCIPLE)
+    other_path, other = _personal(env, "alice", "another principle.md", EntityType.PRINCIPLE)
+    choice_path, choice = _personal(env, "alice", "choice.md", EntityType.CHOICE)
+    beside_path, beside = _personal(env, "alice", "beside.md", EntityType.CHOICE)
+    _edit(principle_path, _principle_md("A principle"))
+    _edit(other_path, _principle_md("Another principle"))
+    before = "description: before\n" + _connections(informing_principles=[principle])
+    _edit(choice_path, _md("choice", "Kept", before))
+    first = await _sync(env, "alice", door)
+    assert first.refused == {} and first.failed == {}, (first.refused, first.failed)
+    informed = ["INFORMS_CHOICE from the principle"]
+    assert await _principle_links(d, choice, principle) == informed
+    stored = await _properties(d, choice)
+
+    both = _connections(informing_principles=[principle], went_against=[other, principle])
+    _edit(choice_path, _md("choice", "Kept", "description: after\n" + both))
+    _edit(beside_path, _md("choice", "Beside"))
+    refused = await _sync(env, "alice", door)
+
+    assert refused.failed == {}, refused.failed
+    assert set(refused.refused) == {"choice.md"}, refused.refused
+    assert _under_both_keys(principle) in refused.refused["choice.md"]
+    assert await _properties(d, choice) == stored
+    assert await _principle_links(d, choice, principle) == informed
+    assert await _principle_links(d, choice, other) == []
+    held = await _properties(d, beside)
+    assert held is not None and held["title"] == "Beside"
+
+    one = _connections(went_against=[other, principle])
+    _edit(choice_path, _md("choice", "Kept", "description: after\n" + one))
+    admitted = await _sync(env, "alice", door)
+
+    assert admitted.refused == {} and admitted.failed == {}, (admitted.refused, admitted.failed)
+    held = await _properties(d, choice)
+    assert held is not None and held["description"] == "after"
+    against = ["CONFLICTS_WITH_PRINCIPLE from the choice"]
+    assert await _principle_links(d, choice, principle) == against
+    assert await _principle_links(d, choice, other) == against
+
+
+# ---------------------------------------------------------------------------
 # Preview — says what the sync will do
 # ---------------------------------------------------------------------------
 
@@ -1061,3 +1179,27 @@ async def test_preview_says_a_choice_file_naming_reviews_is_ignored_as_the_sync_
     # The sync then says the same, in the same words.
     outcome = await _sync(env, "alice", "reconciler")
     assert outcome.refused == {"reviewed.md": reason}, outcome.refused
+
+
+async def test_preview_says_a_principle_under_both_keys_is_ignored_as_the_sync_does(env) -> None:
+    k = env["alice"] / "knowledge"
+    _, principle = _personal(env, "alice", "principle.md", EntityType.PRINCIPLE)
+    _write(k / "principle.md", _principle_md("A principle"))
+    both = _connections(informing_principles=[principle], went_against=[principle])
+    _write(k / "both.md", _md("choice", "Under both", both))
+    _write(k / "one.md", _md("choice", "Under one", _connections(went_against=[principle])))
+
+    preview = await env["reconciler"].preview(VaultKind.PERSONAL, ALICE)
+
+    assert preview.is_ok, preview
+    value = preview.value
+    assert value.would_ingest_count == 2, value
+    assert value.would_ignore_count == 1, value
+    (line,) = value.would_ignore_examples
+    path, _, reason = line.partition(" — ")
+    assert Path(path).name == "both.md"
+    assert _under_both_keys(principle) in reason
+
+    # The sync then says the same, in the same words.
+    outcome = await _sync(env, "alice", "reconciler")
+    assert outcome.refused == {"both.md": reason}, outcome.refused

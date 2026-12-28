@@ -13,9 +13,10 @@ two doors change the lists:
 every statement that merges either edge deletes the other in the same statement, under
 both nodes' locks taken in uid order (``RelationshipName.replaces_reverse``). The
 writers are the page's door, ``POST /api/choices/link-principle``,
-``POST /api/principles/link``, a choice file's ``connections.informing_principles``, a
-principle file's ``connections.informs_choice`` and an Edge file of either type; each is
-walked here onto a pair that holds the other link first. No file key marks a choice.
+``POST /api/principles/link``, a choice file's ``connections.informing_principles`` and
+``connections.went_against``, a principle file's ``connections.informs_choice`` and an
+Edge file of either type; each is walked here onto a pair that holds the other link first.
+No other file key marks a choice, and a principle's file has none.
 
 The rich build counts the learner's choices that went against one of their own
 principles as ``decisions_against_principles``; the sidebar's Principles dot and the
@@ -29,7 +30,7 @@ import json
 import logging
 import re
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -503,6 +504,10 @@ async def _vault_files(env: Env, name: str, **connections: dict[str, list[str]])
     return pair
 
 
+# The key of a choice file's ``connections`` that writes each link.
+CHOICE_FILE_KEYS = {INFORMED: "informing_principles", AGAINST: "went_against"}
+
+
 async def _by_the_page_door(env: Env, name: str, writes: str) -> Pair:
     pair = await _own_pair(env, name)
     await _seed(env, pair, _other(writes))
@@ -535,7 +540,8 @@ async def _by_the_principles_door(env: Env, name: str, writes: str) -> Pair:
 async def _by_a_choice_file(env: Env, name: str, writes: str) -> Pair:
     pair = await _vault_files(env, name)
     await _seed(env, pair, _other(writes))
-    return await _vault_files(env, name, choice={"informing_principles": [pair.principle]})
+    key = CHOICE_FILE_KEYS[writes]
+    return await _vault_files(env, name, choice={key: [pair.principle]})
 
 
 async def _by_a_principle_file(env: Env, name: str, writes: str) -> Pair:
@@ -622,6 +628,7 @@ WRITERS = [
     Writer("POST /api/choices/link-principle", INFORMED, _by_link_principle),
     Writer("POST /api/principles/link", INFORMED, _by_the_principles_door),
     Writer("a choice file's informing_principles", INFORMED, _by_a_choice_file),
+    Writer("a choice file's went_against", AGAINST, _by_a_choice_file),
     Writer("a principle file's informs_choice", INFORMED, _by_a_principle_file),
     Writer("an Edge file, INFORMS_CHOICE", INFORMED, _by_an_edge_file),
     Writer("an Edge file, CONFLICTS_WITH_PRINCIPLE", AGAINST, _by_an_edge_file),
@@ -690,12 +697,10 @@ async def test_two_principles_in_tension_are_still_written_by_the_backend(env: E
         assert (await result.single())["n"] == 1
 
 
-@pytest.mark.parametrize(
-    "key", ["conflicts_with_principle", "principles_gone_against", "went_against"]
-)
-async def test_no_file_key_marks_a_choice(env: Env, key: str) -> None:
-    """A choice file cannot write the mark: the sync refuses the file, and the pair keeps
-    what it held."""
+@pytest.mark.parametrize("key", ["conflicts_with_principle", "principles_gone_against"])
+async def test_no_other_key_of_a_choice_file_marks_it(env: Env, key: str) -> None:
+    """``went_against`` is the one key for the mark: the sync refuses a file that spells it
+    another way, and the pair keeps what it held."""
     name = f"no-key-{key.replace('_', '-')}"
     pair = await _vault_files(env, name)
     await _seed(env, pair, INFORMED)
@@ -720,6 +725,101 @@ async def test_no_file_key_marks_a_choice(env: Env, key: str) -> None:
     assert synced.is_ok, synced
     assert [error["field"] for error in synced.value.errors or []] == [f"connections.{key}"]
     assert await _holds(env, pair) == INFORMS_ONLY
+
+
+async def _write_the_choice_file(env: Env, pair: Pair, **connections: list[str]) -> None:
+    """The pair's choice file as it stands from now on, synced."""
+    vault = env.vault_root / pair.choice.rsplit(".", 1)[1]
+    write_vault_file(
+        vault,
+        pair.choice_title,
+        entity_type="choice",
+        uid=pair.choice,
+        owner=UIDS["main"],
+        connections=connections or None,
+    )
+    await sync_vault(env.driver, vault)
+
+
+async def test_a_choice_file_writes_the_mark_and_its_line_keeps_it(env: Env) -> None:
+    """The file's line is the edge the page's door writes: the page lists it, a sync that
+    does not read the file and one that reads it again leave it, and a line taken out
+    takes it away."""
+    name = "file-mark"
+    principle = _vault_pair(name).principle
+    pair = await _vault_files(env, name, choice={"went_against": [principle]})
+    vault = env.vault_root / name
+
+    edges = await edges_between(env.driver, pair.choice, pair.principle)
+    assert [(e.type, e.source, e.target) for e in edges] == [
+        (CONFLICTS, pair.choice, pair.principle)
+    ]
+    page = await env.main.get(f"/choices/detail/content?uid={pair.choice}")
+    assert pair.principle_title in _list(page.text, AGAINST)
+    assert pair.principle_title not in _list(page.text, INFORMED)
+
+    await sync_vault(env.driver, vault)  # unchanged, so not read
+    assert await _holds(env, pair) == AGAINST_ONLY
+    choice_file = vault / f"{pair.choice_title}.md"
+    choice_file.write_text(choice_file.read_text().replace("Body.", "Body, edited."))
+    touch_forward(choice_file)
+    await sync_vault(env.driver, vault)
+    assert await _holds(env, pair) == AGAINST_ONLY
+    await sync_vault(env.driver, vault, force=True)
+    assert await _holds(env, pair) == AGAINST_ONLY
+
+    await _write_the_choice_file(env, pair)
+    assert await _holds(env, pair) == []
+
+
+async def test_a_principle_moved_between_the_two_keys_moves_its_link(env: Env) -> None:
+    """The line taken out of one key and put under the other: the edge the file wrote
+    goes and the other comes, both ways."""
+    name = "file-moves"
+    principle = _vault_pair(name).principle
+    pair = await _vault_files(env, name, choice={"informing_principles": [principle]})
+    assert await _holds(env, pair) == INFORMS_ONLY
+
+    await _write_the_choice_file(env, pair, went_against=[principle])
+    assert await _holds(env, pair) == AGAINST_ONLY
+
+    await _write_the_choice_file(env, pair, informing_principles=[principle])
+    assert await _holds(env, pair) == INFORMS_ONLY
+
+
+async def test_one_choice_file_names_one_principle_under_each_key(env: Env) -> None:
+    """Two principles, one under each key: each pair holds its own link, and swapping the
+    two lines swaps the two links."""
+    pair = await _vault_files(env, "file-each")
+    other = await _vault_files(env, "file-each-other")
+
+    async def held() -> tuple[list[str], list[str]]:
+        second = replace(pair, principle=other.principle)
+        return await _holds(env, pair), await _holds(env, second)
+
+    await _write_the_choice_file(
+        env, pair, informing_principles=[pair.principle], went_against=[other.principle]
+    )
+    assert await held() == (INFORMS_ONLY, AGAINST_ONLY)
+
+    await _write_the_choice_file(
+        env, pair, informing_principles=[other.principle], went_against=[pair.principle]
+    )
+    assert await held() == (AGAINST_ONLY, INFORMS_ONLY)
+
+
+async def test_a_mark_a_file_writes_is_counted_as_the_pages_is(env: Env) -> None:
+    async def against() -> int:
+        built = await env.services.context.context_builder.build_rich(UIDS["main"])
+        assert built.is_ok, built
+        return built.value.decisions_against_principles
+
+    pair = await _vault_files(env, "file-counted")
+    before = await against()
+
+    await _write_the_choice_file(env, pair, went_against=[pair.principle])
+
+    assert await against() == before + 1
 
 
 async def test_a_file_that_still_names_the_principle_takes_the_mark_back_on_its_next_ingest(
