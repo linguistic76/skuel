@@ -20,7 +20,9 @@ and the one that fix measured and left: what an account typed and did not send i
 back for the next account (#1926,
 [§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-27-1926)),
 and one that #1925's review brought up: the tests' composed app is at the CORE tier unless
-the run says `--live-ai` (#1930, [§ The Test App's Tier](/TESTING.md#the-test-apps-tier)).
+the run says `--live-ai` (#1930, [§ The Test App's Tier](/TESTING.md#the-test-apps-tier)),
+and one that row 8 found: a learner has one life path, whatever two requests at once do
+(#1931, [§ measured](#one-life-path-under-designations-at-once-measured-2026-12-28-1931)).
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -4025,7 +4027,8 @@ same 47 staged marks, and `current_task_focus` and `primary_goal_focus` have the
      and 40 rounds end with two edges; from an existing one, 18 and 33 rounds with two edges and
      22 and 7 deadlocks. The designation is one the learner sees. No test of it runs a pair.
      Read and not measured: nothing drops the cached context after a designation, so the next
-     reader may see the older one until the cache ages.
+     reader may see the older one until the cache ages. Both fixed in #1931
+     ([§ measured](#one-life-path-under-designations-at-once-measured-2026-12-28-1931)).
   2. *`PURSUING_GOAL` is in the relationship enum with no writer and no reader*; three comments
      name it as an example (`core/models/user/user.py`, the batch builder, the executor).
   3. *`Neo4jQueryExecutor.create_relationships_batch` validates no type and binds any label*;
@@ -5411,6 +5414,146 @@ And a path added to answer a finding is new code: each of four review rounds fou
 hole in the lines the round before had added (the note, its retry, its count where no
 entry is named, that count at a restored page). Such a path gets its own pass before the
 push: the ask interrupted, repeated, and made from a page the cache restores.
+
+## One life path under designations at once, measured (2026-12-28, #1931)
+
+`main` was at `750c9c825`. Row 8 recorded this as found and not fixed (its item 1), and the
+owner ruled the fix on 2026-12-25: "a small PR of its own, the focus move's shape". The rule: a
+learner has one life path, whatever two requests at once do; a designation that another
+replaces is one that happened earlier, not an error.
+No page, context field, relationship type, constraint or stored type changes.
+
+- **The defect, through the real method.** `LifePathBackend.designate_life_path` of
+  `750c9c825`, 40 rounds a pairing, for a user with no other edge and for one with 120, on the
+  bare driver and on the app's (which sends a statement again when the server ends it for a
+  deadlock). The two figures in a cell are the two users.
+
+  | At once | Bare driver: rounds that end with more than one edge | statements ended for a deadlock | App's driver: rounds that end with more than one edge | sent again |
+  |---|---|---|---|---|
+  | two paths, none held | 40, 39 | 0, 0 | 37, 39 | 0, 0 |
+  | two paths, a third held | 11, 22 | 28, 15 | 21, 26 | 13, 6 |
+  | two paths, one of them held | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+  | one path twice, none held | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+  | one path twice, another held | 0, 0 | 21, 10 | 0, 0 | 9, 1 |
+  | three paths, one of them twice, none held | 37, 39 | 3, 1 | 35, 35 | 4, 4 |
+
+  Nothing removes the second edge until the next designation. Each reader takes whichever
+  edge its read meets first, so the alignment page's two reads can name two paths. With one
+  of the two paths already held no round ended with two edges, and the test met the other
+  half of the fault there: the designation of the held path answered with no date, its edge
+  deleted by the other statement before the answer was read. At the two doors, the
+  recommendation card's form and the JSON API at once, the first round ended with two edges
+  and both requests answered 200. The live graph, counted read-only by the orchestrator the
+  same day: 3 users, none with an `ULTIMATE_PATH` edge.
+- **Who writes the edge.** Each statement in `adapters/` and `scripts/` that merges, deletes or
+  sets a property on it, by shape:
+  1. *Named:* `designate_life_path` (merge, delete), `remove_designation` (delete; staged, no
+     door), `update_alignment_score` (the scores on it). `record_alignment_snapshot` finds the
+     path by it and merges an `ALIGNMENT_SNAPSHOT` edge. The migration of 2026-10 rewrites its
+     stamps on a graph it has not yet run on.
+  2. *Handed a type:* each was handed `ULTIMATE_PATH` on a test graph, between a user and a
+     path, both ways. `create_relationship_with_properties` and
+     `Neo4jQueryExecutor.create_relationships_batch` wrote it; neither has a caller that hands
+     it. The universal backend's `create_relationship` and batch refused it (no relationship
+     config names the type); an edge file, the statement behind the link doors and a file's
+     link fields bind no user and wrote nothing. `UserBackend._merge_user_edge` would write it:
+     it is private and each of its callers names a literal type.
+  3. *Deletes and property setters handed a type* (`delete_relationship` and its batch,
+     `update_relationship_properties`, `increment_traversal_count`) act on it when handed it.
+     None can leave a second edge.
+- **Who assumes at most one.** `get_designation`, `get_user_life_path`,
+  `get_alignment_snapshots`, the two context statements (`LEARNER_STATE_QUERY`,
+  `LIFE_PATH_KNOWLEDGE_QUERY`) and what reads through them. `link_to_designated_life_path`
+  matches the path it is given, so with two edges it admits either.
+- **The statement.** One auto-commit statement, `move_focus`'s shape: match the user, take the
+  user node's write lock (`LOCK_LEARNER`), match the path, delete the user's edges to every
+  other path, merge this one, answer. The profiled plan reads nothing of the edge or the
+  path before the lock. It rests on Neo4j's own documentation. Operations manual, *Concurrent
+  data access*: "When adding, changing, or removing a property on a node or relationship, a
+  write lock is taken on the specific node or relationship", and "The locks are added to the
+  transaction and released when the transaction finishes". Cypher manual, *MERGE*: "Cypher has
+  no constraint that limits the number of relationships of a given type between two nodes, so
+  the guarantee is provided by the locking behavior used by `MERGE`", a guarantee about one
+  pair of nodes, and two paths are two pairs. The manual does not say that setting a property
+  to the value it holds takes the lock; the test that holds one designation's transaction open
+  measures it.
+- **The rules, each with its test**
+  (`tests/integration/test_one_life_path_at_once.py`, on the driver that sends nothing again;
+  `tests/integration/routes/test_life_path_designation_doors.py`, through both doors).
+  1. *One edge, to a path asked for, and no refusal:* seven pairings, 25 rounds each; the card
+     and the API at once, 12 rounds, both 200, nothing sent again. *The control:* the second
+     designation is made to wait for the first's open transaction. The statement ends with one
+     edge; the same text less its lock ends with two, every time.
+  2. *Designating the current path keeps its date:* alone, and twice at once.
+  3. *The answer is what the write left:* the edge that stands is one of the answers, date
+     included. The service had filled a missing date with the moment of the request; it now
+     answers the row.
+  4. *Two edges become one at the next designation:* two edges seeded by hand; a third path
+     designated leaves that one, one of the two leaves it with the date it had. Every edge to
+     another path goes, however many. (Two edges to one path would stay two: `MERGE` matches
+     both. No writer makes them.)
+- **After.** The same pairings, 60 rounds each, twice: 2,880 rounds, one edge at the end of
+  each, no deadlock on the bare driver and nothing sent again on the app's.
+- **Beside the other writers** of the user, the path or the edge: fourteen, 40 rounds each on
+  each driver, before and after. After, no pair ends in an error on the app's driver but the
+  last below, and one edge is left beside each write that does not itself remove it.
+  - *Gone:* a focus move and a Ku mastered beside a designation were ended 9 and 8 times of 40
+    on the bare driver, and are never ended now that both take the user's lock first.
+  - *Made and closed here:* the day's snapshot, which follows each designation, merges an edge
+    between the same two nodes. With the designation taking the user's lock first it was ended
+    16 times of 40 (0 before), so it takes that lock first too: 0.
+  - *Left:* an enrolment in a path merges without the user's lock and is ended more often than
+    before (16 and 15 of 40 on the bare driver, 1 and 3 before); on the app's driver it is sent
+    again (2 and 3 of 40) and answers.
+  - *As before:* a path deleted while a designation waits to merge to it (the vault sync's
+    deletion) ends the designation with `EntityNotFound`, 18 and 18 rounds of 40, 19 and 20
+    before.
+- **The cached context.** Row 8 read that nothing drops it; measured: with the context cached,
+  the next read after a designation held the older path, for up to five minutes.
+  `designate_and_calculate` drops it after the designation (which stands when the score is
+  refused) and after the score (a context built between the two has the path and no score). The
+  alignment itself was never computed from the cache: it reads the designation from the graph.
+- **The date** was a naive string of the UTC clock and is now `now_utc()`'s, with its offset:
+  still a string, read by the same parser. The migration's rule for it reads both forms.
+- **The score** was stored on whichever path the user held when it was written, so one
+  calculated for a replaced path was stored on its successor (measured at the door: 0.075,
+  computed for the first path, on the second). `update_alignment_score` and
+  `record_alignment_snapshot` now name the path the score was computed for, and write nothing
+  when it is no longer the user's.
+- **The two generic writers refuse the type** through
+  `RelationshipName.is_one_per_user_and_kind`, which now answers for `ULTIMATE_PATH` as for
+  `FOCUSES_ON`: no registry entry and no new refusal, a test per writer. No test or seed wrote
+  the edge through either.
+- **Counts.** The new files: 21 and 7 tests; on `750c9c825`'s source 13 and 6 fail.
+  18 mutations of the statement, the two score writes, the service and the predicate: 16 fail a
+  test. Four of those first survived for a case the tests lacked and were given (a step
+  designated as a path; the snapshot, which an edge left by an earlier round kept from
+  merging; the context built between the two writes; the score of the path that replaced the
+  one asked for), and a fifth was a mutation that changed nothing and was rewritten. Two are
+  equivalent: without `DISTINCT` the answer is the first of equal rows, and without the guard
+  on a missing path the score's statement matches nothing.
+- **Found and not fixed.**
+  1. *An enrolment takes no user's lock before it merges*
+     (`UserBackend.enroll_in_learning_path`): the figures above. The remedy is the snapshot's,
+     one line.
+  2. *A designation whose path is deleted under it is answered as a database error, not as not
+     found*: the figures above. `UserBackend._focus_state` reads that server code as nothing
+     there.
+  3. *`remove_designation` takes no lock either* (staged, no door): ended 2 times of 40 beside
+     a designation before, 3 after, on the bare driver.
+  4. *The answer can speak of two paths.* A request overtaken between its designation and its
+     calculation answers its own designation and the alignment of the path that replaced it,
+     each under its own uid. Each is true of the moment it was read.
+  5. *The vision's date is still a naive string* (`LifePathCoreService.save_vision`), as is
+     `calculated_at` in the alignment's answer: the UTC arc's writers.
+
+**Lesson:** a lock added to one statement is a new order for each statement that touches the
+same nodes, and the first to meet it is the one that follows it in the same request. The
+snapshot had never deadlocked with a designation; it did in 16 rounds of 40 once the designation
+took the user first. The mix is measured again after the fix, beside each other writer, and a
+round starts from a graph in which each of them still has something to write: the test of this
+pair first passed without the snapshot's lock because the round before had left the snapshot's
+edge in place.
 
 ## Left out, on purpose
 
