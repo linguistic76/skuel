@@ -1,6 +1,6 @@
 ---
 title: "Structured-List Items Silently Corrupt Without a Nested `uid:`"
-updated: 2026-11-14
+updated: 2026-12-28
 status: "registered"
 registered: 2026-09-06
 trigger: "the next touch of Goal/Choice authoring, or the first vault-authored milestone or option that comes back wrong"
