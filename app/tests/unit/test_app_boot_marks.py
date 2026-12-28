@@ -24,9 +24,12 @@ from tests.integration._app_boot import KEY, CredentialStoreUnreadableError, key
 
 pytest_plugins = ["pytester"]
 
-APP_REASON = "FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core"
+APP_REASON = (
+    "--live-ai composes the app at the FULL tier, which cannot bootstrap without OPENAI_API_KEY"
+)
 LIVE_AI_REASON = (
-    "Requires OPENAI_API_KEY (env or keychain) and INTELLIGENCE_TIER=full for Askesis tests"
+    "Requires --live-ai (paid provider calls: first read TESTING.md, The Test App's Tier) "
+    "and OPENAI_API_KEY (env or keychain)"
 )
 STORED = "sk-stored-in-the-fake-keychain"
 ENV_VALUE = "sk-from-the-environment"
@@ -219,6 +222,7 @@ def test_a_store_that_cannot_be_read_ends_the_run(run, keychain: FakeKeychain) -
         in out
     )
     assert "SKUEL_CREDENTIAL_BACKEND=env" in out
+    assert "or without --live-ai" in out
     assert (keychain.reads, keychain.raised) == (1, 1)
 
 

@@ -223,6 +223,8 @@ async def skuel_app(skuel_app_container, tmp_path_factory):
     keychain the stored value is what the driver sends (and the container
     ignores); the env value fills a store-less process (CI).
 
+    The app's tier is the run's (``tests/conftest.py``): CORE, or FULL under ``--live-ai``.
+
     The app's analytics service is given a session temp directory as its report
     directory: the default is ``data/reports`` in the working tree, which a test
     that calls the service's file writer must leave as it found it.

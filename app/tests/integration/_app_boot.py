@@ -1,9 +1,10 @@
 """Whether the app can boot on this run's tier: one read of the credential store, once a session.
 
-A test that takes ``skuel_app`` boots the whole app, and the FULL tier boots only with
-``OPENAI_API_KEY`` (``EnvironmentValidator.REQUIRED_VARS``). A test that boots it carries
-``NEEDS_THE_APP``; a live Askesis test, which needs the FULL tier as well as the key, carries
-``NEEDS_LIVE_AI``. Neither mark reads anything when a module imports it: the
+A run is at the CORE tier, or at FULL when its command line says ``--live-ai``
+(``tests/conftest.py``). A test that takes ``skuel_app`` boots the whole app, and the FULL tier
+boots only with ``OPENAI_API_KEY`` (``EnvironmentValidator.REQUIRED_VARS``). A test that boots it
+carries ``NEEDS_THE_APP``; a live Askesis test, which needs the FULL tier as well as the key,
+carries ``NEEDS_LIVE_AI``. Neither mark reads anything when a module imports it: the
 ``pytest_collection_modifyitems`` hook below (re-exported by ``tests/integration/conftest.py``)
 decides once, after collection, for every selected test that carries one.
 
@@ -39,10 +40,11 @@ NEEDS_THE_APP = pytest.mark.needs_the_app
 NEEDS_LIVE_AI = pytest.mark.needs_live_ai
 
 APP_CANNOT_BOOT = (
-    "FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core"
+    "--live-ai composes the app at the FULL tier, which cannot bootstrap without OPENAI_API_KEY"
 )
 NO_LIVE_AI = (
-    "Requires OPENAI_API_KEY (env or keychain) and INTELLIGENCE_TIER=full for Askesis tests"
+    "Requires --live-ai (paid provider calls: first read TESTING.md, The Test App's Tier) "
+    "and OPENAI_API_KEY (env or keychain)"
 )
 
 # What each mark skips for when the key is not configured, by mark name.
@@ -63,7 +65,7 @@ def _unreadable(source: str, key: str, error: Exception) -> CredentialStoreUnrea
         f"raised {type(error).__name__}: {error} reading {key}. The tests that boot the app "
         f"cannot tell whether {key} is configured. Make the keychain readable (unlock it, start "
         f"its daemon), or run with SKUEL_CREDENTIAL_BACKEND=env and the key in the environment, "
-        f"or with INTELLIGENCE_TIER=core."
+        f"or without --live-ai."
     )
 
 
