@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-21
+updated: 2026-12-28
 category: patterns
 related_skills: []
 related_docs:
@@ -581,7 +581,7 @@ def to_neo4j_patch(changes: Mapping, entity_class: type, *, uid=None) -> dict:
     elif isinstance(value, date):
         node_data[field.name] = value.isoformat()  # ← Auto-converts dates
     elif isinstance(value, dict):
-        node_data[field.name] = json.dumps(value)  # ← Neo4j can't store nested dicts
+        node_data[field.name] = _json_text(...)  # ← Neo4j can't store nested dicts
     # ... etc
 ```
 
@@ -669,7 +669,11 @@ The write holds the same rule from the other side. `to_neo4j_node(entity, entity
 and `to_neo4j_patch(changes, entity_class)` read every property they serialize against
 the class the node is read as (the writing backend's) by the read's own rule, and raise
 `UnstorableValueError` before any statement runs:
-neither stores a value every later read of its node would refuse. A null on a field that
+neither stores a value every later read of its node would refuse. A dict, a list holding
+one and a nested dataclass are stored as JSON text by one function both call
+(`_json_text`): a date or an instant inside, a key included, is stored as its ISO text,
+and a kind JSON has no form for (a set, binary, a map holding itself) is refused the same
+way. A null on a field that
 requires a value and has no default is refused too, and so is a key that names no
 field of the class — a patch's, or a model's of another class than its backend reads
 (`UnknownFieldError`, naming every such key and the field each most likely meant):

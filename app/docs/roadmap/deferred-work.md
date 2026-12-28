@@ -101,7 +101,7 @@ renders them as a table in Obsidian, and a session derives the same table with
 
 ## Structured-List Items Silently Corrupt Without a Nested `uid:`
 
-[Structured-List Items Silently Corrupt Without a Nested uid](structured-list-items-need-a-nested-uid.md) — `milestones` and `options` authored without the `uid` their element dataclass requires read back as the raw JSON string; the fix is a shared ingest gate, not six template configs.
+[Structured-List Items Silently Corrupt Without a Nested uid](done/structured-list-items-need-a-nested-uid.md) — CLOSED 2026-12-28: the write gate both ingest doors share refuses a file with a milestone or an option that has no `uid`, and names the item.
 
 ## A Frontmatter Edge Whose Target Does Not Exist Yet Is Silent
 

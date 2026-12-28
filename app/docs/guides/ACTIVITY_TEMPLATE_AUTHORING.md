@@ -1,7 +1,7 @@
 ---
 title: Activity Template Authoring
 created: 2026-09-06
-updated: 2026-12-22
+updated: 2026-12-28
 status: current
 category: guides
 tags: [yaml, ingestion, authoring, curriculum, activity-templates, pathstep, engagement]
@@ -299,10 +299,10 @@ deadline; the rule leaves a scheduled-only task alone.
 Three fields take a list of maps rather than a list of strings: `GoalTemplate.milestones`,
 `ChoiceTemplate.options`, and `PrincipleTemplate.expressions`.
 
-**`milestones` and `options` require a `uid:` on every item.** An item without one cannot
-be rebuilt on read — the field comes back as the raw JSON string it was stored as, and
-the spawned instance carries that string where a list of milestones should be. The UID
-only has to be unique within its own template.
+**`milestones` and `options` require a `uid:` on every item.** The sync refuses a file with
+an item that has none: nothing of the file is written, the files beside it are, and the
+file is listed as *ignored* with the field, the item and `'uid': is absent`. The UID only
+has to be unique within its own template.
 
 ```yaml
 milestones:
@@ -310,6 +310,8 @@ milestones:
     title: Practised on five separate days
     target_value: 5
 ```
+
+A date in an item (`target_date: 2027-03-01`) needs no quotes.
 
 `expressions` takes `context` / `behavior` / `example` and needs no UID.
 
@@ -395,17 +397,17 @@ near-miss UID is on the step.
 | `self_reference` | a template references its own UID | a copy-pasted UID that was not edited |
 | `cycle` | `parent_template_uid` chains back on itself | A → B → A among TaskTemplates |
 
-Two failures are **silent** — the sync reports success and you get less than you authored:
+One failure is **silent** — the sync reports success and you get less than you authored:
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | the panel shows one fewer template than you attached | the template did not exist when the PathStep was last ingested — its file was added later, or failed validation on that run | re-sync the PathStep (any edit to its file, or `--force`), then re-check the count |
-| a `milestones` / `options` list comes back as a JSON string | an item is missing its nested `uid:` | add `uid:` to every item and re-sync |
 
 The sync itself refuses a file it could not store as authored: an off-vocabulary value, an
 unparseable offset, an online event with no `meeting_url`, a copied text field over its
 cap. The file is listed as *ignored*, with the file, the field and the reason, and nothing
-is written; `--preview` lists it the same way before any sync.
+is written; `--preview` lists it the same way before any sync. A `milestones` or `options`
+item without its `uid:` is refused too, by the sync alone: the preview does not see it.
 
 **Start any diagnosis at the panel**, not the sync log: `/explore/ps/{uid}` shows what the
 graph actually holds, which is the only thing engagement reads.

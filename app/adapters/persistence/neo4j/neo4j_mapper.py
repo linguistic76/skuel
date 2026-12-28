@@ -173,8 +173,11 @@ def unwrap_mapping_proxy(value: Any) -> Any:  # boundary: json-serialization
 
 
 def _json_text(
-    entity_class: type, uid: object, name: str, value: Any
-) -> str:  # boundary: a map, or a list holding one
+    entity_class: type,
+    uid: object,
+    name: str,
+    value: Any,  # boundary: a map, or a list holding one
+) -> str:
     """The JSON text a field's map, list of maps or nested dataclass is stored as.
 
     Both writers serialize through here. A date or an instant anywhere in ``value`` is

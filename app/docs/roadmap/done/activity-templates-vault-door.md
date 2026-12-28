@@ -1,6 +1,6 @@
 ---
 title: "Activity Templates Get a Vault Door"
-updated: 2026-09-06
+updated: 2026-12-28
 status: done
 registered: 2026-09-05
 ruled: 2026-09-05
@@ -158,7 +158,7 @@ Five things PR-2 found that the scope did not name:
   docs test pins the documented pattern against the six configs, derived from the six
   EntityTypes. The `POST /api/ps/{ps_uid}/publish` route in the same section is real.
 - **A structured-list item without its nested `uid:` corrupts silently** — registered as its own
-  case file, [structured-list-items-need-a-nested-uid.md](../structured-list-items-need-a-nested-uid.md).
+  case file, [structured-list-items-need-a-nested-uid.md](structured-list-items-need-a-nested-uid.md).
   Not template-specific (Goal and Choice have carried it since they became ingestible), so the fix
   belongs at the shared gate, not on six template configs.
 - **A frontmatter edge whose target does not exist yet is written nowhere and reported nowhere** —
