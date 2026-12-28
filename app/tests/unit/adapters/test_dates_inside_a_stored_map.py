@@ -11,6 +11,7 @@ the vault door answers for the one file that holds it, the files beside it prepa
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -90,9 +91,30 @@ def test_a_date_inside_a_map_is_stored_as_its_text(write, held, text) -> None:
 
 @pytest.mark.parametrize("write", [_through_a_model, _through_a_patch])
 def test_every_other_value_is_stored_as_json_writes_it(write) -> None:
-    held = {"text": "é", "n": 1, "x": 1.5, "yes": True, "none": None, 7: [], "in": {"b": [{}]}}
+    held = {"text": "é", "x": 1.5, "none": None, 7: [], True: "k", None: {"b": [{"n": False}]}}
 
     assert write(held) == json.dumps(held)
+
+
+@dataclass(frozen=True)
+class _Leg:
+    days: tuple[date, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Trip:
+    uid: str
+    leg: _Leg | None = None
+    legs: tuple[_Leg, ...] = ()
+
+
+def test_a_nested_dataclass_holding_dates_is_stored_the_same_way() -> None:
+    leg = _Leg(days=(_DAY,))
+    trip = _Trip(uid="trip_1", leg=leg, legs=(leg,))
+    text = '{"days": ["2026-12-01"]}'
+
+    assert to_neo4j_node(trip, _Trip) == {"uid": "trip_1", "leg": text, "legs": f"[{text}]"}
+    assert to_neo4j_patch({"leg": leg, "legs": [leg]}, _Trip) == {"leg": text, "legs": f"[{text}]"}
 
 
 @pytest.mark.parametrize("quote", ["", "'"], ids=["unquoted", "quoted"])
