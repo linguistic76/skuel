@@ -1,7 +1,7 @@
 ---
 title: Principles Domain
 created: 2025-12-04
-updated: 2026-12-24
+updated: 2026-12-28
 status: current
 category: domains
 tags: [principles, activity-domain, domain, reflections, planning]
@@ -151,7 +151,7 @@ principle (one list at a time, the latest write winning).
 | `embodying_habits` | `EMBODIES_PRINCIPLE` | Habit | Habits that embody this principle. Learning paths write `EMBODIES_PRINCIPLE` too (`connections.embodied_principles`); this view lists habits only |
 | `supporting_principles` | `SUPPORTS_PRINCIPLE` | Principle | Related principles that support |
 | `conflicting_principles` | `CONFLICTS_WITH_PRINCIPLE` | Principle | Potentially conflicting principles |
-| `choices_gone_against` | `CONFLICTS_WITH_PRINCIPLE` | Choice | The owner's choices marked as going against this principle. Read-only here: the mark is made and removed on the choice's page. The type is shared with `conflicting_principles`; each view names its kind, so a keyed read returns choices only or principles only |
+| `choices_gone_against` | `CONFLICTS_WITH_PRINCIPLE` | Choice | The owner's choices marked as going against this principle. Read-only here: the mark is made and removed on the choice's page, or in the choice's file (`connections.went_against`). The type is shared with `conflicting_principles`; each view names its kind, so a keyed read returns choices only or principles only |
 | `aligned_tasks` | `ALIGNED_WITH_PRINCIPLE` | Task | Tasks aligned with principle |
 | `demonstrating_events` | `DEMONSTRATES_PRINCIPLE` | Event | Events where this principle is practiced — the one event ↔ principle link, read from the event as `demonstrated_principles` |
 

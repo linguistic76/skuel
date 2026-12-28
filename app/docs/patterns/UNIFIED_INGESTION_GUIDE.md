@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-24
+updated: 2026-12-28
 category: patterns
 related_skills: []
 related_docs:
@@ -1037,6 +1037,14 @@ preview and the dry-run validator read it, and a file already synced that gains 
 changes nothing on its choice. A choice's reviews live in the graph alone: deleting the
 choice's file deletes the choice and its reviews with it.
 
+**So is one principle under both of a choice's keys.** A principle informed a choice
+(`connections.informing_principles`) or the choice went against it (`connections.went_against`),
+and the graph holds one of the two links at most. A choice file that names a principle under both
+is refused whole at the same place, by both ingest doors, the preview and the dry-run validator,
+with the reason `'principle_…' is under both 'connections.informing_principles' and
+'connections.went_against': a principle informed this choice or the choice went against it, not
+both. Remove it from one`. Two principles, one under each key, are two links.
+
 **So is a value no JSON answer can send.** The mapper stores a dict, or a list holding one
 (`metadata`, a curriculum entity's `structured_learning_objectives`), as JSON text, and reads
 a value authored as JSON text (`metadata: '{"weight": 1e400}'`) the same way; Python's JSON holds
@@ -1383,6 +1391,7 @@ move, and is never borrowed.
 | `informed_by_knowledge` | INFORMED_BY_KNOWLEDGE | Entity | Choice |
 | `requires_knowledge_for_decision` | REQUIRES_KNOWLEDGE_FOR_DECISION | Entity | Choice |
 | `informing_principles` | INFORMS_CHOICE (incoming) | Principle | Choice |
+| `went_against` | CONFLICTS_WITH_PRINCIPLE | Principle | Choice |
 | `affects_goal` | AFFECTS_GOAL | Goal | Choice |
 | `impacts_habit` | IMPACTS_HABIT | Entity | Choice |
 | `contributes_to_goal` | CONTRIBUTES_TO_GOAL | Goal | Event |

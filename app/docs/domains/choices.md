@@ -1,7 +1,7 @@
 ---
 title: Choices Domain
 created: 2025-12-04
-updated: 2026-12-24
+updated: 2026-12-28
 status: current
 category: domains
 tags: [choices, activity-domain, domain]
@@ -142,7 +142,7 @@ Each review in `reviews`:
 | `knowledge` | `INFORMED_BY_KNOWLEDGE` | Ku | Knowledge that informed decision (YAML: `connections.informed_by_knowledge`) |
 | `goals` | `AFFECTS_GOAL` | Goal | Goals affected by choice |
 | `learning_paths` | `OPENS_LEARNING_PATH` | Lp | Learning paths opened by choice |
-| `principles_gone_against` | `CONFLICTS_WITH_PRINCIPLE` | Principle | The owner's principles this choice went against: it did something, or had the effect of, dishonouring one. Marked by the owner on the choice's page; no file field. Read from the principle as `choices_gone_against` |
+| `principles_gone_against` | `CONFLICTS_WITH_PRINCIPLE` | Principle | The owner's principles this choice went against: it did something, or had the effect of, dishonouring one. Marked by the owner on the choice's page or in the choice's file (YAML: `connections.went_against`). Read from the principle as `choices_gone_against` |
 
 ### Incoming (Other → Choice)
 
@@ -437,15 +437,23 @@ against the same one: the statement that writes either edge deletes the other be
 choice and principle (`RelationshipName.replaces_reverse()`; the two edges run opposite ways).
 The rule holds at every writer of either edge, the latest write winning: the choice page's door,
 `POST /api/choices/link-principle`, the principle's `POST /api/principles/link`, a choice file's
-`connections.informing_principles`, a principle file's `connections.informs_choice` and an Edge
-file; a backend's generic `create_relationship`, `create_relationships_batch` and
+`connections.informing_principles` and `connections.went_against`, a principle file's
+`connections.informs_choice` and an Edge file; a backend's generic `create_relationship`, `create_relationships_batch` and
 `create_relationship_with_properties` carry it too, though no door hands them either type.
 Each of those statements first takes the write lock of every node it touches in ascending uid
 order (`build_uid_ordered_lock`, `adapters/persistence/neo4j/endpoint_queries.py`), so two
 writers of the same pair never wait on each other in a ring. A new statement that merges an
 edge of a type it is handed composes `build_reverse_delete` and the ordered lock, or says in
-`tests/unit/test_choice_principle_one_link.py` why it is never handed either type. No file field marks a choice, so a
-file that still names the principle as informing removes an app-written mark on its next ingest.
+`tests/unit/test_choice_principle_one_link.py` why it is never handed either type.
+
+**In a choice's file.** `connections.went_against` lists the principles the choice went against,
+as `connections.informing_principles` lists the ones that informed it; a principle's file has no
+key for the mark. A principle moved from one key to the other moves its link, and one taken out of
+the file loses the link its line wrote. A file that names one principle under both keys is refused
+whole, naming the principle (`principle_under_both_keys_refusal`,
+`core/services/ingestion/vault_policy.py`). A line is written each time its file is read, so a file
+that still names a principle under one key undoes a move made in the app to the other list on its
+next ingest.
 
 **The page.** The choice's detail page has one "Principles" section with two lists, "Informed by"
 and "Went against" (each list's accessible name is its registry heading, "Principles that

@@ -5393,7 +5393,7 @@ inside one session too (below).
      token typed into `/reset-password` by a visitor who is not signed in was not shown:
      the server sends a signed-in reader on from that address, in all four runs under
      both scripts (a page the cache restored there would be left as it is; none was in
-     these runs). Ruled 2026-12-28: filed for a later decision together with the other
+     these runs). Ruled 2026-12-27: filed for a later decision together with the other
      sign-in-form items (2 and 4 above); nothing built here.
   8. *The tab keeps one item for each entry it showed until a door is passed in it or it
      is closed.* Where the tab's store is full an entry is not remembered, and is asked
@@ -5510,8 +5510,12 @@ No page, context field, relationship type, constraint or stored type changes.
     goal created, an interest expressed) holds the user shared and then waits for more. Beside
     the designation, one of the two is ended 20 and 25 rounds of 60 on the bare driver (8 and 2
     before); beside the snapshot 8 and 11 (0), beside the enrolment 9 and 18 (0). On the app's
-    driver it is sent again, 6 to 17 times in 60 rounds, and answers. It is the lock's own cost, the
-    same for each learner-state write that takes it.
+    driver an auto-commit statement is sent again, 6 to 17 times in 60 rounds, and answers. A
+    statement inside an explicit transaction is never sent again, and the vault sync's node batch,
+    which merges the owner's `OWNS` edge, is one: beside a designation a one-file batch was ended
+    10 times of 1,400 on `750c9c825` and 12 of 1,400 after, beside the enrolment and the day's
+    snapshot never. Its files are taken by the next sync. What the creates above meet is the lock's
+    own cost, the same for each learner-state write that takes it.
   - *As before:* a path deleted while a designation waits to merge to it (the vault sync's
     deletion) ends the designation with `EntityNotFound`, 18 and 18 rounds of 40, 19 and 20
     before.
