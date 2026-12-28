@@ -50,7 +50,11 @@
     //   - a page the back/forward cache restores is reloaded when the mark is not
     //     the one it loaded with, so the server answers for the session that is
     //     live now (the sign-in page when there is none);
-    //   - a page whose mark is no longer the mark writes no more snapshots.
+    //   - a page whose mark is no longer the mark writes no more snapshots;
+    //   - a page the browser builds again for an entry of the tab's history that
+    //     was last shown under another mark is asked for again, hidden meanwhile,
+    //     so nothing the browser kept for that entry (what was typed or chosen in
+    //     its forms and never sent) is put back into the next account's page.
     //
     // The doors are the ones static/service-worker.js empties its cache at, read
     // here from the page: a document that holds a form posting to a sign-in path
@@ -66,6 +70,8 @@
     const HISTORY_SNAPSHOTS = 'htmx-history-cache';
     const SESSION_MARK = 'skuel-session-mark';
     const SIGN_IN_SENT = 'skuel-sign-in-sent';
+    const ENTRY_SHOWN = 'skuel-entry-shown-';
+    const ASKED_AGAIN = 'skuel-asked-again';
     const NO_SESSION_PATHS = ['/forgot-password', '/reset-password', '/reset-password/submit'];
 
     // The mark says only "a door was passed since": 128 random bits, derived from
@@ -81,7 +87,8 @@
 
     // The old mark is removed before the new one is written: where the new one
     // cannot be kept (a store that reads and does not write), none is left, and
-    // a page that finds none reloads.
+    // a page that finds none reloads. What the tab remembers of its entries is
+    // of the mark that ends here, and goes with it.
     function sessionChangesHands() {
         var mark = Array.from(window.crypto.getRandomValues(new Uint32Array(4)), function(part) {
             return part.toString(16).padStart(8, '0');
@@ -92,6 +99,13 @@
             window.localStorage.setItem(SESSION_MARK, mark);
         } catch (_refused) {
             // htmx keeps no snapshot either where localStorage is refused.
+        }
+        try {
+            Object.keys(window.sessionStorage).forEach(function(item) {
+                if (item.indexOf(ENTRY_SHOWN) === 0) window.sessionStorage.removeItem(item);
+            });
+        } catch (_refused) {
+            // Nothing was remembered there.
         }
     }
 
@@ -153,20 +167,161 @@
         return holdsASignInForm() || NO_SESSION_PATHS.indexOf(window.location.pathname) !== -1;
     }
 
+    // What the browser keeps of a form belongs to the history entry, not to the
+    // document. It puts typed and chosen values back into a page it builds again
+    // for an entry (Back or Forward to a page that is not in its cache, a
+    // reload), whichever session the server answers that request for. A page
+    // cannot read from its own mark which session its entry was last shown
+    // under, so the tab remembers, in its sessionStorage: for each of its
+    // entries shown, the mark it was last shown under. An entry is named by the
+    // Navigation API's key: the browser's own random name for it, kept through
+    // a reload and through htmx's replaceState (htmx writes its own object to
+    // history.state, so nothing can be kept there). Nothing else is kept.
+    //
+    // One item an entry, not one list: Firefox shows a page its back/forward
+    // cache restores the sessionStorage it had when it was put away, so a list
+    // such a page wrote back would drop the entries shown since. The items last
+    // until a door is passed in this tab (sessionChangesHands) or the tab is
+    // closed. No write removes another entry's item: the Navigation API lists
+    // only the entries of this origin around the current one, so an entry it
+    // does not list may still be in the tab, on the far side of another site.
+    function historyEntry() {
+        try {
+            var entry = window.navigation.currentEntry;
+            return {key: entry.key, id: entry.id};
+        } catch (_noNavigationApi) {
+            return null;
+        }
+    }
+
+    // Only a page of the live mark is remembered: one whose mark has moved on is
+    // of a session that has ended.
+    function thisEntryIsShown() {
+        var entry = historyEntry();
+        var mark = sessionMark();
+        if (!entry || !mark || mark !== markAtLoad) return;
+        try {
+            window.sessionStorage.setItem(ENTRY_SHOWN + entry.key, mark);
+        } catch (_refused) {
+            // Not remembered: built again, this entry is asked for again.
+        }
+    }
+
+    // An engine with no Navigation API names no entry. There every page built
+    // from history counts as last shown under another mark: the next account
+    // is never shown what the browser kept, and a learner's own typed text is
+    // not put back into a page built again. That rule is this one condition.
+    function isShownUnderTheLiveMark() {
+        var entry = historyEntry();
+        try {
+            return entry !== null && window.sessionStorage.getItem(ENTRY_SHOWN + entry.key) === sessionMark();
+        } catch (_refused) {
+            return false;
+        }
+    }
+
+    function isBuiltFromHistory() {
+        try {
+            var loaded = window.performance.getEntriesByType('navigation')[0];
+            return loaded.type === 'back_forward' || loaded.type === 'reload';
+        } catch (_notReported) {
+            return false;
+        }
+    }
+
+    // A page is asked for again as a new navigation that replaces its entry: the
+    // new entry holds nothing the browser kept for the old one (a reload keeps
+    // it), and has the old one's key under another id. The note, in the tab's
+    // sessionStorage, names the entry asked for by both, for the next document
+    // the tab loads. That document is the answer when it has the key and not
+    // the id, and is shown: an engine that reports the answer as built from
+    // history would otherwise ask for it without end. One that has both is the
+    // old entry loaded again (the ask was stopped): it is asked for again, each
+    // time, and never shown as the browser built it.
+    //
+    // Where no entry is named the note counts the asks made in a row, and a
+    // page built from history is no answer to one: Back pressed again before
+    // the answer came builds another entry. After ASKS_IN_A_ROW such pages the
+    // next is shown, so that an engine that reports the answer as built from
+    // history is not asked without end.
+    const NO_ENTRY = 'no-entry';
+    const ASKS_IN_A_ROW = 3;
+
+    function noteOfAnAsk() {
+        try {
+            var note = window.sessionStorage.getItem(ASKED_AGAIN);
+            window.sessionStorage.removeItem(ASKED_AGAIN);
+            return note === null ? [] : note.split(' ');
+        } catch (_refused) {
+            return [];
+        }
+    }
+
+    // The address goes without its fragment: a move to the same address with
+    // one loads nothing. It is written whole, origin first: a path that begins
+    // with two slashes, given alone, would be read as another site's address.
+    function askForItAgain() {
+        var entry = historyEntry();
+        var note = entry ? entry.key + ' ' + entry.id : NO_ENTRY + ' ' + (asksInARow + 1);
+        try {
+            window.sessionStorage.setItem(ASKED_AGAIN, note);
+        } catch (_refused) {
+            return false;
+        }
+        window.location.replace(window.location.origin + window.location.pathname + window.location.search);
+        return true;
+    }
+
     // A document that passes a door for the session it is itself part of, or for
     // none, keeps up with the mark it writes, so the back/forward cache may show
     // it again.
-    function passTheDoorAndKeepUp() {
+    function passTheDoor() {
         sessionChangesHands();
         markAtLoad = sessionMark();
     }
 
+    function passTheDoorAndKeepUp() {
+        passTheDoor();
+        thisEntryIsShown();
+    }
+
+    var asked = noteOfAnAsk();
+    var thisEntry = historyEntry();
+    var asksInARow = !thisEntry && asked[0] === NO_ENTRY ? parseInt(asked[1], 10) || 0 : 0;
+    var isTheAnswer = thisEntry
+        ? asked[0] === thisEntry.key && asked[1] !== thisEntry.id
+        : asksInARow >= ASKS_IN_A_ROW;
+
+    // Read before this document passes a door of its own: a sign-in whose
+    // answer was no document (a download, a stop, Back pressed first) is
+    // answered by the next document the tab loads, and that can be an earlier
+    // account's page built from history. Where no mark is kept there is no
+    // session to tell apart, and the page is left as the browser built it.
+    var lastShownUnderAnotherMark =
+        !isTheAnswer && !!markAtLoad && isBuiltFromHistory() && !isShownUnderTheLiveMark();
+
     // Where no mark is kept yet, this page writes the first one, and removes
     // the snapshots written before any mark was.
-    if (answersASignIn() || !markAtLoad) passTheDoorAndKeepUp();
+    if (answersASignIn() || !markAtLoad) passTheDoor();
 
+    // Hidden as the script runs, in the head: Firefox has the values in place
+    // while it parses, Chrome once it has parsed, and either would paint them.
+    // A page hidden here is not remembered: only its answer is.
+    if (lastShownUnderAnotherMark) {
+        document.documentElement.hidden = true;
+    } else {
+        thisEntryIsShown();
+        if (window.navigation) window.navigation.addEventListener('currententrychange', thisEntryIsShown);
+    }
+
+    // A document of no session is shown as the browser built it, as when the
+    // back/forward cache restores one. So is a page whose note cannot be
+    // written: nothing is left hidden.
     function whenShown() {
         if (holdsASignInForm()) passTheDoorAndKeepUp();
+        if (lastShownUnderAnotherMark && (isOfNoSession() || !askForItAgain())) {
+            document.documentElement.hidden = false;
+        }
     }
 
     if (document.readyState === 'loading') {
@@ -201,12 +356,22 @@
     // passes no door: it has nothing to hide, and reloading one that answered a
     // refused sign-in has the browser ask to send that form again, behind a
     // hidden page.
+    //
+    // A page put away hidden, its ask not yet answered (Back pressed again
+    // first), is restored hidden under the mark it loaded with, and no
+    // DOMContentLoaded comes again: it is asked for again here.
     window.addEventListener('pageshow', function(event) {
+        if (!event.persisted) return;
         var mark = sessionMark();
-        if (event.persisted && (!mark || mark !== markAtLoad) && !isOfNoSession()) {
+        if ((!mark || mark !== markAtLoad) && !isOfNoSession()) {
             noMoreSnapshots();
             document.documentElement.hidden = true;
             window.location.reload();
+        } else if (lastShownUnderAnotherMark && document.documentElement.hidden) {
+            // The count this document read as it loaded is of asks since answered
+            // or taken by other documents: this ask is the first of its row.
+            asksInARow = 0;
+            if (!askForItAgain()) document.documentElement.hidden = false;
         }
     });
 

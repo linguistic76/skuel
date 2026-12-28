@@ -80,7 +80,10 @@ The worker's cache is not the only thing in the browser that keeps a page. htmx 
 snapshots for Back and Forward in `localStorage['htmx-history-cache']` (one store for every tab
 and account; htmx keeps the ten newest and knows of no session), and the browser keeps whole pages in its back/forward
 cache. `static/js/skuel.js` makes both follow the account (ADR-050, second amendment of
-2026-12-25), at the same doors, read from the page:
+2026-12-25), at the same doors, read from the page. The browser also keeps, for each entry of
+a tab's history, what was typed or chosen in the page's form controls, and puts it back when
+it builds the page again; the script keeps that from the next account too (ADR-050, amendment
+of 2026-12-26):
 
 - a document that holds a form posting to `/login/submit` or `/register/submit` is shown, that
   form is sent, the document that answers it loads (a note in the tab's `sessionStorage`), or
@@ -93,6 +96,22 @@ cache. `static/js/skuel.js` makes both follow the account (ADR-050, second amend
   that holds a sign-in form, and the password pages the script names (`NO_SESSION_PATHS`).
   A new page a signed-out reader reaches by POST and that holds no sign-in form belongs in
   that list, and `tests/unit/adapters/test_page_session_doors.py` holds what may be in it;
+- a page the browser builds again from the tab's history (navigation timing `back_forward` or
+  `reload`) for an entry that was last shown under another mark is hidden as the script runs
+  and, at `DOMContentLoaded`, asked for again with `location.replace` (its origin, path and query):
+  the new entry holds none of the form values the browser kept for the old one. The tab
+  remembers, in `sessionStorage`, one item for each of its entries shown
+  (`skuel-entry-shown-<the Navigation API key>`, holding the mark it was last shown under),
+  and nothing else; a door passed in the tab removes those items, and no write removes
+  another entry's (the Navigation API does not list an entry across another site); the check
+  reads the mark the document found, before any door of its own;
+  `sessionStorage['skuel-asked-again']` names
+  the entry asked for (key and id) for the one document that answers. An entry shown under the
+  live mark is left as the browser built it, so a learner's own typed text comes back as
+  before. On an engine with no Navigation API (before Chrome 102, Firefox 147, Safari 26.2)
+  every page built from history while a mark is kept is asked for again (the note counts the
+  asks in a row there, and the page after three unanswered ones is shown); a page put away
+  hidden, its ask unanswered, is asked for again when the back/forward cache shows it;
 - a page whose mark is no longer the mark sets `hx-history="false"` on its document, so it
   writes no more snapshots: a tab that sees the mark change (`storage` event; it is not
   reloaded, typed text would be lost, and it removes nothing: the snapshots may by then be
@@ -112,9 +131,13 @@ or `Clear-Site-Data: "cache"` to keep a page out of the back/forward cache: both
 and neither does it (the ADR amendment has them).
 
 What it does not reach (a session ended only on the server; a sign-out followed offline; a tab
-left open; a page in flight across another tab's door; one frame in Chrome; what was typed
-into a form and never sent): [PWA Architecture § The page's own memory follows the
+left open; a page in flight across another tab's door; one frame in Chrome; a closed tab the
+next account reopens in Firefox, whose session store writes the typed values in after load;
+Safari, which was not run): [PWA Architecture § The page's own memory follows the
 account](/docs/architecture/PWA_ARCHITECTURE.md#the-pages-own-memory-follows-the-account).
+Do not reach for `autocomplete="off"` to keep typed text from the next account: on a form it
+does not reach a control outside one, and on every control it also ends the learner's own
+Back (both measured).
 
 A non-ok answer (404, 401, 403, 405) is passed through as it is and never cached. Every answer
 a navigation can receive must carry a `Content-Type`: Chrome refuses an untyped one the worker

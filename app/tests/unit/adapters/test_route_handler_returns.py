@@ -106,9 +106,6 @@ def handler_defects(routes: tuple[object, ...]) -> list[str]:
     return sorted(set(defects))
 
 
-SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-
-
 def admits_a_document(annotation: object) -> bool:
     """Whether a return annotation names ``HtmlDocument``, alone or in a union."""
     is_union = isinstance(annotation, UnionType) or get_origin(annotation) is Union
@@ -124,20 +121,25 @@ def session_beginning_paths() -> frozenset[str]:
     )
 
 
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
 def documents_answering_a_post(routes: tuple[object, ...], exempt: frozenset[str]) -> list[str]:
-    """Routes that take only unsafe methods and declare a whole document.
+    """Routes that take an unsafe method, do not take GET, and declare a whole document.
 
     The limit of this read: it sees the annotation, not the answer. FastHTML wraps a
     returned ``FT`` in a document too when the request carries no ``HX-Request``, so a
     POST-only handler annotated ``FT`` passes here; what such a handler answers a plain
     POST with is held by its own tests. A route registered for GET as well (FastHTML's
     default for ``@rt(path)`` with no ``methods=``) is a page, and is not read here.
+    GET alone makes a page: HEAD or OPTIONS beside an unsafe method does not. A route
+    that takes no unsafe method answers no POST.
     """
     found = []
     for route in routes:
         signature = fasthtml_signature(route)
         methods = set(getattr(route, "methods", None) or ())
-        if signature is None or not methods or methods & SAFE_METHODS:
+        if signature is None or "GET" in methods or not methods - SAFE_METHODS:
             continue
         path = str(getattr(route, "path", "?"))
         if path not in exempt and admits_a_document(signature.return_annotation):
@@ -244,6 +246,29 @@ def test_control_a_post_only_document_is_found_and_a_page_is_not() -> None:
     found = documents_answering_a_post(posts + pages + reads, frozenset({"/exempt"}))
 
     assert {d.split(":", 1)[0] for d in found} == {"/doc", "/doc-or-ft"}
+
+
+def test_control_a_post_beside_head_or_options_is_no_page() -> None:
+    beside_head = _app_routes(("/post-and-head", _returns_a_document), methods=("POST", "HEAD"))
+    beside_options = _app_routes(
+        ("/post-and-options", _returns_a_document), methods=("POST", "OPTIONS")
+    )
+    beside_get = _app_routes(("/post-and-get", _returns_a_document), methods=("POST", "GET"))
+
+    found = documents_answering_a_post(beside_head + beside_options + beside_get, frozenset())
+
+    assert {d.split(":", 1)[0] for d in found} == {"/post-and-head", "/post-and-options"}
+
+
+def test_control_a_route_that_takes_no_unsafe_method_answers_no_post() -> None:
+    head_only = _app_routes(("/head-only", _returns_a_document), methods=("HEAD",))
+    options_only = _app_routes(("/options-only", _returns_a_document), methods=("OPTIONS",))
+    both_safe = _app_routes(("/head-and-options", _returns_a_document), methods=("HEAD", "OPTIONS"))
+    put_only = _app_routes(("/put-only", _returns_a_document), methods=("PUT",))
+
+    found = documents_answering_a_post(head_only + options_only + both_safe + put_only, frozenset())
+
+    assert {d.split(":", 1)[0] for d in found} == {"/put-only"}
 
 
 def _no_user_service() -> NoReturn:

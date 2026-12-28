@@ -591,7 +591,7 @@ All three load CSS through `build_head()` (pre-compiled Tailwind + vendored JS).
 |------------|---------------|
 | Installability | Web app manifest (`/manifest.json`) |
 | Offline support | Service worker (network-first HTML, cache-first static); its runtime cache follows the signed-in account — emptied at sign-out, at sign-in and when the sign-in page is shown, so a route that begins or ends a session is named in the worker |
-| The page's own memory | `skuel.js` removes htmx's history snapshots at the same session doors and reloads a page the back/forward cache restores after one; Back inside a session is untouched |
+| The page's own memory | `skuel.js` removes htmx's history snapshots at the same session doors, reloads a page the back/forward cache restores after one, and asks again for a page the browser builds from history for an entry last shown before one (so no typed form value is put back for the next account); Back inside a session is untouched |
 | Offline indicator | `offlineIndicator` Alpine.js component + fixed bottom banner |
 | Push notifications | Web Push API (future) |
 

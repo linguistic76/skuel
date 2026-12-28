@@ -223,7 +223,11 @@ holds a sign-in form is shown, that form is sent and its answer loads, a link to
 followed), reloads a page the browser's back/forward cache restores after such a moment, and
 sets `hx-history="false"` on a page that is no longer of the live session (a tab left open
 through one, a restored page about to reload), which htmx reads as "save no copy of this
-page". A new push or replace needs nothing for this. Do not turn the copies off
+page". It also asks again, as a new navigation, for a page the browser builds from the tab's
+history for an entry last shown before such a moment, so the browser puts none of the earlier
+account's typed form values back; a page shown since is left alone, and a learner's own typed
+text comes back on Back as before. A new push or replace, and a new form, need nothing for
+this. Do not turn the copies off
 (`historyCacheSize: 0`, `hx-history="false"` on a page): Back in a filtered list then asks the
 server twice and shows nothing new with no network. **See:**
 `/docs/architecture/PWA_ARCHITECTURE.md` § The page's own memory follows the account.

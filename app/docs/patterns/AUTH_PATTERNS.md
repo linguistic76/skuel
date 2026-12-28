@@ -1,6 +1,6 @@
 ---
 title: Authentication Patterns in SKUEL
-updated: '2026-12-25'
+updated: '2026-12-26'
 category: patterns
 related_skills: [security]
 related_docs: []
@@ -446,6 +446,12 @@ session's copies each time it is shown. `tests/unit/adapters/test_page_session_d
 derives those pages and the routes and fails on either. Not reached: a session ended only on
 the server until this browser's next request, and a sign-out followed with no network, which
 the server never hears (the browser is still signed in when the network returns).
+The browser also keeps what was typed or chosen in a page's form controls with the tab's
+history entry, and puts it back when it builds the page again, whichever session the server
+answers for. The script asks again, as a new navigation, for a page built from history whose
+entry was last shown under another mark, so nothing an earlier account typed and did not
+send is put back for the next one; inside one session a learner's typed text comes back as
+before.
 **See:** `/docs/architecture/PWA_ARCHITECTURE.md` § The page's own memory follows the account.
 
 Server-side revocation takes effect on the target's very next request because of step 4.
