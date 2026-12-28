@@ -461,8 +461,10 @@ both directions, and for a principle file's `connections.informs_choice`. A line
 counts: a new one, one moved to the other key, one taken out in one sync and put back in a later
 one. A link *removed* in the app leaves nothing in the line's way, so the line writes it again on the
 file's next ingest, as any line does. When a choice's file and a principle's are both new to one sync
-and disagree, the choice's decides, whichever is newer. An Edge file writes its link each time it is
-read.
+and disagree, the one whose type's links are written last decides, which hangs on the order the files
+were saved in. When the choice's file drops its line while the principle's still says it informs, the
+pair can be left with no link until the principle's file is next read. An Edge file writes its link
+each time it is read.
 
 **The page.** The choice's detail page has one "Principles" section with two lists, "Informed by"
 and "Went against" (each list's accessible name is its registry heading, "Principles that

@@ -5623,43 +5623,41 @@ the app for now. No page, context field, relationship type, constraint or stored
   file pending, so the next sync writes what is new in it; the single-file door stops before it
   writes anything. Both report it. *Test:* one principle moved in the app and one newly named, with
   the read failing once: neither move is undone, and the next sync writes the new line alone.
-- **Two files new in one sync that disagree** (the choice's says it went against, the principle's
-  says it informs): the choice's decides. The files are read newest first and each type's links are
-  written in the order its first file was met, the last standing, so without a rule the answer hung
-  on which file was written last, an unrelated choice's included. The choices' pass now runs last:
-  a choice's file can write either link, a principle's one of them. *Test:* each of the three files
-  the newest in turn, then each of the two read again. This order is the arc's reading, not a ruling.
-- **What a file dropped and something else still holds** (found in review, over two rounds).
-  1. *A line taken out of one file and written in the other's in one sync.* On `main` the link was
-     lost when the file that received the line was the one saved last: its link was written, and
-     then the other file's was retracted. The first answer, to leave an edge that another file of
-     the sync declares, was wrong three ways, each reproduced: a principle's line that had passed
-     over the choice's mark left the pair with no link once the choice's file dropped it; so did a
-     move back in the app made before the retraction; and an edge left for a file whose own write
-     then failed belonged to nobody. The directory door now retracts for every file, of every type,
-     before it writes any link. *Tests:* `test_personal_vault_doors.py` for each of the three;
-     both moves, each file saved last, for a choice and a principle, a habit and a goal
-     (`test_goal_habit_membership_doors.py`), a step and a path (`test_frontmatter_edge_retraction.py`).
+- **A move back in the app while the file is being read** (found in review). A line moved to the
+  other key took the old link out twice: in the statement that wrote the new one, and again in the
+  retraction that follows. A move back made between the two left the pair with no link. The
+  retraction now leaves out what the statement replaced. *Test:* the page's write put between the
+  two, three doors, both ways.
+- **Two files that share a link behave as on `main`,** and that is not one rule. Four link types can
+  be declared from both ends, and each file is diffed alone. A line moved from one file to the other
+  in one sync, each way and each file saved last, after a property was set on the link by hand,
+  measured alike on `main` and here:
 
-     Four link types can be declared from both ends. The line moved, each way and each file saved
-     last, after the property was set by hand:
+  | The pair | After the sync |
+  |---|---|
+  | a goal and a habit (`essentiality`, set through the app) | no link in 2 of 4, the default tier in 2 |
+  | a goal and a principle (`weight`) | no link in 2 of 4, the default in 2 |
+  | a goal and its sub-goal (`progress_weight`) | no link in 4 of 4 |
+  | a choice and a principle | no link in 2 of 4 |
+  | a path and a step (`sequence`) | no link in 2 of 4; the list position or none in 2 |
 
-     | The pair | `main` | This row |
-     |---|---|---|
-     | a goal and a habit (`essentiality`, set through the app) | no link in 2 of 4, the default tier in 2 | the default tier in 4 |
-     | a goal and a principle (`weight`) | no link in 2 of 4, the default in 2 | the default in 4 |
-     | a goal and its sub-goal (`progress_weight`) | no link in 4 of 4 | the link in 4, without the property |
-     | a choice and a principle | no link in 2 of 4 | the link in 4 |
-     | a path and a step (`sequence`) | no link in 2 of 4; the list position or none in 2 | the list position in the path's file, none in the step's |
-
-     The goal's stored figure is right at the end of each. The link is counted as created, as it is
-     where `main` writes it; none of the four is a knowledge link, so nothing is credited for it, and
-     the goal recounts announced are the ones `main` announces.
-  2. *A move back in the app while the file is being read.* A line moved to the other key took the
-     old link out twice: in the statement that wrote the new one, and again in the retraction that
-     follows. A move back made between the two left the pair with no link. The retraction now leaves
-     out what the statement replaced. *Test:* the page's write put between the two, three doors,
-     both ways.
+  The link is lost when the file that received the line is the one saved last (between two goals,
+  each time): its link is written, and then the other file's is retracted. The receiving file's next
+  read writes it again. Two ways of
+  keeping it were built, and review found a fault in each. Leaving an edge that another file of the
+  sync declares kept, among others, a link nobody names when that file's own write failed. Making
+  each retraction first, for every file of every type, took a file's old link away when the write of
+  its new one failed: an exercise whose `teacher:` changed had none until a later sync succeeded.
+  Mike had agreed beforehand that the handling comes out if the second failed too. *Test* of what
+  that one broke: `test_a_changed_target_whose_write_failed_keeps_its_old_edge`.
+- **Two cases come with the new key,** since a choice's file and a principle's can now disagree. Both
+  measured.
+  1. *Both new to one sync:* the one whose type's links are written last decides. The files are read
+     newest first and each type's links are written in the order its first file was met, so of two
+     files it is the one saved first, and a third file of either type can change it.
+  2. *The choice's file drops its line while the principle's still says it informs:* the pair is left
+     with no link when the principle's file is not read in that sync, or is the one saved last; its
+     next read writes the informing link.
 - **At once.** The file still holds its informing line while the page marks the choice. The
   link statement beside the page's door, its start moved through the door's request, 100 rounds
   each, twice:
@@ -5688,10 +5686,11 @@ the app for now. No page, context field, relationship type, constraint or stored
 - **The reviews stay in the app** (ruled 2026-12-28). A file that names `reviews:` is refused as
   before. The design, what was measured for it and its one open question are in
   [its case file](choice-reviews-from-a-file.md).
-- **Counts.** On `main`'s source 47 of `test_personal_vault_doors.py`'s 130 tests fail, 10 of
-  `test_choice_against_principle_doors.py`'s 63, 2 of `test_frontmatter_edge_retraction.py`'s 19 and
-  2 of `test_goal_habit_membership_doors.py`'s 12, and two unit files do not load. 34 mutations, each
-  caught; one first survived (a key's value read letter by letter) and was given a case.
+- **Counts.** On `main`'s source 40 of `test_personal_vault_doors.py`'s 120 tests fail and 10 of
+  `test_choice_against_principle_doors.py`'s 63, and two unit files do not load. The three tests
+  added to `test_frontmatter_edge_retraction.py` pass there too: they hold what `main` does when a
+  link write, a retraction or the read of the last lines fails. 28 mutations of the source as it
+  stands, each caught; one first survived (a key's value read letter by letter) and was given a case.
 - **What it costs the learner.** An old line stays in the note, out of date, until they edit it, and
   no sync says so. A line they only leave in place after pressing Remove in the app puts the link
   back. Mike was told both.
@@ -5703,26 +5702,38 @@ the app for now. No page, context field, relationship type, constraint or stored
   2. *Where the last lines are not on record the file still wins*: a row with no fingerprint, a lost
      row whose file is then edited, a sync that wrote the link and failed to stamp the row. Each
      reads the line as new.
-  3. *Both files hold an old line, the app has removed the link, and one sync reads both*: the
-     principle's pass is first, so its line decides, though the choice's says the opposite. It
-     takes two files that disagree.
-  4. *An Edge file writes its link each time it is read*, over a later move. It is the content
+  3. *A line moved back before a failed sync is retried is taken for an old one.* A choice's file
+     moves a principle to the other key, the link is written, and the row is not: the delete of
+     another line the file dropped failed, or the stamp itself did, and of a failed stamp the sync
+     says nothing. The author moves the line back before the next sync. The row still holds it from
+     before, so it is passed over as old, the row is stamped, and the pair keeps the link the author
+     took back; a forced sync does not change it. Measured, three doors. It needs a server's failure
+     and an undo before the next sync, and `main` cannot reach it (the key is refused there). The
+     way out: move it on the choice's page, or take the line out, sync, and put it back. An idea,
+     not built: record the file's current lines and the deletes still owed when a delete fails. A
+     failed stamp has nowhere to record it.
+  4. *Both files hold an old line, the app has removed the link, and one sync reads both*: the first
+     of the two written stands, and the other is passed over. That is the file saved last.
+  5. *An Edge file writes its link each time it is read*, over a later move. It is the content
      vault's, and its one link is all it says.
-  5. *An edge two files declare* goes when one of them drops its line and the other is not read in
+  6. *An edge two files declare* goes when one of them drops its line and the other is not read in
      that sync, though the other still names it. Read at source, as on `main`; the row of each
      file knows what it declared. The same end is reached when a line moves and the file that
      *gave it up* fails, in its retraction or in its link pass: the link is there after that sync,
      which reports the failure, and the next sync retracts it while the receiving file, already
-     stamped, is not read. Measured on `main` and here: 8 of 8 on each. And of two files that
-     disagree, the choice's line taken out in a sync that does not read the principle's leaves the
-     pair with no link until the principle's file is next read, which writes its own. Measured.
-  6. *A principle nobody owns* is admitted by the file's guard as unowned published content and
+     stamped, is not read. Measured on `main`: 8 of 8. And when the choice's file drops its mark, the
+     principle's newly says it informs, and the learner marks the choice again in the app between
+     the two writes of that sync, the pair is left with no link until the principle's file is next
+     read. Measured.
+  7. *A principle nobody owns* is admitted by the file's guard as unowned published content and
      refused by the page's door. No door makes one.
 
 **Lesson:** a race test has to be seen failing on the statement it is about. The one written for the
 old line passed on `main`: both writes were started together, the page's is the slower, and so the
 mark always landed last. With the file's start moved through the door's request it fails there
 by the ninth round. The held-open case beside it says which order it measures, and does not hang on timing.
+A second: an order changed for one pair of files is changed for each file of each type, so the cases
+to ask of it are the ones with a single file and a write that fails.
 
 ## Left out, on purpose
 

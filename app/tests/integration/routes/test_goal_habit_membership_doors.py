@@ -286,47 +286,6 @@ async def test_a_goal_files_habit_added_and_dropped_moves_its_figure(
     assert await _figure(env, vault_goal) == (0.0, 0.0)
 
 
-@pytest.mark.parametrize("saved_last", ["habit", "goal"])
-@pytest.mark.parametrize("moved_to", ["habit", "goal"])
-async def test_a_line_moved_between_the_two_files_keeps_the_habit_and_the_figure(
-    env: Env, tmp_path: Path, moved_to: str, saved_last: str
-) -> None:
-    """The link is drawn anew from the other file's line, so a tier set in the app since
-    is the file's default again."""
-    bus = env.services.event_bus
-    slug = f"moved-to-{moved_to}-{saved_last}-last"
-    goal, habit = f"goal.{MARK}.{slug}", f"habit.{MARK}.{slug}"
-
-    def write(line_in: str, last: str) -> None:
-        for name in sorted(("habit", "goal"), key=last.__eq__):
-            if name == "habit":
-                _habit_file(tmp_path, slug, [goal] if line_in == name else [])
-                continue
-            write_vault_file(
-                tmp_path,
-                f"goal-{slug}",
-                entity_type="goal",
-                uid=goal,
-                owner=CALLER,
-                connections={"supporting_habits": [habit]} if line_in == name else None,
-                extra=("measurement_type: habit_based", "target_value: 10"),
-            )
-
-    write("goal" if moved_to == "habit" else "habit", "goal")
-    await sync_vault(env.driver, tmp_path, event_bus=bus)
-    await _set_streak(env, habit, 6)
-    tier = {"habit_uid": habit, "new_essentiality": "critical"}
-    moved = await env.client.post(f"/api/goals/{goal}/habits/essentiality", json=tier)
-    assert moved.status_code == 200, moved.text
-    assert await _supports(env, habit, goal) == [{"weight": 1.0, "essentiality": "critical"}]
-
-    write(moved_to, saved_last)
-    await sync_vault(env.driver, tmp_path, event_bus=bus)
-
-    assert await _supports(env, habit, goal) == [{"weight": 1.0, "essentiality": "supporting"}]
-    assert await _figure(env, goal) == (60.0, 6.0)
-
-
 async def test_an_edge_file_of_the_type_adds_and_its_deletion_removes_a_habit(
     env: Env, tmp_path: Path
 ) -> None:

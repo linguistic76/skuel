@@ -14,9 +14,7 @@ curriculum links) is not in the file's fingerprint and is never touched. An
 edge MERGEd by both a file and an app door is one edge; the file's retraction
 deletes it — the vault is the author (ADR-070 Decision 10). One edge of that
 diff is left alone: one whose opposite the file now declares, which the link
-statement replaces (``retracted_edges``). An edge can be declared from either
-end; the directory door retracts for every file before it writes any link, so
-one that a second file of the same sync declares is written again.
+statement replaces (``retracted_edges``).
 
 The previous fingerprint also tells a line the file merely still holds from one
 written since. Where the edge a line writes takes another's place, the old line

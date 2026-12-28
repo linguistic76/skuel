@@ -20,9 +20,8 @@ The interaction cases the fix must hold:
 - (f) Edge YAML rows (``edge:`` identity) are untouched.
 - an ``incoming`` field drop retracts the incoming edge, not an outgoing one.
 - the single-file door retracts too and stamps its own tracker row.
-- an edge two types can declare (LP ``contains_steps``, PS ``learning_path_uids``):
-  a line moved from one file to the other in one sync keeps its edge, whichever file
-  was saved last; with the write that draws it refused, the next sync draws it.
+- a changed target whose link write failed: the sync says so, the old edge stays, and
+  the next sync draws the new one and retracts the old.
 - the last sync's fingerprints unread, or the retraction refused by the server: the sync
   says so, the dropped edge stays, and the next sync retracts it.
 - a rename AND an edit in ONE sync of an authored-uid file still retracts: the
@@ -109,18 +108,6 @@ def _lp_file(vault: Path, name: str, uid: str, steps: list[str]) -> Path:
     path = vault / f"{name}.md"
     path.write_text("---\n" + "\n".join(lines) + "\n---\nBody.\n")
     return path
-
-
-def _step_and_path(vault: Path, *, line_in: str, saved_last: str) -> None:
-    """A PathStep's file and a LearningPath's, the line that joins them in one of the two."""
-    files = {
-        "ps": _ps_file(
-            vault, "one", _PS_ONE, learning_path_uids=[_LP_PATH] if line_in == "ps" else None
-        ),
-        "lp": _lp_file(vault, "path", _LP_PATH, [_PS_ONE] if line_in == "lp" else []),
-    }
-    for name in sorted(files, key=saved_last.__eq__):
-        touch_forward(files[name])
 
 
 async def _edge_exists(neo4j_driver, from_uid: str, rel: str, to_uid: str) -> bool:
@@ -336,49 +323,33 @@ class TestFrontmatterEdgeRetraction:
         assert await _edge_property(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_THREE, "sequence") == 0
         assert await _edge_property(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE, "sequence") == 1
 
-    @pytest.mark.parametrize("saved_last", ["ps", "lp"])
-    @pytest.mark.parametrize("moved_to", ["ps", "lp"])
-    async def test_a_line_moved_to_the_other_ends_file_keeps_its_edge(
-        self, retraction_service, neo4j_driver, tmp_path: Path, moved_to: str, saved_last: str
+    async def test_a_changed_target_whose_write_failed_keeps_its_old_edge(
+        self, retraction_service, neo4j_driver, tmp_path: Path, monkeypatch
     ):
-        _step_and_path(tmp_path, line_in="lp" if moved_to == "ps" else "ps", saved_last="lp")
+        """A file changes a target and the write of its links fails: what it named before
+        is not taken away until what it names now is stored."""
+        _ku_file(tmp_path, "a", _KU_A)
+        _ku_file(tmp_path, "b", _KU_B)
+        _ps_file(tmp_path, "x", _PS_X, uses_kus=[_KU_A])
         await _sync(retraction_service, tmp_path)
-        assert await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE)
-
-        _step_and_path(tmp_path, line_in=moved_to, saved_last=saved_last)
-        await _sync(retraction_service, tmp_path)
-
-        assert await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE)
-
-    @pytest.mark.parametrize("moved_to", ["ps", "lp"])
-    async def test_a_moved_line_whose_write_failed_is_written_by_the_next_sync(
-        self, retraction_service, neo4j_driver, tmp_path: Path, monkeypatch, moved_to: str
-    ):
-        """The other file's line is retracted, then the pass that writes this file's fails:
-        the sync says so, and the next one, of files nobody edited, draws the edge."""
-        _step_and_path(tmp_path, line_in="lp" if moved_to == "ps" else "ps", saved_last="lp")
-        await _sync(retraction_service, tmp_path)
-        _step_and_path(tmp_path, line_in=moved_to, saved_last=moved_to)
-        write = BulkUpsertBackend.create_relationships
-
-        async def refuse_the_new_line(
-            self, *args: Any, **kwargs: Any
-        ) -> Any:  # boundary: the wrapped method
-            holder = _PS_ONE if moved_to == "ps" else _LP_PATH
-            if any(entity["uid"] == holder for entity in kwargs["entities"]):
-                return Result.fail(Errors.database("create_relationships", "ended"))
-            return await write(self, *args, **kwargs)
+        touch_forward(_ps_file(tmp_path, "x", _PS_X, uses_kus=[_KU_B]))
 
         with monkeypatch.context() as down:
-            down.setattr(BulkUpsertBackend, "create_relationships", refuse_the_new_line)
+            down.setattr(
+                BulkUpsertBackend,
+                "create_relationships",
+                AsyncMock(return_value=Result.fail(Errors.database("create_relationships", "x"))),
+            )
             result = await retraction_service.ingest_directory(tmp_path, ingestion_mode="smart")
         assert result.is_ok
         assert [e["stage"] for e in result.value.errors or []] == ["relationships"]
-        assert not await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE)
+        assert await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_A)
+        assert not await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_B)
 
         await _sync(retraction_service, tmp_path)
 
-        assert await _edge_exists(neo4j_driver, _LP_PATH, "HAS_STEP", _PS_ONE)
+        assert not await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_A)
+        assert await _edge_exists(neo4j_driver, _PS_X, "USES_KU", _KU_B)
 
     async def test_a_retraction_the_server_refused_is_made_by_the_next_sync(
         self, retraction_service, neo4j_driver, tmp_path: Path, monkeypatch

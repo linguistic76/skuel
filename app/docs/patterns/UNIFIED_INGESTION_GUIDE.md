@@ -1356,17 +1356,16 @@ computed by `core/services/ingestion/authored_edges.py` over exactly the
 registered fields); the next ingest deletes `prior − current` — the edges this
 file authored but omits from its current frontmatter, nothing else. Some edges
 can be declared from either end (a goal's `supporting_habits`, a habit's
-`supports_goal`). The directory door retracts for every file before it writes
-any link, so a line moved from one file to the other keeps its link, written
-anew: what was set on it in the app since (a habit's tier on the goal) is the
-field's default again. An edge of the same type written by an app door (lateral
-routes, prerequisite approval, exercise curriculum links) is not in the file's
-fingerprint and survives. An edge MERGEd by both a file and an app door is one
-edge, and the file's retraction deletes it — the vault is the author (ADR-070
-Decision 10). A row with no recorded fingerprint (null `authored_edges`) is
-diffed as empty: that ingest records the fingerprint and retracts nothing;
-`./dev vault-sync --force` records one for every file. A file with no row at its
-path is diffed against the row of the **uid it authors** when that row's own
+`supports_goal`), and each file is diffed alone: the edge goes when one file drops
+it, though the other still names it, until that other file is next read. So a line
+moved from one file to the other in one sync can lose its link. An edge of the same
+type written by an app door (lateral routes, prerequisite approval, exercise
+curriculum links) is not in the file's fingerprint and survives. An edge MERGEd by
+both a file and an app door is one edge, and the file's retraction deletes it —
+the vault is the author (ADR-070 Decision 10). A row with no recorded
+fingerprint (null `authored_edges`) is diffed as empty: that ingest records the
+fingerprint and retracts nothing; `./dev vault-sync --force` records one for
+every file. A file with no row at its path is diffed against the row of the **uid it authors** when that row's own
 file is gone — the moved-from row of a rename and an edit landing in one sync,
 which the directory door's move pre-pass cannot claim (no matchable body) and
 the single-file door never sees (no pre-pass); a same-uid row whose file still
@@ -1382,8 +1381,10 @@ principle in the app since. A line the last ingest did not hold is written, and 
 link's place. Where neither link is there, an old line is written as any line is, so a link removed
 in the app returns on the file's next ingest. If the fingerprints cannot be read, the directory door
 treats every line as old and leaves the file pending, so what is new in it is written on the next
-sync; the single-file door writes nothing. The relationship passes run with the choices' last, so of
-a choice's file and a principle's that are both new to one sync and disagree, the choice's decides.
+sync; the single-file door writes nothing. Of a choice's file and a principle's that are both new to
+one sync and disagree, the one whose type's links are written last decides: files are read newest
+first, and each type's links are written in the order its first file was met. When the choice's file
+then drops its line, the pair can be left with no link until the principle's file is next read.
 
 ### Available Relationship Types
 
