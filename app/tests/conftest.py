@@ -51,12 +51,6 @@ from tests.helpers.run_clock import hold_run_clock  # noqa: E402
 os.environ["SKUEL_DEFAULT_USER_UID"] = INGESTION_TEST_OWNER
 os.environ["SKUEL_CONTENT_VAULT_OWNER"] = INGESTION_TEST_OWNER
 
-# The run names its tier: CORE, or FULL when its command line says --live-ai
-# (pytest_configure, below). Assigned, not defaulted: a shell opened under app/
-# already exports .env, so a tier found in the environment does not say that this
-# run asked for it.
-os.environ["INTELLIGENCE_TIER"] = IntelligenceTier.CORE
-
 from collections.abc import Iterator  # noqa: E402
 
 import pytest  # noqa: E402
@@ -76,9 +70,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Put the run at the FULL tier when it asked, before any test is collected."""
-    if config.getoption("--live-ai"):
-        os.environ["INTELLIGENCE_TIER"] = IntelligenceTier.FULL
+    """Name the run's tier before any test is collected: CORE, or FULL when it asked.
+
+    Assigned, not defaulted: a shell opened under ``app/`` already exports ``.env``, so a
+    tier found in the environment does not say that this run asked for it.
+    """
+    asked = config.getoption("--live-ai")
+    os.environ["INTELLIGENCE_TIER"] = IntelligenceTier.FULL if asked else IntelligenceTier.CORE
 
 
 # ============================================================================

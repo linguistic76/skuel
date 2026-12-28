@@ -17,13 +17,31 @@ import pytest
 from core.config.intelligence_tier import IntelligenceTier
 
 APP_ROOT = Path(__file__).resolve().parents[2]
-READS_THE_TIER = "test_this_run_is_on_the_tier_it_asked_for"
+NODE = f"{Path(__file__).relative_to(APP_ROOT)}::test_this_run_is_on_the_tier_it_asked_for"
+QUIET = ("-rP", "-p", "no:cacheprovider")
+SAYS = "the run's tier: "
+
+
+def _python(*arguments: str, ambient: IntelligenceTier) -> subprocess.CompletedProcess[str]:
+    # The outer run's own pytest variables (its worker id, PYTEST_ADDOPTS) are not the inner run's.
+    environment = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    return subprocess.run(
+        [sys.executable, *arguments],
+        cwd=APP_ROOT,
+        env={**environment, "INTELLIGENCE_TIER": ambient},
+        capture_output=True,
+        text=True,
+    )
+
+
+def _tiers_read(run: subprocess.CompletedProcess[str]) -> list[str]:
+    return [line.removeprefix(SAYS) for line in run.stdout.splitlines() if line.startswith(SAYS)]
 
 
 def test_this_run_is_on_the_tier_it_asked_for(pytestconfig: pytest.Config) -> None:
     """True of any run, this one included; the inner runs read what it prints."""
     tier = IntelligenceTier.from_env()
-    print(f"the run's tier: {tier}")
+    print(f"{SAYS}{tier}")
     asked = IntelligenceTier.FULL if pytestconfig.getoption("--live-ai") else IntelligenceTier.CORE
     assert tier is asked
 
@@ -44,17 +62,21 @@ def test_the_command_line_decides_the_tier_and_the_environment_does_not(
     tier: IntelligenceTier,
     workers: tuple[str, ...],
 ) -> None:
-    # The outer run's own pytest variables (its worker id, PYTEST_ADDOPTS) are not the inner run's.
-    environment = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    node = f"{Path(__file__).relative_to(APP_ROOT)}::{READS_THE_TIER}"
-
-    run = subprocess.run(
-        [sys.executable, "-m", "pytest", node, "-rP", "-p", "no:cacheprovider", *asks, *workers],
-        cwd=APP_ROOT,
-        env={**environment, "INTELLIGENCE_TIER": ambient},
-        capture_output=True,
-        text=True,
-    )
+    run = _python("-m", "pytest", NODE, *QUIET, *asks, *workers, ambient=ambient)
 
     assert run.returncode == pytest.ExitCode.OK, run.stdout + run.stderr
-    assert f"the run's tier: {tier}" in run.stdout.splitlines()
+    assert _tiers_read(run) == [tier]
+
+
+def test_a_second_run_in_the_same_process_asks_for_itself() -> None:
+    """The second ``pytest.main`` finds the root conftest imported and the first run's tier set."""
+    two_runs = (
+        "import pytest\n"
+        f"asked = pytest.main(['--live-ai', {NODE!r}, *{QUIET!r}])\n"
+        f"raise SystemExit(asked or pytest.main([{NODE!r}, *{QUIET!r}]))\n"
+    )
+
+    run = _python("-c", two_runs, ambient=IntelligenceTier.CORE)
+
+    assert run.returncode == pytest.ExitCode.OK, run.stdout + run.stderr
+    assert _tiers_read(run) == [IntelligenceTier.FULL, IntelligenceTier.CORE]
