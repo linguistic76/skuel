@@ -69,11 +69,13 @@ class TestGitCommitMatcher:
         assert is_git_commit_command("git -C /home/mike/skuel commit -m 'msg'")
         assert is_git_commit_command("git add . && git commit -m 'msg'")
         assert is_git_commit_command("echo hi; git commit --amend")
+        assert is_git_commit_command("TZ=UTC git commit -m 'line1\nline2'")
 
     def test_ignores_non_commit_commands(self) -> None:
         assert not is_git_commit_command("git status")
         assert not is_git_commit_command("git log -5")
         assert not is_git_commit_command("git commit-tree abc")
+        assert not is_git_commit_command('rg "git commit" app/')
 
 
 class TestDocAndSkillDiscovery:
@@ -105,6 +107,43 @@ class TestDocAndSkillDiscovery:
         )
         flagged = find_flagged_skills(app_root, ["docs/A.md"])
         assert flagged == ["  - @alpha (primary doc A.md references changed files)"]
+
+    def test_rejects_invalid_revisions(self, tmp_path: Path) -> None:
+        _repo, app_root = _init_sample_repo(tmp_path)
+        assert analyze_commit(app_root, rev="0" * 40) is None
+        assert analyze_commit(app_root, rev="does-not-exist") is None
+        assert analyze_commit(app_root, rev="app/GEMINI.md") is None
+        assert analyze_commit(app_root, rev="--all") is None
+        assert analyze_commit(app_root, rev="") is None
+
+    def test_inspects_merge_commit_against_first_parent(self, tmp_path: Path) -> None:
+        repo, app_root = _init_sample_repo(tmp_path)
+        default_branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+
+        # Create a side branch modifying the code file and adding a new doc.
+        _git(repo, "checkout", "-b", "feature")
+        (app_root / "core" / "services" / "sample_service.py").write_text(
+            "x = 2\n", encoding="utf-8"
+        )
+        (app_root / "docs" / "patterns" / "NEW_DOC.md").write_text("# New\n", encoding="utf-8")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "Update sample service on feature")
+
+        # Diverge the default branch so the merge creates a true 2-parent merge commit.
+        _git(repo, "checkout", default_branch)
+        (app_root / "README.md").write_text("main change\n", encoding="utf-8")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "Touch README on main")
+
+        _git(repo, "merge", "--no-ff", "feature", "-m", "Merge feature")
+
+        report = analyze_commit(app_root, rev="HEAD")
+        assert report is not None
+        assert report.has_findings
+        assert "app/core/services/sample_service.py" in report.changed_files
+        assert "app/docs/patterns/NEW_DOC.md" in report.new_docs
+        assert "docs/patterns/SAMPLE.md" in report.referencing_docs
+        assert report.diff_stat != ""
 
 
 class TestHookFormatsAndRoundTrip:
@@ -174,3 +213,32 @@ class TestHookFormatsAndRoundTrip:
             == {}
         )
         assert handle_antigravity_pre_invocation(app_root) == {}
+
+    def test_ignores_commits_targeting_another_worktree(self, tmp_path: Path) -> None:
+        repo, app_root = _init_sample_repo(tmp_path)
+        other_wt = tmp_path / "other-worktree"
+        _git(repo, "worktree", "add", "-b", "other-branch", str(other_wt))
+
+        # Committing inside the other worktree via -C or cd must not mark this worktree.
+        for cmd in (
+            f"git -C {other_wt} commit -m 'other'",
+            f"cd {other_wt} && git commit -m 'other'",
+            f"cd {other_wt}\ngit commit -m 'other'",
+            "GIT_DIR=/tmp/elsewhere git commit -m 'other'",
+        ):
+            handle_antigravity_post_tool(
+                app_root,
+                {"cwd": str(app_root), "toolCall": {"args": {"CommandLine": cmd}}},
+            )
+            assert handle_antigravity_pre_invocation(app_root) == {}, f"should skip: {cmd}"
+
+        # A commit targeting a subdirectory of this worktree still registers cleanly.
+        handle_antigravity_post_tool(
+            app_root,
+            {
+                "cwd": str(tmp_path),
+                "toolCall": {"args": {"CommandLine": f"git -C {app_root} commit -m 'here'"}},
+            },
+        )
+        injected = handle_antigravity_pre_invocation(app_root)
+        assert "injectSteps" in injected

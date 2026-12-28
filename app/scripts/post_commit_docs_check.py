@@ -24,6 +24,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -41,9 +42,10 @@ CODE_SUFFIXES = frozenset({".py", ".js", ".css", ".sh", ".toml", ".yaml", ".yml"
 MAX_BASENAME_PATTERNS = 20
 MAX_LISTED_ITEMS = 15
 
-# Match `git commit` (including `git -C <dir> commit`) at a command-segment
-# boundary so compound chains match while plumbing like `git commit-tree` does not.
-GIT_COMMIT_RE = re.compile(r"(?:^|[;&|\s])git(?:\s+-C\s+\S+)?\s+commit(?:$|[;&|\s])")
+ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_GIT_VALUE_OPTS = frozenset({"-c", "--namespace", "--super-prefix", "--config-env"})
+_GIT_REPO_OVERRIDE_OPTS = frozenset({"--git-dir", "--work-tree"})
+_SEGMENT_DELIMITERS = frozenset({";", "&", "&&", "|", "||", "\n"})
 
 PENDING_MARKER_NAME = "skuel-docs-check-pending"
 LAST_CHECKED_NAME = "skuel-docs-check-last"
@@ -67,9 +69,122 @@ class CommitDocsReport:
         return bool(self.referencing_docs or self.new_docs)
 
 
+def _resolve_dir_step(base: Path | None, raw_path: str) -> Path | None:
+    """Resolve ``raw_path`` against ``base``; return None for dynamic shell tokens."""
+    if base is None or not raw_path or "$" in raw_path or "`" in raw_path:
+        return None
+    return (base / Path(raw_path).expanduser()).resolve()
+
+
+def _parse_git_segment(
+    segment: list[str],
+    current_dir: Path | None,
+    env_overrides_repo: bool,
+) -> tuple[bool, Path | None]:
+    """Return ``(is_commit, target_dir)`` for a single ``git ...`` command segment."""
+    target_dir = None if env_overrides_repo else current_dir
+    i = 1
+    while i < len(segment):
+        tok = segment[i]
+        if tok == "-C" and i + 1 < len(segment):
+            target_dir = _resolve_dir_step(target_dir, segment[i + 1])
+            i += 2
+            continue
+        if tok.startswith("-C") and len(tok) > 2:
+            target_dir = _resolve_dir_step(target_dir, tok[2:])
+            i += 1
+            continue
+        if tok in _GIT_REPO_OVERRIDE_OPTS:
+            target_dir = None
+            i += 2
+            continue
+        if tok.startswith(("--git-dir=", "--work-tree=")):
+            target_dir = None
+            i += 1
+            continue
+        if tok in _GIT_VALUE_OPTS:
+            i += 2
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        return (tok == "commit", target_dir)
+    return (False, None)
+
+
+def _extract_git_commit_targets(command: str, default_cwd: Path) -> list[Path | None]:
+    """Extract target directories for each ``git commit`` invocation in ``command``.
+
+    Tracks ``cd`` commands, subshell ``( ... )`` scopes, and ``git -C <dir>``
+    flags. Entries whose target worktree cannot be resolved statically (shell
+    variables, ``cd -``, explicit ``--git-dir``/``--work-tree``/``GIT_DIR``) are
+    recorded as ``None`` so callers never attribute them to the wrong worktree.
+    """
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n")
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return []
+
+    current_dir: Path | None = default_cwd.resolve()
+    dir_stack: list[Path | None] = []
+    commit_targets: list[Path | None] = []
+    segment: list[str] = []
+
+    def flush_segment() -> None:
+        nonlocal current_dir
+        if not segment:
+            return
+        env_overrides_repo = False
+        idx = 0
+        while idx < len(segment) and ENV_ASSIGN_RE.match(segment[idx]):
+            name = segment[idx].split("=", 1)[0]
+            if name in {"GIT_DIR", "GIT_WORK_TREE"}:
+                env_overrides_repo = True
+            idx += 1
+        cmd_tokens = segment[idx:]
+        segment.clear()
+        if not cmd_tokens:
+            return
+
+        cmd = cmd_tokens[0]
+        if cmd == "cd":
+            cd_args = [t for t in cmd_tokens[1:] if t not in {"--", "-L", "-P"}]
+            if not cd_args:
+                current_dir = Path.home().resolve()
+            elif cd_args[0] == "-":
+                current_dir = None
+            else:
+                current_dir = _resolve_dir_step(current_dir, cd_args[0])
+            return
+
+        if cmd == "git" or Path(cmd).name == "git":
+            is_commit, target_dir = _parse_git_segment(cmd_tokens, current_dir, env_overrides_repo)
+            if is_commit:
+                commit_targets.append(target_dir)
+
+    for tok in tokens:
+        if tok == "(":
+            flush_segment()
+            dir_stack.append(current_dir)
+        elif tok == ")":
+            flush_segment()
+            if dir_stack:
+                current_dir = dir_stack.pop()
+        elif tok in _SEGMENT_DELIMITERS:
+            flush_segment()
+        else:
+            segment.append(tok)
+    flush_segment()
+
+    return commit_targets
+
+
 def is_git_commit_command(command: str) -> bool:
     """Return True when a shell command invokes ``git commit``."""
-    return bool(GIT_COMMIT_RE.search(command))
+    return bool(_extract_git_commit_targets(command, Path.cwd()))
 
 
 def _run_git(repo_root: Path, *args: str) -> str | None:
@@ -185,15 +300,29 @@ def find_flagged_skills(app_root: Path, referencing_docs: list[str]) -> list[str
 
 def analyze_commit(app_root: Path, rev: str = "HEAD") -> CommitDocsReport | None:
     """Analyze ``rev`` and return a report, or None if git/commit inspection fails."""
+    if not rev or not rev.strip():
+        return None
+
     repo_root = app_root.parent
-    sha = _run_git(repo_root, "rev-parse", rev)
+    sha = _run_git(repo_root, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}")
     if not sha:
         return None
 
     changed_raw = _run_git(
-        repo_root, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", sha
+        repo_root,
+        "diff-tree",
+        "-m",
+        "--first-parent",
+        "--root",
+        "--no-commit-id",
+        "--name-only",
+        "-r",
+        sha,
     )
-    changed_lines = [line for line in (changed_raw or "").splitlines() if line.strip()]
+    if changed_raw is None:
+        return None
+
+    changed_lines = [line for line in changed_raw.splitlines() if line.strip()]
     changed_code = [p for p in changed_lines if Path(p).suffix.lower() in CODE_SUFFIXES]
     if not changed_code:
         return CommitDocsReport(
@@ -205,13 +334,26 @@ def analyze_commit(app_root: Path, rev: str = "HEAD") -> CommitDocsReport | None
             flagged_skills=(),
         )
 
-    stat_raw = _run_git(repo_root, "diff-tree", "--root", "--no-commit-id", "--stat", sha) or ""
+    stat_raw = _run_git(
+        repo_root,
+        "diff-tree",
+        "-m",
+        "--first-parent",
+        "--root",
+        "--no-commit-id",
+        "--stat",
+        sha,
+    )
+    if stat_raw is None:
+        return None
     stat_lines = [line.strip() for line in stat_raw.splitlines() if line.strip()]
     diff_stat = stat_lines[-1] if stat_lines else ""
 
     added_raw = _run_git(
         repo_root,
         "diff-tree",
+        "-m",
+        "--first-parent",
         "--root",
         "--no-commit-id",
         "--diff-filter=A",
@@ -219,7 +361,9 @@ def analyze_commit(app_root: Path, rev: str = "HEAD") -> CommitDocsReport | None
         "-r",
         sha,
     )
-    new_docs = [p for p in (added_raw or "").splitlines() if p.endswith(".md")]
+    if added_raw is None:
+        return None
+    new_docs = [p for p in added_raw.splitlines() if p.endswith(".md")]
 
     referencing_docs = find_referencing_docs(app_root, changed_code)
     flagged_skills = find_flagged_skills(app_root, referencing_docs)
@@ -340,6 +484,16 @@ def _write_text_quiet(path: Path, value: str) -> None:
         path.write_text(f"{value}\n", encoding="utf-8")
 
 
+def _targets_worktree(target_dir: Path | None, repo_root: Path) -> bool:
+    """Return True when ``target_dir`` resolves to the same git worktree as ``repo_root``."""
+    if target_dir is None or not target_dir.is_dir():
+        return False
+    toplevel = _run_git(target_dir, "rev-parse", "--show-toplevel")
+    if not toplevel:
+        return False
+    return Path(toplevel).resolve() == repo_root.resolve()
+
+
 def handle_antigravity_post_tool(app_root: Path, payload: dict[str, object]) -> dict[str, object]:
     """Record a pending docs-check marker after a ``run_command`` git commit."""
     tool_call = payload.get("toolCall")
@@ -349,12 +503,18 @@ def handle_antigravity_post_tool(app_root: Path, payload: dict[str, object]) -> 
     if not isinstance(args, dict):
         return {}
     command = args.get("CommandLine")
-    if not isinstance(command, str) or not is_git_commit_command(command):
+    if not isinstance(command, str):
         return {}
 
-    repo_root = app_root.parent
+    repo_root = app_root.parent.resolve()
+    cwd_raw = payload.get("cwd")
+    default_cwd = Path(cwd_raw).resolve() if isinstance(cwd_raw, str) and cwd_raw else repo_root
+    commit_targets = _extract_git_commit_targets(command, default_cwd)
+    if not any(_targets_worktree(target, repo_root) for target in commit_targets):
+        return {}
+
     git_dir = _resolve_git_dir(repo_root)
-    head_sha = _run_git(repo_root, "rev-parse", "HEAD")
+    head_sha = _run_git(repo_root, "rev-parse", "--verify", "HEAD^{commit}")
     if git_dir is None or not head_sha:
         return {}
 
