@@ -63,6 +63,7 @@ class InvalidationReason:
     PREFERENCES_UPDATED = "preferences_updated"
     DISPLAY_NAME_UPDATED = "display_name_updated"
     FOCUS_MOVED = "focus_moved"
+    LIFE_PATH_DESIGNATED = "life_path_designated"
     MANUAL = "manual"
     CACHE_EXPIRED = "cache_expired"
 

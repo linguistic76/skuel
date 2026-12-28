@@ -45,7 +45,7 @@ class LifePathBackendOperations(Protocol):
     ) -> Result[list[dict[str, Any]]]: ...
 
     async def record_alignment_snapshot(
-        self, user_uid: str, score: float
+        self, user_uid: str, life_path_uid: str, score: float
     ) -> Result[list[dict[str, Any]]]: ...
 
     async def get_alignment_snapshots(

@@ -38,6 +38,7 @@ from core.ports.query_types import (
     SavedVision,
     VisionData,
 )
+from core.services.user.user_activity_service import InvalidationReason
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 
@@ -279,6 +280,7 @@ class LifePathService:
             return Result.fail(designation_result)
 
         designation = designation_result.value
+        await self._drop_cached_context(user_uid)
 
         # Step 2: Build UserContext and calculate initial alignment.
         #
@@ -301,14 +303,19 @@ class LifePathService:
 
         alignment_data = alignment_result.value
 
-        # Update stored alignment score
-        stored = await self.core.update_alignment_score(
-            user_uid=user_uid,
-            alignment_score=alignment_data.get("alignment_score", 0.0),
-            dimension_scores=alignment_data.get("dimensions"),
-        )
-        if stored.is_error:
-            return Result.fail(stored)
+        # Store the score under the path it was computed for: another request may have
+        # moved the designation since step 1, or the path may be gone.
+        scored_path_uid = alignment_data.get("life_path_uid")
+        if scored_path_uid:
+            stored = await self.core.update_alignment_score(
+                user_uid=user_uid,
+                life_path_uid=scored_path_uid,
+                alignment_score=alignment_data.get("alignment_score", 0.0),
+                dimension_scores=alignment_data.get("dimensions"),
+            )
+            if stored.is_error:
+                return Result.fail(stored)
+            await self._drop_cached_context(user_uid)
 
         # Step 3: Get initial recommendations
         recommendations_result = await self.intelligence.get_recommendations(
@@ -431,6 +438,17 @@ class LifePathService:
             return Result.fail(ctx_result)
 
         return await self.alignment.calculate_alignment(ctx_result.value)
+
+    async def _drop_cached_context(self, user_uid: UserUID) -> None:
+        """Drop the user's cached context, which holds the life path and its score.
+
+        Called after each of the two writes: the designation stands when the step
+        after it is refused, and a context built between the two holds no score.
+        """
+        if self.user_service:
+            await self.user_service.invalidate_context(
+                user_uid, reason=InvalidationReason.LIFE_PATH_DESIGNATED, immediate=True
+            )
 
     async def _build_context(self, user_uid: UserUID) -> Result[UserContext]:
         """Build UserContext via user_service."""

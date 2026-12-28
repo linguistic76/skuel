@@ -969,8 +969,7 @@ RETURN t.uid AS uid
 
 
 async def test_the_same_move_without_the_users_lock_leaves_two(env: Env) -> None:
-    """The control: the rig sees the fault the lock prevents. This is the shape the
-    life path's designation is written in."""
+    """The control: the rig sees the fault the lock prevents."""
     race = env.clients["race"]
     first = await create(race, "tasks", "focus control first task")
     second = await create(race, "tasks", "focus control second task")

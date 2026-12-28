@@ -842,11 +842,13 @@ class UserBackend(Neo4jSessionRunner):
         # a start), and the helper reports existence only. The MERGE sets a
         # marker in its ON CREATE / ON MATCH branch, under its lock, and the
         # statement removes it before returning — the same shape as the
-        # MASTERED writers' was_mastered.
+        # MASTERED writers' was_mastered. The learner is locked first
+        # (LOCK_LEARNER), as by every learner-state write.
         record = await self._run_single(
-            """
-            MATCH (u:User {uid: $user_uid})
-            MATCH (lp:LearningPath {uid: $learning_path_uid})
+            f"""
+            MATCH (u:User {{uid: $user_uid}})
+            {LOCK_LEARNER}
+            MATCH (lp:LearningPath {{uid: $learning_path_uid}})
             MERGE (u)-[r:ENROLLED_IN]->(lp)
             ON CREATE SET r.transition = true
             ON MATCH SET r.transition = false

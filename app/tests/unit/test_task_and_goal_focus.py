@@ -370,8 +370,9 @@ def test_a_thing_that_is_not_open_says_why_and_offers_no_button() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_one_type_is_held_one_per_user_and_kind() -> None:
-    assert [name for name in RelationshipName if name.is_one_per_user_and_kind()] == [FOCUSES_ON]
+def test_the_focus_and_the_life_path_are_held_one_per_user_and_kind() -> None:
+    held = {name for name in RelationshipName if name.is_one_per_user_and_kind()}
+    assert held == {FOCUSES_ON, RelationshipName.ULTIMATE_PATH}
 
 
 def test_no_registry_config_names_the_type() -> None:

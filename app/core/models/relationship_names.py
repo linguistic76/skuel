@@ -616,11 +616,13 @@ class RelationshipName(StrEnum):
     def is_one_per_user_and_kind(self) -> bool:
         """A user holds at most one edge of this type to each kind of node.
 
-        Only the statement that moves the edge (``UserBackend.move_focus``) may write
-        one: it removes the user's older edge to that kind as it merges the new. A
-        writer that merges an edge of a type it is handed refuses this one.
+        Only the statement that moves the edge may write one, because it removes the
+        user's older edge to that kind as it merges the new: ``UserBackend.move_focus``
+        for ``FOCUSES_ON``, ``LifePathBackend.designate_life_path`` for
+        ``ULTIMATE_PATH``. A writer that merges an edge of a type it is handed refuses
+        both.
         """
-        return self is RelationshipName.FOCUSES_ON
+        return self in (RelationshipName.FOCUSES_ON, RelationshipName.ULTIMATE_PATH)
 
     def is_parent_child_relationship(self) -> bool:
         """Check if this is a parent-child composition relationship.

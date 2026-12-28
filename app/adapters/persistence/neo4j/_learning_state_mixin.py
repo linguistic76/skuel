@@ -56,10 +56,11 @@ _MATCH_PUBLISHED_STEP = (
 
 # The lock every learner-state write takes first, after binding the learner as ``u``
 # (here and on the Ku and User backends: VIEWED, IN_PROGRESS, MASTERED, MARKED_AS_READ,
-# BOOKMARKED onto a step or a Ku): a no-op SET takes the learner's exclusive lock, so
-# the writes for one learner run one at a time and in one order — the User node, then
-# the step or Ku and its edges. Sign-in writes the User node first too
-# (``SessionBackend.create_session``). Creating an edge takes a shared lock on each end
+# BOOKMARKED onto a step or a Ku), as do an enrolment in a path and the moves of the
+# user's focus and life path (``move_focus``, ``designate_life_path``): a no-op SET takes
+# the learner's exclusive lock, so the writes for one learner run one at a time and in one
+# order — the User node, then the entity and its edges. Sign-in writes the User node first
+# too (``SessionBackend.create_session``). Creating an edge takes a shared lock on each end
 # and then upgrades; two writes upgrading on the one User node, or taking the User and
 # the step in opposite orders, deadlock: the server ends one, which the app's driver
 # sends again (``TimedSession.run``) and answers as an error once its sends run out.
