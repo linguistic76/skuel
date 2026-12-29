@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 import yaml
 
 from core.utils.frontmatter import (
-    NoteValueError,
     load_note_yaml,
     parse_frontmatter,
     split_frontmatter,
@@ -129,7 +130,7 @@ class TestLoadNoteYaml:
 
     @pytest.mark.parametrize(("value", "says"), UNREADABLE_VALUES)
     def test_a_value_yaml_cannot_build_is_refused_with_its_line(self, value: str, says: str):
-        with pytest.raises(NoteValueError) as refused:
+        with pytest.raises(yaml.MarkedYAMLError) as refused:
             load_note_yaml(f"title: t\nwritten: {value}\nlast: 1\n")
 
         told = yaml_error_text(refused.value)
@@ -139,7 +140,7 @@ class TestLoadNoteYaml:
 
     @pytest.mark.parametrize("value", ["*x", "[1, *x]", "{a: *x}", "{*x : 1}", "*Important*"])
     def test_a_value_written_elsewhere_is_refused_with_its_line(self, value: str):
-        with pytest.raises(NoteValueError) as refused:
+        with pytest.raises(yaml.MarkedYAMLError) as refused:
             load_note_yaml(f"first: &x [1]\nsecond: {value}\n")
 
         told = yaml_error_text(refused.value)
@@ -148,12 +149,12 @@ class TestLoadNoteYaml:
 
     @pytest.mark.parametrize("value", [r'"\UFFFFFFFF"', r'"\U00110000"'])
     def test_a_character_that_is_none_is_refused(self, value: str):
-        with pytest.raises(NoteValueError):
+        with pytest.raises(yaml.MarkedYAMLError):
             load_note_yaml(f"title: {value}\n")
 
     @pytest.mark.parametrize("line", [r'title: "T\uDC80"', r'tags: [a, "\uD83D"]', r'"\uDC80": 1'])
     def test_half_of_a_character_is_refused_with_its_line(self, line: str):
-        with pytest.raises(NoteValueError) as refused:
+        with pytest.raises(yaml.MarkedYAMLError) as refused:
             load_note_yaml(f"first: 1\n{line}\n")
 
         told = yaml_error_text(refused.value)
@@ -161,18 +162,17 @@ class TestLoadNoteYaml:
         assert "holds half of a character" in told
         assert told.isascii()
 
-    def test_nesting_past_what_can_be_read_is_a_yaml_error_of_no_one_value(self):
-        # How deep is too deep depends on the stack left where the note is read, so it
-        # is never the NoteValueError every reader of the same text meets.
-        with pytest.raises(yaml.YAMLError, match="nests too deeply") as refused:
+    def test_nesting_past_what_can_be_read_is_a_yaml_error(self):
+        with pytest.raises(yaml.YAMLError, match="nests too deeply"):
             load_note_yaml("a: " + "[" * 3000 + "]" * 3000)
-        assert not isinstance(refused.value, NoteValueError)
 
     @pytest.mark.parametrize("text", ["a: [1", "a: b: c", "a: {{date}}", "a: !unknown b"])
     def test_a_line_yaml_refuses_stays_pyyaml_s_own_error(self, text: str):
         with pytest.raises(yaml.YAMLError) as refused:
             load_note_yaml(text)
-        assert not isinstance(refused.value, NoteValueError)
+        with pytest.raises(type(refused.value)) as pyyaml_s_own:
+            yaml.safe_load(text)
+        assert str(refused.value) == str(pyyaml_s_own.value)
 
     @pytest.mark.parametrize(
         "text",
@@ -195,13 +195,13 @@ class TestLoadNoteYaml:
             yaml.safe_load("written: 2026-02-30")
 
     @pytest.mark.parametrize(("value", "says"), UNREADABLE_VALUES)
-    def test_parse_frontmatter_tells_the_author_the_line_and_the_reason(
-        self, value: str, says: str
-    ):
+    def test_parse_frontmatter_displays_the_line_and_never_the_value(self, value: str, says: str):
         result = parse_frontmatter(f"---\ntitle: t\nwritten: {value}\n---\nbody")
 
         assert result.is_error
         error = result.expect_error()
         assert error.category is ErrorCategory.VALIDATION
-        assert "at line 3" in error.display_message
-        assert says in error.display_message
+        assert re.fullmatch(
+            r"Frontmatter has a syntax error at line 3, column \d+", error.display_message
+        )
+        assert says in error.message

@@ -35,15 +35,6 @@ _FRONTMATTER_PATTERN = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.DOTALL)
 FRONTMATTER_LINE_OFFSET = 1
 
 
-class NoteValueError(yaml.MarkedYAMLError):
-    """One value a note's YAML may not hold; ``problem`` tells its author what to write.
-
-    Raised for the text alone: whoever reads the same text meets it. A line PyYAML
-    refuses as YAML, and nesting deeper than the stack that is left, are other
-    ``YAMLError``s.
-    """
-
-
 class _NoteLoader(yaml.SafeLoader):
     """PyYAML's safe loader, with a note's refusals in its author's words.
 
@@ -54,7 +45,7 @@ class _NoteLoader(yaml.SafeLoader):
 
     def fetch_alias(self) -> NoReturn:
         """Refuse a value written elsewhere (``*name``) where the scanner meets it."""
-        raise NoteValueError(
+        raise yaml.MarkedYAMLError(
             problem=(
                 "'*' at the start of a value stands for one written elsewhere: write the "
                 "value out where it is used, or put quotes around a text that starts with '*'"
@@ -81,7 +72,7 @@ def _construct_from_text(
         repr(value)  # A whole number too long to print is one no reader of the note can name.
         return value
     except YAML_CONSTRUCTOR_EXCEPTIONS as error:
-        raise NoteValueError(
+        raise yaml.MarkedYAMLError(
             problem=(
                 f"{reprlib.repr(node.value)} cannot be read as {_READ_FROM_TEXT[node.tag]}: "
                 "correct it, or put quotes around it to keep it as text"
@@ -96,7 +87,7 @@ def _construct_text(loader: _NoteLoader, node: yaml.Node) -> str:
     try:
         text.encode()
     except UnicodeEncodeError as error:
-        raise NoteValueError(
+        raise yaml.MarkedYAMLError(
             problem=(
                 f"{reprlib.repr(text)} holds half of a character (\\uD800 to \\uDFFF): "
                 "write the character itself"
@@ -118,9 +109,9 @@ def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document
     never an exception its caller did not expect.
 
     Raises:
-        NoteValueError: a value a note may not hold (an impossible date, a value written
-            elsewhere and named here).
-        yaml.YAMLError: any other text PyYAML does not read, nesting too deep among it.
+        yaml.YAMLError: a line that is no YAML, nesting too deep, or a value a note may not
+            hold (an impossible date, a value written elsewhere and named here); its
+            ``problem`` tells the author what to write.
     """
     try:
         return yaml.load(text, Loader=_NoteLoader)
@@ -130,7 +121,31 @@ def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document
         ) from error
     except YAML_CONSTRUCTOR_EXCEPTIONS as error:
         # The scanner's own: a character a quoted text names by a number that is none.
-        raise NoteValueError(problem=f"a value in it cannot be read ({error})") from error
+        raise yaml.MarkedYAMLError(problem=f"a value in it cannot be read ({error})") from error
+
+
+def written_fields(text: str) -> dict[str, str] | None:
+    """The top-level fields of a note's YAML that hold plain text, each as it is written.
+
+    For a reader that needs one field of a note :func:`load_note_yaml` refuses over
+    another: no value is built, so none is refused. A field that holds nothing, a list or
+    a map is left out. ``None`` when the text is no YAML and so says nothing of any field.
+    """
+    try:
+        document = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError, RecursionError:
+        return None
+    except YAML_CONSTRUCTOR_EXCEPTIONS:  # The scanner's own, as in load_note_yaml.
+        return None
+    if not isinstance(document, yaml.MappingNode):
+        return {}
+    return {
+        key.value: value.value
+        for key, value in document.value
+        if isinstance(key, yaml.ScalarNode)
+        and isinstance(value, yaml.ScalarNode)
+        and value.tag != "tag:yaml.org,2002:null"
+    }
 
 
 def extract_yaml_error_location(error: yaml.YAMLError) -> tuple[int | None, int | None]:
@@ -202,6 +217,9 @@ def parse_frontmatter(content: str) -> Result[tuple[dict[str, Any], str]]:
     a mapping of fields (a YAML list or a bare value) → VALIDATION failure
     carrying the author's line/column where YAML gives one, because a broken
     opt-in is not an absent one.
+
+    What the failure displays names the place and never the value there: a caller
+    logs it, and the text is private.
     """
     raw, body = split_frontmatter(content)
     if raw is None:
@@ -215,7 +233,7 @@ def parse_frontmatter(content: str) -> Result[tuple[dict[str, Any], str]]:
             Errors.validation(
                 f"Invalid YAML frontmatter{location}: {e}",
                 field="yaml_syntax",
-                user_message=f"Frontmatter has a {yaml_error_text(e, FRONTMATTER_LINE_OFFSET)}",
+                user_message=f"Frontmatter has a syntax error{location}",
             )
         )
 
@@ -235,11 +253,11 @@ def parse_frontmatter(content: str) -> Result[tuple[dict[str, Any], str]]:
 
 __all__ = [
     "FRONTMATTER_LINE_OFFSET",
-    "NoteValueError",
     "extract_yaml_error_location",
     "load_note_yaml",
     "parse_frontmatter",
     "split_frontmatter",
+    "written_fields",
     "yaml_error_location",
     "yaml_error_text",
 ]

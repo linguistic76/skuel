@@ -38,9 +38,9 @@ from core.models.relationship_registry import (
 )
 from core.utils.frontmatter import (
     FRONTMATTER_LINE_OFFSET,
-    NoteValueError,
     load_note_yaml,
     split_frontmatter,
+    written_fields,
     yaml_error_text,
 )
 from core.utils.logging import get_logger
@@ -586,11 +586,11 @@ def je_pro_skip_reason(path: Path) -> str | None:
     An unreadable file is NOT a consent verdict: we defer to the parse-level
     error surface rather than skip, so deletion reconciliation never retracts
     a stored entry over a transient I/O failure. Neither is a value nobody can
-    read (``NoteValueError``: a mistyped date): the parse meets it in the same
-    text and refuses the file, naming it, so nothing is admitted here and a
-    stored entry is kept, as in every other folder. A block the parse might
-    read where this did not (a line YAML refuses, nesting too deep, a window
-    that cut the text short) is skipped with its reason.
+    read (a mistyped date): the consent is read from the two fields as they are
+    written, and where it stands the parse meets the value and refuses the
+    file, naming it, so a stored entry is kept, as in every other folder. A
+    block that says nothing of the two fields (a line YAML refuses, nesting too
+    deep, a window that cut the text short) is skipped with its reason.
 
     The read is BOUNDED (Codex #608): this runs for every je_pro file on every
     sync, before the parser's file-size guard, so a huge exemplar must never be
@@ -614,15 +614,16 @@ def je_pro_skip_reason(path: Path) -> str | None:
     try:
         data = load_note_yaml(raw) if raw else None
     except yaml.YAMLError as error:
-        # The parse reads this same block when the window holds all of it: the whole
-        # file, or a fence with text after it.
-        if isinstance(error, NoteValueError) and (body or len(text) < _JE_PRO_GATE_READ_CHARS):
-            return None
-        problem = yaml_error_text(error, 0 if is_yaml else FRONTMATTER_LINE_OFFSET)
-        return (
-            f"Frontmatter has a {problem} — consent cannot be read (fail-closed); "
-            "fix the frontmatter"
-        )
+        # The window holds the whole block when it holds the whole file, or a fence with
+        # text after it; a block cut short can hold a later line that withdraws.
+        whole_block = bool(body) or len(text) < _JE_PRO_GATE_READ_CHARS
+        data = written_fields(raw or "") if whole_block else None
+        if data is None:
+            problem = yaml_error_text(error, 0 if is_yaml else FRONTMATTER_LINE_OFFSET)
+            return (
+                f"Frontmatter has a {problem} — consent cannot be read (fail-closed); "
+                "fix the frontmatter"
+            )
     if data is None:
         data = {}
     if not isinstance(data, dict):

@@ -4,7 +4,7 @@
   by the sync and by its preview, and the note beside it is stored. The consent gate runs
   over every file before any per-file catch, so the case is measured through both.
 - One already stored keeps its entity while its date is wrong, as a note in any other folder
-  does, and keeps its uid at the fix.
+  does, and keeps its uid at the fix. Its consent withdrawn beside the wrong date, it goes.
 - A knowledge note renamed with its date mistyped is held as any file the sync could not
   store is: the move pass reads it, before the ingest does.
 - A value the parse reads and the driver does not send refuses its one file: a whole number
@@ -97,6 +97,26 @@ async def test_a_stored_journal_note_is_kept_while_its_date_is_wrong(
     assert during == stored
     assert (fixed.entities_deleted, fixed.ignored) == (0, [])
     assert await _titles(world) == stored
+
+
+@pytest.mark.parametrize("journal_note", JOURNAL_NOTES)
+async def test_a_stored_journal_note_withdrawn_with_its_date_wrong_is_deleted(
+    world: World, journal_note: str
+) -> None:
+    path = world.personal / journal_note
+    path.parent.mkdir()
+    path.write_text(_journal_note(journal_note, "2026-02-03"))
+    await world.sync(VaultKind.PERSONAL)
+    stored = await _titles(world)
+    path.write_text(_journal_note(journal_note, "2026-02-30\nje_use: exemplar"))
+
+    previewed = await world.reconcilers[VaultKind.PERSONAL].preview(VaultKind.PERSONAL, OWNER)
+    withdrawn = await world.sync(VaultKind.PERSONAL)
+
+    assert "Evening" in stored
+    assert previewed.value.would_delete_entity_examples == (journal_note,)
+    assert withdrawn.entities_deleted == 1
+    assert "Evening" not in await _titles(world)
 
 
 async def test_a_note_renamed_with_its_date_mistyped_is_held(world: World) -> None:

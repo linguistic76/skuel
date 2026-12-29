@@ -87,6 +87,8 @@ def _refusal(
         pytest.param(Task, "duration_minutes", 2**63, id="int-past-64-bits"),
         pytest.param(Task, "duration_minutes", -(2**63) - 1, id="negative-int-past-64-bits"),
         pytest.param(Goal, "progress_percentage", 2**63, id="int-past-64-bits-in-a-float-field"),
+        pytest.param(Task, "duration_minutes", 10**5000, id="int-too-long-to-print"),
+        pytest.param(Task, "tags", ["a", 10**5000], id="int-too-long-to-print-in-a-list"),
         pytest.param(
             LearningPath, "checkpoint_week_intervals", [1, 2**63], id="int-past-64-bits-in-a-list"
         ),

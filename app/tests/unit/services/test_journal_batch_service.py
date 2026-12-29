@@ -34,6 +34,7 @@ from core.services.journal.journal_batch_service import (
 )
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.journal_folders import JOURNAL_OWNER, journal_batch_over
+from tests.helpers.log_capture import capture_with_call_sites, lines_from
 
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
@@ -445,14 +446,18 @@ class TestCompileText:
         llm = _llm()
         service = _make_service(tmp_path, llm_caller=llm)
 
-        result = await _compile(
-            service, tmp_path, "body", "INSTR", user_uid="user_1", is_founder=False
-        )
+        with capture_with_call_sites() as logged:
+            result = await _compile(
+                service, tmp_path, "body", "INSTR", user_uid="user_1", is_founder=False
+            )
 
         assert not result.is_error
         prompt = llm.generate.await_args.kwargs["prompt"]
         assert "PRO_MARKER" in prompt
         assert "MISTYPED" not in prompt
+        [skipped] = lines_from(logged, "core/services/journal/journal_batch_service.py")
+        assert "'mistyped.md': Frontmatter has a syntax error" in skipped["event"]
+        assert line.removeprefix("written: ") not in skipped["event"]
 
     def test_preamble_empty_without_pairs(self) -> None:
         assert _build_exemplar_preamble([]) == ""

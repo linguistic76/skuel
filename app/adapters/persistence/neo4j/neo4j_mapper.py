@@ -1057,7 +1057,7 @@ def _stored_form(
         held = value if isinstance(value, list | tuple) else (value,)
         if any(isinstance(item, int) and item not in _STORED_INTEGERS for item in held):
             reason = "a whole number of more than 64 bits has no place in it"
-            raise UnstorableValueError(entity_class, uid, name, value, reason)
+            raise UnstorableValueError(entity_class, uid, name, _printable(value), reason)
     for spec in _field_specs(entity_class):
         name = spec.field.name
         if name not in props or _null_takes_the_default(props, spec):
