@@ -1,7 +1,7 @@
 ---
 title: YAML Authoring Guide
 created: 2026-03-21
-updated: 2026-12-28
+updated: 2026-12-29
 status: current
 category: guides
 tags: [yaml, ingestion, authoring, substance, relationships, curriculum, activity-domains]
@@ -269,6 +269,11 @@ connections:
     - target_uid_1
     - target_uid_2
 ```
+
+Write each uid by itself, with no `[[ ]]` around it and no note after it. A value that names
+nothing draws no link: the file is stored, its other links are drawn, and the sync warns of it. A
+colon-spelled uid (`ku:a`) refuses the file.
+([Unified Ingestion Guide](../patterns/UNIFIED_INGESTION_GUIDE.md) § Relationships.)
 
 **How it works:**
 1. YAML author writes `connections.{field}: [uid1, uid2]`

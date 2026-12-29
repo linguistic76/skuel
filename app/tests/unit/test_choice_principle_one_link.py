@@ -443,7 +443,7 @@ def test_a_principles_conflict_is_validated_as_principle_to_principle() -> None:
 # --------------------------------------------------------------------------------------
 
 INFORMING_KEY, AGAINST_KEY = "connections.informing_principles", "connections.went_against"
-FIRST, SECOND, THIRD = "principle_a1", "principle_b2", "principle_c3"
+FIRST, SECOND, THIRD = "principle.a1", "principle.b2", "principle.c3"
 
 
 def _reason(principle: str) -> str:

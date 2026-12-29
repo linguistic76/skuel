@@ -11,7 +11,10 @@ Covers:
 - Evidence relationship types on RelationshipName
 """
 
+import re
+from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -20,10 +23,15 @@ from core.models.enums.entity_enums import EntityType
 from core.models.pathways.path_step import PathStep
 from core.models.relationship_names import RelationshipName
 from core.models.user_entry.user_entry import periodic_note_uid
-from core.services.ingestion.config import generate_ingestion_relationship_config
+from core.services.ingestion.config import (
+    ENTITY_CONFIGS,
+    generate_ingestion_relationship_config,
+)
 from core.services.ingestion.detector import is_edge_type
 from core.services.ingestion.preparer import prepare_edge_data, prepare_entity_data
 from core.services.ingestion.validator import validate_edge_data
+from core.services.ingestion.vault_policy import principle_under_both_keys_refusal
+from core.utils.uid_grammar import UidVerdict, classify
 from core.utils.zone_context import zone_scope
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 
@@ -560,6 +568,118 @@ class TestLsPreparerNormalization:
             prepare_entity_data(
                 EntityType.PATH_STEP, data, None, Path("s.yaml"), INGESTION_TEST_OWNER
             )
+
+
+# ============================================================================
+# WHAT A LINK KEY HOLDS
+# ============================================================================
+
+LINK_KEYS = [
+    pytest.param(entity_type, field_name, id=f"{entity_type.value}-{field_name}")
+    for entity_type, config in ENTITY_CONFIGS.items()
+    for field_name in config.relationship_config or {}
+]
+
+
+# boundary: a prepared ingestion row — heterogeneous file fields
+def _prepared_link(entity_type: EntityType, field_name: str, value: object) -> dict[str, Any]:
+    """The prepared file whose one link key, as its registry names it, holds ``value``."""
+    group, _, key = field_name.rpartition(".")
+    link = {group: {key: value}} if group else {field_name: value}
+    data = {"type": entity_type.value, "uid": f"{entity_type.value}.x", "title": "S", **link}
+    return prepare_entity_data(entity_type, data, None, Path("s.yaml"), INGESTION_TEST_OWNER)
+
+
+class TestLinkKeysHoldTexts:
+    """What the preparation leaves under a relationship field, whatever its author wrote."""
+
+    @pytest.mark.parametrize(
+        ("value", "texts"),
+        [
+            pytest.param([["ku.a"]], ["[[ku.a]]"], id="a-link-without-quotes"),
+            pytest.param([[["ku.a"]], "ku.b"], ["[[ku.a]]", "ku.b"], id="a-link-in-a-list"),
+            pytest.param([{"ku.a": "note"}], ["{'ku.a': 'note'}"], id="a-map-in-a-list"),
+            pytest.param({"ku.a": "note"}, ["{'ku.a': 'note'}"], id="a-map"),
+            pytest.param({"ku.a"}, ["{'ku.a'}"], id="a-set"),
+            pytest.param(["ku.a", 7], ["ku.a", "7"], id="a-number-after-a-uid"),
+            pytest.param(datetime(2026, 2, 28, 12, 30), ["2026-02-28 12:30:00"], id="a-moment"),
+            pytest.param({}, ["{}"], id="an-empty-map"),
+            pytest.param(12345678901234567890, ["12345678901234567890"], id="a-long-number"),
+        ],
+    )
+    @pytest.mark.parametrize(("entity_type", "field_name"), LINK_KEYS)
+    def test_every_registered_link_key_holds_texts(
+        self, entity_type: EntityType, field_name: str, value: object, texts: list[str]
+    ):
+        """Every link key of every type, read off the registry, whatever YAML reads in it."""
+        assert _prepared_link(entity_type, field_name, value)[field_name] == texts
+
+    @pytest.mark.parametrize("value", ["ku:a", ["ku:a"], [["ku.a"], "ku:a"]])
+    @pytest.mark.parametrize(("entity_type", "field_name"), LINK_KEYS)
+    def test_a_colon_spelled_text_is_refused_under_every_link_key(
+        self, entity_type: EntityType, field_name: str, value: object
+    ):
+        says = f"Relationship target 'ku:a' in '{field_name}' uses the retired colon spelling"
+        with pytest.raises(ValueError, match=re.escape(says)):
+            _prepared_link(entity_type, field_name, value)
+
+    @pytest.mark.parametrize("nothing", [None, "", []])
+    def test_an_empty_key_and_an_empty_list_are_no_link(self, nothing: object):
+        flat = _prepared_link(EntityType.PATH_STEP, "uses_kus", nothing)
+        assert flat["uses_kus"] == nothing
+        nested = _prepared_link(EntityType.PATH_STEP, "connections.enables", nothing)
+        assert "connections.enables" not in nested
+        ordered = _prepared_link(EntityType.PATH_STEP, "organizes", nothing)
+        assert ordered["organizes"] == nothing
+
+    @pytest.mark.parametrize(("entity_type", "field_name"), LINK_KEYS)
+    def test_one_uid_as_plain_text_is_a_list_of_one_under_an_ordered_key(
+        self, entity_type: EntityType, field_name: str
+    ):
+        """The statement reads a place in the list for an ordered key; an exercise's
+        ``teacher`` is one text, never a list."""
+        links = ENTITY_CONFIGS[entity_type].relationship_config or {}
+        held = ["ku.a"] if "order_property" in links[field_name] else "ku.a"
+        assert _prepared_link(entity_type, field_name, "ku.a")[field_name] == held
+
+    @pytest.mark.parametrize(
+        "value", [7, 7.5, True, None, date(2026, 2, 28), ["ku.a"], {"ku.a": "note"}, {"ku.a"}]
+    )
+    def test_the_text_of_a_value_that_was_none_is_no_uid(self, value: object):
+        """So it names no node, and matches no uid another rule compares it with."""
+        [text] = _prepared_link(EntityType.PATH_STEP, "uses_kus", [value])["uses_kus"]
+        assert classify(text) is not UidVerdict.FITS
+
+    @pytest.mark.parametrize(
+        ("value", "carried"),
+        [
+            pytest.param([None], ["None"], id="an-empty-line"),
+            pytest.param(False, ["False"], id="no"),
+            pytest.param([False, "principle.a"], ["False", "principle.a"], id="no-in-a-list"),
+            pytest.param(0, ["0"], id="zero"),
+            pytest.param({}, ["{}"], id="an-empty-map"),
+            pytest.param([["principle.a"]], ["[[principle.a]]"], id="a-link-without-quotes"),
+        ],
+    )
+    def test_two_keys_that_name_nothing_share_no_principle(self, value: object, carried: list[str]):
+        """Each is carried on to be warned of, and refuses no choice that holds it twice."""
+        links = {"informing_principles": value, "went_against": value}
+        data = {"type": "choice", "uid": "choice.x", "title": "C", "connections": links}
+        prepared = prepare_entity_data(
+            EntityType.CHOICE, data, None, Path("c.md"), INGESTION_TEST_OWNER
+        )
+        assert [prepared[f"connections.{key}"] for key in links] == [carried, carried]
+        refusal = principle_under_both_keys_refusal(EntityType.CHOICE, prepared)
+        assert (refusal is None) == ("principle.a" not in carried)
+
+    def test_the_text_of_a_huge_value_is_cut_and_a_uid_is_not(self):
+        uid = f"ku.{'a' * 200}"
+        prepared = _prepared_link(EntityType.PATH_STEP, "uses_kus", [[uid], uid])
+        assert prepared["uses_kus"] == [f"[[{uid}"[:80], uid]
+
+    def test_a_key_under_connections_that_is_no_link_key_is_dropped_when_it_holds_no(self):
+        prepared = _prepared_link(EntityType.PATH_STEP, "connections.unknown", False)
+        assert "connections.unknown" not in prepared
 
 
 # ============================================================================
