@@ -5,11 +5,11 @@ to that: the two file parsers and the batch's parse stage report the file at the
 ``parsing`` stage with its line and reason, and the ``je_pro`` consent gate, which runs
 over every file of a scan before any per-file catch, never raises.
 
-A consented ``je_pro`` note holding a value nobody can read is left to the parse stage:
-that stage meets the same value in the same text and refuses the file, so it is never
-stored, and a note already stored is not taken for one whose consent is withdrawn. A
-withdrawal beside such a value is a withdrawal. Where the text says nothing of the consent,
-the gate refuses the file itself.
+A ``je_pro`` note holding a value nobody can read gets no verdict from the gate, whatever
+else it says: the parse meets the same value in the same text and refuses the file, so
+nothing is stored from it, and a note already stored is not taken for one whose consent is
+withdrawn. Where the parse could read what the gate did not, or YAML refuses the note for
+anything else, the gate refuses the file itself.
 """
 
 from __future__ import annotations
@@ -82,14 +82,24 @@ def test_the_parse_stage_reports_nesting_too_deep_to_read(tmp_path: Path, suffix
     assert "nests too deeply" in reported["error"]
 
 
+@pytest.mark.parametrize(
+    "consent",
+    [
+        pytest.param(CONSENTED, id="given"),
+        pytest.param("title: Odd\n", id="never-given"),
+        pytest.param("pipeline:\n", id="emptied"),
+        pytest.param(f"{CONSENTED}je_use: exemplar\n", id="withdrawn"),
+        pytest.param(f"{CONSENTED}je_use: 2026-02-30\n", id="itself-unreadable"),
+    ],
+)
 @pytest.mark.parametrize("suffix", SUFFIXES)
 @pytest.mark.parametrize(("value", "says"), UNREADABLE)
 def test_the_consent_gate_leaves_a_value_nobody_can_read_to_the_parse(
-    tmp_path: Path, value: str, says: str, suffix: str
+    tmp_path: Path, value: str, says: str, suffix: str, consent: str
 ) -> None:
     """Collected, and refused by the parse with its reason: reported once, stored never."""
     healthy = _write(tmp_path / "knowledge" / "healthy.md", CONSENTED)
-    odd = _write(tmp_path / "je_pro" / f"odd{suffix}", f"{CONSENTED}written: {value}\n")
+    odd = _write(tmp_path / "je_pro" / f"odd{suffix}", f"written: {value}\n{consent}")
 
     collected, skips = collect_files_detailed(tmp_path, "*", build_sync_allowlist(tmp_path))
     _, stored, reported = parse_file_sync(odd, UserUID("user_0123456789abcdef"))
@@ -99,39 +109,7 @@ def test_the_consent_gate_leaves_a_value_nobody_can_read_to_the_parse(
     assert stored is None
     assert reported is not None
     assert says in reported["error"]
-
-
-@pytest.mark.parametrize("suffix", SUFFIXES)
-@pytest.mark.parametrize(
-    ("consent", "says"),
-    [
-        pytest.param("title: Odd\n", "no explicit 'pipeline:'", id="never-given"),
-        pytest.param("pipeline:\n", "no explicit 'pipeline:'", id="emptied"),
-        pytest.param("pipeline: ~\n", "no explicit 'pipeline:'", id="null"),
-        pytest.param("pipeline: ''\n", "no explicit 'pipeline:'", id="blank"),
-        pytest.param("- pipeline: knowledge\n", "'key: value' fields", id="a-list"),
-        pytest.param(f"{CONSENTED}je_use: exemplar\n", "never ingested", id="exemplar"),
-        pytest.param(f"{CONSENTED}je_use: Exemplar\n", "never ingested", id="exemplar-cased"),
-        pytest.param(f"{CONSENTED}je_use: 2026-02-30\n", "unrecognized 'je_use:", id="garbled"),
-        pytest.param(f'{CONSENTED}je_use: "\\uD800"\n', "unrecognized 'je_use:", id="no-text"),
-        pytest.param(f"{CONSENTED}je_use: [exemplar]\n", "unrecognized 'je_use:", id="listed"),
-        pytest.param(f"{CONSENTED}<<: {{je_use: exemplar}}\n", "never ingested", id="merged"),
-        pytest.param(f"{CONSENTED}pipeline: ~\n", "no explicit 'pipeline:'", id="emptied-later"),
-    ],
-)
-@pytest.mark.parametrize(("value", "_says"), UNREADABLE)
-def test_a_withdrawal_beside_a_value_nobody_can_read_is_a_withdrawal(
-    tmp_path: Path, value: str, _says: str, consent: str, says: str, suffix: str
-) -> None:
-    line = f"- written: {value}\n" if consent.startswith("-") else f"written: {value}\n"
-    odd = _write(tmp_path / "je_pro" / f"odd{suffix}", consent + line)
-
-    reason = je_pro_skip_reason(odd)
-
-    assert reason is not None
-    assert says in reason
-    assert reason.encode()
-    assert not is_ingestible_path(odd, build_sync_allowlist(tmp_path))
+    assert is_ingestible_path(odd, build_sync_allowlist(tmp_path))
 
 
 @pytest.mark.parametrize("suffix", SUFFIXES)
@@ -149,6 +127,12 @@ def test_a_withdrawal_beside_a_value_nobody_can_read_is_a_withdrawal(
         pytest.param(f'{CONSENTED}written: "\\UFFFFFFFF"\n', "cannot be read", id="no-character"),
         pytest.param(f"{CONSENTED}a: &a [*a]\n", "write the value out", id="elsewhere"),
         pytest.param(f"{CONSENTED}written: {{{{date}}}}\n", "unhashable key", id="a-template"),
+        pytest.param("pipeline: !!str []\n", "expected a scalar node", id="a-list-as-text"),
+        pytest.param("pipeline: !!int [1]\n", "expected a scalar node", id="a-list-as-a-number"),
+        pytest.param(f"{CONSENTED}written: !x y\n", "constructor for the tag", id="a-tag"),
+        pytest.param(
+            f"{CONSENTED}a: 2026-02-30\nb: [1\n", "at line", id="a-date-and-a-broken-line"
+        ),
     ],
 )
 def test_the_consent_gate_skips_any_other_note_it_cannot_read(

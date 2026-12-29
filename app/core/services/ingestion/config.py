@@ -38,6 +38,7 @@ from core.models.relationship_registry import (
 )
 from core.utils.frontmatter import (
     FRONTMATTER_LINE_OFFSET,
+    NoteValueError,
     load_note_yaml,
     split_frontmatter,
     yaml_error_text,
@@ -584,10 +585,10 @@ def je_pro_skip_reason(path: Path) -> str | None:
 
     An unreadable file is NOT a consent verdict: we defer to the parse-level
     error surface rather than skip, so deletion reconciliation never retracts
-    a stored entry over a transient I/O failure. Neither is a value nobody can
-    read (a mistyped date): the rest of the block is read all the same, and
-    where it consents the parse meets the value and refuses the file, naming
-    it, so a stored entry is kept, as in every other folder. A block YAML
+    a stored entry over a transient I/O failure. Neither is a note holding a
+    value nobody can read (a mistyped date), whatever else it says: the parse
+    meets the same value and refuses the file, naming it, so nothing is stored
+    from it, and a stored entry stays until the note can be read. A block YAML
     refuses for anything else, or one the window cut short around such a value,
     is skipped with its reason.
 
@@ -611,11 +612,14 @@ def je_pro_skip_reason(path: Path) -> str | None:
             f"{_JE_PRO_GATE_READ_CHARS // 1024} KB — consent cannot be read "
             "(fail-closed); fix or shrink the frontmatter"
         )
-    # Whole: the file ends inside the window, or the fence closes on a line of its own there.
-    whole = text == read or bool(body) or (not is_yaml and text.endswith("\n"))
     try:
-        data = load_note_yaml(raw, unreadable_as_text=whole) if raw else None
+        data = load_note_yaml(raw) if raw else None
     except yaml.YAMLError as error:
+        # The parse reads this same block when the window holds all of it: the file ends
+        # inside the window, or the fence closes on a line of its own there.
+        whole = text == read or bool(body) or (not is_yaml and text.endswith("\n"))
+        if whole and isinstance(error, NoteValueError):
+            return None
         problem = yaml_error_text(error, 0 if is_yaml else FRONTMATTER_LINE_OFFSET)
         return (
             f"Frontmatter has a {problem} — consent cannot be read (fail-closed); "

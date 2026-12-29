@@ -35,6 +35,13 @@ _FRONTMATTER_PATTERN = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.DOTALL)
 FRONTMATTER_LINE_OFFSET = 1
 
 
+class NoteValueError(yaml.MarkedYAMLError):
+    """A value nobody can read, in a text that is YAML; ``problem`` names it to its author.
+
+    Raised for the text alone, so whoever reads the same text meets it.
+    """
+
+
 class _NoteLoader(yaml.SafeLoader):
     """PyYAML's safe loader, with a note's refusals in its author's words.
 
@@ -72,7 +79,7 @@ def _construct_from_text(
         repr(value)  # A whole number too long to print is one no reader of the note can name.
         return value
     except YAML_CONSTRUCTOR_EXCEPTIONS as error:
-        raise yaml.MarkedYAMLError(
+        raise NoteValueError(
             problem=(
                 f"{reprlib.repr(node.value)} cannot be read as {_READ_FROM_TEXT[node.tag]}: "
                 "correct it, or put quotes around it to keep it as text"
@@ -87,7 +94,7 @@ def _construct_text(loader: _NoteLoader, node: yaml.Node) -> str:
     try:
         text.encode()
     except UnicodeEncodeError as error:
-        raise yaml.MarkedYAMLError(
+        raise NoteValueError(
             problem=(
                 f"{reprlib.repr(text)} holds half of a character (\\uD800 to \\uDFFF): "
                 "write the character itself"
@@ -102,42 +109,21 @@ for _tag in _READ_FROM_TEXT:
 _NoteLoader.add_constructor("tag:yaml.org,2002:str", _construct_text)
 
 
-class _AsWrittenLoader(_NoteLoader):
-    """The note loader, with its printed text standing in for a value nobody can read."""
-
-
-def _construct_as_written(
-    loader: _AsWrittenLoader, node: yaml.Node
-) -> Any:  # boundary: a YAML scalar's value
-    try:
-        return _NoteLoader.yaml_constructors[node.tag](loader, node)
-    except yaml.MarkedYAMLError:
-        return reprlib.repr(node.value)
-
-
-for _tag in (*_READ_FROM_TEXT, "tag:yaml.org,2002:str"):
-    _AsWrittenLoader.add_constructor(_tag, _construct_as_written)
-
-
-def load_note_yaml(
-    text: str, *, unreadable_as_text: bool = False
-) -> Any:  # boundary: a parsed YAML document
+def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document
     """The value of a note's YAML: a markdown file's frontmatter, or a YAML file.
 
     Every reader of a note calls this, so what one note holds is that note's refusal and
     never an exception its caller did not expect.
 
-    ``unreadable_as_text`` is for a reader that needs one field of a note and stores none:
-    a date that is none, or any value the note's own refusal names as unreadable, is read
-    as its printed text, and every other field as in the plain read.
-
     Raises:
-        yaml.YAMLError: a line that is no YAML, nesting too deep, or a value a note may not
-            hold (an impossible date, a value written elsewhere and named here); its
-            ``problem`` tells the author what to write.
+        NoteValueError: the text is YAML and holds a value nobody can read (an impossible
+            date).
+        yaml.YAMLError: any other text it does not read: a line that is no YAML, a value
+            written elsewhere and named here, nesting too deep. The ``problem`` of each
+            refusal of this module's own tells the author what to write.
     """
     try:
-        return yaml.load(text, Loader=_AsWrittenLoader if unreadable_as_text else _NoteLoader)
+        return yaml.load(text, Loader=_NoteLoader)
     except RecursionError as error:
         raise yaml.MarkedYAMLError(
             problem="it nests too deeply to be read: write it with fewer levels"
@@ -252,6 +238,7 @@ def parse_frontmatter(content: str) -> Result[tuple[dict[str, Any], str]]:
 
 __all__ = [
     "FRONTMATTER_LINE_OFFSET",
+    "NoteValueError",
     "extract_yaml_error_location",
     "load_note_yaml",
     "parse_frontmatter",

@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from core.utils.frontmatter import (
+    NoteValueError,
     load_note_yaml,
     parse_frontmatter,
     split_frontmatter,
@@ -130,7 +131,7 @@ class TestLoadNoteYaml:
 
     @pytest.mark.parametrize(("value", "says"), UNREADABLE_VALUES)
     def test_a_value_yaml_cannot_build_is_refused_with_its_line(self, value: str, says: str):
-        with pytest.raises(yaml.MarkedYAMLError) as refused:
+        with pytest.raises(NoteValueError) as refused:
             load_note_yaml(f"title: t\nwritten: {value}\nlast: 1\n")
 
         told = yaml_error_text(refused.value)
@@ -143,6 +144,7 @@ class TestLoadNoteYaml:
         with pytest.raises(yaml.MarkedYAMLError) as refused:
             load_note_yaml(f"first: &x [1]\nsecond: {value}\n")
 
+        assert not isinstance(refused.value, NoteValueError)
         told = yaml_error_text(refused.value)
         assert told.startswith("syntax error at line 2, column ")
         assert "write the value out where it is used" in told
@@ -154,7 +156,7 @@ class TestLoadNoteYaml:
 
     @pytest.mark.parametrize("line", [r'title: "T\uDC80"', r'tags: [a, "\uD83D"]', r'"\uDC80": 1'])
     def test_half_of_a_character_is_refused_with_its_line(self, line: str):
-        with pytest.raises(yaml.MarkedYAMLError) as refused:
+        with pytest.raises(NoteValueError) as refused:
             load_note_yaml(f"first: 1\n{line}\n")
 
         told = yaml_error_text(refused.value)

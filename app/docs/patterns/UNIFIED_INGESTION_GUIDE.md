@@ -1221,11 +1221,11 @@ and is untouched.
 
 **A `je_pro/` note.** The consent gate reads the frontmatter before the parse does. A note refused
 for a line that is no YAML, a `*name` or nesting too deep gives no consent: it is skipped with a
-warning (fail-closed), and one already stored is retracted, as at any other withdrawal. A value that
-is none of its kind, or half of a character, is no withdrawal: the gate reads the rest of the note,
-and where its `pipeline:` and `je_use:` consent, the note goes on to the parse, which refuses it, so
-it is reported once, it is never stored, and one already stored is kept until the file is fixed.
-Where they do not, it is skipped and retracted as any other.
+warning (fail-closed), and one already stored is retracted, as at any other withdrawal. A note that
+holds a value that is none of its kind, or half of a character, gets no verdict from the gate,
+whatever else it says: it goes on to the parse, which refuses it, so it is reported once, nothing is
+stored from it, and a copy already stored stays until the note can be read. A withdrawal written in
+such a note (`je_use: exemplar`) counts at the first sync after the value is fixed.
 
 ---
 
