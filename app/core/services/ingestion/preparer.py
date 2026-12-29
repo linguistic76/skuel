@@ -38,37 +38,49 @@ from .moc_links import extract_moc_link_suffixes
 logger = get_logger("skuel.ingestion.preparer")
 
 
-def _reject_colon_relationship_targets(
+def _refuse_targets_that_are_no_uid(
     entity_data: dict[str, Any],
     relationship_config: dict[str, RelationshipConfig] | None,
 ) -> None:
-    """Raise ValueError on a colon-spelled relationship target.
+    """Raise ValueError on a link key that holds anything but a uid or a list of uids.
 
-    The colon input alias was deleted 2026-08-14 (authored = stored). Every
-    registered relationship field (``uses_kus``, ``resource_uids``,
-    ``connections.requires``, ``organizes``, …) must author the stored dot
-    form — a colon target survives field validation but the edge MERGE
-    matches nothing, so the link would vanish silently instead of failing.
+    Every registered relationship field (``uses_kus``, ``resource_uids``,
+    ``connections.requires``, ``organizes``, …) is read after this as texts, one
+    uid each. ``uses_kus: [[ku.a]]``, an Obsidian link without quotes, is a list in
+    a list to YAML, and ``- ku.a: note`` is a map: neither names a node. An empty key
+    and an empty list are no link and are allowed.
+
+    A colon-spelled target is a text and no uid either: authored = stored, and the
+    edge MERGE would match nothing, so the link would vanish silently.
     """
-    if not relationship_config:
-        return
-    for field_name in relationship_config:
+    for field_name in relationship_config or {}:
         value = entity_data.get(field_name)
+        if value is None:
+            continue
         # ``object``, not ``Any``: each element is narrowed with isinstance
         # below, so nothing here needs to opt out of type checking.
-        if isinstance(value, str):
-            targets: list[object] = [value]
-        elif isinstance(value, list):
-            targets = value
-        else:
-            continue
+        targets: list[object] = value if isinstance(value, list) else [value]
         for target in targets:
-            if isinstance(target, str) and ":" in target:
+            if not isinstance(target, str):
+                raise ValueError(
+                    f"'{field_name}' holds {_as_authored(target):.80}, which is no uid — write "
+                    "each uid by itself, as plain text, with no [[ ]] around it and no note "
+                    "after it"
+                )
+            if ":" in target:
                 raise ValueError(
                     f"Relationship target '{target}' in '{field_name}' uses the "
                     f"retired colon spelling — author the stored dot form "
                     f"('{target.replace(':', '.')}')"
                 )
+
+
+def _as_authored(target: object) -> str:
+    """A link target that is no text, as a report shows it: a list in a list is the
+    ``[[link]]`` its author typed."""
+    if isinstance(target, list):
+        return f"[[{str(target).replace("'", '').strip('[]')}]]"
+    return str(target)
 
 
 def generate_uid(entity_type: EntityType | NonEntityDomain, file_path: Path) -> str:
@@ -394,13 +406,11 @@ def prepare_entity_data(
             if value:
                 entity_data[f"recommends.{key}"] = value
 
-    # Reject colon-spelled relationship targets loudly (runs after the
-    # connections flatten so dotted rel-config keys are populated). A colon
-    # target would pass validation but the phase-2 exact-UID edge MATCH
-    # creates no edge — the file would count as ingested while its links
-    # silently vanished (Codex P1 #1054). ValueError classifies as
-    # ignored-with-reason ("preparation" is a content-fault stage).
-    _reject_colon_relationship_targets(entity_data, config.relationship_config)
+    # Refuse a link key that names no uid (runs after the connections flatten so
+    # dotted rel-config keys are populated). Its link would vanish silently, or,
+    # where a reader collects the targets, end the ingest of every file. ValueError
+    # classifies as ignored-with-reason ("preparation" is a content-fault stage).
+    _refuse_targets_that_are_no_uid(entity_data, config.relationship_config)
 
     # Add timestamps. ``created_at`` is stamped ONLY by the write layer's
     # ``ON CREATE`` branch — stamping "now" here put it inside ``props``, so the

@@ -52,7 +52,7 @@ from agent.skuel_vault_agent import VaultRPCHandler
 from core.models.auth.device import generate_device_uid
 from core.models.user.user import User, UserPreferences
 from core.services.dsl.activity_extractor import ActivityExtractorService
-from core.services.ingestion.config import build_sync_allowlist
+from core.services.ingestion.config import DEFAULT_MAX_FILE_SIZE_BYTES, build_sync_allowlist
 from core.services.ingestion.ingestion_tracker import PENDING_MTIME
 from core.services.sharing.unified_sharing_service import UnifiedSharingService
 from core.services.user_entry.user_entry_processing_service import UserEntryProcessingService
@@ -427,6 +427,36 @@ async def test_a_note_deleted_beside_a_new_file_that_holds_nothing_is_deleted_at
     assert synced.entities_deleted == 1
     assert not await world.alive(note_uid)
     assert not [w for w in synced.warnings if w.startswith("deletion held")]
+
+
+async def test_a_note_renamed_and_grown_past_the_size_limit_keeps_its_entity(world: World) -> None:
+    """The rename is not recognised, the new file being read by nothing; the hold is what
+    keeps the entity, and the rename is recognised once the file is back under the limit."""
+    old = world.personal / NOTE_FILE
+    old.write_text(NOTE_TEXT)
+    await world.sync(VaultKind.PERSONAL)
+    uid = (await world.rows(VaultKind.PERSONAL))[NOTE_FILE]
+    grown = "knowledge/breathing-long.md"
+    new = _rename(world.personal, NOTE_FILE, grown, NOTE_TEXT)
+    os.truncate(new, DEFAULT_MAX_FILE_SIZE_BYTES + 1)
+
+    held = await world.sync(VaultKind.PERSONAL)
+
+    [ignored] = held.ignored
+    assert ignored.startswith(f"{grown} — ")
+    assert "too large" in ignored
+    assert held.errors == []
+    assert held.warnings == [HOLD.format(gone=NOTE_FILE, new=grown)]
+    assert held.entities_deleted == 0
+    assert await world.alive(uid)
+
+    new.write_text(NOTE_TEXT)
+    fixed = await world.sync(VaultKind.PERSONAL)
+
+    assert (fixed.ignored, fixed.errors, fixed.warnings) == ([], [], [])
+    rows = await world.rows(VaultKind.PERSONAL)
+    assert rows[grown] == uid
+    assert NOTE_FILE not in rows
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser reads any file")

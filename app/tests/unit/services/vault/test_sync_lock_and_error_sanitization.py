@@ -44,7 +44,8 @@ ADMIN = UserUID("user_admin")
 
 
 def _wall(root: Path) -> SyncAllowlist:
-    return SyncAllowlist(governed_root=root.resolve(), allowed_dirs=frozenset())
+    """A wall that opens the whole vault: an entry behind a closed one is not written to."""
+    return SyncAllowlist(governed_root=root.resolve(), allowed_dirs=frozenset({root.resolve()}))
 
 
 def _descriptor(

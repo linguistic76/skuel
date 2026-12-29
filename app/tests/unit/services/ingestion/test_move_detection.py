@@ -23,6 +23,7 @@ import pytest
 
 from core.models.enums.entity_enums import EntityType
 from core.models.user_entry.user_entry import periodic_note_uid
+from core.services.ingestion.config import DEFAULT_MAX_FILE_SIZE_BYTES
 from core.services.ingestion.ingestion_tracker import (
     PENDING_MTIME,
     TITLE_PASS_FAILED,
@@ -1095,6 +1096,43 @@ class TestDetectAndApplyMoves:
         assert result.is_ok
         assert result.value.moves == ()
         backend.update_ingestion_metadata.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_new_file_over_the_size_limit_is_not_read(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The parse refuses a file over the limit unread; the move pass, which runs
+        # before it, holds to the same limit. A file at the limit is read.
+        over, at_limit = tmp_path / "over.md", tmp_path / "at-limit.md"
+        for path, size in (
+            (over, DEFAULT_MAX_FILE_SIZE_BYTES + 1),
+            (at_limit, DEFAULT_MAX_FILE_SIZE_BYTES),
+        ):
+            with path.open("wb") as sparse:
+                sparse.truncate(size)
+        backend = _backend_for_moves(
+            [
+                {
+                    "file_path": str(tmp_path / "gone.md"),
+                    "entity_uid": "ue_0f0f0f0f0f0f0f0f",
+                    "content_hash": _sha("body"),
+                },
+            ],
+            live_uids=["ue_0f0f0f0f0f0f0f0f"],
+        )
+        read: list[str] = []
+
+        def read_bytes(path: Path) -> bytes:
+            read.append(path.name)
+            return b"some other body"
+
+        monkeypatch.setattr(Path, "read_bytes", read_bytes)
+
+        result = await IngestionTracker(backend).plan_moves(tmp_path, [over, at_limit])
+
+        assert result.is_ok
+        assert result.value.moves == ()
+        assert read == ["at-limit.md"]
 
     @pytest.mark.asyncio
     async def test_no_new_files_no_moves(self, tmp_path) -> None:

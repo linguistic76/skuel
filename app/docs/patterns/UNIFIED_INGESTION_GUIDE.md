@@ -1305,6 +1305,8 @@ A sync whose only findings are ignored files **is clean** ("Sync complete" + the
 
 Ignored files carry no ingestion stamp, so they **re-report on every sync**. That standing visibility is the design (the vault owner always sees what's opted out), not noise.
 
+**A note the sync did not read is not written into.** The outbound half of a personal-vault sync (🆔, `[x] ✅ date`, the un-check of a reopened task) leaves alone every note the inbound half named, ignored or in error; every note `local_agent` could not refresh; and every note the wall or the `je_pro` consent gate does not open. Such a note may hold an edit SKUEL has not seen, so a box its owner has just unchecked stays unchecked beside a mistyped date. The writes that waited are made by the first sync that reads the note, and an edit of its owner wins where both sides changed (ADR-070 Decision 3). A `status: submitted` note whose frozen copy alone was not filed was read, and is written as usual.
+
 Classification lives in `_merge_ingest_stats` / `_CONTENT_FAULT_STAGES` (`core/services/vault/vault_reconciler.py`); a direct `ingest_directory` call returns the engine's unclassified `IngestionStats.errors`.
 
 ### UID Format Validation
@@ -1374,6 +1376,16 @@ connections:
   contributes_to_goal:         # CONTRIBUTES_TO_GOAL relationship (a Task or an Event)
     - goal.learn-ml
 ```
+
+**A link key holds a uid or a list of uids** — `uses_kus: ku.python-basics`, or one uid per
+list line — in every registered relationship field, `connections:` or not. An empty key and an
+empty list are no link. Any other value refuses its file (ignored-with-reason, § Ignored files vs
+sync errors), naming the field, the value and what to write. The usual slip is an Obsidian link:
+YAML reads `uses_kus: [[ku.python-basics]]` as a list in a list, and the author is told
+"'uses_kus' holds [[ku.python-basics]], which is no uid — write each uid by itself, as plain text,
+with no [[ ]] around it and no note after it". A map (`- ku.python-basics: the first one`), a
+number, `yes`, `null` and a date are refused the same way. In quotes, `"[[ku.python-basics]]"` is a
+text, and warned as a target that does not exist (§ Relationship Validation).
 
 **A Task's goals are edges only.** `connections.contributes_to_goal` writes one
 `CONTRIBUTES_TO_GOAL` edge per target, as it does for an Event; no node column holds

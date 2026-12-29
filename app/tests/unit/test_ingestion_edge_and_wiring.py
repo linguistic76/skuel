@@ -11,6 +11,7 @@ Covers:
 - Evidence relationship types on RelationshipName
 """
 
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -20,7 +21,10 @@ from core.models.enums.entity_enums import EntityType
 from core.models.pathways.path_step import PathStep
 from core.models.relationship_names import RelationshipName
 from core.models.user_entry.user_entry import periodic_note_uid
-from core.services.ingestion.config import generate_ingestion_relationship_config
+from core.services.ingestion.config import (
+    ENTITY_CONFIGS,
+    generate_ingestion_relationship_config,
+)
 from core.services.ingestion.detector import is_edge_type
 from core.services.ingestion.preparer import prepare_edge_data, prepare_entity_data
 from core.services.ingestion.validator import validate_edge_data
@@ -538,6 +542,64 @@ class TestLsPreparerNormalization:
         with pytest.raises(ValueError, match="retired colon spelling"):
             prepare_entity_data(
                 EntityType.PATH_STEP, data, None, Path("s.yaml"), INGESTION_TEST_OWNER
+            )
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param([["ku.a"]], id="a-list-in-a-list"),
+            pytest.param([[["ku.a"]]], id="a-link-in-a-list"),
+            pytest.param([{"ku.a": "note"}], id="a-map-in-a-list"),
+            pytest.param({"ku.a": "note"}, id="a-map"),
+            pytest.param({"ku.a"}, id="a-set"),
+            pytest.param(["ku.a", 7], id="a-number-after-a-uid"),
+            pytest.param([None], id="a-null"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("entity_type", "field_name"),
+        [
+            pytest.param(entity_type, field_name, id=f"{entity_type.value}-{field_name}")
+            for entity_type, config in ENTITY_CONFIGS.items()
+            for field_name in config.relationship_config or {}
+        ],
+    )
+    def test_no_registered_link_key_takes_what_is_no_uid(
+        self, entity_type: EntityType, field_name: str, value: object
+    ):
+        """Every link key of every type, read off the registry."""
+        group, _, key = field_name.rpartition(".")
+        link = {group: {key: value}} if group else {field_name: value}
+        data = {"type": entity_type.value, "uid": f"{entity_type.value}.x", "title": "S", **link}
+        with pytest.raises(ValueError, match=f"^'{re.escape(field_name)}' holds .* is no uid — "):
+            prepare_entity_data(entity_type, data, None, Path("s.yaml"), INGESTION_TEST_OWNER)
+
+    def test_a_link_without_quotes_is_shown_as_its_author_typed_it(self):
+        data = {"type": "ps", "uid": "ps.test.step", "title": "S", "uses_kus": [["ku.a"]]}
+        with pytest.raises(ValueError, match=re.escape("'uses_kus' holds [[ku.a]], which")):
+            prepare_entity_data(
+                EntityType.PATH_STEP, data, None, Path("s.yaml"), INGESTION_TEST_OWNER
+            )
+
+    @pytest.mark.parametrize("value", [{}, 0, False])
+    def test_only_an_empty_key_and_an_empty_list_are_no_link(self, value: object):
+        data = {"type": "ps", "uid": "ps.test.step", "title": "S"}
+        names_none: list[object] = [None, []]
+        for nothing in names_none:
+            prepare_entity_data(
+                EntityType.PATH_STEP,
+                {**data, "uses_kus": nothing},
+                None,
+                Path("s.yaml"),
+                INGESTION_TEST_OWNER,
+            )
+        with pytest.raises(ValueError, match=f"'uses_kus' holds {value}, which is no uid"):
+            prepare_entity_data(
+                EntityType.PATH_STEP,
+                {**data, "uses_kus": value},
+                None,
+                Path("s.yaml"),
+                INGESTION_TEST_OWNER,
             )
 
     def test_a_periodic_note_target_is_accepted(self):

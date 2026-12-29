@@ -49,7 +49,7 @@ from core.services.ingestion.move_detection import (
     match_moves_by_hash,
     match_moves_by_similarity,
 )
-from core.services.ingestion.parser import parse_markdown
+from core.services.ingestion.parser import check_file_size, parse_markdown
 from core.services.ingestion.types import (
     DeletionPlan,
     DeletionReconciliation,
@@ -1267,6 +1267,9 @@ class IngestionTracker:
         for file_path in files_to_process:
             canonical = self._canonical(file_path)
             if canonical in tracked_paths:
+                continue
+            if check_file_size(file_path).is_error:
+                # Over the limit the parse refuses it, so it is read by nothing.
                 continue
             try:
                 data = file_path.read_bytes()
