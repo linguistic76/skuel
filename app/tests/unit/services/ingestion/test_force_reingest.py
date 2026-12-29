@@ -22,6 +22,7 @@ from core.models.type_hints import UserUID
 from core.ports.vault_bridge_protocol import VaultBridgePort
 from core.services.ingestion.batch import ingest_directory
 from core.services.ingestion.config import SyncAllowlist
+from core.services.ingestion.ingestion_tracker import PENDING_MTIME
 from core.services.ingestion.types import IncrementalStats
 from core.services.vault.vault_descriptor import (
     VaultDescriptor,
@@ -232,6 +233,38 @@ async def test_force_reprocesses_unchanged_file_and_restamps_metadata(tmp_path: 
     assert [e["uid"] for e in bulk.upserted["Ku"]] == ["ku.unchanged"]
     # Tracked-mode semantics kept: the metadata row was re-stamped.
     assert [u["file_path"] for u in backend.batch_updates] == [str(ku_file.resolve())]
+
+
+@pytest.mark.parametrize("force", [False, True])
+async def test_the_older_copy_of_a_file_the_sync_could_not_read_is_not_ingested(
+    tmp_path: Path, force: bool
+) -> None:
+    """``local_agent``: the mirror holds the file as it was before the failed fetch.
+    Neither its pending row nor force has it read; the file beside it is."""
+    unread = _write_ku(tmp_path, "unread")
+    beside = _write_ku(tmp_path, "beside")
+    backend = _FakeIngestionBackend()
+    for file in (unread, beside):
+        backend.seed(file, f"ku.{file.stem}", _sha256(file))
+        backend.metadata[str(file.resolve())]["file_mtime"] = PENDING_MTIME
+    bulk = _FakeBulkBackend()
+
+    result = await ingest_directory(
+        default_user_uid=INGESTION_TEST_OWNER,
+        directory=tmp_path,
+        bulk_backend=bulk,
+        ingestion_backend=backend,
+        ingestion_mode="smart",
+        force=force,
+        unread_files=[unread],
+    )
+
+    assert result.is_ok, f"ingest failed: {result}"
+    stats = cast("IncrementalStats", result.value)
+    assert (stats.total_files, stats.files_ingested, stats.files_skipped) == (2, 1, 1)
+    assert [e["uid"] for e in bulk.upserted["Ku"]] == ["ku.beside"]
+    assert [u["file_path"] for u in backend.batch_updates] == [str(beside.resolve())]
+    assert backend.deleted_entities == []
 
 
 async def test_force_still_runs_deletion_reconciliation(tmp_path: Path) -> None:

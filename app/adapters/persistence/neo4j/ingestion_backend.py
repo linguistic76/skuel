@@ -257,6 +257,19 @@ class IngestionBackend:
             {"items": items},
         )
 
+    async def mark_ingestion_metadata(
+        self, path: str, file_mtime: float
+    ) -> Result[list[dict[str, Any]]]:
+        """Set the recorded mtime of one file's row: matched, never made, and its
+        entity, hash and fingerprint are left as they are."""
+        return await self._executor.execute_query(
+            """
+            MATCH (s:IngestionMetadata {file_path: $path})
+            SET s.file_mtime = $file_mtime
+            """,
+            {"path": path, "file_mtime": file_mtime},
+        )
+
     async def delete_ingestion_metadata(self, paths: list[str]) -> Result[list[dict[str, Any]]]:
         """Delete ingestion metadata for removed files."""
         return await self._executor.execute_query(

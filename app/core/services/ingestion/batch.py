@@ -809,9 +809,10 @@ async def ingest_directory(
             (``default_user_uid``) or nobody's — see ``vault_policy``.
         unread_files: Files the vault holds that this sync could not read — on
             the ``local_agent`` transport, the listed files the mirror could not
-            fetch. With every file this sync processed, they are the
-            ``new_files`` deletion reconciliation holds its deletions over while
-            one of them holds no tracker row (the unstored-file hold).
+            fetch. The older copy ``directory`` may hold of one is not ingested.
+            With every file this sync processed, they are the ``new_files``
+            deletion reconciliation holds its deletions over while one of them
+            holds no tracker row (the unstored-file hold).
         wall_folders: The top-level folders the agent's wall opens this sync, on
             the ``local_agent`` transport. The unstored-file hold keeps no
             deletion under another folder: that file was walled, not renamed.
@@ -933,7 +934,13 @@ async def ingest_directory(
 
     # Initialize ingestion tracking for incremental modes
     files_to_process = all_files
-    files_skipped = 0
+    if unread_files:
+        # The copy here of a file this sync could not read is an older one. Its lines
+        # are not what the file says now: a pending row or ``force`` would read them,
+        # and take a line SKUEL has since written for an edit that undoes the write.
+        unread = {path.resolve() for path in unread_files}
+        files_to_process = [path for path in all_files if path.resolve() not in unread]
+    files_skipped = len(all_files) - len(files_to_process)
     skipped_unchanged = 0
     skipped_hash_match = 0
     tracker: IngestionTracker | None = None
@@ -947,17 +954,17 @@ async def ingest_directory(
             # re-processes. The tracker stays live so metadata rows are
             # re-stamped below and deletion reconciliation still runs.
             logger.info(
-                f"Force re-ingestion: processing all {len(all_files)} files "
+                f"Force re-ingestion: processing all {len(files_to_process)} files "
                 "regardless of hash/mtime"
             )
         else:
             # Get existing ingestion metadata
-            metadata_result = await tracker.get_ingestion_metadata(all_files)
+            metadata_result = await tracker.get_ingestion_metadata(files_to_process)
             metadata_map = metadata_result.value if metadata_result.is_ok else {}
 
             # Filter to only files needing ingestion
             files_to_process, decisions = tracker.filter_files_needing_ingestion(
-                all_files, metadata_map
+                files_to_process, metadata_map
             )
 
             # Count skip reasons

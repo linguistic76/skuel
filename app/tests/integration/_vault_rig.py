@@ -14,9 +14,10 @@ Two traps the rig's users have met, so they are stated once here:
 
 - **A byte-identical rewrite of a note is a tracker SKIP.** Smart mode
   fingerprints the file; a note written back to the exact bytes it held at
-  its last ingest is not re-ingested (removing an injected 🆔 restores the
-  pre-injection bytes). A scenario that "deletes a line" must change another
-  byte, or the pre-pass never runs.
+  its last ingest is not re-ingested, unless the last sync's outbound half
+  wrote into it (its row is then pending: the undo of an injected 🆔 is read).
+  A scenario that "deletes a line" must change another byte, or the pre-pass
+  never runs.
 - **Files ingest newest-mtime first**, one at a time. A scenario that needs
   note A ingested before note B sets their mtimes (``Rig.order``) rather than
   relying on write order.

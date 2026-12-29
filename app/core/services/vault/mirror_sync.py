@@ -73,13 +73,13 @@ class MirrorPullStats:
     server-side wall refusal) so a sync door never says "complete" over a
     partially-refreshed mirror; paths in it are vault-relative only.
     ``stale`` counts the files the mirror could NOT bring current — a fetch
-    failure, a torn read, a write failure — whose previous copy (or absence)
-    is what the inbound pass then reads: those notes have not had their say
+    failure, a torn read, a write failure: those notes have not had their say
     this sync, and the retirement sweep holds while any exist (R4). A wall
     refusal is not stale: that file is outside what SKUEL may read at all.
-    ``unfetched`` names them, as mirror paths: one the mirror never held is a
-    new file the ingest cannot see, and deletion reconciliation holds its
-    deletions over it (the unstored-file hold).
+    ``unfetched`` names them, as mirror paths: the ingest does not read the
+    older copy the mirror holds of one, and one the mirror never held is a
+    new file it cannot see, over which deletion reconciliation holds its
+    deletions (the unstored-file hold).
     ``effective_folders`` names the top-level folders the effective wall
     (agent ∩ server) opens this refresh. A file under any other folder was
     walled, not renamed: the hold retracts it even if an earlier refresh

@@ -323,7 +323,8 @@ class VaultReconciler:
            a. inject 🆔 IDs into ID-less task lines;
            b. write ``[x]`` + ``✅ date`` for SKUEL-completed tasks, and take
               both back for a task reopened in SKUEL.
-           A note step 2 or 3 did not read is left alone (:meth:`_run_outbound`).
+           A note step 2 or 3 did not read is left alone (:meth:`_run_outbound`),
+           and one this step wrote into is read by the next sync whatever its bytes.
         5. The retirement sweep (R4): every task whose 🆔 line vanished
            BEFORE this sync started and is still stamped has had its one-sync
            grace — terminal or still tracked from another note, the stamp is
@@ -420,11 +421,11 @@ class VaultReconciler:
                 if pull_result.is_error:
                     return Result.fail(pull_result)
                 stats.warnings.extend(pull_result.value.warnings)
-                # A file the mirror could not refresh is read stale (or not at
-                # all) by the ingest below — it has not had its say, and the
-                # retirement sweep must hold on it like on a failed file. One
-                # the mirror never held is a new file the ingest cannot see:
-                # the deletions wait for it as for a new file it could not store.
+                # A file the mirror could not refresh is not read by the ingest
+                # below — it has not had its say, and the retirement sweep must
+                # hold on it like on a failed file. One the mirror never held is
+                # a new file the ingest cannot see: the deletions wait for it as
+                # for a new file it could not store.
                 stats.mirror_files_stale = pull_result.value.stale
                 unread_files = pull_result.value.unfetched
                 # A file under a folder the wall does not open this sync is
@@ -932,8 +933,9 @@ class VaultReconciler:
         branch reconciles the line against the base its edge holds, ADR-070
         Decision 3). ``_run_outbound`` hands this pass only a note whose ingest
         went through in this sync, or that has not changed since the last one that
-        did, so the vault's own edits are already in the task it reads and what it
-        writes back is SKUEL's side of the merge.
+        did (a note this pass changed is marked, so the next sync reads it even where
+        an undo of the write restored its bytes), so the vault's own edits are already
+        in the task it reads and what it writes back is SKUEL's side of the merge.
 
         A minted 🆔 is persisted onto its ``EXTRACTED_FROM`` edge only when the
         write reports THAT injection as applied — never on file-level success
@@ -1146,6 +1148,21 @@ class VaultReconciler:
             # The snapshot every recovery 🆔 was read from is stale by
             # definition here — nothing from this pass is trustworthy.
             return
+
+        # A note this pass changed is read by the next sync whatever its bytes: its
+        # owner's undo of SKUEL's write restores the ones the last read stamped, and a
+        # skipped note is an edit written over. A write that changed nothing (every
+        # done line, every sync) marks nothing. Before the base advances below, so an
+        # advanced base never stands beside a row that still skips the note.
+        backend = self._ingestion.ingestion_backend
+        if any(write_result.updates_applied) and backend is not None:
+            marked = await IngestionTracker(backend).mark_pending(Path(vault_file_path))
+            if marked.is_error:
+                stats.errors.append(
+                    f"{display_path(vault_file_path, descriptor.root)}: written, but not marked "
+                    "to be read again — an edit that takes the write back may be missed: "
+                    f"{marked.expect_error().message}"
+                )
 
         # The two task-line counters are settled here, from what LANDED — the
         # same standard the 🆔 persist below holds, and the same standard

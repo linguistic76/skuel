@@ -11,7 +11,12 @@ leaves it alone:
 - a note whose lines were read by nobody because its write or its extraction failed;
 - a journal note whose consent is withdrawn, kept only because the sync refused to delete
   so many at once;
-- on ``local_agent``, a note the mirror could not refresh.
+- on ``local_agent``, a note the mirror could not refresh, whose older copy there is not
+  read either.
+
+A note SKUEL has written into since it was read is read again whatever its bytes: its
+owner's undo of the write restores the very bytes of the last read. A vault nothing has
+touched is still skipped.
 
 Nothing is lost by waiting: each outbound write is driven by the task's state against the
 line's, so the first sync after the note is fixed makes them all, and an edit of its owner
@@ -24,6 +29,7 @@ The syncs run through the real ``VaultReconciler`` over temp vaults and the test
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -32,12 +38,23 @@ import pytest
 from core.constants import MASS_DELETION_MIN_COUNT
 from core.models.enums.entity_enums import EntityStatus
 from core.models.task.task_request import TaskUpdateRequest
+from core.models.user_entry.user_entry import periodic_note_uid
 from core.services.dsl.activity_extractor import ActivityExtractorService
+from core.services.ingestion.ingestion_tracker import PENDING_MTIME, IngestionTracker
 from core.services.user_entry.user_entry_service import UserEntryService
 from core.services.vault.vault_descriptor import VaultKind
 from core.services.vault.vault_reconciler import VaultSyncStats
 from core.utils.result_simplified import Errors, Result
-from tests.integration._vault_rig import OWNER, Rig, complete_in_skuel, reopen_in_skuel
+from tests.integration._vault_rig import (
+    OWNER,
+    Rig,
+    complete_in_skuel,
+    daily_frontmatter,
+    reopen_in_skuel,
+)
+from tests.integration.test_vault_holds_deletions_beside_an_unstored_file import (
+    OWNER as AGENT_OWNER,
+)
 from tests.integration.test_vault_holds_deletions_beside_an_unstored_file import (
     AgentWorld,
     agent_world,
@@ -344,3 +361,200 @@ async def test_a_note_the_mirror_could_not_refresh_is_left_alone(
     assert "- [ ] Water the plants" in note.read_text()
     [task] = await world.read("MATCH (t:Task) RETURN t.status AS status")
     assert task["status"] == EntityStatus.ACTIVE.value
+
+
+# ---------------------------------------------------------------------------
+# A note SKUEL has written into since it was read
+# ---------------------------------------------------------------------------
+
+
+async def _rows(rig: Rig) -> dict[str, tuple[str, bool]]:
+    """``{file name: (entity uid, pending)}`` of the vault's tracker rows."""
+    async with rig.driver.session() as session:
+        result = await session.run(
+            "MATCH (m:IngestionMetadata) RETURN m.file_path AS path, m.entity_uid AS uid, "
+            "m.file_mtime AS mtime"
+        )
+        return {
+            Path(row["path"]).name: (row["uid"], row["mtime"] == PENDING_MTIME)
+            async for row in result
+        }
+
+
+@pytest.mark.parametrize(
+    ("box", "change", "then"),
+    [
+        pytest.param("- [ ]", complete_in_skuel, EntityStatus.ACTIVE, id="the-owner-unticks"),
+        pytest.param("- [x]", reopen_in_skuel, EntityStatus.COMPLETED, id="the-owner-ticks-again"),
+    ],
+)
+async def test_the_undo_of_skuels_write_is_read_not_written_over(
+    rig: Rig, box: str, change: Callable[[Rig, str], Awaitable[None]], then: EntityStatus
+) -> None:
+    note = await _settle(rig, "knowledge/probe.md", f"{box} Water the plants @context(task)")
+    await rig.sync()
+    await rig.sync()
+    read = note.read_bytes()
+    task = await _task_of(rig, note, "Water the plants")
+    await change(rig, task)
+    written = await rig.sync()
+    assert written.tasks_marked_done + written.tasks_marked_undone == 1
+    assert note.read_bytes() != read
+
+    note.write_bytes(read)
+    preview = await rig.reconciler.preview(VaultKind.PERSONAL, OWNER)
+    undone = await rig.sync()
+
+    assert preview.value.would_ingest_examples == ("knowledge/probe.md (changed)",)
+    assert note.read_bytes() == read, "the owner's edit was written over"
+    assert dict(await rig.owned_tasks()) == {task: then.value}
+    assert undone.is_clean
+    quiet = await rig.sync()
+    assert (quiet.entries_ingested, note.read_bytes()) == (0, read)
+
+
+async def test_an_undo_that_takes_out_a_new_lines_id_too_unticks_the_task(rig: Rig) -> None:
+    """One write ticked a line and gave another its 🆔; the owner undoes both."""
+    note = await _settle(rig, "knowledge/probe.md", "- [ ] Water the plants @context(task)")
+    await rig.sync()
+    plants = await _task_of(rig, note, "Water the plants")
+    await complete_in_skuel(rig, plants)
+    note.write_text(note.read_text() + "- [ ] Feed the cat @context(task)\n")
+    read = note.read_bytes()
+    written = await rig.sync()
+    assert (written.ids_injected, written.tasks_marked_done) == (1, 1)
+    tasks = {uid for uid, _ in await rig.owned_tasks()}
+
+    note.write_bytes(read)
+    await rig.sync()
+
+    assert "- [ ] Water the plants" in note.read_text()
+    statuses = dict(await rig.owned_tasks())
+    assert statuses[plants] == EntityStatus.ACTIVE.value
+    assert set(statuses) == tasks, "no task was made twice or lost"
+    assert await rig.stamps() == []
+
+
+async def test_a_vault_with_finished_tasks_is_read_once_after_the_write_then_skipped(
+    rig: Rig,
+) -> None:
+    """A done line queues its write on every sync; a write that changes nothing marks nothing."""
+    notes = [
+        await _settle(rig, f"knowledge/{number}.md", f"- [ ] Water plant {number} @context(task)")
+        for number in range(3)
+    ]
+    await rig.sync()
+    for note in notes:
+        await complete_in_skuel(rig, await _task_of(rig, note, "Water"))
+
+    syncs = [await rig.sync() for _ in range(4)]
+
+    assert [stats.entries_ingested for stats in syncs] == [0, 3, 0, 0]
+    assert [stats.tasks_marked_done for stats in syncs] == [3, 0, 0, 0]
+    assert all(not pending for _, pending in (await _rows(rig)).values())
+
+
+async def test_a_note_renamed_after_skuels_write_was_undone_is_the_same_note(rig: Rig) -> None:
+    """The mark keeps the row's hash, which is what recognises the renamed file."""
+    note = await _settle(rig, "knowledge/probe.md", "- [ ] Water the plants @context(task)")
+    await rig.sync()
+    read = note.read_bytes()
+    task = await _task_of(rig, note, "Water the plants")
+    [(entry, _)] = (await _rows(rig)).values()
+    await complete_in_skuel(rig, task)
+    await rig.sync()
+
+    renamed = note.with_name("garden.md")
+    note.unlink()
+    renamed.write_bytes(read)
+    stats = await rig.sync()
+
+    assert stats.moves == ["knowledge/probe.md → knowledge/garden.md"]
+    assert await _rows(rig) == {"garden.md": (entry, False)}
+    assert renamed.read_bytes() == read
+    assert dict(await rig.owned_tasks()) == {task: EntityStatus.ACTIVE.value}
+
+
+async def test_the_mark_leaves_the_row_the_entity_the_ingest_gave_it(rig: Rig) -> None:
+    """One daily note is moved over another. The entry of the note it replaced still names
+    the path, and writes into the file there; the path's row names the note that is there."""
+    kept = daily_frontmatter("2026-08-24") + "- [ ] Water the plants @context(task)\n"
+    old = rig.note_at("periodic_notes/2026-08-24.md")
+    old.write_text(kept)
+    await rig.sync()
+    replaced = rig.note_at("periodic_notes/2026-08-23.md")
+    replaced.write_text(daily_frontmatter("2026-08-23") + "- [ ] Water the plants @context(task)\n")
+    await rig.sync()
+    old.unlink()
+    replaced.write_text(kept)
+
+    stats = await rig.sync()
+
+    assert stats.ids_injected == 1
+    there = periodic_note_uid("daily", OWNER, "2026-08-24")
+    assert await _rows(rig) == {"2026-08-23.md": (there, True)}
+
+    backend = rig.reconciler._ingestion.ingestion_backend
+    assert backend is not None
+    unknown = await IngestionTracker(backend).mark_pending(rig.note_at("knowledge/unknown.md"))
+    assert unknown.is_ok
+    assert set(await _rows(rig)) == {"2026-08-23.md"}, "the mark made a row"
+
+
+async def _a_tick_written_to_the_device(agent_world: AgentWorld) -> tuple[Path, bytes]:
+    """A note on the device whose task was done in SKUEL, ticked there by the last sync.
+
+    Returns the note and its bytes as the mirror still holds them, from before the tick."""
+    world = agent_world.world
+    note = agent_world.device / "knowledge" / "probe.md"
+    note.write_text(_note("- [ ] Water the plants @context(task)"))
+    await world.sync(VaultKind.PERSONAL)
+    await world.sync(VaultKind.PERSONAL)
+    read = note.read_bytes()
+    [task] = await world.read("MATCH (t:Task) RETURN t.uid AS uid")
+    done = await world.reconcilers[VaultKind.PERSONAL]._tasks.update_task(
+        task["uid"], TaskUpdateRequest(status=EntityStatus.COMPLETED).to_intent()
+    )
+    assert done.is_ok, done
+    written = await world.sync(VaultKind.PERSONAL)
+    assert written.tasks_marked_done == 1
+    assert "- [x] Water the plants" in note.read_text()
+    assert (agent_world.mirror / "knowledge" / "probe.md").read_bytes() == read
+    return note, read
+
+
+async def test_an_undo_on_the_device_is_read_though_the_mirror_fetches_nothing(
+    agent_world: AgentWorld,
+) -> None:
+    note, read = await _a_tick_written_to_the_device(agent_world)
+
+    note.write_bytes(read)
+    await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert note.read_bytes() == read, "the owner's edit was written over"
+    [task] = await agent_world.world.read("MATCH (t:Task) RETURN t.status AS status")
+    assert task["status"] == EntityStatus.ACTIVE.value
+
+
+@pytest.mark.parametrize("force", [False, True])
+async def test_the_mirrors_copy_from_before_skuels_write_is_not_read_as_its_undo(
+    agent_world: AgentWorld, monkeypatch: pytest.MonkeyPatch, force: bool
+) -> None:
+    """The refresh cannot fetch the ticked note, so the mirror still holds the open box."""
+    note, _ = await _a_tick_written_to_the_device(agent_world)
+    ticked = note.read_bytes()
+    reconciler = agent_world.world.reconcilers[VaultKind.PERSONAL]
+
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            agent_world.puller._transport,
+            "read_note",
+            AsyncMock(side_effect=ConnectionError("the agent did not answer")),
+        )
+        result = await reconciler.sync(VaultKind.PERSONAL, AGENT_OWNER, force=force)
+
+    assert result.is_ok, result
+    assert result.value.mirror_files_stale == 1
+    [task] = await agent_world.world.read("MATCH (t:Task) RETURN t.status AS status")
+    assert task["status"] == EntityStatus.COMPLETED.value, "the older copy was read as an untick"
+    assert note.read_bytes() == ticked

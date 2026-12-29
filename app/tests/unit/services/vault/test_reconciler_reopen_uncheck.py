@@ -73,7 +73,9 @@ def _reconciler(task: Task, note: str) -> tuple[VaultReconciler, Mock]:
 
     reconciler = VaultReconciler(
         registry=Mock(spec=VaultRegistry),
-        unified_ingestion=Mock(),
+        unified_ingestion=Mock(
+            ingestion_backend=Mock(mark_ingestion_metadata=AsyncMock(return_value=Result.ok([])))
+        ),
         user_entry_service=user_entry,
         tasks_service=tasks,
         user_service=Mock(),
