@@ -208,6 +208,21 @@ async def test_the_token_of_a_session_the_graph_ended_opens_nothing(world: World
         assert (await _send_vision(browser, kept, "words of the ended one")).status_code == 403
 
 
+async def test_the_request_that_finds_the_session_ended_is_a_visitors(world: World) -> None:
+    """The browser still sends the ended session's cookie; the graph's word comes first, so the
+    page drawn holds the browser's own token and not one worked out from the ended session."""
+    async with world.browser() as browser:
+        await _sign_in(browser, "first")
+        await _run(
+            world.app.state.services.neo4j_driver,
+            "MATCH (:User {uid: $uid})-[:HAS_SESSION]->(s:Session) SET s.is_valid = false",
+            uid=world.uids["first"],
+        )
+        browser.cookies.delete(CSRF_COOKIE_NAME)
+        browser.cookies.set(CSRF_COOKIE_NAME, VISITORS)
+        assert _field((await browser.get("/login")).text, "/login/submit") == VISITORS
+
+
 async def test_the_answer_to_a_sign_in_carries_the_new_sessions_token(world: World) -> None:
     """One response sets both cookies, so no page is drawn between them: the token the next page
     draws is the one the browser already holds, and it is not the visitor's."""
@@ -350,6 +365,8 @@ async def test_a_refused_form_is_answered_with_a_page_that_names_no_one(world: W
         assert sent.headers["content-type"].startswith("text/html")
         assert "This form was not sent" in sent.text and "Nothing was saved" in sent.text
         assert MARK not in sent.text and "words of a form" not in sent.text
+        assert "/logout" in (await browser.get(VISION)).text  # a signed-in page's navigation
+        assert "/logout" not in sent.text
 
 
 @pytest.mark.parametrize(
