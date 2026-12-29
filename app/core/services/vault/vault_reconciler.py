@@ -1151,9 +1151,9 @@ class VaultReconciler:
 
         # A note this pass changed is read by the next sync whatever its bytes: its
         # owner's undo of SKUEL's write restores the ones the last read stamped, and a
-        # skipped note is an edit written over. A write that changed nothing (every
-        # done line, every sync) marks nothing. Before the base advances below, so an
-        # advanced base never stands beside a row that still skips the note.
+        # skipped note is an edit written over. The merge sees that edit against the
+        # base this write advances below. A write that changed nothing (every done
+        # line, every sync) marks nothing.
         backend = self._ingestion.ingestion_backend
         if any(write_result.updates_applied) and backend is not None:
             marked = await IngestionTracker(backend).mark_pending(Path(vault_file_path))
