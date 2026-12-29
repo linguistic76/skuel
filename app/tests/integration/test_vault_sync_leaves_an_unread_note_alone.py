@@ -6,8 +6,8 @@ A note the inbound half did not take holds edits nobody has read, so the outboun
 leaves it alone:
 
 - a note refused for its content, in every folder: the box its owner has just unchecked
-  stays unchecked, sync after sync, while the note beside it is written as usual; a note
-  that is no UTF-8 text no longer ends the sync;
+  stays unchecked, sync after sync, while the note beside it is written as usual, and a note
+  that is no UTF-8 text is one such note;
 - a note whose lines were read by nobody because its write or its extraction failed;
 - a journal note whose consent is withdrawn, kept only because the sync refused to delete
   so many at once;

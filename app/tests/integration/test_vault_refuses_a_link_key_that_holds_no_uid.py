@@ -43,6 +43,7 @@ NO_UID = [
     pytest.param("[yes]", "True", id="a-yes"),
     pytest.param("[null]", "None", id="a-null"),
     pytest.param("[2026-02-28]", "2026-02-28", id="a-date"),
+    pytest.param("no", "False", id="a-no"),
 ]
 
 

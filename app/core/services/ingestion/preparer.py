@@ -387,10 +387,12 @@ def prepare_entity_data(
     # Flatten relationship data for the bulk-upsert backend
     # Format: "connections.requires" -> flat key in metadata
     # Target UIDs are authored in stored (dot) form — no rewrite.
+    # An empty key and an empty list are no link; ``no``, ``0`` and ``{}`` are carried on
+    # to be refused, else the edges the file named before would be retracted.
     connections = entity_data.pop("connections", {})
     if connections:
         for key, value in connections.items():
-            if value:
+            if value not in (None, [], ""):
                 entity_data[f"connections.{key}"] = value
 
     # Flatten contains/recommends for organizing KUs

@@ -554,6 +554,9 @@ class TestLsPreparerNormalization:
             pytest.param({"ku.a"}, id="a-set"),
             pytest.param(["ku.a", 7], id="a-number-after-a-uid"),
             pytest.param([None], id="a-null"),
+            pytest.param({}, id="an-empty-map"),
+            pytest.param(0, id="zero"),
+            pytest.param(False, id="no"),
         ],
     )
     @pytest.mark.parametrize(
@@ -581,26 +584,16 @@ class TestLsPreparerNormalization:
                 EntityType.PATH_STEP, data, None, Path("s.yaml"), INGESTION_TEST_OWNER
             )
 
-    @pytest.mark.parametrize("value", [{}, 0, False])
-    def test_only_an_empty_key_and_an_empty_list_are_no_link(self, value: object):
-        data = {"type": "ps", "uid": "ps.test.step", "title": "S"}
-        names_none: list[object] = [None, []]
-        for nothing in names_none:
-            prepare_entity_data(
-                EntityType.PATH_STEP,
-                {**data, "uses_kus": nothing},
-                None,
-                Path("s.yaml"),
-                INGESTION_TEST_OWNER,
-            )
-        with pytest.raises(ValueError, match=f"'uses_kus' holds {value}, which is no uid"):
-            prepare_entity_data(
-                EntityType.PATH_STEP,
-                {**data, "uses_kus": value},
-                None,
-                Path("s.yaml"),
-                INGESTION_TEST_OWNER,
-            )
+    @pytest.mark.parametrize("nothing", [None, []])
+    @pytest.mark.parametrize("nested", [False, True])
+    def test_an_empty_key_and_an_empty_list_are_no_link(self, nested: bool, nothing: object):
+        link = {"connections": {"enables": nothing}} if nested else {"uses_kus": nothing}
+        data = {"type": "ps", "uid": "ps.test.step", "title": "S", **link}
+        result = prepare_entity_data(
+            EntityType.PATH_STEP, data, None, Path("s.yaml"), INGESTION_TEST_OWNER
+        )
+        assert not result.get("uses_kus")
+        assert "connections.enables" not in result
 
     def test_a_periodic_note_target_is_accepted(self):
         """A periodic note is a valid ``organizes`` target (Codex P2 #1055)."""

@@ -904,7 +904,7 @@ class VaultReconciler:
                 if not resolved_vfp.is_relative_to(resolved_vault_root):
                     continue
                 if resolved_vfp in unread or not is_ingestible_path(
-                    resolved_vfp, descriptor.allowlist
+                    Path(vault_file_path), descriptor.allowlist
                 ):
                     continue
                 await self._process_entry_outbound(descriptor, entry, str(resolved_vfp), stats)
