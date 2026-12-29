@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-12-28
+updated: 2026-12-29
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -452,7 +452,6 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 | [Activity Links Arc — Registered Residuals](roadmap/activity-links-registered-residuals.md) | The 27 defects the arc's censuses registered outside its scope, each at its file and line, grouped by subject; all re-verified live at the close |
 | [Askesis Intelligence Doors — the Hub Methods' Second Door](roadmap/askesis-intelligence-doors.md) | The nine hub methods (`UserContextIntelligence`) and their two doors: the Insights cards (first, being built) and the Askesis conversation reaching a method by tool-selection (second, staged) — the eight Askesis wrappers and the zoom lens's filter / sort / metadata half registered PLANNED behind it; rulings of 2026-10-08 |
 | [Life-Path Milestones — the Context Field Nothing Writes](roadmap/life-path-milestones.md) | `UserContext.life_path_milestones` — read by method 7's milestone count, written by nothing; staged for future development (2026-10-09), waiting on what a life-path milestone is |
-| **[UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger](roadmap/usercontext-fields.md)** | **ACTIVE (ruled 2026-12-22): the arc that leaves every `UserContext` field written and read, marked staged where it is declared, or deleted — Mike's rulings field by field, the census (161 fields; 28 read in production and written by nothing), the outcome per field, and one row per PR** |
 | [Staged Context Fields](roadmap/staged-context-fields.md) | The register of `UserContext` fields marked `# STAGED:` — the door each waits on, and what a written, unread one costs a build |
 | [Per-Domain Progress Design](roadmap/per-domain-progress-design.md) | Eleven `UserContext` fields for progress, pace, consistency and time per domain, ten with no writer — what each was declared to mean, what its readers show every user today, and the question the design answers |
 | [A Choice's Reviews From Its File](roadmap/choice-reviews-from-a-file.md) | A file naming `reviews:` stays refused (ruled 2026-12-28); the design for a file's reviews, and the question it waits on |
@@ -470,6 +469,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 
 | Document | Completed | Description |
 |----------|-----------|-------------|
+| [UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger](roadmap/done/usercontext-fields.md) | 2026-12-29 | The arc that left every `UserContext` field written and read, marked staged where it is declared, or deleted (#1896–#1926, #1930–#1934): 161 fields became 148, of which 47 are staged, nineteen that every reader read as a default have a writer, and two were added — Mike's rulings, the census, the outcome per field, each row's measurements, and what the arc leaves, three small changes ruled for after it among them. |
 | [The Entity Base Without the Ku's Shape — Ledger](roadmap/done/entity-base.md) | 2026-12-22 | The eleven rows and row 3b that took the Ku's residue off the `Entity` base (#1883–#1895): the base names no type and holds no vector, 19 fields became 11, each field that left is declared on the types that hold one, `NonEntityDomain` is the enum's name, the substance counters are a PathStep's, and a stored node holds the stamps a create writes. The stored-key script is Mike's to run. |
 | [Groundwork Before the Entity Base — Ledger](roadmap/done/entity-base-groundwork.md) | 2026-12-21 | The six rows that came before the `Entity` base work (#1876–#1880, #1882): a vault file renamed and edited between syncs (measured, 48 cells), the Claude-routed doors on a refused call (Askesis answers it as a failure), the stale-names allowlist keyed by text, the mapper refusing a stored `entity_type` of another kind, a stampless designation read as `None`, and row 6's two rules: a sync holds its deletions while a new file could not be stored, and a renamed personal Activity file keeps its entity by its title |
 | [DTO Tier Retirement — Plan & Ledger](roadmap/done/dto-tier-retirement.md) | 2026-12-20 | The ten-stage arc that retired the DTO tier under ADR-092: fifteen stage PRs (#1835, #1837–#1840, #1842, #1843, #1845, #1847–#1850, #1873, #1874 and #1875), with #1841 and #1851 beside them — Mike's rulings, what was measured (97 converter call sites, 69 of them no-ops), what changed when a read moved to the mapper, each stage's census, and the per-stage worklists |

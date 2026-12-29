@@ -25,7 +25,8 @@ largest statement. Each statement here reads one family, carries only its own
 names through its WITH lists, and returns the partial of the ``mega_data`` map
 it owns; ``tests/integration/test_user_context_plan_cache.py`` pins every one
 of them under the edge, and ``test_rich_context_statement_equivalence.py`` pins
-what the merged map contains. A new read is a new entry in the registry.
+what the merged map contains. A new read family is a new registry entry; a key on a
+row a statement already projects may join it while the plan-cache guard passes.
 
 A node a statement returns whole is every property but its vector
 (``n {.*, embedding: null}``): an embedded node stores ``EmbeddingGeometry.DIMENSION``
@@ -1291,9 +1292,9 @@ RETURN {
 # into the one ``mega_data`` map the populator reads, and
 # tests/integration/test_user_context_plan_cache.py derives its parametrization
 # from it — a statement registered here is guarded by construction. A new read
-# is a new entry (its own statement, its own ``RETURN`` partial), never a section
-# appended to an existing one: the server serves a statement from its plan cache
-# only up to a size, past which it re-plans on every execution.
+# family is a new entry (its own statement, its own ``RETURN`` partial); a key on a
+# row a statement already projects may join it while that guard passes. The rule
+# protects a statement's size: past a limit the server re-plans it on every execution.
 RICH_CONTEXT_STATEMENTS: tuple[tuple[str, str], ...] = (
     ("tasks_and_goals", TASKS_AND_GOALS_QUERY),
     ("habits_and_events", HABITS_AND_EVENTS_QUERY),

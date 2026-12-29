@@ -1,6 +1,6 @@
 ---
 title: "ADR-050: PWA as Mobile Strategy"
-updated: 2026-12-27
+updated: 2026-12-28
 status: current
 category: decisions
 tags: [adr, decisions, mobile, pwa, service-worker]
@@ -122,7 +122,7 @@ Implementation:
 
 ## Amendment (2026-12-25): the runtime cache follows the signed-in account
 
-**What was wrong.** The worker kept every ok network-first answer not marked `no-store` under its URL and answered from that cache with no network. Nothing emptied it when an account signed out, and the key held no account: the app's `Vary: Cookie` separates nothing in the Cache API, because the `Request` a worker holds exposes no `Cookie` header. So after a sign-out, and after another account had signed in, the earlier account's pages and fragments were still answered offline on that browser. Measured in Chrome 159 and Firefox 162 against the composed app (the record is the UserContext-fields ledger, [§ The offline cache follows the account, measured](../roadmap/usercontext-fields.md#the-offline-cache-follows-the-account-measured-2026-12-25-1923)).
+**What was wrong.** The worker kept every ok network-first answer not marked `no-store` under its URL and answered from that cache with no network. Nothing emptied it when an account signed out, and the key held no account: the app's `Vary: Cookie` separates nothing in the Cache API, because the `Request` a worker holds exposes no `Cookie` header. So after a sign-out, and after another account had signed in, the earlier account's pages and fragments were still answered offline on that browser. Measured in Chrome 159 and Firefox 162 against the composed app (the record is the UserContext-fields ledger, [§ The offline cache follows the account, measured](../roadmap/done/usercontext-fields.md#the-offline-cache-follows-the-account-measured-2026-12-25-1923)).
 
 **The rule (ruled 2026-12-25).** The runtime cache is emptied at sign-out and when another account signs in; the signed-in account keeps offline reading of its own pages; the static cache is untouched; no answer fetched before an emptying is kept after it; caches of an earlier version go when the new worker activates.
 
@@ -160,7 +160,7 @@ The pages come back as they are next visited online.
 
 ## Amendment (2026-12-25): the page's own memory follows the signed-in account
 
-**What was wrong.** Two things in the browser kept an account's pages through a sign-out, and neither is the worker's. htmx 1.9 keeps a copy of the page in `localStorage['htmx-history-cache']` for Back and Forward (written before a swap that pushes or replaces the address): one store for every tab and account on the origin, holding the ten newest snapshots (one an address), and nothing in htmx removes one when a session ends. The browser keeps whole pages in its back/forward cache. Measured in headless Chrome 159 and Firefox 162 against the composed app: after a sign-out, Back restored the earlier account's page, online and offline; the snapshot outlived the sign-out and the next account's sign-in, and that account's third Back showed the earlier account's task list with no request to the server (the record is the UserContext-fields ledger, [§ Nothing of an account's pages is left in the browser after a sign-out, measured](../roadmap/usercontext-fields.md#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924)).
+**What was wrong.** Two things in the browser kept an account's pages through a sign-out, and neither is the worker's. htmx 1.9 keeps a copy of the page in `localStorage['htmx-history-cache']` for Back and Forward (written before a swap that pushes or replaces the address): one store for every tab and account on the origin, holding the ten newest snapshots (one an address), and nothing in htmx removes one when a session ends. The browser keeps whole pages in its back/forward cache. Measured in headless Chrome 159 and Firefox 162 against the composed app: after a sign-out, Back restored the earlier account's page, online and offline; the snapshot outlived the sign-out and the next account's sign-in, and that account's third Back showed the earlier account's task list with no request to the server (the record is the UserContext-fields ledger, [§ Nothing of an account's pages is left in the browser after a sign-out, measured](../roadmap/done/usercontext-fields.md#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924)).
 
 **The rule (ruled 2026-12-25).** Nothing of an account's pages is left in the browser after a sign-out: htmx's snapshots are removed where a session ends or begins; a page the back/forward cache restores is reloaded when the session it was rendered for has ended; Back and Forward inside a session stay as they are.
 

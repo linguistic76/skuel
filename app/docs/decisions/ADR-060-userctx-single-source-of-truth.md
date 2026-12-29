@@ -1,6 +1,6 @@
 ---
 title: "ADR-060: UserContext as Single Source of Truth — Awareness Slice Protocols Retired"
-updated: 2026-09-01
+updated: 2026-12-28
 status: current
 category: decisions
 tags: [adr, decisions, type-safety, user-context, isp, protocols]
@@ -111,7 +111,9 @@ Implemented in commit `a82faaba` (-797 / +12 lines).
 - One place to declare context fields:
   `core/services/user/unified_user_context.py`. Adding a context field
   is a one-file change, not a one-file change plus updates to N slice
-  protocols.
+  protocols. *(Note, 2026-12-29: that is the declaration. A field also takes a
+  writer and a reader in the same change, or a `# STAGED:` mark and a row in the
+  register: [What a Field Is](../architecture/UNIFIED_USER_ARCHITECTURE.md#what-a-field-is).)*
 - Tests construct a minimal `UserContext` via dataclass defaults
   instead of bespoke protocol-conforming stubs:
   `UserContext(user_uid="u", username="u")` works, override only what

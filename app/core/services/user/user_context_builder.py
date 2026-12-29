@@ -2,24 +2,11 @@
 User Context Builder - Unified Context Building Orchestration
 ==============================================================
 
-**REFACTORED (December 2025):** Decomposed from 2,102 lines to ~200 lines.
-
 This module orchestrates context building by composing:
-- user_context_queries.py - Cypher query definitions and execution
+- user_context_queries.py (adapters/persistence/neo4j/) - Cypher query definitions
+  and execution, behind the ``UserContextQueryOperations`` port
 - user_context_extractor.py - Parse query results into structured data
 - user_context_populator.py - Populate UserContext fields
-
-Previous Architecture (single file, 2,100+ lines):
-- All queries inline
-- All extraction logic inline
-- All population logic inline
-- ~440 lines of deprecated methods
-
-Current Architecture (4 files, ~1,600 lines total):
-- user_context_builder.py (THIS FILE) - Orchestration only (~200 lines)
-- user_context_queries.py - Query definitions (~700 lines)
-- user_context_extractor.py - Data extraction (~400 lines)
-- user_context_populator.py - Context population (~300 lines)
 
 Responsibilities:
 - Orchestrating context building across modules
@@ -250,7 +237,7 @@ class UserContextBuilder:
         )
 
     # ========================================================================
-    # FULL API - Caller Provides User (Backward Compatibility)
+    # FULL API - Caller Provides User
     # ========================================================================
 
     @with_error_handling("build_user_context", error_type="system", uid_param="user_uid")
@@ -258,23 +245,21 @@ class UserContextBuilder:
         """
         Build UserContext from domain queries (standard path).
 
-        **PERFORMANCE OPTIMIZATION (November 17, 2025):**
-        Uses consolidated single-query approach instead of 5 separate sequential queries.
-        This reduces database round trips from 5-9 to 1-2 (3-5x performance improvement).
-
-        This is THE source of truth - contains all UIDs, relationships, and domain awareness.
-        ProfileHubData stats are computed FROM this context.
+        One consolidated statement reads the UIDs and the small per-entity rows; the
+        current path steps, the mastered path steps and the groups are read after it,
+        each by a statement of its own. The fields the rich build alone writes stay at
+        their defaults.
 
         Args:
             user_uid: User's unique identifier
             user: User entity
 
         Returns:
-            Result[UserContext] with complete domain awareness
+            Result[UserContext] at standard depth
 
         Process:
             1. Initialize context with user identity
-            2. Fetch ALL domain data in single consolidated query (optimized)
+            2. Run the consolidated statement, then the three reads after it
             3. Calculate derived fields (workload score, etc.)
         """
         # The context's calendar values are the user's, whoever asked for them.
@@ -323,7 +308,7 @@ class UserContextBuilder:
             context.mastered_path_steps = mastered_ps_result.value
             context.mastered_ps_uids = {item["uid"] for item in mastered_ps_result.value}
 
-        # Fetch group memberships, ownerships, and assigned curriculum
+        # Fetch group memberships and ownerships
         groups_result = await self._query_executor.fetch_user_groups(user_uid)
         if groups_result.is_ok:
             self._populator.populate_group_awareness(context, groups_result.value)
@@ -356,9 +341,10 @@ class UserContextBuilder:
         current and mastered path steps, engagements, groups, the submission &
         feedback stats, the entry→Ku applied-knowledge rows — go out in the same
         ``asyncio.gather``, so the wall cost is the slowest statement, not the
-        sum. Every statement is far under the size past which the server
-        re-plans it on every execution, and a new read is a statement of its own (a registry entry),
-        never a section appended to an existing one.
+        sum. Each statement is under the size past which the server re-plans it
+        on every execution. A new read family is a new registry entry; a key on a
+        row a statement already projects may join it while the plan-cache guard
+        (tests/integration/test_user_context_plan_cache.py) passes.
 
         The MEGA-QUERY fetches:
         1. **Standard context fields** (UIDs, relationships, metadata)
@@ -386,8 +372,9 @@ class UserContextBuilder:
             Result[UserContext] with the rich fields populated
 
         Performance:
-            - 6 rich-context statements + 5 reads beside them, all in flight at
-              once; each is plan-cached after its first execution on a server.
+            - The registry's statements and the six reads beside them are all in
+              flight at once; each is plan-cached after its first execution on a
+              server.
         """
         # The context's calendar values — its window's days, today, overdue — are
         # the user's, whoever asked for them (an admin's review of a subject).
@@ -549,7 +536,7 @@ class UserContextBuilder:
                     "— context.active_ps_engagements left as None"
                 )
 
-        # Group memberships, ownerships, and assigned curriculum (fetched beside the MEGA-QUERY)
+        # Group memberships and ownerships (fetched beside the MEGA-QUERY)
         if groups_result.is_ok:
             self._populator.populate_group_awareness(context, groups_result.value)
 

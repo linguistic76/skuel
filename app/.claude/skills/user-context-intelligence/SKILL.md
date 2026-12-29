@@ -137,7 +137,7 @@ Measured on a standard `UserContext` with a few fields set:
 
 | Call | Outcome |
 |------|---------|
-| Method 5 | Returns a plan — it calls no strict accessor. The plan is built from the standard fields (`daily_habits`, `available_minutes_daily`) and whatever the services return for a context with no `entities_rich`. |
+| Method 5 | Returns a plan, built from the standard fields (`daily_habits`, `available_minutes_daily`) and whatever the services return for a context with no `entities_rich`. With a task in the plan and a primary goal marked, it raises at `get_tasks_for_goal()`, read for the rationale |
 | Method 6, default `include_types` | Raises at `get_habits_by_goal()` |
 | Method 6, `include_types` limited to `knowledge_task`, `principle_goal`, `goal_learning` or `engagement_completion` | Returns `Result.ok([])` |
 | Method 7, with a life path | Raises — it always reaches a strict accessor; which one comes first depends on the data |
@@ -147,8 +147,9 @@ Measured on a standard `UserContext` with a few fields set:
 So a wrong-depth context can produce a plausible answer instead of an error. The type is the
 guard.
 
-`entities_rich` is not one of the seven: read it directly (`context.entities_rich.get("tasks", [])`).
-At standard depth it is an empty dict.
+`entities_rich` is not one of the eight: read it directly (`context.entities_rich.get("tasks", [])`).
+At standard depth it is an empty dict. So is every other field the rich build alone writes at its
+default there (empty, 0 or `None`), and reading one raises nothing.
 
 `is_rich(ctx)` (`unified_user_context.py`) is the `TypeGuard` for code that holds a plain
 `UserContext` and wants to narrow when it happens to be rich.
@@ -162,17 +163,24 @@ One concurrent round-trip under a single `asyncio.gather`:
   goals, habits & events, habit adherence, principles & choices, principle support, principle
   choice outcomes, knowledge, curriculum, learner state, life-path knowledge), run by
   `execute_mega_query` and merged by top-level key.
-- **Five reads beside it** — current path steps, PS engagements, groups,
-  `SUBMISSION_STATS_QUERY`, `ENTRY_KNOWLEDGE_APPLIED_QUERY`.
+- **Six reads beside it** — current path steps, mastered path steps (`MASTERED_PATH_STEPS_QUERY`),
+  PS engagements, groups, `SUBMISSION_STATS_QUERY`, `ENTRY_KNOWLEDGE_APPLIED_QUERY`.
 
 A failed MEGA-QUERY, submission-stats or applied-knowledge read fails the build. A failed
 path-step, engagement or group read does not: the fields stay at their defaults
 (`active_ps_engagements` stays `None`).
 
-**A new read is a new `RICH_CONTEXT_STATEMENTS` entry, never a section appended to an existing
-statement.** The server serves a statement from its plan cache only up to a size; past it every
+**A new read family is a new registry entry; a key on a row a statement already projects may join
+it while the plan-cache guard passes.** The server serves a statement from its plan cache only up to a size; past it every
 execution re-plans. `tests/integration/test_user_context_plan_cache.py` derives its
 parametrization from the registry.
+
+**A field with no writer reads as its default.** `UserContext` marks the fields kept for a
+capability nothing has built yet `# STAGED:` where they are declared. Read the mark before
+reading a field: some have no writer, so a method that reads one reads a constant (method 7's
+`life_path_milestones` and `principle_alignment_by_domain`). The register is
+`/docs/roadmap/staged-context-fields.md`; adding a field takes a writer at each depth its readers
+read it at, and a reader, in one change, or the mark and a row there.
 
 **A statement returns a node whole without its vector** (`n {.*, embedding: null}`, never
 `properties(n)`): the vector is node state no model holds, about 9 KB a node on the wire.

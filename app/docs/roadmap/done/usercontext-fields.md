@@ -1,34 +1,16 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
-updated: 2026-12-28
-status: "open — rows 0, 1, 2, 3, 4, 4a, 4b, 5, 6, 6b, 7 and 8 done (#1896, #1897, #1898, #1899, #1900, #1904, #1901, #1906, #1908, #1920, #1913, #1922); row 9, the record, is left"
+updated: 2026-12-29
+status: "done 2026-12-29 — rows 0 to 9 with 4a, 4b and 6b, and the changes made between them (#1896–#1926, #1930–#1934); three small changes ruled for after the arc are named in § What the arc leaves"
 registered: 2026-12-22
 ---
 
 # UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger
 
-**Status:** open. Rows 0 to 8 and 6b are done; row 9, the record, is left. One pull request per row
-([Working Through an Arc](../development/ARC_WORKFLOW.md)). Beside the rows, a security fix found in
-row 8's review: the offline cache follows the signed-in account (#1923,
-[§ measured](#the-offline-cache-follows-the-account-measured-2026-12-25-1923)), and the two
-leftovers that fix measured and did not close: nothing of an account's pages is left in the
-browser after a sign-out (#1924,
-[§ measured](#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924)),
-and the one that fix's review found: no signed-in page answers a POST with a whole document
-(#1925, [§ measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)),
-and the one that fix measured and left: what an account typed and did not send is not put
-back for the next account (#1926,
-[§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-27-1926)),
-and one that #1925's review brought up: the tests' composed app is at the CORE tier unless
-the run says `--live-ai` (#1930, [§ The Test App's Tier](/TESTING.md#the-test-apps-tier)),
-and one that row 8 found: a learner has one life path, whatever two requests at once do
-(#1931, [§ measured](#one-life-path-under-designations-at-once-measured-2026-12-28-1931)),
-and what row 6b and the review log left a choice's file unable to say: it can mark a principle the
-choice went against, and its old line does not undo a move made in the app (#1932,
-[§ measured](#what-a-choice-file-can-say-measured-2026-12-28-1932)),
-and the first of what that one measured and left: a date inside a map in a vault note is stored,
-and a value no map can hold refuses its one note, where each had ended the whole sync (#1933,
-[§ measured](#a-value-inside-a-map-in-a-vault-note-measured-2026-12-28-1933)).
+**Status:** DONE, 2026-12-29. Mike ruled the fields one by one on 2026-12-22; one pull request per
+row ([Working Through an Arc](../../development/ARC_WORKFLOW.md)), and one for each change made between
+the rows and after them: #1896 to #1926 and #1930 to #1934. [§ What the arc leaves](#what-the-arc-leaves) says what
+the class is now, what a learner sees that they did not, and what waits.
 **Measured on:** `main` at `8c9f7fc15`, 2026-12-22, and the live graph the same day (read-only).
 Every figure below is dated and is a hypothesis: re-measure it before relying on it.
 
@@ -47,9 +29,9 @@ field in one of three states: it has a writer and a reader, or it is marked stag
 declared and names what it waits on, or it is gone.
 
 It is the fourth item of the review, after the values page
-([VALUES.md](../design-principles/VALUES.md)), the DTO tier
-([its ledger](done/dto-tier-retirement.md)) and the Entity base
-([its ledger](done/entity-base.md)).
+([VALUES.md](../../design-principles/VALUES.md)), the DTO tier
+([its ledger](dto-tier-retirement.md)) and the Entity base
+([its ledger](entity-base.md)).
 
 ## The rulings
 
@@ -81,9 +63,20 @@ It is the fourth item of the review, after the values page
 | 2026-12-24 | By the same answer ("let's go with your recommendations for Q16-Q21"), the third of the six recommendations put to him together, in words: focus is stored as an edge from the user to the task and to the goal (as the life path's `ULTIMATE_PATH` edge is), one at a time, written by one statement that moves it; one button on the task's page and one on the goal's; the task focus is cleared when the task is completed or cancelled. Where each button sits is his to move afterwards. Row 8 (#1922): [§ Row 8, measured](#row-8-measured-2026-12-25-1922). The edge is `(User)-[:FOCUSES_ON]->(Task)` and `->(Goal)`. Two things the row decided on his behalf, both his to reverse and both stated there: a paused or postponed task also reads as no focus, and the goal takes the task's rule (a goal that is not active reads as no primary goal). |
 | 2026-12-24 | To two recommendations put to him together: "let's go with both of your recommendations". The first of the two, in words: a task's knowledge prerequisites are the Kus it requires (`REQUIRES_KNOWLEDGE`). Applying knowledge is how a learner comes to master it, so the Kus a task applies never withhold it from the daily plan. Built between rows 7 and 8 (#1918): [§ A task's prerequisites are what it requires, measured](#a-tasks-prerequisites-are-what-it-requires-measured-2026-12-24-1918). |
 | 2026-12-24 | By the same answer ("let's go with both of your recommendations"), the second of the two, in words: ZPD's "prerequisites met" stays as it is, counted from what the learner has engaged with, because its zone is built from lived engagement on purpose. Only its wording changes, to "prerequisites engaged", when ZPD is next changed. Nothing is built for it. |
-| 2026-12-26 | To the recommendation that the integration tests' app is CORE unless a test asks for FULL: "yes". On 2026-12-28 he put it first in the order, ahead of the fixes still to build and row 9. In words: a run of the tests reaches no paid provider unless its command line asks. |
+| 2026-12-24 | To two questions put to him together: "RE the two questions, lets go with your recommendations". The first, in words: no page control for saying what knowledge a task requires, for now. A picker is a design of its own, for when a learner or a curriculum task template needs one. Nothing is built for it; the doors that write it are in [§ A task's prerequisites are what it requires, measured](#a-tasks-prerequisites-are-what-it-requires-measured-2026-12-24-1918). |
+| 2026-12-24 | The second, by the same answer, in words: a new read family is a new registry entry; a key on a row a statement already projects may join it while the plan-cache guard passes. The rule protects the size a statement may have, not the number of entries. Reworded where the build is described in row 9 (#1934): [§ Row 9, measured](#row-9-measured-2026-12-28-1934). |
+| 2026-12-25 | "RE the security find on main: let's go with your recommendation". In words: the offline cache is emptied at sign-out and when another account signs in; offline reading stays for the signed-in account (#1923): [§ The offline cache follows the account, measured](#the-offline-cache-follows-the-account-measured-2026-12-25-1923). |
+| 2026-12-25 | "RE the still open questions: let's go with your recommendations", five rulings. In words: (1) a choice's file gets a key for a principle the choice went against, and (2) the vault shape of a choice's reviews is designed with it, in one small pull request (#1932, [§ measured](#what-a-choice-file-can-say-measured-2026-12-28-1932)). (3) The formulas of the Principles dot and of the alignment card stay as they are after a first honest mark ([§ Row 6b, measured](#row-6b-measured-2026-12-24-1920), "A first mark"). (4) A paused or postponed task and a draft or paused goal are no focus, as built (#1922, [§ Row 8, measured](#row-8-measured-2026-12-25-1922)). (5) The life path's two edges, when two designations meet, are a small pull request of their own in the shape of the focus move (#1931, [§ measured](#one-life-path-under-designations-at-once-measured-2026-12-28-1931)). |
+| 2026-12-25 | "RE [the next question]: let's go with your recommendation". In words: nothing of an account's pages is left in the browser after a sign-out (#1924): [§ measured](#nothing-of-an-accounts-pages-is-left-in-the-browser-after-a-sign-out-measured-2026-12-25-1924). |
+| 2026-12-25 | To merging #1924 with a known finding, and the fix for that finding first: "yes". The finding is item 13 of its "Found and not fixed"; the fix is #1925: [§ measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925). |
+| 2026-12-26 | "let's go with your recommendations for both questions". In words: what an account typed and did not send is not put back for the next account, and it is cleared only when a page is shown under another session (#1926, [§ measured](#what-an-account-typed-and-did-not-send-is-not-put-back-for-the-next-account-measured-2026-12-27-1926)); the CSRF token bound to the session is a small pull request of its own after this arc. |
+| 2026-12-26 | "proceed wuth your recommendations also" (sic). In words: a visible sign when a form sent by htmx cannot reach the server is a small pull request of its own, after the CSRF one. |
+| 2026-12-26 | To the recommendation that the integration tests' app is CORE unless a test asks for FULL: "yes". On 2026-12-28 he put it first in the order, ahead of the fixes still to build and row 9. In words: a run of the tests reaches no paid provider unless its command line asks (#1930, [§ The Test App's Tier](/TESTING.md#the-test-apps-tier)). |
+| 2026-12-28 | To the last finding of #1931's review, that an enrolment and the day's snapshot, which now take the learner's lock, can deadlock with a write that creates an edge of the learner without it: "yes". In words: it is a known cost, and the wider fix is filed ([§ One life path under designations at once, measured](#one-life-path-under-designations-at-once-measured-2026-12-28-1931), "What the lock costs" and "Found and not fixed", 1). |
 | 2026-12-28 | To two recommendations put to him together: "yes". The first, in words: a line already in the note at its last sync no longer undoes a mark made in the app since, in either direction; a line the learner adds or changes still counts; the old line stays in the note, out of date, until they edit it. A link they only remove in the app is still put back by its line at the note's next edit, as every link written in a note is. He was told both costs. It is built with the key he had ruled on 2026-12-25, by which a choice's file marks a principle the choice went against (#1932): [§ What a choice file can say, measured](#what-a-choice-file-can-say-measured-2026-12-28-1932). |
-| 2026-12-28 | The second, by the same "yes", in words: a choice's reviews stay in the app for now, and a file naming `reviews:` stays refused. The design (the note's reviews follow the note, the app's are never touched) is written down and not built: [its case file](choice-reviews-from-a-file.md). He was told that someone who works only in Obsidian has to open the app to add a review, and that deleting the note still deletes the choice and its reviews. |
+| 2026-12-28 | The second, by the same "yes", in words: a choice's reviews stay in the app for now, and a file naming `reviews:` stays refused. The design (the note's reviews follow the note, the app's are never touched) is written down and not built: [its case file](../choice-reviews-from-a-file.md). He was told that someone who works only in Obsidian has to open the app to add a review, and that deleting the note still deletes the choice and its reviews. |
+| 2026-12-28 | To the end of #1932's review, one last round for how two files share a link, and that part comes out if it fails again: "yes". It failed again and is out ([§ What a choice file can say, measured](#what-a-choice-file-can-say-measured-2026-12-28-1932)). |
+| 2026-12-28 | To merging #1933 after two review rounds with a known finding: "yes". How far a vault note may expand when its YAML is read has no limit, on `main` before it too. One limit, where a note is parsed, is a small security pull request of its own after this arc ([§ A value inside a map in a vault note, measured](#a-value-inside-a-map-in-a-vault-note-measured-2026-12-28-1933), "Found and not fixed", 5). |
 
 ### Three readings of his answers, confirmed
 
@@ -135,10 +128,12 @@ What the rulings make of the 84 that are not live:
 | Held for a design already owed | 8 |
 | Identity, kept (`username`, `email`, `user_role`: copied off the User the build holds) | 3 |
 
-When the arc ends the class holds 148 fields: 146 of the 161 (94 with a writer and a reader, 2
-internal, 47 staged or held, 3 identity) and two the census did not count. `completed_event_uids`,
-which row 6 adds because "attended" is the count of completed events and no field of the 161
-carries them ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2); and
+The class holds 148 fields now: 146 of the 161 (94 with a writer and a reader, 2 internal, 47
+staged or held, 3 identity) and two the census did not count. The census took two constants,
+`context_version` and `cache_ttl_seconds`, for fields with a writer; nothing writes them, and
+[§ Row 9, measured](#row-9-measured-2026-12-28-1934) counts them apart. The two added fields are
+`completed_event_uids`, which row 6 adds because "attended" is the count of completed events and no
+field of the 161 carries them ([§ Row 2, measured](#row-2-measured-2026-12-22-1898), 2); and
 `pending_daily_habits`, which #1919 adds because the workload score counts the daily habits
 still to do today and no field carried them ([§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919)).
 The measured sections below state the count as it stood when each was written (146, then 147).
@@ -195,8 +190,8 @@ finds a meaning cannot be built as written stops and asks.
 ### Staged (39)
 
 Each is marked `# STAGED:` where it is declared. The register is
-[Staged Context Fields](staged-context-fields.md); the eleven that wait on the per-domain progress
-design are in [Per-Domain Progress Design](per-domain-progress-design.md).
+[Staged Context Fields](../staged-context-fields.md); the eleven that wait on the per-domain progress
+design are in [Per-Domain Progress Design](../per-domain-progress-design.md).
 
 | Field | Written today | Production read sites | What it waits on |
 |---|---|---|---|
@@ -243,7 +238,7 @@ design are in [Per-Domain Progress Design](per-domain-progress-design.md).
 ### Held for a design already owed (8)
 
 Each is marked `# STAGED:` too, naming
-[Assigned Exercises After ADR-091](assigned-exercises-after-adr-091.md), which holds both designs.
+[Assigned Exercises After ADR-091](../assigned-exercises-after-adr-091.md), which holds both designs.
 
 | Field | Written today | Production read sites | What it waits on |
 |---|---|---|---|
@@ -272,7 +267,7 @@ Each is marked `# STAGED:` too, naming
 | 6b | A choice that dishonours a principle | The fact is `(Choice)-[:CONFLICTS_WITH_PRINCIPLE]->(Principle)`, declared in the registry at both ends beside the principle ↔ principle meaning of the same type. The owner marks it on the choice's page, in a "Principles" section with two lists ("Informed by", "Went against"), one form and a Remove button per row (`POST /api/choices/{uid}/principles` and `/principles/unlink`), at any time once the choice exists and only against a principle they own. One choice and one principle hold one of the two links at most: the statement that writes either deletes the other, at every writer (the page's door, the two JSON link doors, a choice file, a principle file, an Edge file), each taking its nodes' locks in ascending uid order first. The rich build writes `decisions_against_principles` as the count of the user's choices carrying the edge to a principle they own. The principle's page lists the choices that went against it, read-only. Residuals 12 and 17 are struck ([§ Row 6b, measured](#row-6b-measured-2026-12-24-1920)). | the design (ruled 2026-12-24) | done #1920 |
 | 7 | Learning | `recently_mastered_uids`, `completed_path_uids`, `current_learning_path_uid`. `completed_path_uids` has its only reader in the profile-hub stats, which no route reaches ([§ Row 0, measured](#row-0-measured-2026-12-22-1896), 5): it is written as ruled, not staged (ruled 2026-12-22). `completed_path_uids` and `current_learning_path_uid` are written at both depths from one row per enrollment and the held steps, by one rule (`core/models/pathways/enrollment.py`); `recently_mastered_uids` at the rich depth, from the mastered set and the dates the context already holds ([§ Row 7, measured](#row-7-measured-2026-12-23-1913)). Since #1914 the mastered set and the in-progress set are the edge at both depths ([§ One meaning of mastered, measured](#one-meaning-of-mastered-measured-2026-12-24-1914)). | nothing | done #1913 |
 | 8 | Focus | `current_task_focus` and `primary_goal_focus`. The choice is an edge, `(User)-[:FOCUSES_ON {set_at}]->(Task)` and `->(Goal)`, at most one to each kind, in no registry config. One statement moves it under the user's lock (`UserBackend.move_focus`: the older edge of the kind deleted, the new one merged) and one clears it for this thing only; no other writer can be handed the type. The read decides what the focus is: both builds read the edges as one key on the user's row of a statement they already run, and the populator takes the task focus among the open tasks and the primary goal among the active goals, so a finished or paused thing reads as none and no finishing statement changes. One button on the task's page and one on the goal's (`POST /api/{tasks,goals}/{uid}/focus` and `/focus/clear`, owned by `UserService`, which drops the cached context at once). The daily plan's rationale says "aligned with primary goal" only when a planned task contributes to it. The pages were screenshotted at 375px for Mike; where each button sits is his to move. | the design (ruled 2026-12-24) | done #1922 |
-| 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. | rows 0 to 8, 4a, 4b, 6b | open |
+| 9 | The record | `UNIFIED_USER_ARCHITECTURE.md`, `USER_CONTEXT_INTELLIGENCE.md`, the skill and CLAUDE.md say what the class now is; the class's two docstrings stop pointing at this ledger; this ledger moves to `done/`. The arc's promise is measured first, over all 148 fields. [§ Row 9, measured](#row-9-measured-2026-12-28-1934). | rows 0 to 8, 4a, 4b, 6b | done #1934 |
 
 Rules every row keeps:
 
@@ -297,9 +292,9 @@ Rules every row keeps:
   field has gained a production reader or lost its writer. A scan for the 47 names as string
   constants in production code found only the build's own statements and the populator.
 - **The marks:** 20 `# STAGED:` comments cover the 47 fields and no other. 27 name
-  [Staged Context Fields](staged-context-fields.md), 11 name
-  [Per-Domain Progress Design](per-domain-progress-design.md), 8 name
-  [Assigned Exercises After ADR-091](assigned-exercises-after-adr-091.md) and
+  [Staged Context Fields](../staged-context-fields.md), 11 name
+  [Per-Domain Progress Design](../per-domain-progress-design.md), 8 name
+  [Assigned Exercises After ADR-091](../assigned-exercises-after-adr-091.md) and
   `life_path_milestones` keeps its own file. A mark covers the declarations that follow it up to
   the next blank line.
 - **No behaviour changed:** with docstrings set aside, the module's syntax tree is the one `main`
@@ -327,7 +322,7 @@ Where the census differs from this ledger as it was written:
    belongs to the profile-hub stats (`ProfileHubData`), built by
    `UserStatsAggregator.get_profile_hub_data`, which no route calls; whether that stack gets a
    door or is deleted is an open ruling
-   ([Tasks+ / One-Chrome Follow-ons](tasks-plus-follow-ons.md), the doorless-surfaces census).
+   ([Tasks+ / One-Chrome Follow-ons](../tasks-plus-follow-ons.md), the doorless-surfaces census).
    Three fields have their only production reader there: `this_week_task_uids` (row 5),
    `completed_path_uids` (row 7) and `event_attendance` (row 2, deleted). So no user sees "0 paths
    completed" or "0 of this week's tasks" today. Rows 5 and 7 say so in the table above: the two
@@ -582,7 +577,7 @@ Where the census differs from this ledger as it was written:
    ruled, so the workload counts a weekdays habit on a Sunday. (Since #1919 the workload
    counts a daily habit only on a day it recurs and is not yet done: [§ The workload score counts what is left of today, measured](#the-workload-score-counts-what-is-left-of-today-measured-2026-12-24-1919).)
 5. "`keystone_habits` has no writer" was a registered residual of the
-   [habit completion bundle](habit-completion-persistence-bundle.md). It is closed there.
+   [habit completion bundle](../habit-completion-persistence-bundle.md). It is closed there.
 6. **Measured, and ruled since (2026-12-22).** The default day is 60 minutes, which the
    formula reads as four items. With this row a daily habit is an item as a task is, so four
    daily habits alone, with no task and no event, bring the score to 1.0. Measured on a seeded
@@ -931,7 +926,7 @@ it means the same thing.
      the one page control that records a completion) by a user west of UTC read pending on
      that day when this row merged, so it stayed offered. The defect was the parse of a bare
      day, corrected between this row and the next (#1902; the record is in
-     [utc-instants-arc.md](utc-instants-arc.md) § PR 7): the day reads done in the user's zone
+     [utc-instants-arc.md](../utc-instants-arc.md) § PR 7): the day reads done in the user's zone
      and the habit is no longer offered.
 - **For row 4a, a measurement.** "Done today" is already derivable at both depths: the row both
   builds read for each habit (`HabitAdherenceRow`) carries the window's completion stamps. "Due
@@ -2189,7 +2184,7 @@ mutation fails nothing, the seed set is missing the thing only that line counts.
   two steps, one teaching one Ku and one teaching none; the learner marks the Ku Understood, the
   recount writes `completed`, and the step that teaches no Ku is still held in progress).
   `completed_path_uids` holds that path, as ruled. The two meanings of a completed path are the
-  open case file [Enrollment Progress Counts Prerequisite Kus](enrollment-progress-counts-prerequisite-kus.md).
+  open case file [Enrollment Progress Counts Prerequisite Kus](../enrollment-progress-counts-prerequisite-kus.md).
 - **Each reader, before and after** (the seeded learners; the doors stamp with the server's
   clock, so the seed moves each stamp back by a raw write):
 
@@ -2612,7 +2607,7 @@ statement changes: one function reads the fields it read before.
   made in two weeks that apply the path's knowledge, and the second reads the completed
   tasks, the habit streaks and `learning_velocity_by_domain`, which nothing writes. The
   second averages that unwritten velocity in as 0.0 for every learner
-  ([per-domain progress design](per-domain-progress-design.md)).
+  ([per-domain progress design](../per-domain-progress-design.md)).
 - **The three live users** (the guarded build of the rich context through the driver alone,
   once from a worktree of `c1b77c6e0` and once from the branch; no service composed, the
   guard refused no statement). No user has designated a life path, so the card shows each of
@@ -2993,7 +2988,7 @@ projects.
     learning task per required Ku (13 tasks returned for each of the two seeded goals).
   - *A task made with `prerequisite_task_uids` holds a `BLOCKED_BY` edge and the plan reads
     `DEPENDS_ON`*, so the plan offers it while the task it names is open. Already registered:
-    [activity links, registered residuals § 6](activity-links-registered-residuals.md#6-task-update-fields-and-the-dependency-edges),
+    [activity links, registered residuals § 6](../activity-links-registered-residuals.md#6-task-update-fields-and-the-dependency-edges),
     24. Nothing added.
   - *The goals planner's docstring says a standard context raises* (`get_advancing_goals_for_user`,
     "Raises RichContextRequiredError") *and its body uses the lenient accessors*, which
@@ -3227,7 +3222,7 @@ stays staged (it is about two principles in tension, a different fact).
   registry, principle to principle (`conflicting_principles`), and nothing wrote it from a
   choice: no door, no form, no file field, no DSL sink. One statement already read it from a
   choice, the choice signals' conflict count (`_CHOICE_CONFLICT_COUNT_QUERY`), which was
-  therefore always 0 ([registered residual 17](activity-links-registered-residuals.md)). The
+  therefore always 0 ([registered residual 17](../activity-links-registered-residuals.md)). The
   count's field had two readers, both at the rich depth: the sidebar's Principles dot
   (`principles_status_args`) and the life-path alignment's choice term
   (`LifePathIntelligence._calculate_principle_alignment`). No reader took one pair of ends for
@@ -3613,7 +3608,7 @@ holds 148 fields and the same 47 staged marks, and nothing under
   (`core/services/ingestion/vault_policy.py`). A choice born of a file holds its reviews in the
   graph alone: no sync writes them into the file, and deleting the file deletes the choice and
   its reviews with it. (Ruled 2026-12-28 to stay so for now; how a file could hold them is
-  [a case file](choice-reviews-from-a-file.md).)
+  [a case file](../choice-reviews-from-a-file.md).)
 - **The page.** A "Reviews" section after "Principles" on the choice's page: the five newest,
   each its day in the reader's zone (as text; the page's other dates are text too) over its
   note with line breaks kept; the rest behind "Show N earlier reviews" (a `<details>`; "Show 1
@@ -5098,9 +5093,9 @@ inside one session too (below).
   id, so that the answer is told from the old entry loaded again. The check reads the mark
   the document found, before any door of its own. The mechanism
   and what each engine was seen to do are in
-  [PWA Architecture § The page's own memory follows the account](../architecture/PWA_ARCHITECTURE.md#the-pages-own-memory-follows-the-account);
+  [PWA Architecture § The page's own memory follows the account](../../architecture/PWA_ARCHITECTURE.md#the-pages-own-memory-follows-the-account);
   what the HTML Standard and MDN say, and the mechanisms weighed, in
-  [ADR-050](../decisions/ADR-050-pwa-mobile-strategy.md), amendment of 2026-12-26.
+  [ADR-050](../../decisions/ADR-050-pwa-mobile-strategy.md), amendment of 2026-12-26.
 - **The rules, and what holds each.** The walk is one command: the composed app over its own
   throwaway graph, two seeded accounts, 22 cases in each engine with the back/forward cache
   off and on (88 runs), exit 0 only when every one passes.
@@ -5688,7 +5683,7 @@ the app for now. No page, context field, relationship type, constraint or stored
   which lines are new. *Test:* the statement failing once, three doors.
 - **The reviews stay in the app** (ruled 2026-12-28). A file that names `reviews:` is refused as
   before. The design, what was measured for it and its one open question are in
-  [its case file](choice-reviews-from-a-file.md).
+  [its case file](../choice-reviews-from-a-file.md).
 - **Counts.** On `main`'s source 40 of `test_personal_vault_doors.py`'s 120 tests fail and 10 of
   `test_choice_against_principle_doors.py`'s 63, and two unit files do not load. The three tests
   added to `test_frontmatter_edge_retraction.py` pass there too: they hold what `main` does when a
@@ -5812,7 +5807,7 @@ and what was stored before is stored with the same bytes.
   item holds: the same words are the log line of a stored item no read can read, and a review's note
   goes into no log line (found in review, where the report first showed the item). Two documents
   said such an item was stored and came back as text; they say what happens, and
-  [its case file](done/structured-list-items-need-a-nested-uid.md) is closed.
+  [its case file](structured-list-items-need-a-nested-uid.md) is closed.
 - **Counts.** On `main`'s source 28 of the new file's 32 tests fail and the integration test fails
   through each of its three doors. 35 mutations, each caught; one first survived for a case the tests
   lacked (a deep value no message can print) and was given it. The cost of the walk: 4 µs for a daily
@@ -5828,19 +5823,165 @@ and what was stored before is stored with the same bytes.
      asks for text keys, and the report is that model's own words.
   4. *A `user_entry` note stores `metadata: {a: .nan}`,* which no JSON answer can send. The batch
      refuses it; this door does not ask.
+  5. *How far a note's YAML may expand has no limit,* so one hand-made note can use up the
+     computer's memory. It was so before #1933. A refused map that holds itself takes the same
+     way in, through the refusal's message. The remedy is one limit where a note is parsed, ruled
+     on 2026-12-28 as a small security pull request of its own after the arc.
 
 **Lesson:** "it ends the sync" was the find, and what it leaves behind was the larger half. The
 second sync of the same vault showed the copies; the first shows a vault that looks half stored.
 
+## Row 9, measured (2026-12-28, #1934)
+
+`main` was at `6a98e3a7c`. Text only: documents, docstrings and comments. No field, statement, mark
+or behaviour changes: the class holds 148 fields and the same 47 staged marks.
+
+- **The promise, measured first.** The 148 fields were deleted at once from `UserContext`, and from
+  `RichUserContext` where it narrows them, in a scratch worktree, and `mypy .` run over 2,853
+  files. With nothing deleted: no error. With all deleted: 2,356 errors in 186 files, 1,762 of them
+  an attribute the class does not have, 586 a keyword it does not take, and 8 that follow from one of
+  those. Each site was sorted into written by the build, read in production, or in a test, and
+  joined with a census of the same names as attributes, keywords and strings.
+- **The probe sees both ends.** Five fields whose writer and readers were known
+  (`current_task_focus`, `goal_deadlines`, `entities_rich`, `is_blocked`, `completed_event_uids`)
+  were deleted alone, and the sites were the same as in the run of all 148: 9, 11, 65, 18 and 11
+  attributes, 1, 3, 0, 3 and 0 keywords. No access on a receiver named like a context was missing
+  from mypy's list.
+- **The 148.**
+
+  | Class | Count | Which |
+  |---|---|---|
+  | Written, and read in production | 94 | three of them are read by name (`dual_track_checkins`, `knowledge_checkins`, `entry_knowledge_applied`), the rest by a typed access |
+  | Written, read by the build alone | 2 | `mastery_timestamps`, `task_blockers` |
+  | A constant: read, written by nothing | 2 | `context_version`, `cache_ttl_seconds` |
+  | The user's identity: written, unread, kept by the ruling | 3 | `username`, `email`, `user_role` |
+  | Staged, no writer | 19 | six are read in production, and each reader gets the default: `domain_progress`, `velocity_by_domain`, `learning_velocity_by_domain`, `principle_alignment_by_domain`, `time_invested_hours_by_domain`, `life_path_milestones` |
+  | Staged, written and unread | 28 | the register, [Staged Context Fields](../staged-context-fields.md), says where each is listed |
+
+  So the promise holds: each field without a mark has a writer and a reader, but for the seven in
+  the second, third and fourth rows, which the class's docstring now names. No mark was missing and
+  none was stale.
+- **Two of the 94 have a reader no route reaches:** `this_week_task_uids` and `completed_path_uids`,
+  read by the profile-hub stats alone, as ruled on 2026-12-22.
+- **The depths.** 67 fields are written by both builds and 59 by the rich build alone. The other 22
+  are the 19 with no writer, the two constants, and `last_refresh`, which the cache stamps.
+- **The methods.** The class has 40. Seven have no production caller: three `…_or_empty` accessors,
+  registered as staged, and four that are not registered (`get_events_for_habit`,
+  `get_principle_guided_choice_counts`, `get_principle_choice_satisfaction_avg`,
+  `get_recent_principle_aligned_choices`).
+- **What the texts said that the code does not do.** The class's docstrings let two scores be
+  changed outside the build, where the cache's stamp is the one write; they pointed here for
+  fields with neither a writer nor a mark, of which there are none; and they gave four keys of the
+  rich items under other names. [UNIFIED_USER_ARCHITECTURE.md](../../architecture/UNIFIED_USER_ARCHITECTURE.md)
+  called a new field a one-file change, gave line counts that had drifted, and put three populators
+  at a depth they do not run at. The skill said the daily plan calls no accessor that refuses a
+  standard context; it calls one. Each now says what the code does, and that page has a section on
+  what a field is and what adding one takes.
+- **The registry rule** is in one wording in `CLAUDE.md`, the builder, the statement file, the
+  architecture page and the skill: a new read family is a new registry entry, and a key on a row a
+  statement already projects may join it while the plan-cache guard passes.
+- **Found and not fixed.**
+  1. *The linter's copy of the rich-only fields is one short.* SKUEL018 lists seven of the eight
+     (`principle_choice_satisfaction_avg` is missing), so a direct read of that one is not flagged.
+     Its comment says `test_user_context_rich_only_drift.py` holds the two lists together; the test
+     compares the class with the populator and never reads the linter's.
+  2. *Five places build a `UserContext` by hand from the user's uid*, four in
+     `adapters/inbound/orchestration_routes.py` and one, for a service given no user service, in
+     `core/services/lifepath/lifepath_service.py`. Such a context holds the default in the fields a
+     build would fill.
+  3. *`is_rich()` has no production caller.* Its tests call it.
+
+**Lesson:** most of what was false was a count or a list copied from the code: lines, fields,
+reads, keys. Where a page named the one place that holds the list, there was nothing to correct.
+
+## What the arc leaves
+
+**The class.** `UserContext` declared 161 fields when the arc began and declares 148. 94 are written
+and read in production, 47 are staged and say so where they are declared, and the
+other seven are two the build alone reads, two constants, and three identity fields of the user's
+([§ Row 9, measured](#row-9-measured-2026-12-28-1934)). Fifteen fields are gone. Two are new:
+`completed_event_uids` and `pending_daily_habits`. Nineteen that production code read as their
+default, for every user, have a writer. A field added now has a writer and a reader in the change
+that adds it, or a mark and a row in the register.
+
+**What a learner sees that they did not.**
+
+- *The sidebar.* The Goals dot turns red for a goal at risk (#1906), the Events dot yellow for a
+  missed event, and the Choices badge counts the decided choices in its total (#1908). The
+  Principles dot turns red when more choices went against a principle than were informed by one
+  (#1920).
+- *A focus.* A task's page and a goal's page have a button that makes it the focus, and the header on
+  Insights and the six activity lists names the focus task (#1922).
+- *A choice's page* has a "Principles" section with two lists, "Informed by" and "Went against"
+  (#1920), and a log of dated reviews (#1921). A principle's page lists the choices that went
+  against it (#1920).
+- *"What fits right now?"* offers a habit only when it is due today and not done (#1901), and the open
+  tasks due today by priority (#1906), each marked against the time the calendar's events leave
+  (#1904).
+- *"What unlocks the most?"* no longer counts a Ku the learner has mastered as held back (#1905), and a
+  Ku marked Understood is a mastered one (#1914).
+- *"What should I learn next?"* offers a Ku in study (#1914), and calls a prerequisite pending until it
+  is mastered (#1917).
+- *"What helps many things at once?"* counts a decided choice as completed (#1908).
+- *"Am I living toward my life path?"* reads the choices made with a principle (#1908) and against one
+  (#1920), and mastering knowledge raises its Momentum or leaves it (#1913, #1916).
+- *The search page's banner* counts what is left of today: tasks due or overdue, events, and daily
+  habits not yet done (#1899, #1919).
+- *Goals.* A goal exactly on its pace reads as on track (#1906).
+- *Analytics.* The goal figures read each goal's progress and pace (#1907), a thing is in a period when
+  its life overlaps it (#1912), "Reviewed" counts the choices reviewed in the period (#1921), and a
+  report can be downloaded (#1915). Opening one writes no file on the server (#1911).
+- *The calendar* shows a habit older than a hundred others (#1901), and a habit completed for a day is
+  done on that day in the learner's zone (#1902).
+- *A refused form* for the life-path vision or an activity gives its reason on the page it was sent
+  from, with the text still in it, and a reload no longer offers to send it again (#1925).
+- *A new life path* shows at the next page, where the earlier one could stay for five minutes (#1931).
+- *A shared browser.* The offline copies and the kept pages of an account go when it signs out
+  (#1923, #1924), and what it typed on a signed-in page and did not send is not put back for the
+  next account (#1926).
+- *A vault.* A choice's file can name a principle the choice went against, and an old line no longer
+  undoes a move made in the app (#1932). A date inside a map in a note no longer ends the sync
+  (#1933).
+
+Behind doors no page calls, the daily plan (`GET /api/context/next-action`) offers a daily habit
+only while it is due and not done (#1899, #1901) and withholds a task by the knowledge it requires,
+not by what it practises (#1918). At the FULL tier the model behind Askesis is told when a
+prerequisite blocks the learner or the day is full (#1900, #1904) and, for a question about
+learning paths, which path they are on (#1913).
+
+**What waits, and where.**
+
+- The 47 staged fields: 27 in [Staged Context Fields](../staged-context-fields.md), each with the door it
+  waits on; 11 in [Per-Domain Progress Design](../per-domain-progress-design.md); 8 in
+  [Assigned Exercises After ADR-091](../assigned-exercises-after-adr-091.md); and
+  `life_path_milestones` in [its own case file](../life-path-milestones.md).
+- A choice's reviews written in its file: [designed, not built](../choice-reviews-from-a-file.md).
+
+**Three small changes ruled for after the arc,** each a pull request of its own.
+
+1. The CSRF token is bound to the session (ruled 2026-12-26). Today it stays the browser's through
+   every sign-in ([§ No signed-in page answers a POST with a whole document, measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)).
+2. One limit on how far a vault note may expand when its YAML is read, where a note is parsed (ruled
+   2026-12-28; security). There is none today ([§ A value inside a map in a vault note, measured](#a-value-inside-a-map-in-a-vault-note-measured-2026-12-28-1933),
+   "Found and not fixed", 5).
+3. A visible sign when a form sent by htmx cannot reach the server (ruled 2026-12-26), after the CSRF
+   one ([§ No signed-in page answers a POST with a whole document, measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925),
+   "Found and not fixed", 5).
+
+**What the rows found and did not fix.** Each section's "Found and not fixed" list is kept in the
+arc's to-do file, with what was measured.
+
 ## Left out, on purpose
 
-- The per-domain progress block's design ([its case file](per-domain-progress-design.md)), the
+- The per-domain progress block's design ([its case file](../per-domain-progress-design.md)), the
   capacity design, and how Askesis speaks to a user: each staged, each its own later decision.
 - The six submission counters and the two assigned-exercise counters: held for the designs
-  already owed ([assigned exercises after ADR-091](assigned-exercises-after-adr-091.md)).
-- `life_path_milestones`: [its own case file](life-path-milestones.md).
+  already owed ([assigned exercises after ADR-091](../assigned-exercises-after-adr-091.md)).
+- `life_path_milestones`: [its own case file](../life-path-milestones.md).
 - A check that every context field has a writer. A new test is machinery and is asked the four
   questions; the type probe is repeatable by hand, and the arc ends with no writer-less field
   that is not marked. Raised again only if one reappears.
-- The 39 methods on the class. Five accessors have no production caller and no registration;
-  they are filed, not built.
+- The methods on the class: 39 when the arc began, 40 now. Four accessors have no production
+  caller and no registration (`get_events_for_habit`, `get_principle_guided_choice_counts`,
+  `get_principle_choice_satisfaction_avg`, `get_recent_principle_aligned_choices`); they are
+  filed, not built.

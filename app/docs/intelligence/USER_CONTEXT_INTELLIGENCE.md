@@ -1,7 +1,7 @@
 ---
 related_skills:
 - user-context-intelligence
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 # UserContextIntelligence — the Hub Methods
 
@@ -137,7 +137,8 @@ intelligence = factory.create(context_result.value)
 plan_result = await intelligence.get_ready_to_work_on_today()
 ```
 
-What `build_rich()` reads, and why a new read is a new `RICH_CONTEXT_STATEMENTS` entry:
+What `build_rich()` reads, when a new read is a new `RICH_CONTEXT_STATEMENTS` entry, and which
+context fields are staged:
 [UNIFIED_USER_ARCHITECTURE.md](../architecture/UNIFIED_USER_ARCHITECTURE.md).
 
 ---
@@ -222,7 +223,7 @@ average of all four when that is the larger: the learning factor counts when it 
 the average of the others and is left out otherwise. A learner with no habit and no load reads
 75% with up to three recently mastered Kus, 78% with four and 88% with five or more. Ruled
 2026-12-24; measured in
-[UserContext fields § Momentum](../roadmap/usercontext-fields.md#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916).
+[UserContext fields § Momentum](../roadmap/done/usercontext-fields.md#momentum-mastering-knowledge-never-lowers-it-measured-2026-12-24-1916).
 
 Two other numbers are called momentum and are not this one: the five-dimension alignment's
 (`LifePathAlignmentService._calculate_momentum`, the rate of new path-aligned tasks and

@@ -1,6 +1,6 @@
 ---
 title: "Staged Context Fields"
-updated: 2026-12-24
+updated: 2026-12-28
 status: "staged — 47 UserContext fields are marked where they are declared: 27 listed here with the door each waits on, 11 in the per-domain progress design, 8 held for the exercise and entry design, 1 in the life-path milestones case file"
 registered: "2026-12-22 (UserContext fields arc, row 0)"
 ruled: "2026-12-22 — Mike, field by field: each field here stays, staged, with the meaning and the door written in its row; the two group lists and the three Activity Report copies stay because groups and reports are to be established"
@@ -16,7 +16,7 @@ check: "grep -n 'STAGED' core/services/user/unified_user_context.py — every ma
 capability nothing has built yet. Each carries a `# STAGED:` comment where it is declared, and the
 comment names the file that says what the field waits on. This file is that record for 27 of them
 and the index to the other 20. The arc that marked them is
-[UserContext's Fields — Ledger](usercontext-fields.md).
+[UserContext's Fields — Ledger](done/usercontext-fields.md).
 
 A staged field is one of two kinds:
 
@@ -35,6 +35,11 @@ file and line. A field with a writer shows its populator lines; a field with a p
 shows the reader. On 2026-12-22 the probe of all 47 at once gave 107 attribute sites and 20
 keyword sites, the same sites the census of that day recorded for each field.
 
+The probe sees typed accesses. A field read by its name as a string (`getattr`, a list of field
+names) is found by searching for the name. On 2026-12-28 all 148 fields were deleted at once and
+each name was searched for as well: no unmarked field was found that should carry a mark, and the
+47 marks stand ([ledger § Row 9, measured](done/usercontext-fields.md#row-9-measured-2026-12-28-1934)).
+
 ## Staged, no writer (8)
 
 | Field | What it waits on |
@@ -45,13 +50,13 @@ keyword sites, the same sites the census of that day recorded for each field.
 | `preferred_personality` | a setting for how Askesis speaks to a user; no production code reads it, and an Askesis instance holds its own `preferred_guidance_mode` |
 | `preferred_tone` | the same setting |
 | `preferred_guidance` | the same setting |
-| `current_principle_focus` | a principle focus, after the task focus and the goal focus have a writer ([ledger](usercontext-fields.md), row 8) |
+| `current_principle_focus` | a principle focus the user sets, as they set the task focus and the goal focus: the `FOCUSES_ON` edge may point at a task or a goal (`FOCUS_KINDS`, `adapters/persistence/neo4j/user_context_queries.py`), not yet at a principle |
 | `principle_conflicts` | a reader of a principle's stored `conflicting_principles` and of the `CONFLICTS_WITH_PRINCIPLE` edge between two principles (the edge of that type from a choice is a different fact, counted by `decisions_against_principles`, which is written) |
 
 Three readings of 2026-12-22 were confirmed by Mike the same day: the fields stay staged, and each
 is his to adjust later. They cover `current_principle_focus`, the three Askesis preferences, and
 the three Activity Report copies below: see the ledger's
-[§ Three readings](usercontext-fields.md#three-readings-of-his-answers-confirmed).
+[§ Three readings](done/usercontext-fields.md#three-readings-of-his-answers-confirmed).
 
 ## Staged, written and unread (19)
 
@@ -76,7 +81,7 @@ statements, not timed.
 | `latest_activity_report_generated_at` | both | a reader that reasons over the latest Activity Report | one key on the latest-report row both statements return for the uid and the period, which are read |
 | `latest_activity_report_content` | both | the same reader | one key on the same row: the report's whole text rides on every context (3,126 characters for the one live user with a report, 2026-12-22) |
 | `latest_activity_report_user_annotation` | both | the same reader | one key on the same row |
-| `principle_guided_choice_counts` | rich | a profile, Insights or Askesis reader of a principle's guided choices | the per-principle tally in the principle-choice-outcomes statement (two matches and the outcome tally), feeding only these two; the same statement's two counts feed `principle_integration_score`, which is read |
+| `principle_guided_choice_counts` | rich | a profile, Insights or Askesis reader of a principle's guided choices | the per-principle tally in the principle-choice-outcomes statement (two matches and the outcome tally), feeding only these two; the same statement's counts over the user's choices feed `principle_integration_score` and the two decision counts, which are read |
 | `principle_choice_satisfaction_avg` | rich | the same reader | the same tally |
 | `recent_principle_aligned_choices` | rich | the same reader | none: a Python projection of the guided choices each rich principle item carries |
 
