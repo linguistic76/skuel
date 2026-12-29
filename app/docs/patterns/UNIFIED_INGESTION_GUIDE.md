@@ -847,7 +847,7 @@ Ordered relationship fields (registry `order_by_property`, e.g. LP
 `connections.contains_steps:` → `HAS_STEP.sequence`, `organizes:` →
 `ORGANIZES.order`) persist the YAML list index (0-based) onto the edge,
 refreshed on every re-ingest — reordering the list in the vault reorders the
-graph. See `adapters/persistence/neo4j/bulk_upsert_backend.py`.
+graph. One uid as plain text is a list of one. See `adapters/persistence/neo4j/bulk_upsert_backend.py`.
 
 The relationship pass reports the edges it CREATED (`IngestionResult.created_targets`:
 uid → field → targets no edge of the field's type joined before — `MERGE`'s `ON CREATE`
@@ -1376,6 +1376,19 @@ connections:
   contributes_to_goal:         # CONTRIBUTES_TO_GOAL relationship (a Task or an Event)
     - goal.learn-ml
 ```
+
+**A link key holds a uid or a list of uids** — `uses_kus: ku.python-basics`, or one uid per
+list line — in every registered relationship field, `connections:` or not. An empty key and an
+empty list are no link. A value that is no text names no entity: YAML reads the Obsidian link
+`uses_kus: [[ku.python-basics]]`, without quotes, as a list in a list, and
+`- ku.python-basics: the first one` as a map; a number, `no` (which YAML reads as `False`) and a
+date are no texts either. The file is stored, its other links are drawn, and the sync warns of the
+value as a text, cut at 80 characters: "relationship target '[[ku.python-basics]]' does not exist —
+edge not created", as for the same link in quotes (§ Relationship Validation). Write each uid by
+itself, with no `[[ ]]` around it and no note after it. The cost: a slip that replaces a good link
+drops that link until the line is fixed, and the warning is given by the sync that reads the file,
+not by each later one. An exercise's `teacher:` is the exception: its file is refused unless the
+key holds one uid of a teacher.
 
 **A Task's goals are edges only.** `connections.contributes_to_goal` writes one
 `CONTRIBUTES_TO_GOAL` edge per target, as it does for an Event; no node column holds

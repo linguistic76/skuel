@@ -37,31 +37,35 @@ from .moc_links import extract_moc_link_suffixes
 
 logger = get_logger("skuel.ingestion.preparer")
 
+# How much of a link value that is no text its warning shows.
+_TARGET_TEXT_LENGTH = 80
 
-def _reject_colon_relationship_targets(
+
+def _link_targets_as_text(
     entity_data: dict[str, Any],
     relationship_config: dict[str, RelationshipConfig] | None,
 ) -> None:
-    """Raise ValueError on a colon-spelled relationship target.
+    """Make every link key hold texts, and raise ValueError on a colon-spelled one.
 
-    The colon input alias was deleted 2026-08-14 (authored = stored). Every
-    registered relationship field (``uses_kus``, ``resource_uids``,
-    ``connections.requires``, ``organizes``, …) must author the stored dot
-    form — a colon target survives field validation but the edge MERGE
-    matches nothing, so the link would vanish silently instead of failing.
+    Every registered relationship field (``uses_kus``, ``resource_uids``,
+    ``connections.requires``, ``organizes``, …) is read after this as uids, which are
+    texts. A value YAML reads as something else becomes its text (``_as_authored``): it
+    names no node, so the check of targets warns of it in its author's words, and the
+    file's other links are drawn. An empty key and an empty list are no link, and stay as
+    they are. An ordered key's one text becomes a list of one: the statement that draws
+    its links writes each one's place in the list.
+
+    A colon-spelled target is refused: authored = stored, so every target is authored in
+    the stored dot form, and the edge MERGE of any other matches nothing. Only a value
+    that was a text is read for a colon: a map or a time of day is not that spelling.
     """
-    if not relationship_config:
-        return
-    for field_name in relationship_config:
+    for field_name, link in (relationship_config or {}).items():
         value = entity_data.get(field_name)
+        if value is None or value == "":
+            continue
         # ``object``, not ``Any``: each element is narrowed with isinstance
         # below, so nothing here needs to opt out of type checking.
-        if isinstance(value, str):
-            targets: list[object] = [value]
-        elif isinstance(value, list):
-            targets = value
-        else:
-            continue
+        targets: list[object] = value if isinstance(value, list) else [value]
         for target in targets:
             if isinstance(target, str) and ":" in target:
                 raise ValueError(
@@ -69,6 +73,19 @@ def _reject_colon_relationship_targets(
                     f"retired colon spelling — author the stored dot form "
                     f"('{target.replace(':', '.')}')"
                 )
+        if not isinstance(value, str) or "order_property" in link:
+            entity_data[field_name] = [
+                target if isinstance(target, str) else _as_authored(target) for target in targets
+            ]
+
+
+def _as_authored(target: object) -> str:
+    """A link target that is no text, as text and near to what its author typed: YAML
+    reads an Obsidian link without quotes, ``[[ku.a]]``, as a list in a list."""
+    text = str(target)
+    if isinstance(target, list):
+        text = f"[[{text.replace("'", '').strip('[]')}]]"
+    return text[:_TARGET_TEXT_LENGTH]
 
 
 def generate_uid(entity_type: EntityType | NonEntityDomain, file_path: Path) -> str:
@@ -375,11 +392,15 @@ def prepare_entity_data(
     # Flatten relationship data for the bulk-upsert backend
     # Format: "connections.requires" -> flat key in metadata
     # Target UIDs are authored in stored (dot) form — no rewrite.
+    # ``no``, ``0`` and ``{}`` under a link key are carried on: the check of targets
+    # warns of them.
+    link_keys = config.relationship_config or {}
     connections = entity_data.pop("connections", {})
     if connections:
         for key, value in connections.items():
-            if value:
-                entity_data[f"connections.{key}"] = value
+            field_name = f"connections.{key}"
+            if value or (field_name in link_keys and value not in (None, [], "")):
+                entity_data[field_name] = value
 
     # Flatten contains/recommends for organizing KUs
     contains = entity_data.pop("contains", {})
@@ -394,13 +415,10 @@ def prepare_entity_data(
             if value:
                 entity_data[f"recommends.{key}"] = value
 
-    # Reject colon-spelled relationship targets loudly (runs after the
-    # connections flatten so dotted rel-config keys are populated). A colon
-    # target would pass validation but the phase-2 exact-UID edge MATCH
-    # creates no edge — the file would count as ingested while its links
-    # silently vanished (Codex P1 #1054). ValueError classifies as
-    # ignored-with-reason ("preparation" is a content-fault stage).
-    _reject_colon_relationship_targets(entity_data, config.relationship_config)
+    # After the connections flatten, so that dotted rel-config keys are populated. The
+    # ValueError of a colon-spelled target classifies as ignored-with-reason
+    # ("preparation" is a content-fault stage).
+    _link_targets_as_text(entity_data, config.relationship_config)
 
     # Add timestamps. ``created_at`` is stamped ONLY by the write layer's
     # ``ON CREATE`` branch — stamping "now" here put it inside ``props``, so the

@@ -61,7 +61,7 @@ from core.models.enums.entity_enums import ContentOrigin, EntityType, NonEntityD
 from core.services.mixins.link_edge_guard import LinkEdge, partition_link_edges
 from core.services.vault.vault_descriptor import VaultKind
 from core.utils.result_simplified import Result
-from core.utils.uid_grammar import hashed_uid
+from core.utils.uid_grammar import UidVerdict, classify, hashed_uid
 
 from .config import ENTITY_CONFIGS
 
@@ -144,13 +144,14 @@ def principle_under_both_keys_refusal(
 
     A choice holds at most one of the two links to a principle
     (``RelationshipName.replaces_reverse``). Written, such a file would leave whichever
-    link the statement merges last, and say nothing.
+    link the statement merges last, and say nothing. A target that is no uid names no
+    principle, so one under both keys is warned of as any other is.
     """
     if entity_type is not EntityType.CHOICE:
         return None
     informing = set(_targets(entity_data.get("connections.informing_principles")))
     for principle in _targets(entity_data.get("connections.went_against")):
-        if principle in informing:
+        if principle in informing and classify(principle) is UidVerdict.FITS:
             return (
                 "connections.went_against",
                 f"'{principle}' is under both 'connections.informing_principles' and "
