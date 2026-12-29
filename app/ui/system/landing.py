@@ -10,6 +10,7 @@ from fasthtml.common import H1, H2, A, Div, Form, P, Span
 from ui.components import Button, ButtonT, Icon
 from ui.forms.components import LabelInput
 from ui.layouts.base_page import AuthPage, HtmlDocument
+from ui.patterns.csrf import csrf_hidden_input
 from ui.primitives import ButtonLink
 
 
@@ -81,6 +82,7 @@ def render_login_landing_page() -> HtmlDocument:
                 ),
                 # Login form
                 Form(
+                    csrf_hidden_input(),
                     LabelInput(
                         "Email or Username",
                         id="username",

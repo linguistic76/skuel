@@ -29,6 +29,7 @@ from adapters.inbound.auth import local_return_path, require_authenticated_user
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.status_pages import (
     NOT_FOUND_TEXT,
+    asks_for_a_page,
     install_status_pages,
     is_page_navigation,
 )
@@ -100,6 +101,14 @@ def test_an_api_or_static_address_is_never_a_page_navigation(path: str) -> None:
 def test_a_form_sent_by_a_browser_is_not_a_page_navigation(method: str) -> None:
     """A posted form sends the navigation's headers; only GET and HEAD open an address."""
     assert is_page_navigation(_request(method, "/tasks", SHAPES["navigation"])) is False
+
+
+@pytest.mark.parametrize("shape", sorted(SHAPES))
+def test_a_form_sent_by_a_browser_asks_for_a_page(shape: str) -> None:
+    """What the CSRF refusal reads: the answer to a posted form is shown to a person, the
+    answer to a script's POST is not, and an ``/api`` address answers no page."""
+    assert asks_for_a_page(_request("POST", "/tasks", SHAPES[shape])) is (shape in NAVIGATIONS)
+    assert asks_for_a_page(_request("POST", "/api/tasks/create", SHAPES[shape])) is False
 
 
 # ---------------------------------------------------------------------------- the handlers

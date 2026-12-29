@@ -1,14 +1,25 @@
 """
-CSRF Protection — Defense-in-Depth Double-Submit Token
-=======================================================
+CSRF Protection: Defense-in-Depth Double-Submit Token
+=====================================================
 
-Primary CSRF defense is `SameSite=Strict` on the session cookie (see
-`adapters/inbound/auth/session.py:723`). This module adds a second line of
-defense so the app stays safe if `SameSite` is ever loosened (cross-subdomain
-SSO, OAuth embeds) or if an XSS on the same origin forges writes.
+The primary CSRF defense is `SameSite=Strict` on the session cookie
+(`get_session_middleware_config`, `adapters/inbound/auth/session.py`). This module adds a
+second line, so the app stays safe if `SameSite` is ever loosened (cross-subdomain SSO, OAuth
+embeds). It is no defense against a script running on this origin: that script can read the
+token as the app's own does.
 
-The `csrf_token` cookie is the single source of truth. Three layers mirror
-it into the request so handlers can verify a match:
+**The token belongs to the session.** While a session is live it is an HMAC of the session's
+own token under the app's session secret (`session_csrf_token`), so nothing is stored, the
+check reads no graph, and a session that ends anywhere takes its token with it. The session
+token cannot be worked out from it. A browser with no live session has a random token instead,
+kept in its cookie: the forms a visitor sends are held to that one.
+
+State-changing handlers wrapped with `@csrf_protected` compare the token this request should
+carry (`request.state.csrf_token`) with the one it submitted, in constant time, and answer 403
+on a mismatch. Safe methods (GET/HEAD/OPTIONS) always pass.
+
+The `csrf_token` cookie hands the token to the page's scripts. Three layers put it into the
+request:
 
 1. **Server-render** — `csrf_hidden_input()` (ui/patterns/csrf.py) emits a
    hidden form field seeded from a ContextVar this middleware sets per request
@@ -20,19 +31,18 @@ it into the request so handlers can verify a match:
    native `<form method="POST">` when the server-rendered input went stale
    (service-worker-cached HTML, extension-mutated DOM, etc).
 
-State-changing handlers wrapped with `@csrf_protected` pull the submitted
-token from either header or form field, constant-time compare against the
-cookie, and 403 on mismatch. Safe methods (GET/HEAD/OPTIONS) always pass.
-
 Mint exemption
 --------------
-Static assets, manifest, service worker, and favicon never mint a new cookie
+Static assets, manifest, service worker, and favicon never set the cookie
 — the preload scanner and SW install race the HTML response, and a cookieless
-subresource minting a replacement would desync the form/cookie pair.
+subresource minting a replacement would desync a visitor's form/cookie pair.
+
+See: /docs/security/COOKIES_AND_CSRF.md
 """
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
 import secrets
@@ -42,7 +52,9 @@ from typing import TYPE_CHECKING, Any
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
+from adapters.inbound.auth.session import get_session_token
 from adapters.inbound.fasthtml_types import Request
+from adapters.inbound.status_pages import asks_for_a_page, form_not_sent_answer
 from core.utils.csrf_token_context import CSRF_FORM_FIELD, csrf_token_var
 from core.utils.logging import get_logger
 
@@ -50,6 +62,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from starlette.middleware.base import RequestResponseEndpoint
+    from starlette.types import ASGIApp
 
 logger = get_logger("skuel.security.csrf")
 
@@ -77,6 +90,14 @@ _MINT_EXEMPT_PATHS: frozenset[str] = frozenset(
     {"/manifest.json", "/service-worker.js", "/favicon.ico", "/robots.txt"}
 )
 
+# Where a visitor's forms post to: they begin a session, or set a password without one. They are
+# held to the browser's own token even while a session is live, because a browser withholds both
+# cookies from a link on another site: a signed-in reader who follows one is shown the sign-in
+# form as a visitor, and what they then send carries the live session.
+_VISITOR_FORM_PATHS: frozenset[str] = frozenset(
+    {"/login/submit", "/register/submit", "/forgot-password", "/reset-password/submit"}
+)
+
 
 def _is_mint_exempt(path: str) -> bool:
     return path in _MINT_EXEMPT_PATHS or path.startswith(_MINT_EXEMPT_PREFIXES)
@@ -92,13 +113,24 @@ def _is_production() -> bool:
 
 
 def mint_token() -> str:
-    """Generate a cryptographically random CSRF token."""
+    """Generate a cryptographically random CSRF token, for a browser with no live session."""
     return secrets.token_urlsafe(CSRF_TOKEN_BYTES)
 
 
+def session_csrf_token(session_token: str, secret_key: str) -> str:
+    """The CSRF token of one session: an HMAC of its session token under the app's secret.
+
+    The same session always gives the same token, so requests in flight together cannot
+    give the browser different ones.
+    """
+    return hmac.new(
+        secret_key.encode(), f"csrf:{session_token}".encode(), hashlib.sha256
+    ).hexdigest()
+
+
 def get_csrf_token(request: Request) -> str | None:
-    """Return the CSRF token for this request — from request.state if minted
-    this cycle, otherwise from the incoming cookie. None if no token yet."""
+    """The token this request should carry: the one ``CSRFMiddleware`` set for it. A request
+    that passed no middleware (a route test's own app) has its cookie's, or None."""
     token = getattr(getattr(request, "state", None), "csrf_token", None)
     if token:
         return str(token)
@@ -125,17 +157,12 @@ async def _read_submitted_token(request: Request) -> str | None:
 
 
 async def verify_csrf(request: Request) -> tuple[bool, str]:
-    """Constant-time compare the cookie token against the submitted token.
+    """Constant-time compare the submitted token against the one this request should carry.
 
     Returns ``(ok, reason)``. ``reason`` is a short diagnostic string that
     identifies which check failed — useful for surfacing the specific failure
     in the 403 response and for log correlation.
     """
-    cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
-    if not cookie_token:
-        logger.warning("CSRF verify failed: no %s cookie on %s", CSRF_COOKIE_NAME, request.url.path)
-        return False, "no_cookie"
-
     submitted = await _read_submitted_token(request)
     if not submitted:
         logger.warning(
@@ -146,8 +173,8 @@ async def verify_csrf(request: Request) -> tuple[bool, str]:
         )
         return False, "no_submitted_token"
 
-    ok = hmac.compare_digest(cookie_token, submitted)
-    if not ok:
+    expected = get_csrf_token(request) or ""
+    if not hmac.compare_digest(expected.encode(), submitted.encode()):
         logger.warning("CSRF verify failed: token mismatch on %s", request.url.path)
         return False, "token_mismatch"
     return True, "ok"
@@ -159,43 +186,54 @@ async def verify_csrf(request: Request) -> tuple[bool, str]:
 
 
 class CSRFMiddleware(BaseHTTPMiddleware):
-    """Mint a CSRF cookie on the first response of every new browser session.
+    """Give each request its CSRF token, and the browser the cookie that holds it.
 
-    Idempotent: if the request already carries a `csrf_token` cookie, the
-    middleware reuses it and does not rewrite the Set-Cookie header.
+    The token is the live session's; with no live session, the browser's cookie's, or a new
+    random one. The cookie is set only when the browser does not hold that token already.
+
+    Ordering constraint: it reads the session, and must read it after ``AuthContextMiddleware``
+    has cleared one the graph no longer honours, so it runs inside both. The bootstrap appends
+    it to ``app.user_middleware`` after them; ``add_middleware()`` would place it outside.
     """
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        incoming = request.cookies.get(CSRF_COOKIE_NAME)
-        if incoming:
-            request.state.csrf_token = incoming
-            ctx_token = csrf_token_var.set(incoming)
-            try:
-                return await call_next(request)
-            finally:
-                csrf_token_var.reset(ctx_token)
+    def __init__(self, app: ASGIApp, secret_key: str) -> None:
+        super().__init__(app)
+        self._secret_key = secret_key
 
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        path = request.url.path
         # Static assets and PWA subresources must never mint — see comment on
         # _MINT_EXEMPT_PREFIXES. Pass straight through with no Set-Cookie.
-        if _is_mint_exempt(request.url.path):
+        if _is_mint_exempt(path):
             return await call_next(request)
 
-        token = mint_token()
+        incoming = request.cookies.get(CSRF_COOKIE_NAME)
+        session_token = get_session_token(request)
+        if session_token and path not in _VISITOR_FORM_PATHS:
+            token = session_csrf_token(session_token, self._secret_key)
+        else:
+            token = incoming or mint_token()
         request.state.csrf_token = token
         ctx_token = csrf_token_var.set(token)
         try:
             response = await call_next(request)
         finally:
             csrf_token_var.reset(ctx_token)
-        response.set_cookie(
-            key=CSRF_COOKIE_NAME,
-            value=token,
-            max_age=CSRF_COOKIE_MAX_AGE,
-            httponly=False,
-            samesite="strict",
-            secure=_is_production(),
-            path="/",
-        )
+
+        # The handler may have begun a session: its answer gives the browser that session's token.
+        begun = get_session_token(request)
+        if begun and begun != session_token:
+            token = session_csrf_token(begun, self._secret_key)
+        if token != incoming:
+            response.set_cookie(
+                key=CSRF_COOKIE_NAME,
+                value=token,
+                max_age=CSRF_COOKIE_MAX_AGE,
+                httponly=False,
+                samesite="strict",
+                secure=_is_production(),
+                path="/",
+            )
         return response
 
 
@@ -204,18 +242,27 @@ class CSRFMiddleware(BaseHTTPMiddleware):
 # ============================================================================
 
 
-def _forbidden_response(reason: str = "invalid") -> JSONResponse:
+#: What every refusal says to a script's reader. It names no cause: a page of an earlier session
+#: and a cookie a link from another site replaced are refused alike. Sending again works, because
+#: the refusal's own answer puts the cookie right.
+NOT_SENT_MESSAGE = "Not sent. Please try again."
+
+
+def _forbidden_response(request: Request, reason: str) -> Response:
+    """The 403: a page for a form the browser itself sent, else JSON and a toast."""
+    if asks_for_a_page(request):
+        return form_not_sent_answer()
     return JSONResponse(
         content={
             "error": {
                 "category": "forbidden",
                 "code": "CSRF_INVALID",
-                "message": "CSRF token missing or invalid",
+                "message": NOT_SENT_MESSAGE,
                 "reason": reason,
             }
         },
         status_code=403,
-        headers={"X-Toast-Message": "Session expired - please reload", "X-Toast-Type": "error"},
+        headers={"X-Toast-Message": NOT_SENT_MESSAGE, "X-Toast-Type": "error"},
     )
 
 
@@ -232,7 +279,7 @@ def csrf_protected(func: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitab
             return await func(request, *args, **kwargs)
         ok, reason = await verify_csrf(request)
         if not ok:
-            return _forbidden_response(reason)
+            return _forbidden_response(request, reason)
         return await func(request, *args, **kwargs)
 
     return wrapper
@@ -249,5 +296,6 @@ __all__ = [
     "csrf_protected",
     "get_csrf_token",
     "mint_token",
+    "session_csrf_token",
     "verify_csrf",
 ]
