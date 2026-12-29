@@ -39,8 +39,7 @@ UNREADABLE = [
     pytest.param("!!timestamp nope", "'nope' cannot be read as a date or time", id="timestamp"),
     pytest.param("!!int ''", "'' cannot be read as a whole number", id="int"),
     pytest.param("1" + ":00" * 200 + ".5", "cannot be read as a number", id="float"),
-    pytest.param("&a [*a]", "write the value out where it is used", id="elsewhere"),
-    pytest.param("{{date}}", "found unhashable key", id="a-template"),
+    pytest.param('"half \\uD83D"', "holds half of a character", id="half-a-character"),
 ]
 SUFFIXES = [".md", ".yaml"]
 
@@ -110,10 +109,14 @@ def test_the_consent_gate_leaves_a_value_nobody_can_read_to_the_parse(
         pytest.param("pipeline:\n", "no explicit 'pipeline:'", id="emptied"),
         pytest.param("pipeline: ~\n", "no explicit 'pipeline:'", id="null"),
         pytest.param("pipeline: ''\n", "no explicit 'pipeline:'", id="blank"),
-        pytest.param("- pipeline: knowledge\n", "no explicit 'pipeline:'", id="a-list"),
+        pytest.param("- pipeline: knowledge\n", "'key: value' fields", id="a-list"),
         pytest.param(f"{CONSENTED}je_use: exemplar\n", "never ingested", id="exemplar"),
         pytest.param(f"{CONSENTED}je_use: Exemplar\n", "never ingested", id="exemplar-cased"),
         pytest.param(f"{CONSENTED}je_use: 2026-02-30\n", "unrecognized 'je_use:", id="garbled"),
+        pytest.param(f'{CONSENTED}je_use: "\\uD800"\n', "unrecognized 'je_use:", id="no-text"),
+        pytest.param(f"{CONSENTED}je_use: [exemplar]\n", "unrecognized 'je_use:", id="listed"),
+        pytest.param(f"{CONSENTED}<<: {{je_use: exemplar}}\n", "never ingested", id="merged"),
+        pytest.param(f"{CONSENTED}pipeline: ~\n", "no explicit 'pipeline:'", id="emptied-later"),
     ],
 )
 @pytest.mark.parametrize(("value", "_says"), UNREADABLE)
@@ -127,6 +130,7 @@ def test_a_withdrawal_beside_a_value_nobody_can_read_is_a_withdrawal(
 
     assert reason is not None
     assert says in reason
+    assert reason.encode()
     assert not is_ingestible_path(odd, build_sync_allowlist(tmp_path))
 
 
@@ -143,6 +147,8 @@ def test_a_withdrawal_beside_a_value_nobody_can_read_is_a_withdrawal(
             f"{CONSENTED}written: *Loud*\n", "put quotes around a text", id="a-text-led-by-a-star"
         ),
         pytest.param(f'{CONSENTED}written: "\\UFFFFFFFF"\n', "cannot be read", id="no-character"),
+        pytest.param(f"{CONSENTED}a: &a [*a]\n", "write the value out", id="elsewhere"),
+        pytest.param(f"{CONSENTED}written: {{{{date}}}}\n", "unhashable key", id="a-template"),
     ],
 )
 def test_the_consent_gate_skips_any_other_note_it_cannot_read(
@@ -186,6 +192,20 @@ def test_the_consent_gate_admits_no_note_on_a_fence_its_window_cut_short(tmp_pat
     assert je_pro_skip_reason(path) is not None
 
 
+@pytest.mark.parametrize(
+    ("name", "opening", "closing"), [("full.md", "---\n", "\n---\n"), ("full.yaml", "", "\n")]
+)
+def test_a_block_that_fills_the_window_is_read_whole(
+    tmp_path: Path, name: str, opening: str, closing: str
+) -> None:
+    head = f"{opening}{CONSENTED}written: 2026-02-30\nnotes: "
+    path = tmp_path / "je_pro" / name
+    path.parent.mkdir()
+    path.write_text(head + "x" * (_JE_PRO_GATE_READ_CHARS - len(head) - len(closing)) + closing)
+
+    assert je_pro_skip_reason(path) is None
+
+
 def test_a_long_body_does_not_change_the_verdict_on_an_unreadable_value(tmp_path: Path) -> None:
     path = _write(
         tmp_path / "je_pro" / "long.md",
@@ -225,4 +245,6 @@ def test_a_note_of_values_written_elsewhere_is_refused(tmp_path: Path, suffix: s
         cwd=Path(__file__).parents[4],
     )
 
-    assert (ran.returncode, ran.stdout.strip()) == (0, "None None"), ran.stderr[-300:]
+    assert ran.returncode == 0, ran.stderr[-300:]
+    assert "write the value out where it is used" in ran.stdout
+    assert ran.stdout.strip().endswith(" None")

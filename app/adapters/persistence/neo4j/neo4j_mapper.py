@@ -55,7 +55,7 @@ T = TypeVar("T")
 logger = get_logger(__name__)
 
 #: The whole numbers a property holds: Neo4j's integer is 64 bits, and the driver sends no other.
-_STORED_INTEGERS = range(-(2**63), 2**63)
+_LEAST_INTEGER, _GREATEST_INTEGER = -(2**63), 2**63 - 1
 
 
 class UnreadableStoredValueError(UnreadableValueError):
@@ -1055,7 +1055,10 @@ def _stored_form(
     """
     for name, value in props.items():
         held = value if isinstance(value, list | tuple) else (value,)
-        if any(isinstance(item, int) and item not in _STORED_INTEGERS for item in held):
+        if any(
+            isinstance(item, int) and not _LEAST_INTEGER <= item <= _GREATEST_INTEGER
+            for item in held
+        ):
             reason = "a whole number of more than 64 bits has no place in it"
             raise UnstorableValueError(entity_class, uid, name, _printable(value), reason)
     for spec in _field_specs(entity_class):

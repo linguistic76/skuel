@@ -51,6 +51,10 @@ _UID = "task_0123456789abcdef"
 _OWNER = "user_0123456789abcdef"
 
 
+class _Minutes(int):
+    """A whole number of a class of its own."""
+
+
 def _refusal(
     changes: dict[str, Any], entity_class: type = Task
 ) -> UnstorableValueError:  # boundary: a patch
@@ -121,6 +125,9 @@ def test_a_value_its_type_cannot_read_refuses_the_patch(
             {"duration_minutes": 2**63 - 1},
             {"duration_minutes": 2**63 - 1},
             id="the-largest-int-of-64-bits",
+        ),
+        pytest.param(
+            {"duration_minutes": _Minutes(30)}, {"duration_minutes": 30}, id="an-int-kind"
         ),
         pytest.param(
             {"goal_progress_contribution": 1},

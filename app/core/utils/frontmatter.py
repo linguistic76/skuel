@@ -102,11 +102,34 @@ for _tag in _READ_FROM_TEXT:
 _NoteLoader.add_constructor("tag:yaml.org,2002:str", _construct_text)
 
 
-def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document
+class _AsWrittenLoader(_NoteLoader):
+    """The note loader, with its printed text standing in for a value nobody can read."""
+
+
+def _construct_as_written(
+    loader: _AsWrittenLoader, node: yaml.Node
+) -> Any:  # boundary: a YAML scalar's value
+    try:
+        return _NoteLoader.yaml_constructors[node.tag](loader, node)
+    except yaml.MarkedYAMLError:
+        return reprlib.repr(node.value)
+
+
+for _tag in (*_READ_FROM_TEXT, "tag:yaml.org,2002:str"):
+    _AsWrittenLoader.add_constructor(_tag, _construct_as_written)
+
+
+def load_note_yaml(
+    text: str, *, unreadable_as_text: bool = False
+) -> Any:  # boundary: a parsed YAML document
     """The value of a note's YAML: a markdown file's frontmatter, or a YAML file.
 
     Every reader of a note calls this, so what one note holds is that note's refusal and
     never an exception its caller did not expect.
+
+    ``unreadable_as_text`` is for a reader that needs one field of a note and stores none:
+    a date that is none, or any value the note's own refusal names as unreadable, is read
+    as its printed text, and every other field as in the plain read.
 
     Raises:
         yaml.YAMLError: a line that is no YAML, nesting too deep, or a value a note may not
@@ -114,7 +137,7 @@ def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document
             ``problem`` tells the author what to write.
     """
     try:
-        return yaml.load(text, Loader=_NoteLoader)
+        return yaml.load(text, Loader=_AsWrittenLoader if unreadable_as_text else _NoteLoader)
     except RecursionError as error:
         raise yaml.MarkedYAMLError(
             problem="it nests too deeply to be read: write it with fewer levels"
@@ -122,30 +145,6 @@ def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document
     except YAML_CONSTRUCTOR_EXCEPTIONS as error:
         # The scanner's own: a character a quoted text names by a number that is none.
         raise yaml.MarkedYAMLError(problem=f"a value in it cannot be read ({error})") from error
-
-
-def written_fields(text: str) -> dict[str, str] | None:
-    """The top-level fields of a note's YAML that hold plain text, each as it is written.
-
-    For a reader that needs one field of a note :func:`load_note_yaml` refuses over
-    another: no value is built, so none is refused. A field that holds nothing, a list or
-    a map is left out. ``None`` when the text is no YAML and so says nothing of any field.
-    """
-    try:
-        document = yaml.compose(text, Loader=yaml.SafeLoader)
-    except yaml.YAMLError, RecursionError:
-        return None
-    except YAML_CONSTRUCTOR_EXCEPTIONS:  # The scanner's own, as in load_note_yaml.
-        return None
-    if not isinstance(document, yaml.MappingNode):
-        return {}
-    return {
-        key.value: value.value
-        for key, value in document.value
-        if isinstance(key, yaml.ScalarNode)
-        and isinstance(value, yaml.ScalarNode)
-        and value.tag != "tag:yaml.org,2002:null"
-    }
 
 
 def extract_yaml_error_location(error: yaml.YAMLError) -> tuple[int | None, int | None]:
@@ -257,7 +256,6 @@ __all__ = [
     "load_note_yaml",
     "parse_frontmatter",
     "split_frontmatter",
-    "written_fields",
     "yaml_error_location",
     "yaml_error_text",
 ]
