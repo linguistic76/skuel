@@ -179,29 +179,46 @@ def test_the_consent_gate_admits_no_note_on_a_value_its_window_cut_short(tmp_pat
     assert "consent cannot be read" in reason
 
 
-def test_the_consent_gate_admits_no_note_on_a_fence_its_window_cut_short(tmp_path: Path) -> None:
-    """The window ends on ``---`` inside a longer line: a fence to the gate, a line of the
-    frontmatter to the parse."""
-    head = "---\nwritten: 0x_\nnotes: "
-    tail = "\n---"
-    window = head + "x" * (_JE_PRO_GATE_READ_CHARS - len(head) - len(tail)) + tail
-    path = tmp_path / "je_pro" / "long.md"
+def _filling_the_window(opening: str, closing: str) -> str:
+    """A consented block with an unreadable value, as long as the gate's window."""
+    head = f"{opening}{CONSENTED}written: 2026-02-30\nnotes: "
+    return head + "x" * (_JE_PRO_GATE_READ_CHARS - len(head) - len(closing)) + closing
+
+
+@pytest.mark.parametrize(
+    ("name", "opening", "closing", "after"),
+    [
+        # A fence to the gate, a line of the frontmatter to the parse.
+        pytest.param(
+            "cut.md", "---\n", "\n---", "-\nje_use: exemplar\n---\nBody.\n", id="inside-a-line"
+        ),
+        pytest.param("cut.yaml", "", "\n", "je_use: exemplar\n", id="at-a-line-s-end"),
+    ],
+)
+def test_the_consent_gate_admits_no_note_whose_window_ends_before_the_withdrawal(
+    tmp_path: Path, name: str, opening: str, closing: str, after: str
+) -> None:
+    path = tmp_path / "je_pro" / name
     path.parent.mkdir()
-    path.write_text(f"{window}-\n---\nBody.\n")
+    path.write_text(_filling_the_window(opening, closing) + after)
 
     assert je_pro_skip_reason(path) is not None
 
 
 @pytest.mark.parametrize(
-    ("name", "opening", "closing"), [("full.md", "---\n", "\n---\n"), ("full.yaml", "", "\n")]
+    ("name", "opening", "closing", "after"),
+    [
+        pytest.param("full.md", "---\n", "\n---\n", "", id="md"),
+        pytest.param("full.md", "---\n", "\n---\n", "Body.\n", id="md-with-a-body"),
+        pytest.param("full.yaml", "", "\n", "", id="yaml"),
+    ],
 )
 def test_a_block_that_fills_the_window_is_read_whole(
-    tmp_path: Path, name: str, opening: str, closing: str
+    tmp_path: Path, name: str, opening: str, closing: str, after: str
 ) -> None:
-    head = f"{opening}{CONSENTED}written: 2026-02-30\nnotes: "
     path = tmp_path / "je_pro" / name
     path.parent.mkdir()
-    path.write_text(head + "x" * (_JE_PRO_GATE_READ_CHARS - len(head) - len(closing)) + closing)
+    path.write_text(_filling_the_window(opening, closing) + after)
 
     assert je_pro_skip_reason(path) is None
 

@@ -127,6 +127,11 @@ def test_a_value_its_type_cannot_read_refuses_the_patch(
             id="the-largest-int-of-64-bits",
         ),
         pytest.param(
+            {"duration_minutes": -(2**63)},
+            {"duration_minutes": -(2**63)},
+            id="the-least-int-of-64-bits",
+        ),
+        pytest.param(
             {"duration_minutes": _Minutes(30)}, {"duration_minutes": 30}, id="an-int-kind"
         ),
         pytest.param(
