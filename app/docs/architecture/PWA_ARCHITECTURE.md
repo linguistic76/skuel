@@ -1,6 +1,6 @@
 ---
 title: PWA Architecture
-updated: 2026-12-27
+updated: 2026-12-29
 status: current
 category: architecture
 tags: [pwa, service-worker, offline, mobile]
@@ -149,7 +149,7 @@ What it does not reach:
 - **A closed tab the next account reopens in Firefox.** Firefox's session store keeps a closed tab's form values and writes them into the page after it has loaded, by its own path and not the history entry's. Measured in Firefox 162: the earlier account closes the tab on a page it typed in, the next account signs in and reopens that tab from the browser's menu, and the eleven typed and chosen values are in the next account's page, after the page was asked for again. Only an `autocomplete="off"` on each control keeps a value out of that store (read in the source, `SessionStoreUtils.cpp`; measured), and it also ends the learner's own Back; no control carries one. A tab closed on a later page and reopened put nothing back. Chrome's reopened tab and a restored session in either browser were not driven.
 - **The ask stopped by hand.** A person who presses Stop while a page is asking for itself again is left with a blank page until they reload it; the reload asks again (the note above).
 - **An engine with no Navigation API, after three asks in a row.** The note there names no entry. A page built from history that follows three asks in a row, none of them answered (Back pressed again before each answer came, or each ask stopped and the page reloaded), is shown as the browser built it.
-- **What an account typed and sent.** A form's POST itself leaves nothing in the tab's history: no signed-in door answers one with a page ([API_VALIDATION_PATTERNS.md](../patterns/API_VALIDATION_PATTERNS.md) § When to Use Each Pattern).
+- **What an account typed and sent.** A form's POST itself leaves nothing of the account in the tab's history: no signed-in door answers one with a page, but for the CSRF refusal's, which names no one ([API_VALIDATION_PATTERNS.md](../patterns/API_VALIDATION_PATTERNS.md) § When to Use Each Pattern).
 - **Back inside a pushed list in a tab left open across a sign-out.** The snapshots are gone, so htmx asks the server, which answers 401; htmx reports that as `htmx:historyCacheMissLoadError`, which the script's 401 handler does not hear: the address changes and the list on screen stays. Read, not driven.
 - **Restoring a session when the browser starts again.** The browser shows what it kept; not driven.
 
