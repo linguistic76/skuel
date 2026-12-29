@@ -99,7 +99,7 @@ async def _run(
         registry=Mock(spec=VaultRegistry),
         unified_ingestion=Mock(
             ingestion_backend=Mock(
-                mark_ingestion_metadata=mark or AsyncMock(return_value=Result.ok([]))
+                mark_ingestion_metadata=mark or AsyncMock(return_value=Result.ok(None))
             )
         ),
         user_entry_service=user_entry,
@@ -219,7 +219,7 @@ async def test_a_mutation_that_does_not_apply_to_the_base_leaves_it(tmp_path: Pa
 
 
 async def test_a_note_the_write_changed_is_marked_for_the_next_sync(tmp_path: Path) -> None:
-    mark = AsyncMock(return_value=Result.ok([]))
+    mark = AsyncMock(return_value=Result.ok(None))
     stats, _bridge, _user_entry = await _run(
         _task(EntityStatus.COMPLETED),
         OPEN_LINE + "\n",
@@ -241,7 +241,7 @@ async def test_a_note_the_write_changed_is_marked_for_the_next_sync(tmp_path: Pa
 async def test_a_note_no_write_is_known_to_have_changed_is_not_marked(
     tmp_path: Path, applied: tuple[bool, ...], lands: bool
 ) -> None:
-    mark = AsyncMock(return_value=Result.ok([]))
+    mark = AsyncMock(return_value=Result.ok(None))
     await _run(
         _task(EntityStatus.COMPLETED),
         DONE_LINE + "\n",
@@ -265,7 +265,7 @@ async def test_a_mark_that_fails_is_reported_and_the_pass_goes_on(tmp_path: Path
     )
     assert stats.errors == [
         "daily.md: written, but not marked to be read again — an edit that takes the write "
-        "back may be missed: the graph is down"
+        "back may be missed: A database error occurred. Please try again later."
     ]
     assert stats.tasks_marked_done == 1
     user_entry.advance_extracted_from_links.assert_awaited_once()

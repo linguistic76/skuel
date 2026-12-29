@@ -70,7 +70,7 @@ def _reconciler(
     reconciler = VaultReconciler(
         registry=Mock(spec=VaultRegistry),
         unified_ingestion=Mock(
-            ingestion_backend=Mock(mark_ingestion_metadata=AsyncMock(return_value=Result.ok([])))
+            ingestion_backend=Mock(mark_ingestion_metadata=AsyncMock(return_value=Result.ok(None)))
         ),
         user_entry_service=user_entry,
         tasks_service=Mock(),

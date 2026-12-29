@@ -11,8 +11,8 @@ leaves it alone:
 - a note whose lines were read by nobody because its write or its extraction failed;
 - a journal note whose consent is withdrawn, kept only because the sync refused to delete
   so many at once;
-- on ``local_agent``, a note the mirror could not refresh, whose older copy there is not
-  read either.
+- on ``local_agent``, a note the mirror could not refresh or remove, whose older copy there
+  is not read either.
 
 A note SKUEL has written into since it was read is read again whatever its bytes: its
 owner's undo of the write restores the very bytes of the last read. A vault nothing has
@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -558,3 +558,27 @@ async def test_the_mirrors_copy_from_before_skuels_write_is_not_read_as_its_undo
     [task] = await agent_world.world.read("MATCH (t:Task) RETURN t.status AS status")
     assert task["status"] == EntityStatus.COMPLETED.value, "the older copy was read as an untick"
     assert note.read_bytes() == ticked
+
+
+async def test_a_copy_the_mirror_cannot_remove_is_not_read_as_an_undo(
+    agent_world: AgentWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ticked note is deleted on the device; the mirror's copy, its box open, stays."""
+    note, read = await _a_tick_written_to_the_device(agent_world)
+    copy = agent_world.mirror / "knowledge" / "probe.md"
+    note.unlink()
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", Mock(side_effect=PermissionError("read-only")))
+        kept = await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert copy.read_bytes() == read
+    assert kept.mirror_files_stale == 1
+    assert kept.errors == []
+    status = "MATCH (t:Task) RETURN t.status AS status"
+    assert await agent_world.world.read(status) == [{"status": EntityStatus.COMPLETED.value}]
+
+    removed = await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert removed.entities_deleted == 1
+    assert await agent_world.world.read(status) == [{"status": EntityStatus.COMPLETED.value}]

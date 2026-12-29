@@ -95,9 +95,7 @@ class IngestionBackendOperations(Protocol):
         self, items: list[dict[str, Any]]
     ) -> Result[list[dict[str, Any]]]: ...
 
-    async def mark_ingestion_metadata(
-        self, path: str, file_mtime: float
-    ) -> Result[list[dict[str, Any]]]:
+    async def mark_ingestion_metadata(self, path: str, file_mtime: float) -> Result[None]:
         """Set the recorded mtime of one file's row and nothing else; a file with no
         row gets none."""
         ...

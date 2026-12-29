@@ -445,12 +445,7 @@ class IngestionTracker:
 
         Backend: IngestionBackend.mark_ingestion_metadata.
         """
-        result = await self.backend.mark_ingestion_metadata(
-            self._canonical(file_path), PENDING_MTIME
-        )
-        if result.is_error:
-            return Result.fail(result)
-        return Result.ok(None)
+        return await self.backend.mark_ingestion_metadata(self._canonical(file_path), PENDING_MTIME)
 
     async def ensure_constraints(self) -> Result[None]:
         """

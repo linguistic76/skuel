@@ -1158,10 +1158,12 @@ class VaultReconciler:
         if any(write_result.updates_applied) and backend is not None:
             marked = await IngestionTracker(backend).mark_pending(Path(vault_file_path))
             if marked.is_error:
+                error = marked.expect_error()
+                logger.error("mark_pending failed for %s: %s", vault_file_path, error)
                 stats.errors.append(
                     f"{display_path(vault_file_path, descriptor.root)}: written, but not marked "
                     "to be read again — an edit that takes the write back may be missed: "
-                    f"{marked.expect_error().message}"
+                    f"{error.display_message}"
                 )
 
         # The two task-line counters are settled here, from what LANDED — the
