@@ -130,6 +130,11 @@ HALF = r'"Half \uDC80"'
             GOAL.format(title="Odd", progress=2**63, more=""), "more than 64 bits", id="number"
         ),
         pytest.param(
+            GOAL.format(title="Odd", progress=1, more="metadata: &m {a: *m}\n"),
+            "write the value out where it is used",
+            id="mapping",
+        ),
+        pytest.param(
             GOAL.format(title=HALF, progress=1, more=""), "half of a character", id="title"
         ),
         pytest.param(
@@ -146,7 +151,7 @@ HALF = r'"Half \uDC80"'
         ),
     ],
 )
-async def test_a_goal_holding_a_value_the_driver_does_not_send_is_one_ignored_file(
+async def test_a_goal_holding_a_value_no_write_takes_is_one_ignored_file(
     world: World, goal: str, says: str
 ) -> None:
     (world.personal / "activity_notes" / "odd.md").write_text(goal)

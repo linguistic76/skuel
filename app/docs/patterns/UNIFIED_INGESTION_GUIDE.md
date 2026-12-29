@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-28
+updated: 2026-12-29
 category: patterns
 related_skills: []
 related_docs:
@@ -1021,8 +1021,9 @@ field is `habit_category`; `prerequisites:` on a learning path, which draws no e
 report names the field the author most likely meant. Nor is a value of another kind in a plain
 field: YAML reads a quoted number as text, so `progress_percentage: "40"` is refused (`it holds
 text, not a number`), and so are `title: 1984` (a number where text belongs; quote it),
-`knowledge_mastery_check: 1`, and `tags: [2024, work]`, whose items mix a number with text. The
-file is reported
+`knowledge_mastery_check: 1`, and `tags: [2024, work]`, whose items mix a number with text. So is
+a whole number of more than 64 bits in a field of its own (`duration_minutes:
+12345678901234567890`), which Neo4j has no integer for. The file is reported
 against that field (validation, ignored-with-reason) and left unstamped, and the rest of
 its batch is written — stored, the value would fail every read of its node and every list
 read of its owner. Neither the preview nor the dry-run validator (`validate_file`) sees these
@@ -1035,8 +1036,7 @@ ISO text, and read back as a date where the field declares one (a milestone's `t
 Quoted or not, a date is stored the same; an unquoted instant takes the ISO spelling
 (`2026-12-01 09:30:00` is stored as `2026-12-01T09:30:00`). What JSON text has no form for
 refuses its file as above, and the report says what to write instead: a set (`!!set`), binary
-(`!!binary`), a map that holds itself through an anchor, a whole number of more than 4,300
-digits. An item of a list that cannot be read is named by its place: a milestone or an option
+(`!!binary`). An item of a list that cannot be read is named by its place: a milestone or an option
 without its `uid:` is reported as `in item 2, 'uid': is absent, and the field requires a value`. A `user_entry` note is stored through `create_entry`: the same date rule
 holds for its `metadata`'s values, while a date as a *key* there, or a value of the kinds above,
 is reported as an error on that note.
@@ -1200,6 +1200,30 @@ connections:
   contributes_to_goal:
     - goal.establish-practice
 ```
+
+### What a file's YAML may not hold
+
+One function reads the YAML of every file, frontmatter or whole document: `load_note_yaml`
+(`core/utils/frontmatter.py`). It answers a value or a YAML error and nothing else, so YAML that
+cannot be read stays with its file: the file is ignored-with-reason (stage `parsing`), the report
+names the line and the column, and the rest of the vault syncs. Beside a line that is no YAML, it
+refuses:
+
+| In the file | What the report says |
+|---|---|
+| A value that is none of its kind: `date: 2026-02-30`, `!!bool maybe`, a number of more than 4,300 digits | `'2026-02-30' cannot be read as a date or time: correct it, or put quotes around it to keep it as text` |
+| A value that stands for one written elsewhere (`*name`) | `write the value out where it is used, or put quotes around a text that starts with '*'` |
+| Half of a character in a quoted text (`"\uD83D"`) | `holds half of a character (\uD800 to \uDFFF): write the character itself` |
+| Nesting deeper than can be read | `it nests too deeply to be read: write it with fewer levels` |
+
+So `title: *Important*` needs quotes. A text of `[[links]]` or `**bold**` in the body is not YAML
+and is untouched.
+
+**A `je_pro/` note.** The consent gate reads the frontmatter before the parse does. A note whose
+line is no YAML, or nests too deeply, gives no consent and is skipped with a warning (fail-closed),
+and one already stored is retracted, as at any other withdrawal. A note whose YAML is well formed
+and holds one of the first three rows above goes on to the parse, which refuses it: it is reported
+once, it is never stored, and one already stored is kept until the file is fixed.
 
 ---
 
@@ -1508,6 +1532,9 @@ none is written even between two entities.
 - `temporality`: minutes, hours, days, chronic
 - `source`: self_observation, research, teacher, clinical, inferred-approved (stamped on the ready file the `/admin/prereq-suggestions` queue renders for the admin to copy in)
 
+A property the graph cannot hold (a set or a map as `evidence`, a whole number of more than 64
+bits) fails that one file (stage `edge_ingestion`); the other edges are written.
+
 **Evidence relationship types:** `EXACERBATED_BY`, `REDUCED_BY`, `CORRELATED_WITH`, `CAUSES`, `PRECEDES`
 
 ---
@@ -1590,8 +1617,8 @@ be that file, renamed; fix or remove it and sync again`. A non-entity note
 path but walled (a `je_pro` note whose consent is withdrawn, a narrowed allowlist) is no renamed
 file: it is retracted in the same sync, as without the hold. So is a file under a folder the
 `local_agent` wall does not open this sync (`MirrorPullStats.effective_folders`, handed on as
-`wall_folders`), though the refresh swept it from the mirror, in this sync or an earlier one. A file no reader can build (YAML
-refuses an impossible date such as `2026-02-30`) is no non-entity note either. The valves, the
+`wall_folders`), though the refresh swept it from the mirror, in this sync or an earlier one. A file no reader can build (an
+impossible date such as `2026-02-30`) is no non-entity note either. The valves, the
 metadata-only cleanup, renames, owner scope and the refused-claimant hold run as without it;
 when the refused-claimant hold has kept every gone row there is no hold line. The hold ends on
 the first sync that stores every new file or finds it removed. A personal Activity file fixed

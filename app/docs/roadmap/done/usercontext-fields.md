@@ -5816,7 +5816,8 @@ and what was stored before is stored with the same bytes.
   1. *Three top-level values still end the sync:* a whole number past 64 bits
      (`duration_minutes: 12345678901234567890`), a lone surrogate (`title: "T\uDC80"`), and a number
      of more than 4,300 digits. The driver refuses the first two, and no message can print the third.
-     An Edge file whose `evidence` is a set, or a map holding itself, ends it too.
+     An Edge file whose `evidence` is a set, or a map holding itself, ends it too. **Done
+     2026-12-29 (#1935):** each refuses its one file.
   2. *A sync ended by an exception makes another copy of each knowledge note it reads,* at each
      try: the table above. It needs one of the values in item 1 now, or any other exception.
   3. *A `user_entry` note with a date as a key in `metadata`* is one failed file: the request's model
@@ -5826,7 +5827,8 @@ and what was stored before is stored with the same bytes.
   5. *How far a note's YAML may expand has no limit,* so one hand-made note can use up the
      computer's memory. It was so before #1933. A refused map that holds itself takes the same
      way in, through the refusal's message. The remedy is one limit where a note is parsed, ruled
-     on 2026-12-28 as a small security pull request of its own after the arc.
+     on 2026-12-28 as a small security pull request of its own after the arc. **Done 2026-12-29
+     (#1935):** such a note is refused where it is parsed.
 
 **Lesson:** "it ends the sync" was the find, and what it leaves behind was the larger half. The
 second sync of the same vault showed the copies; the first shows a vault that looks half stored.
@@ -5962,7 +5964,7 @@ learning paths, which path they are on (#1913).
 1. The CSRF token is bound to the session (ruled 2026-12-26). Today it stays the browser's through
    every sign-in ([§ No signed-in page answers a POST with a whole document, measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)).
 2. One limit on how far a vault note may expand when its YAML is read, where a note is parsed (ruled
-   2026-12-28; security). There is none today ([§ A value inside a map in a vault note, measured](#a-value-inside-a-map-in-a-vault-note-measured-2026-12-28-1933),
+   2026-12-28; security). **Done 2026-12-29 (#1935)** ([§ A value inside a map in a vault note, measured](#a-value-inside-a-map-in-a-vault-note-measured-2026-12-28-1933),
    "Found and not fixed", 5).
 3. A visible sign when a form sent by htmx cannot reach the server (ruled 2026-12-26), after the CSRF
    one ([§ No signed-in page answers a POST with a whole document, measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925),

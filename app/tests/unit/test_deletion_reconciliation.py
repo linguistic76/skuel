@@ -952,8 +952,8 @@ class TestReconcileDeletionsUnstoredFileHold:
 
     @pytest.mark.asyncio
     async def test_a_value_yaml_cannot_construct_holds_and_plans(self, tmp_path) -> None:
-        """PyYAML refuses ``2026-02-30`` with its own ValueError: a file no
-        reader can build is no non-entity note, and the plan is still made."""
+        """``2026-02-30`` is no date: a file no reader can build is no non-entity
+        note, and the plan is still made."""
         _, _, rows = self._vault(tmp_path)
         broken = tmp_path / "renamed.md"
         broken.write_text("---\ntype: ku\nreviewed: 2026-02-30\n---\n")
