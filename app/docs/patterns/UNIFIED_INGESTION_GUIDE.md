@@ -1377,19 +1377,6 @@ connections:
     - goal.learn-ml
 ```
 
-**A link key holds a uid or a list of uids** — `uses_kus: ku.python-basics`, or one uid per
-list line — in every registered relationship field, `connections:` or not. An empty key and an
-empty list are no link. A value that is no text (YAML reads the Obsidian link
-`uses_kus: [[ku.python-basics]]`, without quotes, as a list in a list, and
-`- ku.python-basics: the first one` as a map; a number, `no` and a date are no texts either)
-becomes its text and names no entity. The file is stored, its other links are drawn, and the
-sync warns in the author's words: "relationship target '[[ku.python-basics]]' does not exist —
-edge not created", as for the same link in quotes (§ Relationship Validation). Write each uid by
-itself, as plain text, with no `[[ ]]` around it and no note after it. The cost: a slip that
-replaces a good link drops that link until the line is fixed, and the warning is given by the sync
-that reads the file, not by each later one. An exercise's `teacher:` is the exception: its file is
-refused unless the key holds one uid of a teacher.
-
 **A Task's goals are edges only.** `connections.contributes_to_goal` writes one
 `CONTRIBUTES_TO_GOAL` edge per target, as it does for an Event; no node column holds
 them, and every reader of a task's goals traverses the edge. Each target added or retracted,
