@@ -429,6 +429,31 @@ class TestCompileText:
         assert "PRO_MARKER" in prompt
         assert "LISTED_PRO" not in prompt
 
+    @pytest.mark.parametrize(
+        "line", ["written: 2026-02-30", "written: !!bool maybe", "written: " + "[" * 3000]
+    )
+    @pytest.mark.asyncio
+    async def test_a_pair_holding_a_value_yaml_cannot_build_is_skipped(
+        self, tmp_path: Path, line: str
+    ) -> None:
+        (tmp_path / "je_raw").mkdir()
+        (tmp_path / "je_pro").mkdir()
+        (tmp_path / "je_raw" / "mistyped.md").write_text("MISTYPED_RAW")
+        (tmp_path / "je_pro" / "mistyped.md").write_text(f"---\n{line}\n---\nMISTYPED_PRO")
+        (tmp_path / "je_raw" / "sample.md").write_text("RAW_MARKER")
+        (tmp_path / "je_pro" / "sample.md").write_text("PRO_MARKER")
+        llm = _llm()
+        service = _make_service(tmp_path, llm_caller=llm)
+
+        result = await _compile(
+            service, tmp_path, "body", "INSTR", user_uid="user_1", is_founder=False
+        )
+
+        assert not result.is_error
+        prompt = llm.generate.await_args.kwargs["prompt"]
+        assert "PRO_MARKER" in prompt
+        assert "MISTYPED" not in prompt
+
     def test_preamble_empty_without_pairs(self) -> None:
         assert _build_exemplar_preamble([]) == ""
 

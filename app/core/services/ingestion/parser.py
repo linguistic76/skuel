@@ -16,8 +16,10 @@ import yaml
 from core.utils.exception_types import FILE_IO_EXCEPTIONS
 from core.utils.frontmatter import (
     FRONTMATTER_LINE_OFFSET,
+    load_note_yaml,
     split_frontmatter,
     yaml_error_location,
+    yaml_error_text,
 )
 from core.utils.result_simplified import ErrorContext, Errors, Result
 
@@ -120,7 +122,7 @@ def parse_markdown(
         raw_yaml, body = split_frontmatter(content)
         if raw_yaml is not None:
             try:
-                frontmatter = yaml.safe_load(raw_yaml) or {}
+                frontmatter = load_note_yaml(raw_yaml) or {}
             except yaml.YAMLError as e:
                 # An authored ``---`` fence is a statement of intent, so a fence
                 # that does not parse is a broken statement — not the absence of
@@ -137,7 +139,8 @@ def parse_markdown(
                         f"Invalid YAML frontmatter{location}: {e}",
                         field="yaml_syntax",
                         user_message=(
-                            f"File {file_path.name} has a frontmatter syntax error{location}"
+                            f"File {file_path.name} has a frontmatter "
+                            f"{yaml_error_text(e, FRONTMATTER_LINE_OFFSET)}"
                         ),
                     )
                 )
@@ -180,7 +183,7 @@ def parse_yaml(
             content = file_path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             return Result.fail(_not_utf8(file_path))
-        data = yaml.safe_load(content)
+        data = load_note_yaml(content)
 
         if not data:
             return Result.fail(
@@ -200,7 +203,7 @@ def parse_yaml(
             Errors.validation(
                 error_msg,
                 field="yaml_syntax",
-                user_message=f"File {file_path.name} has YAML syntax error{location_info}",
+                user_message=f"File {file_path.name} has YAML {yaml_error_text(e)}",
             )
         )
     except FILE_IO_EXCEPTIONS as e:
