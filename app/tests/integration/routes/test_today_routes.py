@@ -53,7 +53,7 @@ def _make_request(
     Carries ``method`` because the POST routes are ``@csrf_protected`` and the
     wrapper reads ``request.method``. The stub carries a real minted CSRF
     cookie+header pair (attach_csrf), so verification runs for real before
-    the 401/404/204 assertions below. ``csrf=False`` leaves the stub bare —
+    the 401/404/204 assertions below. ``csrf=False`` leaves the stub without either —
     for ``TestCsrfProtection``'s tokenless 403 assertions.
     """
     session = {"user_uid": user_uid} if user_uid is not None else {}
@@ -69,6 +69,7 @@ def _make_request(
         query_params=query or {},
         form=_form,
         cookies={},
+        headers={},
     )
     return attach_csrf(request) if csrf else request
 

@@ -1,6 +1,6 @@
 ---
 title: API Validation Patterns
-updated: '2026-12-26'
+updated: '2026-12-29'
 category: patterns
 related_skills:
 - pydantic
@@ -638,6 +638,15 @@ route registered for an unsafe method and not for GET that declares
 `HtmlDocument` (the sign-in doors, which begin a session, are left out);
 `tests/integration/routes/test_no_post_answers_a_document.py` sends both kinds
 of POST at every door.
+
+**The one page a form's POST can be answered with is the CSRF refusal.** A form
+the browser itself sent (no htmx, no script) whose token is not the session's is
+answered a 403 page, "This form was not sent" (`form_not_sent_answer`,
+`adapters/inbound/status_pages.py`). It may be a page because it holds nothing
+of the account: no name, no navigation, nothing that was typed. It has to be
+one, because the check runs before the handler and does not know which page the
+form was on, so there is nowhere to send the reader; the page says how to get
+back to the form.
 
 **Why the form-params row has no error status.** It is the one UI-route pattern
 in the table. `from_form_params()` drops an unrecognised facet silently, and a

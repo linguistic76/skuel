@@ -5961,8 +5961,9 @@ learning paths, which path they are on (#1913).
 
 **Three small changes ruled for after the arc,** each a pull request of its own.
 
-1. The CSRF token is bound to the session (ruled 2026-12-26). Today it stays the browser's through
-   every sign-in ([§ No signed-in page answers a POST with a whole document, measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)).
+1. The CSRF token is bound to the session (ruled 2026-12-26). **Done 2026-12-29 (#1937)**
+   ([COOKIES_AND_CSRF.md](../../security/COOKIES_AND_CSRF.md)): before it, the token stayed the browser's
+   through every sign-in ([§ No signed-in page answers a POST with a whole document, measured](#no-signed-in-page-answers-a-post-with-a-whole-document-measured-2026-12-26-1925)).
 2. One limit on how far a vault note may expand when its YAML is read, where a note is parsed (ruled
    2026-12-28; security). **Done 2026-12-29 (#1935)** ([§ A value inside a map in a vault note, measured](#a-value-inside-a-map-in-a-vault-note-measured-2026-12-28-1933),
    "Found and not fixed", 5).

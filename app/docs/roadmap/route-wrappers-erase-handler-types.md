@@ -1,6 +1,6 @@
 ---
 title: "Route Wrappers Erase a Handler's Type"
-updated: 2026-11-02
+updated: 2026-12-29
 status: "open — registered, not built; nothing reads the erased type"
 registered: 2026-11-02
 trigger: "code reads the type of a name an @rt-decorated handler binds (calls it, passes it on, reads its return), so a wrapper's Any reaches a checked site"
@@ -27,7 +27,7 @@ What sits directly under each of the 510 `@rt` decorations (`rt` 507, `self.rt` 
 | Under `@rt` | Count | Annotation | What `rt` receives |
 |---|---|---|---|
 | the handler itself | 161 | — | the handler's own `P` and `R` |
-| `csrf_protected` | 153 | `Callable[..., Awaitable[Any]] -> Callable[..., Awaitable[Any]]` (`adapters/inbound/csrf.py:222`) | `(*Any, **Any) -> Awaitable[Any]` |
+| `csrf_protected` | 153 | `Callable[..., Awaitable[Any]] -> Callable[..., Awaitable[Any]]` (`adapters/inbound/csrf.py:269`) | `(*Any, **Any) -> Awaitable[Any]` |
 | `boundary_handler` | 128 | `-> Callable[[Callable[P, Awaitable[Any]]], Callable[P, Coroutine[Any, Any, Any]]]` (`adapters/inbound/boundary.py:169`) | `P` kept; `R` is `Any` |
 | `require_admin` / `require_role` / `require_teacher` | 32 / 26 / 4 | inner `decorator(func: Callable) -> Callable` (`adapters/inbound/auth/roles.py:304`) | `(*Any, **Any) -> Any` |
 | `ui_boundary_handler` | 5 | `Callable[[Callable[P, Any]], Callable[P, Any]]` (`adapters/inbound/boundary.py:219`) | `P` kept; `R` is `Any` |

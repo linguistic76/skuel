@@ -21,7 +21,9 @@ sign-in returns there), and a page at 403. Every other request (an htmx fragment
 ``text/plain``. Each answer names the request headers it depends on in ``Vary``.
 
 Only a RAISED ``HTTPException`` reaches these. An answer a handler returns
-(``refuse_not_found``'s rendered 404, a bare ``Response("…", 404)``) is sent as it is. Who may
+(``refuse_not_found``'s rendered 404, a bare ``Response("…", 404)``) is sent as it is, and so is
+the CSRF check's 403 (``adapters/inbound/csrf.py``), which reads the same rule for who is shown a
+page (``asks_for_a_page``) and answers a posted form with ``form_not_sent_answer``. Who may
 open what is the guards' to decide, by what they raise; these handlers decide only how a refusal
 is shown.
 
@@ -38,12 +40,17 @@ from starlette.responses import HTMLResponse, PlainTextResponse, RedirectRespons
 from adapters.inbound.auth.return_path import sign_in_address
 from adapters.inbound.fasthtml_types import FastHTMLApp, Request
 from ui.layouts.base_page import HtmlDocument
-from ui.system import render_403_page, render_404_page, render_405_page
+from ui.system import (
+    render_403_page,
+    render_404_page,
+    render_405_page,
+    render_form_not_sent_page,
+)
 
 #: What every request that is not a page navigation is answered for an address no route owns.
 NOT_FOUND_TEXT = "404 Not Found"
 
-#: The request headers ``is_page_navigation`` reads: every answer here varies by them.
+#: The request headers ``asks_for_a_page`` reads: every answer here varies by them.
 VARY = "Accept, HX-Request"
 
 #: A redirect has no body; it still names a type, as every answer here does.
@@ -53,22 +60,28 @@ _NOT_PAGES_PREFIXES = ("/api/", "/static/")
 _NOT_PAGES_PATHS = frozenset({"/api", "/static"})
 
 
-def is_page_navigation(request: Request) -> bool:
-    """Is this a person's browser opening an address (not a fragment, an API call or an asset)?
+def asks_for_a_page(request: Request) -> bool:
+    """Is the answer to this request shown to a person as a page?
 
-    A GET or HEAD that asks for HTML (``Accept`` names ``text/html``, as a browser's
-    navigation does, through the PWA's service worker too), sent by no htmx request, to an
+    A request that asks for HTML (``Accept`` names ``text/html``, as a browser's navigation and
+    a form it sends do, through the PWA's service worker too), sent by no htmx request, to an
     address outside ``/api`` and ``/static``. ``Sec-Fetch-Dest`` is not read: through the
     service worker it is ``empty``.
     """
-    if request.method not in ("GET", "HEAD"):
-        return False
     if "hx-request" in request.headers:
         return False
     path = request.url.path
     if path in _NOT_PAGES_PATHS or path.startswith(_NOT_PAGES_PREFIXES):
         return False
     return "text/html" in request.headers.get("accept", "")
+
+
+def is_page_navigation(request: Request) -> bool:
+    """Is this a person's browser opening an address (not a fragment, an API call or an asset)?
+
+    A GET or HEAD that ``asks_for_a_page``: a posted form is no navigation.
+    """
+    return request.method in ("GET", "HEAD") and asks_for_a_page(request)
 
 
 def _headers(extra: Mapping[str, str] | None) -> dict[str, str]:
@@ -134,6 +147,11 @@ def forbidden_handler(request: Request, exc: Exception) -> Response:
     return _plain(refusal.detail, 403, refusal.headers)
 
 
+def form_not_sent_answer() -> Response:
+    """403: what a person is shown for a posted form the CSRF check refused."""
+    return _page(render_form_not_sent_page(), 403)
+
+
 def install_status_pages(app: FastHTMLApp) -> None:
     """Register the 404, 405, 401 and 403 handlers on a FastHTML/Starlette app.
 
@@ -150,7 +168,9 @@ def install_status_pages(app: FastHTMLApp) -> None:
 __all__ = [
     "NOT_FOUND_TEXT",
     "VARY",
+    "asks_for_a_page",
     "forbidden_handler",
+    "form_not_sent_answer",
     "install_status_pages",
     "is_page_navigation",
     "method_not_allowed_handler",

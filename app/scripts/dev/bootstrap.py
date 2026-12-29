@@ -600,6 +600,11 @@ def _create_web_app(
     # using add_middleware(), which would place this outside the session.
     app.user_middleware.append(Middleware(AuthContextMiddleware, graph_auth=graph_auth))
 
+    # CSRF defense-in-depth: a signed-in request is held to a token derived from its session,
+    # behind SameSite=Strict on the session cookie. Appended last, so it runs INSIDE both the
+    # session middleware and the auth context, which clears a session the graph has ended.
+    app.user_middleware.append(Middleware(CSRFMiddleware, secret_key=session_config["secret_key"]))
+
     # Configure static files path (idempotent and path-safe)
     # Default: ./static relative to current working directory (not source file)
     static_path = Path(static_directory).resolve() if static_directory else Path.cwd() / "static"
@@ -658,12 +663,6 @@ def _create_web_app(
     # ServerErrorMiddleware, leaving unhandled-exception 500s unstamped
     # (Codex #794). main.py wraps the served app as the outermost ASGI layer
     # instead, covering every response including 500s.
-
-    # CSRF defense-in-depth — mints csrf_token cookie on first response so the
-    # HTMX layer can echo it back on state-changing requests. SameSite=Strict
-    # on the session cookie is still the primary defense; this is the revert
-    # lever if that ever gets loosened.
-    app.add_middleware(CSRFMiddleware)
 
     return app, rt
 

@@ -1,6 +1,6 @@
 ---
 title: Authentication Patterns in SKUEL
-updated: '2026-12-26'
+updated: '2026-12-29'
 category: patterns
 related_skills: [security]
 related_docs: []
@@ -454,6 +454,10 @@ send is put back for the next one; inside one session a learner's typed text com
 before.
 **See:** `/docs/architecture/PWA_ARCHITECTURE.md` § The page's own memory follows the account.
 
+The CSRF token is the session's as well: `CSRFMiddleware` works it out from the session
+token, after step 4, so a form drawn under an earlier session is refused under the next one.
+**See:** `/docs/security/COOKIES_AND_CSRF.md`.
+
 Server-side revocation takes effect on the target's very next request because of step 4.
 Every revoking operation commits its credential/privilege write AND the session sweep in
 ONE Cypher transaction on `SessionBackend`: `change_password_and_revoke_sessions`
@@ -478,6 +482,7 @@ the enforcement semantics (exempt paths, 503-without-clearing on validation erro
 |------|---------|
 | `/adapters/inbound/auth/session.py` | Session helpers, `UserUID` type, decorators, WebSocket auth |
 | `/adapters/inbound/auth/context_middleware.py` | Per-request graph-session enforcement + auth ContextVar mirror |
+| `/adapters/inbound/csrf.py` | The CSRF token of the live session, and the check on every write ([COOKIES_AND_CSRF.md](../security/COOKIES_AND_CSRF.md)) |
 | `/adapters/inbound/auth/return_path.py` | `local_return_path`, `sign_in_address`: where a sign-in returns its reader |
 | `/adapters/inbound/status_pages.py` | What a raised 401 / 403 / 404 / 405 is answered: a page navigation's page, the plain status otherwise |
 | `/adapters/inbound/auth_ui.py` | Auth UI routes (register, login, password reset) |

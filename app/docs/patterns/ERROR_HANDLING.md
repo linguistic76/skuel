@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-12-26'
+updated: '2026-12-29'
 category: patterns
 related_skills:
 - result-pattern
@@ -308,6 +308,9 @@ Only a **raised** refusal reaches a handler. An answer a route **returns** is se
 `refuse` / `refuse_not_found` keep their own rendered page (the section's chrome and its
 banner, `X-SKUEL-Refusal: rendered`), and a bare `Response("…", 404)` stays plain text. A route
 that wraps its guard in a catch-all swallows the raise before any handler sees it.
+`@csrf_protected` returns its 403 too: `CSRF_INVALID` in JSON with a toast, or, for a form the
+browser itself sent, a page. `is_page_navigation` is GET and HEAD only, so it asks the part of that
+rule that is not about the method (`asks_for_a_page`).
 
 ### 3. Error Factory Methods
 ```python

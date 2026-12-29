@@ -1,18 +1,20 @@
-"""Error pages: what a page navigation is shown when the app refuses it (404, 403, 405).
+"""Error pages: what a person is shown when the app refuses a request.
 
-Drawn by the status handlers (``adapters/inbound/status_pages.py``) for a page navigation only,
-in the one page shell every page has: the signed-in reader's chrome, or the visitor's with
-Login and Sign Up. Each page names no address and no role. Every wording is a placeholder.
+Three are for a page navigation (404, 403, 405), drawn by the status handlers
+(``adapters/inbound/status_pages.py``) in the one page shell every page has: the signed-in
+reader's chrome, or the visitor's with Login and Sign Up. The fourth is for a posted form the
+CSRF check refused, and has no chrome. Each page names no address and no role. Every wording
+is a placeholder.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from fasthtml.common import Div
+from fasthtml.common import H1, Div, P
 
 from ui.components import ButtonT
-from ui.layouts.base_page import BasePage, HtmlDocument
+from ui.layouts.base_page import AuthPage, BasePage, HtmlDocument
 from ui.patterns.page_header import PageHeader
 from ui.primitives import ButtonLink
 
@@ -69,4 +71,25 @@ def render_405_page(request: Request) -> HtmlDocument:
         heading="This page can't be opened directly",
         line="This address only takes a form's answer, so there is nothing to show here.",
         search=True,
+    )
+
+
+def render_form_not_sent_page() -> HtmlDocument:
+    """A form the CSRF check refused. It names no cause, for several lead here, and shows no
+    chrome and nothing of any account: the browser keeps the answer to a form in the tab's
+    history, where the next account to sign in can come back to it."""
+    return AuthPage(
+        Div(
+            H1("This form was not sent", cls="text-2xl font-bold"),
+            P(
+                "Nothing was saved. Go back and copy anything you typed, then reload the page "
+                "and send the form again.",
+                cls="text-muted-foreground",
+            ),
+            ButtonLink("Go to SKUEL", href="/", cls=ButtonT.primary),
+            id="error-page",
+            data_status="403",
+            cls="mx-auto w-full max-w-sm space-y-4 px-6 py-12",
+        ),
+        title="This form was not sent",
     )

@@ -1,6 +1,6 @@
 ---
 title: Cookies and CSRF in SKUEL
-updated: 2026-12-26
+updated: 2026-12-29
 category: security
 audience: learners
 related_skills: [security]
@@ -33,11 +33,11 @@ A signed, opaque session cookie managed by Starlette's `SessionMiddleware`. Cont
 | `Secure` | `True` in production | Never sent over plain HTTP; TLS only |
 | `max_age` | 30 days | Forced rotation on logout, password reset, or admin invalidation |
 
-**Source:** [`adapters/inbound/auth/session.py:488-494`](../../adapters/inbound/auth/session.py)
+**Source:** `get_session_middleware_config` in [`adapters/inbound/auth/session.py`](../../adapters/inbound/auth/session.py)
 
 ### `csrf_token` — the double-submit token
 
-32 bytes of URL-safe randomness from Python's `secrets.token_urlsafe()`. Minted on the first response to a new browser, reused thereafter. Unlike the session cookie, this one is **deliberately readable by JavaScript** — see §4 for why.
+While you are signed in, an HMAC-SHA-256 of your session's own token under `SESSION_SECRET_KEY`. Before you sign in, 32 bytes of URL-safe randomness from Python's `secrets.token_urlsafe()`, minted on the first response to a new browser. Unlike the session cookie, this one is **deliberately readable by JavaScript** — see §4 for why.
 
 | Attribute | Value | Why |
 |---|---|---|
@@ -46,15 +46,23 @@ A signed, opaque session cookie managed by Starlette's `SessionMiddleware`. Cont
 | `Secure` | `True` in production | TLS only |
 | `max_age` | 30 days | Matches session lifetime |
 
-**The token is the browser's, not the session's.** It is the same through every sign-out
-and sign-in on that browser. The check tells a first-party request from a cross-site one;
-it does not tell one account's form from the next account's. A form the browser kept and
-sends again after another account has signed in passes it, which is why no door a
-signed-in learner's form posts to answers the POST with a page the browser could keep
-([API_VALIDATION_PATTERNS.md](../patterns/API_VALIDATION_PATTERNS.md) § When to Use Each
-Pattern).
+**The token is the session's, not the browser's.** Every sign-in gives the browser a new
+one, in the same response that begins the session, and a session that ends anywhere (a
+sign-out, a password reset, a role change) takes its token with it. So the check tells two
+things apart: a first-party request from a cross-site one, and a form of the session that is
+live now from a form an earlier session left behind. A form the browser kept and sends again
+after another account has signed in is refused.
 
-**Source:** [`adapters/inbound/csrf.py:207-215`](../../adapters/inbound/csrf.py)
+- **Nothing is stored and nothing is looked up.** The server works the token out from the
+  session cookie that came with the request, so the check reads no graph. The HMAC runs one
+  way: the token says nothing of the session token it was made from.
+- **The cookie only carries it.** The server compares what a signed-in request submitted with
+  the token it worked out, never with the cookie. If the cookie holds something else, the next
+  answer puts it right.
+- **A visitor has no session**, so the forms a visitor sends (sign-in, registration, the two
+  password forms) are held to the browser's own cookie, as a plain double-submit.
+
+**Source:** `session_csrf_token` and `CSRFMiddleware` in [`adapters/inbound/csrf.py`](../../adapters/inbound/csrf.py)
 
 ---
 
@@ -84,14 +92,16 @@ The browser itself refuses to attach the session cookie to any request that didn
 
 ### Layer B — Double-submit token (the server's belt)
 
-Independently of `SameSite`, SKUEL requires every **mutating** request (POST, PUT, DELETE) to contain the same value in *two places simultaneously*:
+Independently of `SameSite`, SKUEL requires every **mutating** request (POST, PUT, DELETE) to say the same thing in *two places simultaneously*:
 
-1. **The `csrf_token` cookie** — set by the server; the browser echoes it back on any request.
+1. **The session cookie** — the browser attaches it by itself, and the server works the right token out from it. For a visitor, who has no session, the `csrf_token` cookie stands here.
 2. **The request body or `X-CSRF-Token` header** — attached by the page's own code.
 
-The server reads both and compares with `hmac.compare_digest()` (constant-time so attackers can't learn the value by timing responses). A mismatch returns `403 CSRF_INVALID`.
+The server compares the two with `hmac.compare_digest()` (constant-time so attackers can't learn the value by timing responses). A mismatch is a `403` (see [What a refused request is answered](#what-a-refused-request-is-answered)).
 
-**The key insight:** a cross-site page at `evil.com` *cannot read* your `csrf_token` cookie (same-origin policy in the browser). It can *cause* the browser to send the cookie with a forged request — that's what SameSite normally blocks — but it cannot *forge the matching body field or header*. Both sides of the double-submit have to match, or the request is rejected.
+**The key insight:** a cross-site page at `evil.com` *cannot read* your `csrf_token` cookie (same-origin policy in the browser). It can *cause* the browser to send your cookies with a forged request — that's what SameSite normally blocks — but it cannot *forge the matching body field or header*.
+
+**Why the token is tied to the session, and not just random.** A page on another host of the same domain (`something.skuel.app`) is *same-site*: `SameSite=Strict` does not stop it, and it can *write* a cookie for the whole domain even though it cannot read yours. Against a random token it writes its own value into the cookie, posts a form with the same value, and the two agree. OWASP calls that check "bypassable by an attacker who can write cookies on the target domain" and asks for a token bound to the session: "Always bind the CSRF token explicitly to session-specific data" ([CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html), read 2026-12-29). A planted cookie agrees with the planted field and not with the session, so it is refused. OWASP also puts a random value into the HMAC; SKUEL leaves it out, so that requests in flight together can never give the browser two different tokens.
 
 A route opts in with a decorator:
 
@@ -106,9 +116,9 @@ async def delete_task(request: Request):
 
 GET, HEAD, OPTIONS are always allowed through — they shouldn't change state. (If a GET route changes state, that's a separate bug worth fixing regardless of CSRF.)
 
-### Layer C — Three ways the cookie value gets back to the server
+### Layer C — Three ways the token gets back to the server
 
-The cookie is the single source of truth. Three mirror paths carry that value into the outgoing request, so handlers always see it to compare against:
+Three paths carry the token into the outgoing request, so handlers always see it to compare:
 
 | Path | When it runs | How |
 |---|---|---|
@@ -121,7 +131,29 @@ The three paths are redundant **on purpose**:
 - If an extension, a stale cached HTML page, or a now-unregistered service worker ever strips the server-rendered input, the JS sync restores it synchronously at submit time.
 - If a request is issued via HTMX, the header carries the token without needing a form at all.
 
-All three paths end at the same comparison: cookie value `==` submitted value.
+All three paths end at the same comparison: the token this request should carry `==` the submitted value. The two script paths read the cookie at the moment they send, so a tab left open across a sign-in of the same account goes on working.
+
+### What a refused request is answered
+
+| The sender | The 403 |
+|---|---|
+| HTMX | JSON and a toast, "Not sent. Please try again."; the page and what is typed in it stay |
+| A script's `fetch` (`SKUEL.postJson`) | the same message in `error.message` |
+| A form the browser sends itself (scripting off) | a small page, "This form was not sent", that says how to send it again (`render_form_not_sent_page`) |
+
+The words name no cause, because several lead here. Trying again works: the refusal's own answer puts the cookie right. Who is shown a page is decided by the rule every refused request follows (`asks_for_a_page`, `adapters/inbound/status_pages.py`). The page holds nothing of any account, because the browser keeps it in the tab's history ([API_VALIDATION_PATTERNS.md](../patterns/API_VALIDATION_PATTERNS.md) § When to Use Each Pattern).
+
+A learner who did nothing wrong is refused in three cases, once each:
+
+- **A form drawn before the last sign-in, sent with scripting off.** Its hidden field holds the earlier session's token. The page has to be loaded again.
+- **An older tab, after a link from another site.** The browser withholds both cookies from such a link (`SameSite=Strict`), so the server takes the reader for a visitor and gives them a visitor's token in place of their own. The first script request an older tab then sends is refused, unless the app has answered another request in between.
+- **A page open in a signed-in browser since before the token followed the session.** Its cookie holds the browser's random token until the first answer puts it right.
+
+### What the token does not cover
+
+- **An earlier account's page left open in another tab, with scripting on.** It sends the token of the session that is live now, because the scripts read the cookie when they send. This is a choice: a page left open is not reloaded and what is typed in it is not thrown away ([PWA_ARCHITECTURE.md](../architecture/PWA_ARCHITECTURE.md) § The page's own memory follows the account).
+- **Signing a reader in as somebody else.** A page on another host of the same domain can plant a cookie and post a sign-in form of its own, whether or not the reader is signed in, for a visitor's forms are held to the cookie alone (§5.3). A cookie named with the `__Host-` prefix, which no other host can write, would close it; SKUEL does not use one.
+- **A script running on SKUEL's own origin (XSS).** It reads the token as the app's own scripts do (§4).
 
 ---
 
@@ -139,23 +171,31 @@ So the design is: session cookie hidden from JS, CSRF cookie exposed to JS by ne
 
 ---
 
-## 5 · Two subtle edges worth understanding
+## 5 · Four subtle edges worth understanding
 
-These aren't bugs; they're places where the design is less obvious than it looks. Both were hardened in commit `04949179` after being discovered during real debugging.
+These aren't bugs; they're places where the design is less obvious than it looks.
 
 ### 5.1 · Mint exemption for static assets
 
-When a browser first visits SKUEL, it opens the HTML **and in parallel** fires subresource requests for CSS, JS, the PWA manifest, the service worker, and the favicon. If `CSRFMiddleware` minted a fresh cookie on each of those parallel requests, the last one to complete would overwrite the cookie that the HTML's hidden input was seeded from. The form would then carry an old token, and the next POST would fail with `token_mismatch`.
+When a browser first visits SKUEL, it opens the HTML **and in parallel** fires subresource requests for CSS, JS, the PWA manifest, the service worker, and the favicon. If `CSRFMiddleware` minted a fresh cookie on each of those parallel requests, the last one to complete would overwrite the cookie that the HTML's hidden input was seeded from. The visitor's form would then carry an old token, and the next POST would fail with `token_mismatch`. (A signed-in browser has no such race: every request works out the same token.)
 
-The fix: the middleware never mints on its static-asset exemptions — `_MINT_EXEMPT_PREFIXES` (the static mount) and `_MINT_EXEMPT_PATHS` (the manifest, the service worker, the favicon, robots) in `/adapters/inbound/csrf.py`. Only HTML requests mint.
+The middleware never sets the cookie on its static-asset exemptions — `_MINT_EXEMPT_PREFIXES` (the static mount) and `_MINT_EXEMPT_PATHS` (the manifest, the service worker, the favicon, robots) in `/adapters/inbound/csrf.py`. Only HTML requests mint.
 
-**Source:** [`adapters/inbound/csrf.py:78-92, 195-199`](../../adapters/inbound/csrf.py)
+**Source:** `_is_mint_exempt` in [`adapters/inbound/csrf.py`](../../adapters/inbound/csrf.py)
 
 ### 5.2 · `Cache-Control: no-store` on /login
 
-Browsers may cache the login page. If the cookie later rotates (user logs out and comes back, or their cookies get cleared), a cached HTML page with a stale hidden input would mismatch the fresh cookie. `/login` now sets `Cache-Control: no-store` so this class of staleness can't happen, regardless of JS state.
+Browsers may cache the login page. Every sign-in changes the cookie, so a cached HTML page with a stale hidden input would mismatch it. `/login` sets `Cache-Control: no-store` so this class of staleness can't happen, regardless of JS state.
 
-**Source:** [`adapters/inbound/auth_ui.py:232-240`](../../adapters/inbound/auth_ui.py)
+**Source:** `login_page` in [`adapters/inbound/auth_ui.py`](../../adapters/inbound/auth_ui.py)
+
+### 5.3 · A visitor's form can arrive with a live session
+
+Follow a link to SKUEL from an e-mail while you are signed in: the browser withholds both cookies, so the server sees a visitor and shows the sign-in page, with a visitor's token in its form and in the cookie. When you send that form the request is first-party again, and your live session comes with it. Held to the session's token, the sign-in would be refused. So the four addresses a visitor's forms post to (`_VISITOR_FORM_PATHS`) are held to the browser's cookie even while a session is live.
+
+### 5.4 · The middleware's place
+
+`CSRFMiddleware` reads the session, so it runs *inside* Starlette's `SessionMiddleware`; and it reads it *after* `AuthContextMiddleware` has cleared a session the graph no longer honours. The bootstrap appends it last (`app.user_middleware.append(...)`, `scripts/dev/bootstrap.py`); `add_middleware()` would put it outside both. `tests/integration/routes/test_csrf_token_of_the_session_app.py` drives the bootstrapped app and fails if it moves.
 
 ---
 
@@ -169,6 +209,7 @@ The philosophy, concretely.
 | Cookie serialisation | Starlette + browser | Nothing |
 | `SameSite`, `HttpOnly`, `Secure` flag enforcement | Browsers (Firefox, Chrome, Safari) | Configuration only |
 | Cryptographic randomness | Python `secrets` | `secrets.token_urlsafe(32)` |
+| The session's token | Python `hmac` | One call: HMAC-SHA-256 of the session token |
 | Constant-time string compare | Python `hmac` | `hmac.compare_digest()` |
 | TLS termination | Reverse proxy (Caddy/Nginx) at deploy time | Configuration only |
 | Password hashing | `bcrypt` library | One call |
@@ -189,7 +230,8 @@ This is the posture the project commits to keeping.
 | Adding a new static-asset path | Nothing — `/static/*` is already mint-exempt by prefix. |
 | Adding a non-form JSON POST from JS | Either use HTMX (the hook handles it) or attach `'X-CSRF-Token': window.SKUEL.csrf()` to the request `headers`. `window.SKUEL.csrf()` (in `static/js/skuel.js`) is the single helper that reads the cookie — never hand-roll the `document.cookie` regex. |
 | Adding a new auth page like /login | Return it with `Cache-Control: no-store` (see §5.2). |
-| Loosening `SameSite` on any cookie | Audit. This is the scenario the double-submit exists for. Verify all three mirror paths from §3 still fire in whatever flow you're enabling. |
+| Loosening `SameSite` on any cookie | Audit. This is the scenario the double-submit exists for. Verify all three paths from §3 still fire in whatever flow you're enabling. |
+| Adding a form a visitor sends (no session) | Name its address in `_VISITOR_FORM_PATHS` (see §5.3). |
 | Writing anything cryptographic | Don't. Use `secrets`, `hmac`, `bcrypt`, and whatever the framework provides. |
 
 ---
@@ -202,7 +244,7 @@ The through-line: **rely on open, well-maintained primitives; add the smallest c
 
 - Starlette `SessionMiddleware` for session signing
 - Browser `SameSite=Strict` as the primary CSRF defence
-- `secrets.token_urlsafe` for the CSRF token
+- `hmac` for a session's CSRF token, `secrets.token_urlsafe` for a visitor's
 - `hmac.compare_digest` for constant-time matching
 - Neo4j parameter binding for query safety
 - `bcrypt` for password hashing
@@ -210,7 +252,7 @@ The through-line: **rely on open, well-maintained primitives; add the smallest c
 
 ### Minimally custom (~300 lines total)
 
-- `CSRFMiddleware` — mints the cookie, owns the mint-exemption
+- `CSRFMiddleware` — works out each request's token, sets the cookie, owns the mint-exemption
 - `@csrf_protected` — gates state-changing routes
 - `csrf_hidden_input()` (`ui/patterns/csrf.py`) — renders the hidden field from the request `ContextVar` (`core/utils/csrf_token_context.py`)
 - `@boundary_handler` — strips internal errors at HTTP boundaries
