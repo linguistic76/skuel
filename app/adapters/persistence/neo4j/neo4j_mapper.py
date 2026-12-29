@@ -54,6 +54,9 @@ T = TypeVar("T")
 
 logger = get_logger(__name__)
 
+#: The whole numbers a property holds: Neo4j's integer is 64 bits, and the driver sends no other.
+_LEAST_INTEGER, _GREATEST_INTEGER = -(2**63), 2**63 - 1
+
 
 class UnreadableStoredValueError(UnreadableValueError):
     """A stored property its field's declared type cannot read, or a required one the node lacks.
@@ -1047,8 +1050,17 @@ def _stored_form(
     alias) is stored as its member's value, and a ``date`` field read from a datetime,
     compact ISO text or driver ``Date`` is stored as its ISO day (``YYYY-MM-DD``), so
     a Cypher filter comparing the stored value finds it; every other value is stored as
-    serialized.
+    serialized. A whole number of more than 64 bits, alone or in a list, is refused too:
+    the driver would send none of the write.
     """
+    for name, value in props.items():
+        held = value if isinstance(value, list | tuple) else (value,)
+        if any(
+            isinstance(item, int) and not _LEAST_INTEGER <= item <= _GREATEST_INTEGER
+            for item in held
+        ):
+            reason = "a whole number of more than 64 bits has no place in it"
+            raise UnstorableValueError(entity_class, uid, name, _printable(value), reason)
     for spec in _field_specs(entity_class):
         name = spec.field.name
         if name not in props or _null_takes_the_default(props, spec):

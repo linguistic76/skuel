@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 from core.models.enums.entity_enums import EntityType, NonEntityDomain
-from core.utils.exception_types import YAML_CONSTRUCTOR_EXCEPTIONS
 
 from .parser import parse_markdown, parse_yaml
 
@@ -260,21 +259,16 @@ def read_document(file_path: Path) -> dict[str, Any] | None:
     except ValueError:
         return None
     data: object
-    try:
-        if file_format == "markdown":
-            parsed_markdown = parse_markdown(file_path)
-            if parsed_markdown.is_error:
-                return None
-            data = parsed_markdown.value[0]
-        else:
-            parsed_yaml = parse_yaml(file_path)
-            if parsed_yaml.is_error:
-                return None
-            data = parsed_yaml.value
-    except YAML_CONSTRUCTOR_EXCEPTIONS:
-        # PyYAML raises a constructor's own exception, not a YAMLError, for a
-        # value it cannot build (``date: 2026-02-30``, ``!!bool maybe``).
-        return None
+    if file_format == "markdown":
+        parsed_markdown = parse_markdown(file_path)
+        if parsed_markdown.is_error:
+            return None
+        data = parsed_markdown.value[0]
+    else:
+        parsed_yaml = parse_yaml(file_path)
+        if parsed_yaml.is_error:
+            return None
+        data = parsed_yaml.value
     return data if isinstance(data, dict) else None
 
 

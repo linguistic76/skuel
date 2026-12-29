@@ -164,17 +164,21 @@ YAML_EXCEPTIONS = (yaml.YAMLError,)
 
 YAML_CONSTRUCTOR_EXCEPTIONS: tuple[type[Exception], ...] = (
     ValueError,
+    OverflowError,
     KeyError,
     IndexError,
     AttributeError,
-    RecursionError,
+    TypeError,
 )
-"""What PyYAML's safe load raises, besides a ``YAMLError``, for a document it cannot build.
+"""What PyYAML's safe load raises, besides a ``YAMLError``, for a value it cannot build.
 
-A constructor's own exception for a scalar it cannot read: ``ValueError`` (an impossible
-date, ``!!int abc``), ``KeyError`` (``!!bool maybe``), ``IndexError`` (``!!int ''``),
-``AttributeError`` (``!!timestamp nope``); and ``RecursionError`` for nesting deeper than
-the interpreter's limit, which the composer and the constructor both recurse through.
+Its constructor's own exception for a scalar it cannot read: ``ValueError`` (an impossible
+date, ``!!int abc``), ``OverflowError`` (``1:00:00…:00.5``), ``KeyError`` (``!!bool maybe``),
+``IndexError`` (``!!int ''``), ``AttributeError`` (``!!timestamp nope``), ``TypeError``
+(``!!timestamp {=: 1}``). It also raises ``RecursionError`` for nesting deeper than the
+stack that is left, which is a fact of the caller as much as of the document, so it is not
+one of these. ``load_note_yaml`` (``core/utils/frontmatter.py``) answers each as a
+``YAMLError``.
 """
 
 JSON_EXCEPTIONS = (json.JSONDecodeError,)

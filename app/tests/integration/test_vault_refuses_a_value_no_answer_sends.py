@@ -41,7 +41,7 @@ DEEPEST_SENT = 249
 REFUSED = {
     "ps.unsendable-vault.nan": ("path_step", "{a: .nan}", "not JSON compliant: nan"),
     "ps.unsendable-vault.inf": ("path_step", "{a: [1, -.inf]}", "not JSON compliant: -inf"),
-    "ku.unsendable-vault.surrogate": ("ku", '{a: "\\uDC80"}', "surrogates not allowed"),
+    "ku.unsendable-vault.surrogate": ("ku", """'{"a": "\\udc80"}'""", "surrogates not allowed"),
     "ps.unsendable-vault.deep": ("path_step", "DEEP+1", "Maximum serialization depth exceeded"),
     "ps.unsendable-vault.quoted": ("path_step", "'{\"weight\": 1e400}'", "not JSON compliant: inf"),
 }

@@ -36,7 +36,13 @@ from core.models.relationship_registry import (
     LABEL_CONFIGS,
     LABEL_TO_DEFAULT_ENTITY_TYPE,
 )
-from core.utils.frontmatter import parse_frontmatter, split_frontmatter
+from core.utils.frontmatter import (
+    FRONTMATTER_LINE_OFFSET,
+    NoteValueError,
+    load_note_yaml,
+    split_frontmatter,
+    yaml_error_text,
+)
 from core.utils.logging import get_logger
 
 logger = get_logger("skuel.services.ingestion.config")
@@ -579,7 +585,12 @@ def je_pro_skip_reason(path: Path) -> str | None:
 
     An unreadable file is NOT a consent verdict: we defer to the parse-level
     error surface rather than skip, so deletion reconciliation never retracts
-    a stored entry over a transient I/O failure.
+    a stored entry over a transient I/O failure. Neither is a note holding a
+    value nobody can read (a mistyped date), whatever else it says: the parse
+    meets the same value and refuses the file, naming it, so nothing is stored
+    from it, and a stored entry stays until the note can be read. A block YAML
+    refuses for anything else, or one the window cut short around such a value,
+    is skipped with its reason.
 
     The read is BOUNDED (Codex #608): this runs for every je_pro file on every
     sync, before the parser's file-size guard, so a huge exemplar must never be
@@ -589,34 +600,38 @@ def je_pro_skip_reason(path: Path) -> str | None:
     """
     try:
         with path.open(encoding="utf-8", errors="replace") as fh:
-            text = fh.read(_JE_PRO_GATE_READ_CHARS)
+            read = fh.read(_JE_PRO_GATE_READ_CHARS + 1)
     except OSError:
         return None
-    if path.suffix.lower() in (".yaml", ".yml"):
-        try:
-            loaded = yaml.safe_load(text)
-        except yaml.YAMLError:
-            # Includes truncation of an oversized YAML entry — a je_pro YAML
-            # that large is pathological; fail closed, the warning says why.
-            loaded = None
-        data: dict[str, Any] = loaded if isinstance(loaded, dict) else {}
-    else:
-        if text.startswith("---") and split_frontmatter(text)[0] is None:
-            return (
-                "frontmatter block does not close within the first "
-                f"{_JE_PRO_GATE_READ_CHARS // 1024} KB — consent cannot be read "
-                "(fail-closed); fix or shrink the frontmatter"
-            )
-        parsed = parse_frontmatter(text)
-        if parsed.is_error:
-            # Without this the gate fell through to the "no explicit 'pipeline:'"
-            # reason below, telling the author to add a field their file already
-            # has. Same fail-closed shape as the unclosed-fence branch above.
-            return (
-                f"{parsed.expect_error().display_message} — consent cannot be "
-                "read (fail-closed); fix the frontmatter"
-            )
-        data, _ = parsed.value
+    text = read[:_JE_PRO_GATE_READ_CHARS]
+    is_yaml = path.suffix.lower() in (".yaml", ".yml")
+    raw, body = (text, "") if is_yaml else split_frontmatter(text)
+    if raw is None and text.startswith("---"):
+        return (
+            "frontmatter block does not close within the first "
+            f"{_JE_PRO_GATE_READ_CHARS // 1024} KB — consent cannot be read "
+            "(fail-closed); fix or shrink the frontmatter"
+        )
+    try:
+        data = load_note_yaml(raw) if raw else None
+    except yaml.YAMLError as error:
+        # The parse reads this same block when the window holds all of it: the file ends
+        # inside the window, or the fence closes on a line of its own there.
+        whole = text == read or bool(body) or (not is_yaml and text.endswith("\n"))
+        if whole and isinstance(error, NoteValueError):
+            return None
+        problem = yaml_error_text(error, 0 if is_yaml else FRONTMATTER_LINE_OFFSET)
+        return (
+            f"Frontmatter has a {problem} — consent cannot be read (fail-closed); "
+            "fix the frontmatter"
+        )
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        return (
+            "Frontmatter must be 'key: value' fields, not a list or a single value — "
+            "consent cannot be read (fail-closed); fix the frontmatter"
+        )
     raw_pipeline = data.get("pipeline")
     if raw_pipeline is None or not str(raw_pipeline).strip():
         return (

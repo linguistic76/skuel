@@ -1344,8 +1344,7 @@ _CONTENT_FAULT_STAGES: frozenset[str] = frozenset(
 )
 
 #: The parse-stage refusals a preview lists as not ingested: the content faults, a
-#: file the stage could not read, and a document its parser could not build (an
-#: impossible date, refused at ``format_detection``).
+#: file the stage could not read, and one of a format it has no parser for.
 _PREVIEW_UNINGESTED_STAGES: frozenset[str] = _CONTENT_FAULT_STAGES | {
     "file_io",
     "format_detection",

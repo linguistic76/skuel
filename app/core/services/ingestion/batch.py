@@ -630,7 +630,9 @@ async def _ingest_edge_batch(
                     error_type="not_found",
                 )
                 errors.append(edge_error.to_dict())
-        except NEO4J_EXCEPTIONS as e:
+        except (*NEO4J_EXCEPTIONS, ValueError, TypeError, OverflowError) as e:
+            # The last three are the driver's own, for a property it does not send: a set,
+            # a mapping whose key is no text, a whole number of more than 64 bits.
             edge_error = IngestionError(
                 file=props.get("source_file", "<edge>"),
                 error=str(e),
