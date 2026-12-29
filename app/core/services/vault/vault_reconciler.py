@@ -31,6 +31,7 @@ import asyncio
 import re
 import secrets
 import string
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -51,7 +52,7 @@ from core.ports.vault_bridge_protocol import (
     needs_mark_undone,
     normalize_vault_line_hash,
 )
-from core.services.ingestion.config import collect_files
+from core.services.ingestion.config import collect_files, is_ingestible_path
 from core.services.ingestion.detector import is_non_entity_note
 from core.services.ingestion.ingestion_tracker import IngestionDecision, IngestionTracker
 from core.services.ingestion.types import IncrementalStats, IngestionStats, TrackerProjection
@@ -320,7 +321,9 @@ class VaultReconciler:
         4. If the vault supports the task round-trip, for each ingested
            UserEntry with the EXTRACT_ACTIVITIES pipeline:
            a. inject 🆔 IDs into ID-less task lines;
-           b. write ``[x]`` + ``✅ date`` for SKUEL-completed tasks.
+           b. write ``[x]`` + ``✅ date`` for SKUEL-completed tasks, and take
+              both back for a task reopened in SKUEL.
+           A note step 2 or 3 did not read is left alone (:meth:`_run_outbound`).
         5. The retirement sweep (R4): every task whose 🆔 line vanished
            BEFORE this sync started and is still stamped has had its one-sync
            grace — terminal or still tracked from another note, the stamp is
@@ -471,7 +474,8 @@ class VaultReconciler:
             if not descriptor.supports_task_round_trip or sync_cutoff is None:
                 return Result.ok(stats)
 
-            await self._run_outbound(descriptor, stats)
+            unread = _unread_files(ingest_result.value, unread_files)
+            await self._run_outbound(descriptor, stats, unread)
 
             # Step 5: the retirement sweep — after both halves, so a 🆔 that
             # reappeared anywhere in this sync has already re-linked its task.
@@ -861,8 +865,18 @@ class VaultReconciler:
     # OUTBOUND
     # =========================================================================
 
-    async def _run_outbound(self, descriptor: VaultDescriptor, stats: VaultSyncStats) -> None:
-        """Inject IDs and reconcile each 🆔 line's done-state for the owner's vault entries."""
+    async def _run_outbound(
+        self, descriptor: VaultDescriptor, stats: VaultSyncStats, unread: frozenset[Path]
+    ) -> None:
+        """Inject IDs and reconcile each 🆔 line's done-state for the owner's vault entries.
+
+        A note the inbound half did not read is left alone: one of ``unread``
+        (:func:`_unread_files`), or one the vault wall or the ``je_pro`` consent gate
+        does not open, whose entry is still here (``is_ingestible_path``; a deletion the
+        sync refused). It may hold an edit SKUEL has not seen, which a write from
+        SKUEL's side would undo. Every write is driven by state, so the first sync that
+        reads the note makes the ones that waited.
+        """
         owner = descriptor.owner_uid
         page_size = 500
         offset = 0
@@ -889,6 +903,10 @@ class VaultReconciler:
                 resolved_vfp = Path(vault_file_path).resolve()
                 if not resolved_vfp.is_relative_to(resolved_vault_root):
                     continue
+                if resolved_vfp in unread or not is_ingestible_path(
+                    Path(vault_file_path), descriptor.allowlist
+                ):
+                    continue
                 await self._process_entry_outbound(descriptor, entry, str(resolved_vfp), stats)
 
             if len(entries) < page_size:
@@ -912,9 +930,10 @@ class VaultReconciler:
         Inbound runs first: a vault-side check, uncheck or field edit of a 🆔
         line reaches the task on the note's ingest (the extraction identity
         branch reconciles the line against the base its edge holds, ADR-070
-        Decision 3), so by the time this pass reads the task, the vault's own
-        edits are already in it and what it writes back is SKUEL's side of
-        the merge.
+        Decision 3). ``_run_outbound`` hands this pass only a note whose ingest
+        went through in this sync, or that has not changed since the last one that
+        did, so the vault's own edits are already in the task it reads and what it
+        writes back is SKUEL's side of the merge.
 
         A minted 🆔 is persisted onto its ``EXTRACTED_FROM`` edge only when the
         write reports THAT injection as applied — never on file-level success
@@ -1349,6 +1368,34 @@ _PREVIEW_UNINGESTED_STAGES: frozenset[str] = _CONTENT_FAULT_STAGES | {
     "file_io",
     "format_detection",
 }
+
+
+# The stage of a note whose lines were read, though the ingest names it in an error: only
+# the frozen copy its ``status: submitted`` asks for was not filed.
+_LINES_READ_STAGES: frozenset[str] = frozenset({"submission"})
+
+
+def _unread_files(
+    ingest: IngestionStats | IncrementalStats | None, unfetched: Iterable[Path]
+) -> frozenset[Path]:
+    """The files, resolved, that this sync's inbound half did not read.
+
+    Each one the ingest names in an error, whatever the stage but ``_LINES_READ_STAGES``,
+    and each one the mirror could not refresh (``unfetched``). A file so named holds no
+    stamp, so an untouched one is named again by the next sync.
+    """
+    errors = (ingest.errors if ingest is not None else None) or []
+    return frozenset(
+        path.resolve()
+        for path in (
+            *unfetched,
+            *(
+                Path(str(error["file"]))
+                for error in errors
+                if error.get("file") and error.get("stage") not in _LINES_READ_STAGES
+            ),
+        )
+    )
 
 
 def _merge_ingest_stats(

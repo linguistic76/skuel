@@ -44,7 +44,8 @@ ADMIN = UserUID("user_admin")
 
 
 def _wall(root: Path) -> SyncAllowlist:
-    return SyncAllowlist(governed_root=root.resolve(), allowed_dirs=frozenset())
+    """A wall that opens the whole vault: an entry behind a closed one is not written to."""
+    return SyncAllowlist(governed_root=root.resolve(), allowed_dirs=frozenset({root.resolve()}))
 
 
 def _descriptor(
@@ -224,6 +225,41 @@ async def test_read_note_failure_reports_vault_relative_path(tmp_path: Path) -> 
     # Pragmatic bar: the vault root's absolute prefix never reaches stats —
     # not in the path we render, not in the OSError text we echo.
     assert str(personal_root) not in error_line
+
+
+@pytest.mark.asyncio
+async def test_a_note_that_is_now_a_link_is_not_opened(tmp_path: Path) -> None:
+    """The ingest reads no link, so the entry of a note replaced by one writes nothing
+    into the file it points at."""
+    personal_root = (tmp_path / "personal").resolve()
+    (personal_root / "notes").mkdir(parents=True)
+    other = personal_root / "notes" / "other.md"
+    other.write_text("- [ ] Water the plants\n")
+    link = personal_root / "notes" / "a.md"
+    link.symlink_to(other)
+    bridge = Mock()
+    bridge.read_note = AsyncMock()
+    registry = _split_root_registry(tmp_path, personal_bridge=cast("VaultBridgePort", bridge))
+    entry = Mock()
+    entry.uid = "ue_1"
+    entry.metadata = {"vault_file_path": str(link)}
+    user_entry = Mock()
+    user_entry.list_for_user = AsyncMock(return_value=Result.ok([entry]))
+    user_entry.get_extracted_entities = AsyncMock(
+        return_value=Result.ok([{"entity_uid": "task_x", "source_line_hash": "h"}])
+    )
+    user_entry.read_graph_clock = AsyncMock(return_value=Result.ok(datetime.now(UTC)))
+    user_entry.list_vault_retired_tasks = AsyncMock(return_value=Result.ok([]))
+    ingestion = Mock()
+    ingestion.ingest_directory = AsyncMock(return_value=Result.ok(None))
+
+    result = await _reconciler(registry, ingestion, user_entry=user_entry).sync(
+        VaultKind.PERSONAL, OWNER
+    )
+
+    assert result.is_ok
+    assert result.value.errors == []
+    bridge.read_note.assert_not_awaited()
 
 
 @pytest.mark.asyncio
