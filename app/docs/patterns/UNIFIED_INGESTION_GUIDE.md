@@ -887,8 +887,9 @@ yet. The two-phase ingest persists ALL nodes before ANY relationships (Phase 1
 then Phase 2), so same-sync forward references resolve on the single pass — a
 wave of new, mutually-referencing entities links completely on one sync with no
 warning and no `--force` follow-up. Only targets missing from BOTH the graph and
-the sync payload (typos, cross-vault references) warn — and a target in the payload
-whose file the write then refuses, when no node of it is stored: the edge is named
+the sync payload (typos, cross-vault references) warn — and a target whose file this
+sync refuses at its preparation (a link key that holds no uid, say) or at the write,
+when no node of it is stored: the edge is named
 missing and its source file stays unstamped, so the sync after the target is fixed
 draws it (the source's other edges are written and retracted as usual, and its
 tracker row keeps the fingerprint they leave):
@@ -1305,7 +1306,7 @@ A sync whose only findings are ignored files **is clean** ("Sync complete" + the
 
 Ignored files carry no ingestion stamp, so they **re-report on every sync**. That standing visibility is the design (the vault owner always sees what's opted out), not noise.
 
-**A note the sync did not read is not written into.** The outbound half of a personal-vault sync (🆔, `[x] ✅ date`, the un-check of a reopened task) leaves alone every note the inbound half named, ignored or in error; every note `local_agent` could not refresh; and every note the wall or the `je_pro` consent gate does not open. Such a note may hold an edit SKUEL has not seen, so a box its owner has just unchecked stays unchecked beside a mistyped date. The writes that waited are made by the first sync that reads the note, and an edit of its owner wins where both sides changed (ADR-070 Decision 3). A `status: submitted` note whose frozen copy alone was not filed was read, and is written as usual.
+**A note the sync did not read is not written into.** The outbound half of a personal-vault sync (🆔, `[x] ✅ date`, the un-check of a reopened task) leaves alone every note the inbound half named, ignored or in error; every note `local_agent` could not refresh; and every note the wall or the `je_pro` consent gate does not open. Such a note may hold an edit SKUEL has not seen, so a box its owner has just unchecked stays unchecked beside a mistyped date. The writes that waited are made by the first sync that reads the note, and an edit of its owner wins where both sides changed (ADR-070 Decision 3). The rule is by note: in a note that was read, a 🆔 line whose own edit was refused (a warning names it) is written as any other. A `status: submitted` note whose frozen copy alone was not filed was read, and is written as usual.
 
 Classification lives in `_merge_ingest_stats` / `_CONTENT_FAULT_STAGES` (`core/services/vault/vault_reconciler.py`); a direct `ingest_directory` call returns the engine's unclassified `IngestionStats.errors`.
 

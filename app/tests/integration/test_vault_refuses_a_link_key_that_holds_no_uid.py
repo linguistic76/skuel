@@ -109,3 +109,45 @@ async def test_a_link_key_with_nothing_in_it_is_no_link(
 
     assert (stats.ignored, stats.errors, stats.warnings) == ([], [], [])
     assert "Odd" in await _titles(world)
+
+
+@pytest.mark.parametrize("uid_line", [f"uid: {STEP}\n", ""], ids=["uid-line", "uid-of-the-name"])
+async def test_a_link_to_a_refused_new_file_is_drawn_once_the_file_is_fixed(
+    world: World, uid_line: str
+) -> None:
+    _write(world, VaultKind.CONTENT, "")
+    source, target = f"ps.{MARK}.first", STEP if uid_line else "ps.odd"
+    (world.content / "first.md").write_text(
+        f"---\ntype: path_step\nuid: {source}\ntitle: First\n"
+        f"prerequisite_step_uids: [{target}]\n---\n\nBody.\n"
+    )
+    odd = world.content / "odd.md"
+    odd.write_text(_step(f"[[{KU_A}]]").replace(f"uid: {STEP}\n", uid_line))
+
+    async def links() -> int:
+        [row] = await world.read(
+            "MATCH (:Entity {uid: $a})-[r]-(:Entity {uid: $b}) RETURN count(r) AS n",
+            a=source,
+            b=target,
+        )
+        return int(row["n"])
+
+    missing = f"{source}: relationship target '{target}' does not exist — edge not created"
+    for _ in range(2):
+        refused = await world.sync(VaultKind.CONTENT)
+        assert len(refused.ignored) == 1
+        assert (refused.errors, refused.warnings) == ([], [missing])
+        assert await links() == 0
+
+    odd.write_text(_step(KU_A).replace(f"uid: {STEP}\n", uid_line))
+    fixed = await world.sync(VaultKind.CONTENT)
+
+    assert (fixed.ignored, fixed.errors, fixed.warnings) == ([], [], [])
+    assert await links() == 1
+
+    odd.write_text(_step(f"[[{KU_A}]]").replace(f"uid: {STEP}\n", uid_line))
+    stored = await world.sync(VaultKind.CONTENT)
+
+    assert len(stored.ignored) == 1
+    assert (stored.errors, stored.warnings) == ([], [])
+    assert await links() == 1
