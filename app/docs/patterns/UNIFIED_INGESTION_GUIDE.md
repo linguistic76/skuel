@@ -887,9 +887,8 @@ yet. The two-phase ingest persists ALL nodes before ANY relationships (Phase 1
 then Phase 2), so same-sync forward references resolve on the single pass — a
 wave of new, mutually-referencing entities links completely on one sync with no
 warning and no `--force` follow-up. Only targets missing from BOTH the graph and
-the sync payload (typos, cross-vault references) warn — and a target whose file this
-sync refuses at its preparation (a link key that holds no uid, say) or at the write,
-when no node of it is stored: the edge is named
+the sync payload (typos, cross-vault references) warn — and a target in the payload
+whose file the write then refuses, when no node of it is stored: the edge is named
 missing and its source file stays unstamped, so the sync after the target is fixed
 draws it (the source's other edges are written and retracted as usual, and its
 tracker row keeps the fingerprint they leave):
@@ -1380,13 +1379,16 @@ connections:
 
 **A link key holds a uid or a list of uids** — `uses_kus: ku.python-basics`, or one uid per
 list line — in every registered relationship field, `connections:` or not. An empty key and an
-empty list are no link. Any other value refuses its file (ignored-with-reason, § Ignored files vs
-sync errors), naming the field, the value and what to write. The usual slip is an Obsidian link:
-YAML reads `uses_kus: [[ku.python-basics]]` as a list in a list, and the author is told
-"'uses_kus' holds [[ku.python-basics]], which is no uid — write each uid by itself, as plain text,
-with no [[ ]] around it and no note after it". A map (`- ku.python-basics: the first one`), a
-number, `yes`, `null` and a date are refused the same way. In quotes, `"[[ku.python-basics]]"` is a
-text, and warned as a target that does not exist (§ Relationship Validation).
+empty list are no link. A value that is no text (YAML reads the Obsidian link
+`uses_kus: [[ku.python-basics]]`, without quotes, as a list in a list, and
+`- ku.python-basics: the first one` as a map; a number, `no` and a date are no texts either)
+becomes its text and names no entity. The file is stored, its other links are drawn, and the
+sync warns in the author's words: "relationship target '[[ku.python-basics]]' does not exist —
+edge not created", as for the same link in quotes (§ Relationship Validation). Write each uid by
+itself, as plain text, with no `[[ ]]` around it and no note after it. The cost: a slip that
+replaces a good link drops that link until the line is fixed, and the warning is given by the sync
+that reads the file, not by each later one. An exercise's `teacher:` is the exception: its file is
+refused unless the key holds one uid of a teacher.
 
 **A Task's goals are edges only.** `connections.contributes_to_goal` writes one
 `CONTRIBUTES_TO_GOAL` edge per target, as it does for an Event; no node column holds

@@ -37,21 +37,30 @@ from .moc_links import extract_moc_link_suffixes
 
 logger = get_logger("skuel.ingestion.preparer")
 
+# How much of a link value that is no text its warning shows.
+_TARGET_TEXT_LENGTH = 80
 
-def _refuse_targets_that_are_no_uid(
+# What a list's empty line, ``no`` and ``0`` are read as (``0 == False``).
+_NAMES_NOTHING = (None, False)
+
+
+def _link_targets_as_text(
     entity_data: dict[str, Any],
     relationship_config: dict[str, RelationshipConfig] | None,
 ) -> None:
-    """Raise ValueError on a link key that holds anything but a uid or a list of uids.
+    """Make every link key hold texts, and raise ValueError on a colon-spelled one.
 
     Every registered relationship field (``uses_kus``, ``resource_uids``,
-    ``connections.requires``, ``organizes``, …) is read after this as texts, one
-    uid each. ``uses_kus: [[ku.a]]``, an Obsidian link without quotes, is a list in
-    a list to YAML, and ``- ku.a: note`` is a map: neither names a node. An empty key
-    and an empty list are no link and are allowed.
+    ``connections.requires``, ``organizes``, …) is read after this as uids, which are
+    texts. A value YAML reads as something else becomes its text (``_as_authored``): it
+    names no node, so the check of targets warns of it in its author's words, and the
+    file's other links are drawn. An empty line of a list, ``no`` and ``0`` are warned of
+    too, and stay what they are: a text two keys of a choice both hold is read as one
+    principle under both (``principle_under_both_keys_refusal``), and these name none.
 
-    A colon-spelled target is a text and no uid either: authored = stored, and the
-    edge MERGE would match nothing, so the link would vanish silently.
+    A colon-spelled target is refused: authored = stored, so every target is authored in
+    the stored dot form, and the edge MERGE of any other matches nothing. Only a value
+    that was a text is read for a colon: a map or a time of day is not that spelling.
     """
     for field_name in relationship_config or {}:
         value = entity_data.get(field_name)
@@ -61,26 +70,28 @@ def _refuse_targets_that_are_no_uid(
         # below, so nothing here needs to opt out of type checking.
         targets: list[object] = value if isinstance(value, list) else [value]
         for target in targets:
-            if not isinstance(target, str):
-                raise ValueError(
-                    f"'{field_name}' holds {_as_authored(target):.80}, which is no uid — write "
-                    "each uid by itself, as plain text, with no [[ ]] around it and no note "
-                    "after it"
-                )
-            if ":" in target:
+            if isinstance(target, str) and ":" in target:
                 raise ValueError(
                     f"Relationship target '{target}' in '{field_name}' uses the "
                     f"retired colon spelling — author the stored dot form "
                     f"('{target.replace(':', '.')}')"
                 )
+        if not isinstance(value, str):
+            entity_data[field_name] = [
+                target
+                if isinstance(target, str) or target in _NAMES_NOTHING
+                else _as_authored(target)
+                for target in targets
+            ]
 
 
 def _as_authored(target: object) -> str:
-    """A link target that is no text, as a report shows it: a list in a list is the
-    ``[[link]]`` its author typed."""
+    """A link target that is no text, as text and near to what its author typed: YAML
+    reads an Obsidian link without quotes, ``[[ku.a]]``, as a list in a list."""
+    text = str(target)
     if isinstance(target, list):
-        return f"[[{str(target).replace("'", '').strip('[]')}]]"
-    return str(target)
+        text = f"[[{text.replace("'", '').strip('[]')}]]"
+    return text[:_TARGET_TEXT_LENGTH]
 
 
 def generate_uid(entity_type: EntityType | NonEntityDomain, file_path: Path) -> str:
@@ -387,13 +398,15 @@ def prepare_entity_data(
     # Flatten relationship data for the bulk-upsert backend
     # Format: "connections.requires" -> flat key in metadata
     # Target UIDs are authored in stored (dot) form — no rewrite.
-    # An empty key and an empty list are no link; ``no``, ``0`` and ``{}`` are carried on
-    # to be refused, else the edges the file named before would be retracted.
+    # ``no``, ``0`` and ``{}`` under a link key are carried on: the check of targets
+    # warns of them.
+    link_keys = config.relationship_config or {}
     connections = entity_data.pop("connections", {})
     if connections:
         for key, value in connections.items():
-            if value not in (None, [], ""):
-                entity_data[f"connections.{key}"] = value
+            field_name = f"connections.{key}"
+            if value or (field_name in link_keys and value not in (None, [], "")):
+                entity_data[field_name] = value
 
     # Flatten contains/recommends for organizing KUs
     contains = entity_data.pop("contains", {})
@@ -408,11 +421,10 @@ def prepare_entity_data(
             if value:
                 entity_data[f"recommends.{key}"] = value
 
-    # Refuse a link key that names no uid (runs after the connections flatten so
-    # dotted rel-config keys are populated). Its link would vanish silently, or,
-    # where a reader collects the targets, end the ingest of every file. ValueError
-    # classifies as ignored-with-reason ("preparation" is a content-fault stage).
-    _refuse_targets_that_are_no_uid(entity_data, config.relationship_config)
+    # After the connections flatten, so that dotted rel-config keys are populated. The
+    # ValueError of a colon-spelled target classifies as ignored-with-reason
+    # ("preparation" is a content-fault stage).
+    _link_targets_as_text(entity_data, config.relationship_config)
 
     # Add timestamps. ``created_at`` is stamped ONLY by the write layer's
     # ``ON CREATE`` branch — stamping "now" here put it inside ``props``, so the

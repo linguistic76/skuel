@@ -444,7 +444,6 @@ class IngestionError:
     column: int | None = None  # For YAML parse errors
     field: str | None = None  # For validation errors (which field failed)
     suggestion: str | None = None  # Helpful hint for fixing
-    uid: str | None = None  # The uid the refused file names, where it was read
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
@@ -464,8 +463,6 @@ class IngestionError:
             result["field"] = self.field
         if self.suggestion:
             result["suggestion"] = self.suggestion
-        if self.uid:
-            result["uid"] = self.uid
         return result
 
     def __str__(self) -> str:

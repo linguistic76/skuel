@@ -157,7 +157,6 @@ def create_error(
     column: int | None = None,
     field: str | None = None,
     suggestion: str | None = None,
-    uid: str | None = None,
 ) -> IngestionError:
     """
     Create a rich IngestionError with full context.
@@ -172,7 +171,6 @@ def create_error(
         column: Column number if available
         field: Field name for validation errors
         suggestion: Helpful hint for fixing
-        uid: The uid the refused file names, where it was read
 
     Returns:
         IngestionError with full context
@@ -187,7 +185,6 @@ def create_error(
         column=column,
         field=field,
         suggestion=suggestion,
-        uid=uid,
     )
 
 
@@ -419,8 +416,6 @@ def parse_file_sync(
                 file_uid=file_uid,
             )
         except DATA_CONVERSION_EXCEPTIONS as e:
-            config = ENTITY_CONFIGS.get(entity_type)
-            name_uid = f"{config.uid_prefix}.{file_path.stem}" if config else None
             error = create_error(
                 file_path=file_path,
                 error=f"Failed to prepare entity data: {e}",
@@ -428,7 +423,6 @@ def parse_file_sync(
                 error_type="system",
                 entity_type=entity_type_str,
                 suggestion="Check field values and data types match expected format.",
-                uid=data.get("uid") or name_uid,
             )
             return (None, None, error.to_dict())
 
@@ -1150,16 +1144,10 @@ async def ingest_directory(
     # re-ingested next sync — stamped as a pending tracker row.
     retry_uids: dict[str, str] = {}
     errors: list[dict[str, str]] = []
-    # Each uid a file refused as it was prepared names: a file drawing an edge to it
-    # stays pending, as for ``held_by_refusal`` below. No deletion is held by it: the
-    # file, if new, holds them all (``plan_deletions``).
-    refused_unprepared: set[str] = set()
 
     for i, (entity_type, entity_data, error) in enumerate(parse_results):
         if error is not None:
             errors.append(error)
-            if "uid" in error:
-                refused_unprepared.add(error["uid"])
         elif entity_data is not None and entity_data.get("_is_edge"):
             # Edge file — processed separately after entity ingestion
             entity_data.pop("_is_edge", None)
@@ -1682,14 +1670,13 @@ async def ingest_directory(
     # not drawn. A refused edit of a node already stored leaves that node, and its
     # edges, in place. Unread (a failed lookup) counts every refused uid as absent.
     absent_refused: set[str] = set()
-    refused_uids = refused_unprepared | set(held_by_refusal)
-    if refused_uids and relationship_passes:
-        absent_refused = set(refused_uids)
+    if held_by_refusal and relationship_passes:
+        absent_refused = set(held_by_refusal)
         if write_backend is not None:
             try:
                 absent_refused -= set(
                     await write_backend.find_existing_uids_for_label(
-                        NeoLabel.ENTITY, sorted(refused_uids)
+                        NeoLabel.ENTITY, sorted(held_by_refusal)
                     )
                 )
             except NEO4J_EXCEPTIONS as e:
@@ -1799,10 +1786,9 @@ async def ingest_directory(
             )
             if refused_targets:
                 for target_uid in refused_targets:
-                    # The check of targets has named one whose file was never prepared.
-                    warning = missing_target_warning(str(entity["uid"]), target_uid)
-                    if warning not in validation_warnings:
-                        validation_warnings.append(warning)
+                    validation_warnings.append(
+                        missing_target_warning(str(entity["uid"]), target_uid)
+                    )
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
                 pending_edges_by_file[file_str] = fingerprint
