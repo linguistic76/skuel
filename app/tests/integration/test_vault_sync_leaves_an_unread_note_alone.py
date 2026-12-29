@@ -405,10 +405,10 @@ async def test_the_undo_of_skuels_write_is_read_not_written_over(
     preview = await rig.reconciler.preview(VaultKind.PERSONAL, OWNER)
     undone = await rig.sync()
 
-    assert preview.value.would_ingest_examples == ("knowledge/probe.md (changed)",)
     assert note.read_bytes() == read, "the owner's edit was written over"
     assert dict(await rig.owned_tasks()) == {task: then.value}
     assert undone.is_clean
+    assert preview.value.would_ingest_examples == ("knowledge/probe.md (changed)",)
     quiet = await rig.sync()
     assert (quiet.entries_ingested, note.read_bytes()) == (0, read)
 
