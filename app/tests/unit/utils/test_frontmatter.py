@@ -151,6 +151,16 @@ class TestLoadNoteYaml:
         with pytest.raises(NoteValueError):
             load_note_yaml(f"title: {value}\n")
 
+    @pytest.mark.parametrize("line", [r'title: "T\uDC80"', r'tags: [a, "\uD83D"]', r'"\uDC80": 1'])
+    def test_half_of_a_character_is_refused_with_its_line(self, line: str):
+        with pytest.raises(NoteValueError) as refused:
+            load_note_yaml(f"first: 1\n{line}\n")
+
+        told = yaml_error_text(refused.value)
+        assert told.startswith("syntax error at line 2, column ")
+        assert "holds half of a character" in told
+        assert told.isascii()
+
     def test_nesting_past_what_can_be_read_is_a_yaml_error_of_no_one_value(self):
         # How deep is too deep depends on the stack left where the note is read, so it
         # is never the NoteValueError every reader of the same text meets.

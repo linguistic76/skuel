@@ -35,6 +35,7 @@ from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.event.event import Event
 from core.models.forms.form_template_request import FormTemplateUpdateRequest
 from core.models.goal.goal import Goal
+from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.path_step import PathStep
 from core.models.task.task import Task
 from core.services.ingestion.config import ENTITY_CONFIGS, ingested_model_class
@@ -83,6 +84,12 @@ def _refusal(
         pytest.param(Task, "user_uid", 7, id="newtype-of-str-holding-a-number"),
         pytest.param(Task, "duration_minutes", 30.0, id="int-holding-a-whole-float"),
         pytest.param(Task, "tags", ["a", 2], id="text-collection-holding-a-number"),
+        pytest.param(Task, "duration_minutes", 2**63, id="int-past-64-bits"),
+        pytest.param(Task, "duration_minutes", -(2**63) - 1, id="negative-int-past-64-bits"),
+        pytest.param(Goal, "progress_percentage", 2**63, id="int-past-64-bits-in-a-float-field"),
+        pytest.param(
+            LearningPath, "checkpoint_week_intervals", [1, 2**63], id="int-past-64-bits-in-a-list"
+        ),
         pytest.param(Goal, "progress_history", ["not a dict"], id="dict-item-not-a-mapping"),
     ],
 )
@@ -108,6 +115,11 @@ def test_a_value_its_type_cannot_read_refuses_the_patch(
         pytest.param({"tags": ["work"]}, {"tags": ["work"]}, id="a-list"),
         pytest.param({"metadata": {"k": 1}}, {"metadata": '{"k": 1}'}, id="a-mapping"),
         pytest.param({"duration_minutes": 30}, {"duration_minutes": 30}, id="an-int"),
+        pytest.param(
+            {"duration_minutes": 2**63 - 1},
+            {"duration_minutes": 2**63 - 1},
+            id="the-largest-int-of-64-bits",
+        ),
         pytest.param(
             {"goal_progress_contribution": 1},
             {"goal_progress_contribution": 1},

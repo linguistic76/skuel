@@ -90,8 +90,25 @@ def _construct_from_text(
         ) from error
 
 
+def _construct_text(loader: _NoteLoader, node: yaml.Node) -> str:
+    """The safe loader's own text for ``node``, or its refusal when UTF-8 has no form for it."""
+    text: str = yaml.SafeLoader.construct_yaml_str(loader, node)
+    try:
+        text.encode()
+    except UnicodeEncodeError as error:
+        raise NoteValueError(
+            problem=(
+                f"{reprlib.repr(text)} holds half of a character (\\uD800 to \\uDFFF): "
+                "write the character itself"
+            ),
+            problem_mark=node.start_mark,
+        ) from error
+    return text
+
+
 for _tag in _READ_FROM_TEXT:
     _NoteLoader.add_constructor(_tag, _construct_from_text)
+_NoteLoader.add_constructor("tag:yaml.org,2002:str", _construct_text)
 
 
 def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document

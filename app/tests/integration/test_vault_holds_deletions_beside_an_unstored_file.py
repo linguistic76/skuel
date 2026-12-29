@@ -759,9 +759,8 @@ UNBUILDABLE = [
 async def test_a_new_file_yaml_cannot_build_holds_the_deletion(
     world: World, gone_file: str, gone_text: str, new_file: str, value: str
 ) -> None:
-    """PyYAML raises its constructor's own KeyError or AttributeError for these values:
-    the file is one the sync could not store, so it holds the deletion, and the sync
-    finishes with it as one failed file."""
+    """The file is one the sync could not store, so it holds the deletion, and the sync
+    finishes with it as one ignored file."""
     gone = world.personal / gone_file
     gone.write_text(gone_text)
     await world.sync(VaultKind.PERSONAL)
@@ -771,13 +770,13 @@ async def test_a_new_file_yaml_cannot_build_holds_the_deletion(
 
     held = await world.sync(VaultKind.PERSONAL)
 
-    assert (held.entities_deleted, held.files_failed) == (0, 1)
+    assert (held.entities_deleted, held.files_failed, held.files_ignored) == (0, 0, 1)
     assert await world.alive(gone_uid)
     assert HOLD.format(gone=gone_file, new=new_file) in held.warnings
 
 
 @pytest.mark.parametrize("value", UNBUILDABLE)
-async def test_a_new_file_yaml_cannot_build_beside_no_deletion_is_one_failed_file(
+async def test_a_new_file_yaml_cannot_build_beside_no_deletion_is_one_ignored_file(
     world: World, value: str
 ) -> None:
     (world.personal / NOTE_FILE).write_text(NOTE_TEXT)
@@ -788,16 +787,15 @@ async def test_a_new_file_yaml_cannot_build_beside_no_deletion_is_one_failed_fil
 
     synced = await world.sync(VaultKind.PERSONAL)
 
-    assert (synced.entities_deleted, synced.files_failed) == (0, 1)
+    assert (synced.entities_deleted, synced.files_failed, synced.files_ignored) == (0, 0, 1)
     assert not [w for w in synced.warnings if w.startswith("deletion held")]
 
 
 async def test_the_preview_lists_a_new_file_yaml_cannot_build_as_not_ingested(
     world: World,
 ) -> None:
-    """The sync's parse stage refuses an impossible date at ``format_detection``: the
-    preview lists the file as not ingested, with the sync's hold line. (A gone goal: a
-    gone knowledge note would have the move pass read the new file first.)"""
+    """The sync's parse stage refuses an impossible date: the preview lists the file as
+    not ingested, with the sync's hold line."""
     (world.personal / GOAL_FILE).write_text(GOAL_TEXT)
     await world.sync(VaultKind.PERSONAL)
     (world.personal / GOAL_FILE).unlink()
