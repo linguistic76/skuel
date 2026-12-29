@@ -1219,13 +1219,13 @@ refuses:
 So `title: *Important*` needs quotes. A text of `[[links]]` or `**bold**` in the body is not YAML
 and is untouched.
 
-**A `je_pro/` note.** The consent gate reads the frontmatter before the parse does. A note whose
-text is no YAML, or nests too deeply, gives no consent and is skipped with a warning (fail-closed),
-and one already stored is retracted, as at any other withdrawal. A note that is YAML and holds one
-of the first three rows above is judged on its `pipeline:` and `je_use:` lines as they are written:
-where they consent, it goes on to the parse, which refuses it, so it is reported once, it is never
-stored, and one already stored is kept until the file is fixed; where they do not, it is skipped
-and retracted as any other.
+**A `je_pro/` note.** The consent gate reads the frontmatter before the parse does. A note refused
+for a line that is no YAML, a `*name` or nesting too deep gives no consent: it is skipped with a
+warning (fail-closed), and one already stored is retracted, as at any other withdrawal. A value that
+is none of its kind, or half of a character, is no withdrawal: the gate reads the rest of the note,
+and where its `pipeline:` and `je_use:` consent, the note goes on to the parse, which refuses it, so
+it is reported once, it is never stored, and one already stored is kept until the file is fixed.
+Where they do not, it is skipped and retracted as any other.
 
 ---
 
