@@ -24,6 +24,7 @@ import pytest
 import pytest_asyncio
 from neo4j import AsyncDriver
 
+from adapters.inbound import auth_ui
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
 from adapters.inbound.rate_limit import reset_buckets_for_testing
 from core.utils.csrf_token_context import CSRF_FORM_FIELD
@@ -85,7 +86,7 @@ async def world(skuel_app: FastHTMLApp) -> AsyncIterator[World]:
 
     async def wipe() -> None:
         rows = await _run(
-            driver, "MATCH (u:User) WHERE u.username STARTS WITH $m RETURN u.uid AS uid", m=MARK
+            driver, "MATCH (u:User) WHERE u.title STARTS WITH $m RETURN u.uid AS uid", m=MARK
         )
         await _run(
             driver,
@@ -109,6 +110,24 @@ async def world(skuel_app: FastHTMLApp) -> AsyncIterator[World]:
         yield World(app=skuel_app, uids=uids)
     finally:
         await wipe()
+        # The admin above all: a later test's learners would join the default group of one left here.
+        left = await _run(
+            driver, "MATCH (u:User) WHERE u.uid IN $u RETURN u.uid AS uid", u=list(uids.values())
+        )
+        assert left == []
+
+
+@pytest.fixture(autouse=True)
+def _this_machines_settings_left_out(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Registration is open and no mail leaves, whatever the machine is set to: the sign-up
+    door reads an invite code from its credential store, and the forgotten-password door sends
+    through the mail provider where one is switched on."""
+
+    def _no_credential(key: str, fallback_to_env: bool = True) -> None:
+        return None
+
+    monkeypatch.setattr(auth_ui, "get_credential", _no_credential)
+    monkeypatch.setattr(world.app.state.services.graph_auth, "email_service", None)
 
 
 def _field(html: str, action: str) -> str:
