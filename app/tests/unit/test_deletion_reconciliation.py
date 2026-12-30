@@ -1010,6 +1010,21 @@ class TestReconcileDeletionsUnstoredFileHold:
         assert (result.value.hold_warning is None) is (not held)
 
     @pytest.mark.asyncio
+    async def test_a_tracked_file_that_names_a_uid_holds_no_gone_edge_file(self, tmp_path) -> None:
+        """It can be the gone file of that uid, and an Edge file is of no uid."""
+        over, rows = self._over(tmp_path, "---\ntype: ku\nuid: ku.gone\nuses: ku:a\n---\n")
+        gone_edge = {
+            "file_path": str(tmp_path / "edge-a-b.yaml"),
+            "entity_uid": "edge:ku.a|RELATED_TO|ku.b",
+        }
+        tracker, _ = _tracker_with_tracked([*rows, gone_edge])
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[over])
+
+        assert result.value.edges_deleted == 1
+        assert sorted(result.value.held_entity_uids) == ["ku.gone"]
+
+    @pytest.mark.asyncio
     async def test_a_tracked_file_whose_bytes_are_its_rows_was_stored(self, tmp_path) -> None:
         """Whatever its text says: it is what the sync last stored, or could not fetch."""
         broken = "---\ntype: ku\ntitle: [unclosed\n---\n"

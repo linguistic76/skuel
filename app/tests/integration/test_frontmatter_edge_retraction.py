@@ -28,6 +28,8 @@ The interaction cases the fix must hold:
   new path has no row, so the prior is found by the uid the file authors — the
   moved-from row, whose file is gone (both doors; the directory door's move
   pre-pass cannot claim a file with no matchable body).
+- a file moved over another: the row at its path is of the other file, so the
+  prior is its own moved-from row there too.
 
 Requires: Docker running with Neo4j testcontainer.
 """
@@ -535,3 +537,38 @@ class TestFrontmatterEdgeRetraction:
         assert str(y.resolve()) in [row["file_path"] for row in rows]
         by_path = {row["file_path"]: row["authored_edges"] for row in rows}
         assert by_path[str(y.resolve())] == [f"USES_KU|outgoing|{_KU_A}"]
+
+    async def test_direct_ingest_file_of_a_step_moved_over_another_diffs_its_own_lines(
+        self, retraction_service, neo4j_driver, tmp_path: Path
+    ):
+        """The row at the path is of the step that was there: what it authored is
+        neither this one's to retract nor what this one dropped."""
+        vault = tmp_path / "vault"
+        vault.mkdir()
+        x = _ps_file(vault, "x", _PS_X, uses_kus=[_KU_A, _KU_B])
+        for path in (
+            _ku_file(vault, "a", _KU_A),
+            _ku_file(vault, "b", _KU_B),
+            _ku_file(vault, "c", _KU_C),
+            x,
+            _ps_file(vault, "one", _PS_ONE, uses_kus=[_KU_C]),
+        ):
+            result = await retraction_service.ingest_file(path)
+            assert result.is_ok, f"ingest_file failed: {result}"
+        async with neo4j_driver.session() as session:  # drawn by another writer than the file
+            await session.run(
+                "MATCH (x:Entity {uid: $x}), (c:Entity {uid: $c}) MERGE (x)-[:USES_KU]->(c)",
+                {"x": _PS_X, "c": _KU_C},
+            )
+
+        x.unlink()
+        over = _ps_file(vault, "one", _PS_X, uses_kus=[_KU_A])
+        result = await retraction_service.ingest_file(over)
+        assert result.is_ok, f"ingest_file failed: {result}"
+
+        kept = [
+            ku
+            for ku in (_KU_A, _KU_B, _KU_C)
+            if await _edge_exists(neo4j_driver, _PS_X, "USES_KU", ku)
+        ]
+        assert kept == [_KU_A, _KU_C]

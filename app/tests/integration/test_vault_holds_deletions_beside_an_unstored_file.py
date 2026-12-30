@@ -923,6 +923,7 @@ OVER = "stroke.md"
 OVER_UID = f"ps.{MARK}.stroke"
 LINKS_UID = f"ps.{MARK}.links"
 BESIDE_UID = f"ps.{MARK}.beside"
+NEW_TEACHER = seed_user_uid(f"{MARK}_new_teacher")
 COLON_TARGET = ("title: Breathing\n", "title: Breathing\nuses_kus: [ku:zzz.a]\n")
 MISTYPED_DATE = ("title: Breathing\n", "title: Breathing\nreviewed: 2026-02-30\n")
 SYNTAX_ERROR = ("title: Breathing\n", "title: [Breathing\n")
@@ -1179,6 +1180,61 @@ async def test_a_personal_file_does_not_learn_whether_the_uid_it_names_is_in_use
     second = await world.sync(VaultKind.PERSONAL)
 
     assert (second.entries_ingested, second.warnings) == (0, [])
+
+
+@pytest.mark.parametrize("mistake", ["", "reviewed: 2026-02-30\n"], ids=["valid", "a-mistake"])
+async def test_an_exercise_moved_over_another_and_given_a_new_teacher_has_that_one_alone(
+    world: World, mistake: str
+) -> None:
+    """The links the author dropped with the move are those of the exercise's own old file."""
+    async with world.driver.session() as session:
+        await session.run(
+            "UNWIND $uids AS uid MERGE (u:User {uid: uid}) SET u.title = uid, u.role = 'admin'",
+            uids=[ADMIN, NEW_TEACHER],
+        )
+    exercise = (
+        "---\ntype: exercise\nuid: ex.{name}\ntitle: {name}\nscope: curriculum\n"
+        "instructions: Swim.\nteacher: {teacher}\n{more}---\n\nSwim {name}.\n"
+    )
+    for name, teacher in (("kick", ADMIN), ("glide", NEW_TEACHER)):
+        text = exercise.format(name=name, teacher=teacher, more="")
+        (world.content / f"{name}.md").write_text(text)
+    await world.sync(VaultKind.CONTENT)
+    moved = exercise.format(name="kick", teacher=NEW_TEACHER, more=mistake)
+    over = _rename(world.content, "kick.md", "glide.md", moved)
+    await world.sync(VaultKind.CONTENT)
+    over.write_text(exercise.format(name="kick", teacher=NEW_TEACHER, more="tags: [pool]\n"))
+    await world.sync(VaultKind.CONTENT)
+
+    teachers = await world.read(
+        "MATCH (:Exercise {uid: 'ex.kick'})-[:REVIEWED_BY]->(u) RETURN u.uid AS uid"
+    )
+
+    assert teachers == [{"uid": NEW_TEACHER}]
+
+
+@pytest.mark.parametrize("mistake", ["", "reviewed: 2026-02-30\n"], ids=["valid", "a-mistake"])
+async def test_a_step_moved_over_another_keeps_an_edge_files_link_that_the_other_authored(
+    world: World, mistake: str
+) -> None:
+    """What the file at that path authored before is no line of the step moved over it."""
+    for uid in (KU_A, KU_B):
+        (world.content / f"{uid}.md").write_text(f"---\ntype: ku\nuid: {uid}\n---\nA ku.\n")
+    (world.content / "a.md").write_text(_step(PS_UID, f"uses_kus: [{KU_A}]\n"))
+    (world.content / OVER).write_text(_step(OVER_UID, f"uses_kus: [{KU_B}]\n"))
+    (world.content / EDGE_FILE).write_text(
+        f"type: Edge\nfrom: {PS_UID}\nto: {KU_B}\nrelationship: USES_KU\n"
+    )
+    await world.sync(VaultKind.CONTENT)
+    moved = _step(PS_UID, f"uses_kus: [{KU_A}]\n{mistake}")
+    over = _rename(world.content, "a.md", OVER, moved)
+    await world.sync(VaultKind.CONTENT)
+    over.write_text(_step(PS_UID, f"uses_kus: [{KU_A}]\n", body="Mended."))
+    await world.sync(VaultKind.CONTENT)
+
+    assert (await world.rows(VaultKind.CONTENT))[OVER] == PS_UID
+    assert await _edges_between(world, PS_UID, KU_A) == 1
+    assert await _edges_between(world, PS_UID, KU_B) == 1, "only its Edge file takes that link"
 
 
 async def test_an_exercise_moved_over_another_with_a_teacher_who_is_none_keeps_its_entity(

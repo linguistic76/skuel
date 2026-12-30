@@ -532,11 +532,13 @@ class IngestionTracker:
         maps to an empty list: nothing was recorded, so nothing can be
         retracted for it on this ingest.
 
-        A file with NO row maps to an empty list too — unless ``uids_by_path``
-        names the uid it authors and a row for that uid exists whose own file
-        is gone. That row is the moved-from row of a rename and an edit landing
-        in one ingest (the directory door's move pre-pass cannot claim a file
-        with no matchable body, and the single-file door has no pre-pass at
+        A file with NO row maps to an empty list too, and so does one whose
+        row names another uid than ``uids_by_path`` gives it: that row is of
+        the file it was moved over, whose edges are not its own — unless a row
+        for its uid exists whose own file is gone. That row is the moved-from
+        row of a rename and an edit landing in one ingest (the directory
+        door's move pre-pass claims neither a file with no matchable body nor
+        one at a path with a row, and the single-file door has no pre-pass at
         all), so its fingerprint is the prior: the edges the file dropped in
         the same sync as the rename are retracted, not kept. A same-uid row
         whose file still exists is a duplicate-uid conflict, not a move, and
@@ -549,6 +551,11 @@ class IngestionTracker:
         if meta_result.is_error:
             return Result.fail(meta_result)
         rows = meta_result.value
+        for file_path in file_paths:
+            uid = (uids_by_path or {}).get(str(file_path))
+            row = rows.get(self._canonical(file_path))
+            if uid and row is not None and row.entity_uid != uid:
+                del rows[self._canonical(file_path)]  # the file this one was moved over
         fingerprints = {
             str(file_path): (
                 list(row.authored_edges)

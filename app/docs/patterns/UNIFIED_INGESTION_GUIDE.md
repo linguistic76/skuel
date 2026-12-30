@@ -1429,11 +1429,14 @@ both a file and an app door is one edge, and the file's retraction deletes it �
 the vault is the author (ADR-070 Decision 10). A row with no recorded
 fingerprint (null `authored_edges`) is diffed as empty: that ingest records the
 fingerprint and retracts nothing; `./dev vault-sync --force` records one for
-every file. A file with no row at its path is diffed against the row of the **uid it authors** when that row's own
+every file. A file with no row at its path, or with a row that names another uid (the file it
+was moved over), is diffed against the row of the **uid it authors** when that row's own
 file is gone — the moved-from row of a rename and an edit landing in one sync,
-which the directory door's move pre-pass cannot claim (no matchable body) and
-the single-file door never sees (no pre-pass); a same-uid row whose file still
-exists is a conflict, not a move, and is never borrowed.
+which the directory door's move pre-pass cannot claim (no matchable body, or a path that has a
+row) and the single-file door never sees (no pre-pass); a same-uid row whose file still
+exists is a conflict, not a move, and is never borrowed. So two tracked files that change
+places in one sync are each diffed against nothing: a link one of them drops in that same edit
+stays.
 
 **An old line does not undo a move made in the app.** Two links take each other's place: a
 principle informed a choice (`INFORMS_CHOICE`), or the choice went against it
@@ -1655,7 +1658,8 @@ its row names). What it holds is what it says of itself:
 
 The `uid:` line is read where a value beside it cannot be: a mistyped date hides no uid
 (`read_document(…, as_text=True)`). Once the file is fixed, a content file's move is found by its
-uid and its entity keeps its links and its learners' edges. A personal Activity file moved over
+uid and its entity keeps its links and its learners' edges; a link the author dropped with the
+move is retracted (§ Retraction on re-ingest). A personal Activity file moved over
 another is stored under the uid of the path it now has, as a valid one is, and the entity of its
 old path is deleted then: the hold keeps it until the fix, not through it.
 
