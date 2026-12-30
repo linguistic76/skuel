@@ -1576,6 +1576,7 @@ async def test_an_edge_file_and_an_entity_file_overwrite_each_other(world: World
     await world.sync(VaultKind.CONTENT)
 
     (world.content / "a-b.yaml").rename(world.content / "b-a.yaml")
+    (world.content / "a-b.yaml").write_text(edge.format("a", "d"))
     edge_over_edge = await world.sync(VaultKind.CONTENT)
     (world.content / "a-c.yaml").rename(world.content / "k.yaml")
     edge_over_entity = await world.sync(VaultKind.CONTENT)
@@ -1596,7 +1597,9 @@ async def test_an_edge_file_and_an_entity_file_overwrite_each_other(world: World
         1,
         [said.format("ku.a RELATED_TO ku.b", "b-a.yaml")],
     )
-    assert await world.count("()-[:RELATED_TO]->()") == 1
+    left = await world.read("MATCH (:Ku {uid: 'ku.a'})-[:RELATED_TO]->(k) RETURN k.uid AS uid")
+    assert sorted(row["uid"] for row in left) == ["ku.c", "ku.d"]
+    assert await world.count("()-[:RELATED_TO]->()") == 2
     assert await world.count("(:Ku)") == 4
 
 
@@ -1676,11 +1679,19 @@ async def test_a_stamp_that_fails_loses_no_overwritten_step(
     assert await _bookmarked(world) == ["ps.a"]
 
 
-@pytest.mark.parametrize("where", ["b.md", "z.md"], ids=["its-own-path", "another-path"])
+@pytest.mark.parametrize(
+    ("where", "other_put_back"),
+    [
+        pytest.param("b.md", True, id="both-as-they-were"),
+        pytest.param("b.md", False, id="over-the-one-moved-there"),
+        pytest.param("z.md", False, id="at-another-path"),
+    ],
+)
 async def test_an_overwritten_step_put_back_while_its_deletion_waits_keeps_its_entity(
-    world: World, where: str
+    world: World, where: str, other_put_back: bool
 ) -> None:
-    """Its last lines are its own row's: the link dropped as it was put back goes, no other."""
+    """Its last lines are its own row's: the link dropped as it was put back goes, no other.
+    The step that was moved there stays too, with a file or without one."""
     for uid in (KU_A, KU_B):
         (world.content / f"{uid}.md").write_text(f"---\ntype: ku\nuid: {uid}\n---\nA ku.\n")
     both, one = f"uses_kus: [{KU_A}, {KU_B}]\n", f"uses_kus: [{KU_A}]\n"
@@ -1691,7 +1702,7 @@ async def test_an_overwritten_step_put_back_while_its_deletion_waits_keeps_its_e
     (world.content / "a.md").rename(world.content / "b.md")
     (world.content / "odd.md").write_text(BROKEN_STEP)
     await world.sync(VaultKind.CONTENT)
-    if where == "b.md":
+    if other_put_back:
         (world.content / "b.md").rename(world.content / "a.md")
     (world.content / where).write_text(_step("ps.b", one))
 
@@ -1766,3 +1777,24 @@ async def test_a_task_file_put_back_where_it_was_overwritten_keeps_its_uid(world
     assert later.entities_deleted == 0
     assert (await world.rows(VaultKind.PERSONAL))[task] == uid
     assert await world.alive(uid)
+
+
+async def test_a_note_put_back_at_a_new_path_while_its_deletion_waits_keeps_its_entity(
+    world: World,
+) -> None:
+    """The move pass pairs it by its text, as it pairs any gone note's file."""
+    (world.personal / NOTE_FILE).write_text(NOTE_TEXT)
+    (world.personal / DAILY_FILE).write_text(DAILY_TEXT)
+    await world.sync(VaultKind.PERSONAL)
+    await world.sync(VaultKind.PERSONAL)
+    uid = (await world.rows(VaultKind.PERSONAL))[NOTE_FILE]
+    (world.personal / DAILY_FILE).rename(world.personal / NOTE_FILE)
+    (world.personal / "activity_notes" / "new-goal.md").write_text(BROKEN_GOAL)
+    await world.sync(VaultKind.PERSONAL)
+    (world.personal / "knowledge" / "back.md").write_text(NOTE_TEXT)
+
+    back = await world.sync(VaultKind.PERSONAL)
+
+    assert back.moves == [f"{NOTE_FILE} → knowledge/back.md"]
+    assert _hold_lines(back) == []
+    assert (await world.rows(VaultKind.PERSONAL))["knowledge/back.md"] == uid

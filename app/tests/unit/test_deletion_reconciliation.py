@@ -1385,6 +1385,13 @@ class TestOverwrittenFile:
             "deleted ku.a RELATED_TO ku.b (its file links/b.yaml was overwritten)"
         ]
 
+        backend.delete_edge_with_metadata = AsyncMock(
+            return_value=Result.fail(Errors.database(operation="delete", message="boom"))
+        )
+        failed = await tracker.reconcile_deletions(tmp_path)
+        assert failed.value.failure is not None
+        assert failed.value.warnings == [], "only what was deleted is said to be"
+
     @pytest.mark.asyncio
     async def test_another_users_entity_is_kept_and_named(self, tmp_path) -> None:
         _, _, rows = self._vault(tmp_path)
