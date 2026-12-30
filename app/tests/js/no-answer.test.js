@@ -54,16 +54,16 @@ beforeEach(() => {
   spoken = vi.spyOn(window.SKUEL, 'announce');
   document.body.innerHTML = `
     <div id="live-region"></div>
-    <div id="panel">
+    <div id="block"><div>
       <div id="beside" role="alert">Due date cannot be before scheduled date</div>
-      <form id="sent" hx-target="#panel">
+      <form id="sent" hx-target="#block">
         <input name="title" value="What I typed">
         <div id="inside" role="alert">Title is required</div>
-        <button id="save" hx-target="#panel">Save</button>
+        <button id="save" hx-target="#block">Save</button>
       </form>
       <div id="status" role="status">Saved</div>
       <div id="slot"><div id="elsewhere" role="alert">Could not load this panel</div></div>
-    </div>
+    </div></div>
     <div id="card">
       <div id="card-refusal" role="alert">This task was not updated</div>
       <form id="defer"><button>Defer</button></form>
@@ -157,6 +157,15 @@ describe('the refusal of an earlier send', () => {
     noAnswer(document.getElementById('save'));
 
     expect(shown('#beside')).toBe(false);
+  });
+
+  it('goes from a slot beside the form that holds only its answers', () => {
+    const form = document.getElementById('sent');
+    form.setAttribute('hx-target', '#slot');
+
+    noAnswer(form);
+
+    expect(shown('#elsewhere')).toBe(false);
   });
 
   it('leaves a refusal beside the form that its own answers would not replace', () => {

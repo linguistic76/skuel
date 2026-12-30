@@ -159,20 +159,23 @@ describe('Starting a step with task templates', () => {
     ]);
   });
 
-  it('leaves a start or an engagement with no answer to the one listener in skuel.js', async () => {
+  it('leaves a start with no answer to skuel.js, and names an engagement with none', async () => {
     const host = mount();
     const component = await notStartedAndClear(host);
 
     component.advance();
     answer(0, false, null, 0);
     expect(component.status).toBe('not_started');
+    expect(toasts).toEqual([]);
 
     component.advance();
     answer(1, true);
     answer(2, false, null, 0);
 
     expect(component.status).toBe('learning');
-    expect(toasts).toEqual([]);
+    expect(toasts).toEqual([
+      { message: "Could not set up this step's activities — please try again", type: 'error' },
+    ]);
   });
 
   it('posts nothing while a prerequisite blocks the start', async () => {

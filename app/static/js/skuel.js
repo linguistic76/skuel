@@ -910,13 +910,15 @@
             window.SKUEL.announce(NO_ANSWER, 'assertive');
 
             // The refusal of an earlier send does not speak for this one. It stands
-            // where the form's answer goes (the target), in the form or beside it.
+            // where the form's answer goes (the target): in the form, beside it, or
+            // alone in a slot of its own.
             // Hidden, not removed: formValidator writes its message into the field's
             // own role="alert" element.
             var form = event.detail.elt.closest('form');
             if (!form) return;
             target.querySelectorAll('[role="alert"]').forEach(function(refusal) {
-                if (form.contains(refusal) || refusal.parentElement === form.parentElement) {
+                if (form.contains(refusal) || refusal.parentElement === form.parentElement
+                    || refusal.parentElement === target) {
                     refusal.style.display = 'none';
                 }
             });
@@ -1842,6 +1844,7 @@
         // ---------------------------------------------------------------------
         // Manages toast notifications with auto-dismiss
         Alpine.data('toastManager', function() {
+            var lastId = 0;
             return {
                 toasts: [],
 
@@ -1849,7 +1852,7 @@
                     type = type || 'info';
                     duration = typeof duration !== 'undefined' ? duration : 3000;
 
-                    var id = Date.now();
+                    var id = ++lastId;
                     this.toasts.push({ id: id, message: message, type: type });
 
                     if (duration > 0) {

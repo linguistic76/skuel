@@ -119,8 +119,8 @@ Div(
    - `sendError` is a request that got no answer. What the person sent is spoken for on the
      page: one `error` toast for ten seconds (`toastManager`), and the same sentence in the
      live region. The toast goes when the same form or button is sent again. The refusal of
-     an earlier send is hidden (a `role="alert"` inside the request's target, in the form or
-     right beside it), and what was typed stays
+     an earlier send is hidden (a `role="alert"` inside the request's target: in the form,
+     right beside it, or directly in a slot of its own), and what was typed stays
    - A panel that loads itself (a GET, or a POST with `hx-trigger="load"`) is announced
      ("Network error. Please check your connection."), with no toast. Where the service
      worker is in control it answers a GET itself (its copy, or a 503), so `responseError`

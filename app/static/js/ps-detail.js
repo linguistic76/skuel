@@ -92,8 +92,9 @@
           return;
         }
         // The start landed, so the step stays Learning; only the activities failed.
+        // Said with no answer too: skuel.js's sentence does not tell which half it was.
         var xhr = evt.detail.xhr;
-        if (xhr.status && !xhr.getResponseHeader('X-Toast-Message')) {
+        if (!xhr.getResponseHeader('X-Toast-Message')) {
           window.dispatchEvent(
             new CustomEvent('toast', {
               detail: {
