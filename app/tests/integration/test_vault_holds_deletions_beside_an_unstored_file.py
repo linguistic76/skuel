@@ -1156,6 +1156,31 @@ async def test_a_file_linking_to_a_loose_notes_uid_does_not_wait_for_it(world: W
     assert (quiet.entries_ingested, quiet.warnings) == (0, [])
 
 
+@pytest.mark.parametrize("stored", [True, False], ids=["a-draft", "nothing"])
+async def test_a_personal_file_does_not_learn_whether_the_uid_it_names_is_in_use(
+    world: World, stored: bool
+) -> None:
+    """Its file is refused for the line, and a file linking to that uid reads the same way."""
+    named = f"ku.{MARK}.unpublished"
+    if stored:
+        (world.content / "unpublished.md").write_text(
+            f"---\ntype: ku\nuid: {named}\ntitle: Tides\npublication_state: draft\n---\n\nA.\n"
+        )
+        await world.sync(VaultKind.CONTENT)
+    (world.personal / GOAL_FILE).write_text(
+        GOAL_TEXT.replace("type: goal\n", f"type: goal\nuid: {named}\n")
+    )
+    (world.personal / "activity_notes" / "book-a-lesson.md").write_text(
+        f"---\ntype: task\ntitle: Book a lesson\nconnections:\n  applies_knowledge: [{named}]\n---\n\nB.\n"
+    )
+    first = await world.sync(VaultKind.PERSONAL)
+    assert [line for line in first.warnings if named in line], first.warnings
+
+    second = await world.sync(VaultKind.PERSONAL)
+
+    assert (second.entries_ingested, second.warnings) == (0, [])
+
+
 async def test_an_exercise_moved_over_another_with_a_teacher_who_is_none_keeps_its_entity(
     world: World,
 ) -> None:
