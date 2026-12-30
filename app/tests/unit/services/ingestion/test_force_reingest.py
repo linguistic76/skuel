@@ -123,11 +123,7 @@ class _FakeIngestionBackend:
     async def get_ingestion_metadata(self, path_strings: list[str]) -> Result[list[dict[str, Any]]]:
         return Result.ok([self.metadata[p] for p in path_strings if p in self.metadata])
 
-    async def update_ingestion_metadata(self, item: dict[str, Any]) -> Result[list[dict[str, Any]]]:
-        self.batch_updates.append(item)
-        return Result.ok([{"updated": 1}])
-
-    async def update_ingestion_metadata_batch(
+    async def update_ingestion_metadata(
         self, items: list[dict[str, Any]]
     ) -> Result[list[dict[str, Any]]]:
         self.batch_updates.extend(items)

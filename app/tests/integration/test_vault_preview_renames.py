@@ -446,9 +446,12 @@ def _rename_onto_a_tracked_path(root: Path) -> None:
 async def test_a_file_renamed_onto_a_tracked_path_is_previewed_as_the_sync_reports_it(
     vaults: Vaults,
 ) -> None:
+    """The preview names the entity of the file it was moved over, since the path stays."""
     run = await _preview_then_sync(vaults, VaultKind.CONTENT, _kus(), _rename_onto_a_tracked_path)
 
-    assert run.would_delete == run.deleted == set()
+    assert run.deleted == {"b.md"}
+    assert run.would_delete == {f"ku.{MARK}.b (its file b.md was overwritten)"}
+    assert run.untracked == set()
     assert run.moves == ["a.md → b.md"]
     assert list(run.preview.would_move_examples) == run.moves
 

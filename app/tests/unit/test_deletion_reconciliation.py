@@ -265,14 +265,13 @@ class TestReconcileDeletions:
         target.write_text("x")
 
         backend = MagicMock()
-        backend.update_ingestion_metadata_batch = AsyncMock(
-            return_value=Result.ok([{"updated": 1}])
-        )
+        backend.get_ingestion_metadata = AsyncMock(return_value=Result.ok([]))
+        backend.update_ingestion_metadata = AsyncMock(return_value=Result.ok([{"updated": 1}]))
         tracker = IngestionTracker(backend)
 
         await tracker.update_ingestion_metadata_batch([(Path("ku.rel.md"), "ku.rel", "hash", [])])
 
-        items = backend.update_ingestion_metadata_batch.await_args.args[0]
+        items = backend.update_ingestion_metadata.await_args.args[0]
         assert items[0]["file_path"] == str(target.resolve())
 
     @pytest.mark.asyncio
@@ -1344,6 +1343,117 @@ class TestReconcileDeletionsUnstoredFileHold:
         assert [p.file_path for p in plan.held_for_unstored] == [str(gone)]
         assert plan.unstored_file_paths == (str(broken),)
         assert plan.hold_warning is not None
+
+
+class TestOverwrittenFile:
+    """The row of an entity whose file another tracked file was moved over stands at a path
+    no file can have, and is planned as a gone file's: read with the file's name and what
+    the file held."""
+
+    def _vault(self, tmp_path, name: str = "b.md", uid: str = "ps.b"):
+        over = tmp_path / name
+        over.write_text("---\ntype: path_step\nuid: ps.a\n---\n")
+        kept = f"{over}/{uid} (overwritten)"
+        rows = [
+            {"file_path": str(over), "entity_uid": "ps.a"},
+            {"file_path": kept, "entity_uid": uid},
+        ]
+        return over, kept, rows
+
+    @pytest.mark.parametrize(("pattern", "deleted"), [("*.md", 1), ("b*", 1), ("*.yaml", 0)])
+    @pytest.mark.asyncio
+    async def test_it_is_in_the_scope_its_file_is_in(self, tmp_path, pattern, deleted) -> None:
+        _, _, rows = self._vault(tmp_path)
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, pattern)
+
+        assert result.value.entities_deleted == deleted
+        assert result.value.warnings == ["deleted ps.b (its file b.md was overwritten)"] * deleted
+
+    @pytest.mark.asyncio
+    async def test_an_edge_reads_as_the_relationship_it_held(self, tmp_path) -> None:
+        (tmp_path / "links").mkdir()
+        _, kept, rows = self._vault(tmp_path, "links/b.yaml", "edge:ku.a|RELATED_TO|ku.b")
+        tracker, backend = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path)
+
+        assert result.value.edges_deleted == 1
+        assert backend.delete_edge_with_metadata.await_args.args[0] == kept
+        assert result.value.warnings == [
+            "deleted ku.a RELATED_TO ku.b (its file links/b.yaml was overwritten)"
+        ]
+
+        backend.delete_edge_with_metadata = AsyncMock(
+            return_value=Result.fail(Errors.database(operation="delete", message="boom"))
+        )
+        failed = await tracker.reconcile_deletions(tmp_path)
+        assert failed.value.failure is not None
+        assert failed.value.warnings == [], "only what was deleted is said to be"
+
+    @pytest.mark.asyncio
+    async def test_another_users_entity_is_kept_and_named(self, tmp_path) -> None:
+        _, _, rows = self._vault(tmp_path)
+        tracker, backend = _tracker_with_tracked(rows)
+        backend.get_entity_owner_uids = AsyncMock(
+            return_value=Result.ok([{"uid": "ps.b", "user_uid": "user_other"}])
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, owner_uid="user_owner")
+
+        assert result.value.entities_deleted == 0
+        [line] = result.value.warnings
+        assert line.startswith("deletion skipped for ps.b (its file b.md was overwritten): ")
+        assert str(tmp_path) not in line
+
+    @pytest.mark.asyncio
+    async def test_its_file_put_back_where_it_was_is_no_move(self, tmp_path) -> None:
+        over, kept, _ = self._vault(tmp_path)
+        tracker, _ = _tracker_with_tracked(
+            [
+                {"file_path": str(over), "entity_uid": "ps.b"},
+                {"file_path": kept, "entity_uid": "ps.b"},
+            ]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path)
+
+        assert (result.value.stale_metadata_removed, result.value.renames) == (1, [])
+        assert (result.value.entities_deleted, result.value.warnings) == (0, [])
+
+    @pytest.mark.asyncio
+    async def test_the_kept_row_is_written_with_the_row_that_replaces_it(self, tmp_path) -> None:
+        """One statement, with the entity's own fingerprint; a failed read stamps nothing."""
+        over, kept, _ = self._vault(tmp_path)
+        row = {
+            "file_path": str(over),
+            "entity_uid": "ps.b",
+            "content_hash": "hb",
+            "file_mtime": 1.0,
+            "last_ingested_at": None,
+            "authored_edges": ["USES_KU|outgoing|ku.b"],
+        }
+        tracker, backend = _tracker_with_tracked([])
+        backend.get_ingestion_metadata = AsyncMock(return_value=Result.ok([row]))
+        backend.get_ingestion_metadata_by_uids = AsyncMock(
+            return_value=Result.ok([{"file_path": str(tmp_path / "a.md"), "entity_uid": "ps.a"}])
+        )
+        backend.update_ingestion_metadata = AsyncMock(return_value=Result.ok([{"updated": 2}]))
+        stamp: list = [(over, "ps.a", "ha", ())]
+
+        await tracker.update_ingestion_metadata_batch(stamp)
+
+        (written,) = backend.update_ingestion_metadata.await_args.args
+        assert [item["file_path"] for item in written] == [str(over), kept]
+        assert written[1] == {**row, "file_path": kept}
+
+        backend.update_ingestion_metadata.reset_mock()
+        backend.get_ingestion_metadata_by_uids = AsyncMock(
+            return_value=Result.fail(Errors.database(operation="read", message="boom"))
+        )
+        assert (await tracker.update_ingestion_metadata_batch(stamp)).is_error
+        backend.update_ingestion_metadata.assert_not_called()
 
 
 @pytest.mark.parametrize(

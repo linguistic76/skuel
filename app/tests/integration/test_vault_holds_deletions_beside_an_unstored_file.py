@@ -35,6 +35,11 @@ Measured here for a new file, rule A alone (ADR-070 amendment 2026-12-21):
   rows are retracted beside a broken new file, in the sync that sweeps it and in a later
   sync that finds it already swept, while a note deleted on the device is held.
 
+A valid file moved over another tracked one leaves the entity that path held with no file:
+the sync deletes it as it does a gone file's, behind the same holds and valves, and says so
+(the last section). An entity whose file was changed in place, or overwritten by a copy or by
+a file never tracked, stays.
+
 The syncs run through the real ``VaultReconciler`` over temp vaults and the test container.
 """
 
@@ -66,7 +71,7 @@ from core.services.user_entry.user_entry_service import UserEntryService
 from core.services.vault.mirror_sync import VaultMirrorPuller
 from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
 from core.services.vault.vault_reconciler import VaultReconciler, VaultSyncStats
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 
@@ -927,6 +932,8 @@ NEW_TEACHER = seed_user_uid(f"{MARK}_new_teacher")
 COLON_TARGET = ("title: Breathing\n", "title: Breathing\nuses_kus: [ku:zzz.a]\n")
 MISTYPED_DATE = ("title: Breathing\n", "title: Breathing\nreviewed: 2026-02-30\n")
 SYNTAX_ERROR = ("title: Breathing\n", "title: [Breathing\n")
+OVERWRITTEN = f"{OVER_UID} (its file {OVER} was overwritten)"
+DELETED_OVER = f"deleted {OVERWRITTEN}"
 UNUSABLE_UID = (f"uid: {PS_UID}\n", f"uid: {PS_UID.replace('.', ':')}\n")
 
 
@@ -990,7 +997,7 @@ async def test_a_step_moved_over_another_file_with_a_mistake_keeps_its_entity_an
         assert stats.entities_deleted == 0
         assert len(stats.ignored) == 1
     assert fixed.moves == [f"{PS_FILE} → {OVER}"]
-    assert (fixed.entities_deleted, fixed.warnings) == (0, [])
+    assert (fixed.entities_deleted, fixed.warnings) == (1, [DELETED_OVER])
     assert (quiet.entries_ingested, quiet.warnings) == (0, [])
     assert (await world.rows(VaultKind.CONTENT))[OVER] == PS_UID
     bookmark = f"(:User)-[:BOOKMARKED]->(:PathStep {{uid: '{PS_UID}'}})"
@@ -1395,3 +1402,525 @@ async def test_a_tracked_file_the_mirror_could_not_fetch_holds_nothing(
     assert synced.mirror_files_stale == 1
     assert (synced.entities_deleted, _held_lines(synced)) == (1, [])
     assert not await agent_world.world.alive(note_uid)
+
+
+# ---------------------------------------------------------------------------
+# A file moved over another tracked file: the entity of the one overwritten
+# ---------------------------------------------------------------------------
+
+BROKEN_STEP = "---\ntype: path_step\ntitle: [Swim\n---\n\nBody.\n"
+
+
+async def _steps(world: World, *names: str) -> None:
+    """A stored step per name, in ``{name}.md``, each bookmarked by a learner."""
+    for name in names:
+        (world.content / f"{name}.md").write_text(_step(f"ps.{name}"))
+    await world.sync(VaultKind.CONTENT)
+    for name in names:
+        await _bookmark(world, f"ps.{name}")
+
+
+async def _bookmarked(world: World) -> list[str]:
+    found = await world.read("MATCH (:User)-[:BOOKMARKED]->(s:PathStep) RETURN s.uid AS uid")
+    return sorted(row["uid"] for row in found)
+
+
+async def test_a_step_moved_over_another_deletes_the_one_overwritten_and_says_so(
+    world: World,
+) -> None:
+    await _steps(world, "a", "b", "c")
+    (world.content / "a.md").rename(world.content / "b.md")
+
+    preview = await world.preview_hold(VaultKind.CONTENT)
+    synced = await world.sync(VaultKind.CONTENT)
+    quiet = await world.sync(VaultKind.CONTENT)
+
+    said = "ps.b (its file b.md was overwritten)"
+    assert preview == (None, (said,))
+    assert (synced.entities_deleted, synced.warnings) == (1, [f"deleted {said}"])
+    assert synced.moves == ["a.md → b.md"]
+    assert await _bookmarked(world) == ["ps.a", "ps.c"]
+    assert await world.rows(VaultKind.CONTENT) == {"b.md": "ps.a", "c.md": "ps.c"}
+    assert (quiet.entries_ingested, quiet.entities_deleted, quiet.warnings) == (0, 0, [])
+
+
+@pytest.mark.parametrize(
+    ("moves", "deleted"),
+    [
+        pytest.param({"a": "b", "b": "a"}, [], id="two-files-change-places"),
+        pytest.param({"a": "b", "b": "new"}, [], id="a-chain-to-a-new-path"),
+        pytest.param({"a": "b", "b": "c"}, ["ps.c"], id="a-chain-over-a-third-file"),
+    ],
+)
+async def test_an_overwritten_file_another_file_names_is_a_move(
+    world: World, moves: dict[str, str], deleted: list[str]
+) -> None:
+    await _steps(world, "a", "b", "c")
+    texts = {old: (world.content / f"{old}.md").read_text() for old in moves}
+    for old in moves:
+        (world.content / f"{old}.md").unlink()
+    for old, new in moves.items():
+        (world.content / f"{new}.md").write_text(texts[old])
+
+    preview = await world.preview_hold(VaultKind.CONTENT)
+    synced = await world.sync(VaultKind.CONTENT)
+
+    said = [f"{uid} (its file c.md was overwritten)" for uid in deleted]
+    assert preview == (None, tuple(said))
+    assert sorted(synced.moves) == [f"{old}.md → {new}.md" for old, new in sorted(moves.items())]
+    assert (synced.entities_deleted, synced.warnings) == (
+        len(deleted),
+        [f"deleted {line}" for line in said],
+    )
+    assert await _bookmarked(world) == sorted({"ps.a", "ps.b", "ps.c"} - set(deleted))
+    assert not [path for path in await world.rows(VaultKind.CONTENT) if "overwritten" in path]
+
+
+async def test_an_overwritten_steps_deletion_waits_beside_an_unstored_file(world: World) -> None:
+    """The sync that decides it is not the one that read the file moved over it."""
+    await _steps(world, "a", "b")
+    (world.content / "a.md").rename(world.content / "b.md")
+    (world.content / "odd.md").write_text(BROKEN_STEP)
+
+    hold, would_delete = await world.preview_hold(VaultKind.CONTENT)
+    first = await world.sync(VaultKind.CONTENT)
+    second = await world.sync(VaultKind.CONTENT)
+    kept = await _bookmarked(world)
+    (world.content / "odd.md").unlink()
+    decided = await world.sync(VaultKind.CONTENT)
+
+    line = HOLD.format(gone="ps.b (its file b.md was overwritten)", new="odd.md")
+    assert (hold, would_delete) == (line, ())
+    assert [first.warnings, second.warnings] == [[line], [line]]
+    assert (first.entities_deleted, second.entities_deleted, kept) == (0, 0, ["ps.a", "ps.b"])
+    assert decided.warnings == ["deleted ps.b (its file b.md was overwritten)"]
+    assert await _bookmarked(world) == ["ps.a"]
+
+
+@pytest.mark.parametrize(
+    "mistake",
+    [
+        pytest.param("reviewed: 2026-02-30\n", id="a-mistyped-date"),
+        pytest.param("estimated_time_minutes: lots\n", id="a-value-the-write-refuses"),
+    ],
+)
+@pytest.mark.parametrize("moved_to", ["new", "c", "a"])
+async def test_an_overwritten_step_moved_on_with_a_mistake_is_kept_until_the_fix(
+    world: World, moved_to: str, mistake: str
+) -> None:
+    """To a new path, over a third file, or to the path the first one left (a swap). The
+    preview says the same line, but for a value only the write refuses."""
+    await _steps(world, "a", "b", "c")
+    (world.content / "b.md").unlink()
+    (world.content / "a.md").rename(world.content / "b.md")
+    moved = world.content / f"{moved_to}.md"
+    moved.write_text(_step("ps.b", mistake))
+
+    foreseen, _ = await world.preview_hold(VaultKind.CONTENT)
+    held = await world.sync(VaultKind.CONTENT)
+    kept = await _bookmarked(world)
+    moved.write_text(_step("ps.b"))
+    fixed = await world.sync(VaultKind.CONTENT)
+
+    assert (held.entities_deleted, kept) == (0, ["ps.a", "ps.b", "ps.c"])
+    [line] = _hold_lines(held)
+    assert "ps.b (its file b.md was overwritten)" in line and moved.name in line
+    assert foreseen == (line if "reviewed" in mistake else None)
+    assert f"b.md → {moved.name}" in fixed.moves
+    survivors = ["ps.a", "ps.b"] if moved_to == "c" else ["ps.a", "ps.b", "ps.c"]
+    assert await _bookmarked(world) == survivors
+    assert fixed.entities_deleted == 3 - len(survivors)
+
+
+async def test_a_step_with_no_file_left_after_half_a_swap_is_deleted(world: World) -> None:
+    """``a.md`` names the other step, with a mistake, then is thrown away."""
+    await _steps(world, "a", "b", "c")
+    (world.content / "b.md").write_text(_step("ps.a"))
+    (world.content / "a.md").write_text(_step("ps.b", "reviewed: 2026-02-30\n"))
+    await world.sync(VaultKind.CONTENT)
+    (world.content / "a.md").unlink()
+
+    synced = await world.sync(VaultKind.CONTENT)
+
+    assert synced.warnings == ["deleted ps.b (its file b.md was overwritten)"]
+    assert await _bookmarked(world) == ["ps.a", "ps.c"]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "a-copy",
+        "a-uid-changed-in-place",
+        "a-duplicate-moved",
+        "a-link-left-behind",
+        "a-link-to-nothing-left-behind",
+        "an-untyped-note-left-behind",
+    ],
+)
+async def test_a_step_whose_file_took_no_moved_files_uid_stays(world: World, case: str) -> None:
+    """The uid ``b.md`` takes was at no other path, or its file still holds it, or no sync
+    may open what is there now: a link is walled, whatever the file it leads to names. An
+    untyped note is not judged: the preview counts it and says nothing more of it."""
+    await _steps(world, "a", "b")
+    if case.startswith("a-link"):
+        outside = world.content.parent / "outside.md"
+        if case == "a-link-left-behind":
+            outside.write_text(_step("ps.outside"))
+        (world.content / "a.md").unlink()
+        (world.content / "a.md").symlink_to(outside)
+    if case == "an-untyped-note-left-behind":
+        (world.content / "a.md").write_text("---\nuid: ps.c\ntitle: Plans\n---\n\nLater.\n")
+    if case == "a-duplicate-moved":
+        (world.content / "a2.md").write_text(_step("ps.a"))
+        await world.sync(VaultKind.CONTENT)
+        (world.content / "a2.md").unlink()
+    uid = "ps.fresh" if case == "a-uid-changed-in-place" else "ps.a"
+    (world.content / "b.md").write_text(_step(uid))
+
+    preview = await world.preview_hold(VaultKind.CONTENT)
+    synced = await world.sync(VaultKind.CONTENT)
+    again = await world.sync(VaultKind.CONTENT)
+
+    assert preview == (None, ())
+    for stats in (synced, again):
+        assert (stats.entities_deleted, _hold_lines(stats)) == (0, [])
+    assert await _bookmarked(world) == ["ps.a", "ps.b"]
+
+
+async def test_a_run_that_reads_one_of_two_files_that_changed_places_deletes_neither(
+    world: World,
+) -> None:
+    """A run's ``pattern`` leaves the other file out, so what it names now is not known."""
+    await _steps(world, "a", "b")
+    (world.content / "a.md").write_text(_step("ps.b"))
+    (world.content / "b.md").write_text(_step("ps.a"))
+    ingestion = world.reconcilers[VaultKind.CONTENT]._ingestion
+
+    half = await ingestion.ingest_directory(
+        world.content, pattern="b.md", ingestion_mode="smart", user_uid=ADMIN
+    )
+    whole = await world.sync(VaultKind.CONTENT)
+
+    assert half.is_ok, half
+    assert whole.entities_deleted == 0
+    assert await _bookmarked(world) == ["ps.a", "ps.b"]
+    assert await world.rows(VaultKind.CONTENT) == {"a.md": "ps.b", "b.md": "ps.a"}
+
+
+async def test_an_edge_file_and_an_entity_file_overwrite_each_other(world: World) -> None:
+    for name in ("a", "b", "c", "d"):
+        (world.content / f"{name}.md").write_text(
+            f"---\ntype: ku\nuid: ku.{name}\ntitle: {name}\n---\nA ku.\n"
+        )
+    edge = "type: Edge\nfrom: ku.{}\nto: ku.{}\nrelationship: RELATED_TO\n"
+    for source, target in ("ab", "ba", "ac"):
+        (world.content / f"{source}-{target}.yaml").write_text(edge.format(source, target))
+    (world.content / "k.yaml").write_text("type: ku\nuid: ku.k\ntitle: k\n")
+    await world.sync(VaultKind.CONTENT)
+
+    (world.content / "a-b.yaml").rename(world.content / "b-a.yaml")
+    (world.content / "a-b.yaml").write_text(edge.format("a", "d"))
+    edge_over_edge = await world.sync(VaultKind.CONTENT)
+    (world.content / "a-c.yaml").rename(world.content / "k.yaml")
+    edge_over_entity = await world.sync(VaultKind.CONTENT)
+    (world.content / "d.md").unlink()
+    (world.content / "b-a.yaml").write_text("type: ku\nuid: ku.d\ntitle: d\n")
+    entity_over_edge = await world.sync(VaultKind.CONTENT)
+
+    said = "deleted {} (its file {} was overwritten)"
+    assert (edge_over_edge.edges_deleted, edge_over_edge.warnings) == (
+        1,
+        [said.format("ku.b RELATED_TO ku.a", "b-a.yaml")],
+    )
+    assert (edge_over_entity.entities_deleted, edge_over_entity.warnings) == (
+        1,
+        [said.format("ku.k", "k.yaml")],
+    )
+    assert (entity_over_edge.edges_deleted, entity_over_edge.warnings) == (
+        1,
+        [said.format("ku.a RELATED_TO ku.b", "b-a.yaml")],
+    )
+    left = await world.read("MATCH (:Ku {uid: 'ku.a'})-[:RELATED_TO]->(k) RETURN k.uid AS uid")
+    assert sorted(row["uid"] for row in left) == ["ku.c", "ku.d"]
+    assert await world.count("()-[:RELATED_TO]->()") == 2
+    assert await world.count("(:Ku)") == 4
+
+
+async def test_the_majority_valve_counts_an_overwritten_step_and_a_smaller_sync_deletes_it(
+    world: World,
+) -> None:
+    """Nine files gone are under the valve's floor; the step overwritten is the tenth, and
+    counts among the tracked files as a gone file does."""
+    gone = [f"gone{number}" for number in range(9)]
+    await _steps(world, "a", "b", "c", *gone)
+    (world.content / "a.md").rename(world.content / "b.md")
+    for name in gone:
+        (world.content / f"{name}.md").unlink()
+
+    refused = await world.sync(VaultKind.CONTENT)
+    kept = await world.count("(:PathStep)")
+    (world.content / "gone0.md").write_text(_step("ps.gone0"))
+    smaller = await world.sync(VaultKind.CONTENT)
+
+    assert (refused.entities_deleted, kept) == (0, 12)
+    assert [w for w in refused.warnings if "Deletion reconciliation refused: 10 of 13 tracked" in w]
+    assert smaller.entities_deleted == 9
+    assert smaller.warnings == ["deleted ps.b (its file b.md was overwritten)"]
+    assert await _bookmarked(world) == ["ps.a", "ps.c", "ps.gone0"]
+
+
+async def test_two_files_that_changed_places_do_not_loosen_the_majority_valve(
+    world: World,
+) -> None:
+    """Ten of eighteen files gone is a majority, whatever two of the others did."""
+    gone = [f"gone{number}" for number in range(10)]
+    await _steps(world, "a", "b", *(f"stays{number}" for number in range(6)), *gone)
+    (world.content / "a.md").write_text(_step("ps.b"))
+    (world.content / "b.md").write_text(_step("ps.a"))
+    for name in gone:
+        (world.content / f"{name}.md").unlink()
+
+    preview = await world.reconcilers[VaultKind.CONTENT].preview(VaultKind.CONTENT, ADMIN)
+    refused = await world.sync(VaultKind.CONTENT)
+
+    said = "Deletion reconciliation refused: 10 of 18 tracked files"
+    assert said in (preview.value.refusal_warning or "")
+    assert [warning for warning in refused.warnings if said in warning]
+    assert refused.entities_deleted == 0
+    assert await world.count("(:PathStep)") == 18
+
+
+async def test_a_step_the_single_file_door_overwrote_is_deleted_by_the_next_sync(
+    world: World,
+) -> None:
+    await _steps(world, "a", "b")
+    (world.content / "a.md").rename(world.content / "b.md")
+    ingestion = world.reconcilers[VaultKind.CONTENT]._ingestion
+    assert (await ingestion.ingest_file(world.content / "b.md", user_uid=ADMIN)).is_ok
+    kept = await _bookmarked(world)
+
+    synced = await world.sync(VaultKind.CONTENT)
+
+    assert kept == ["ps.a", "ps.b"]
+    assert synced.warnings == ["deleted ps.b (its file b.md was overwritten)"]
+    assert await _bookmarked(world) == ["ps.a"]
+
+
+@pytest.mark.parametrize("a_new_step_at_the_old_path", [False, True])
+async def test_a_step_overwritten_by_a_file_to_be_read_again_is_deleted(
+    world: World, a_new_step_at_the_old_path: bool
+) -> None:
+    """The file moved over it links to a refused file's uid: stored, with a pending row,
+    beside the row of the step stored now where that file was."""
+    await _steps(world, "a", "b", "c")
+    (world.content / "a.md").unlink()
+    if a_new_step_at_the_old_path:
+        (world.content / "a.md").write_text(_step("ps.fresh"))
+    (world.content / "b.md").write_text(_step("ps.a", "prerequisite_step_uids: [ps.d]\n"))
+    (world.content / "c.md").write_text(_step("ps.d", "reviewed: 2026-02-30\n"))
+
+    synced = await world.sync(VaultKind.CONTENT)
+    again = await world.sync(VaultKind.CONTENT)
+
+    deleted = "deleted ps.b (its file b.md was overwritten)"
+    assert (deleted in synced.warnings, deleted in again.warnings) == (True, False)
+    assert (synced.entities_deleted, again.entities_deleted) == (1, 0)
+    assert again.entries_ingested == 1, "the file is pending"
+    assert await _bookmarked(world) == ["ps.a", "ps.c"]
+
+
+async def test_a_stamp_that_fails_deletes_nothing_and_loses_no_overwritten_file(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What an overwritten file held is written with the row that replaces it, or not at
+    all; and rows from before the sync decide no deletion: an Edge file moved over another
+    would lose its relationship, which no file at the old path claims."""
+    for name in ("a", "b", "c"):
+        (world.content / f"{name}.md").write_text(f"---\ntype: ku\nuid: ku.{name}\n---\nA ku.\n")
+    for target in ("b", "c"):
+        (world.content / f"{target}.yaml").write_text(
+            f"type: Edge\nfrom: ku.a\nto: ku.{target}\nrelationship: RELATED_TO\n"
+        )
+    await _steps(world, "a1", "b1")
+    (world.content / "a1.md").rename(world.content / "b1.md")
+    (world.content / "b.yaml").rename(world.content / "c.yaml")
+    rows = await world.rows(VaultKind.CONTENT)
+    backend = world.reconcilers[VaultKind.CONTENT]._ingestion.ingestion_backend
+    with monkeypatch.context() as patched:
+        failed = AsyncMock(return_value=Result.fail(Errors.database("stamp", "no answer")))
+        patched.setattr(backend, "get_ingestion_metadata_by_uids", failed)
+        unstamped = await world.reconcilers[VaultKind.CONTENT].sync(VaultKind.CONTENT, ADMIN)
+    links = await world.count("(:Ku)-[:RELATED_TO]->(:Ku)")
+    kept = await world.rows(VaultKind.CONTENT)
+
+    synced = await world.sync(VaultKind.CONTENT)
+
+    assert unstamped.is_ok, unstamped
+    assert [error for error in unstamped.value.errors if "nothing was deleted" in str(error)]
+    assert (unstamped.value.entities_deleted, unstamped.value.edges_deleted) == (0, 0)
+    assert (links, kept) == (2, rows)
+    assert synced.warnings == [
+        "deleted ps.b1 (its file b1.md was overwritten)",
+        "deleted ku.a RELATED_TO ku.c (its file c.yaml was overwritten)",
+    ]
+    assert await _bookmarked(world) == ["ps.a1"]
+    left = await world.read("MATCH (:Ku)-[:RELATED_TO]->(k:Ku) RETURN k.uid AS uid")
+    assert left == [{"uid": "ku.b"}]
+
+
+async def test_a_map_to_be_read_again_is_not_marked_by_a_sync_whose_stamp_failed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The map was moved over a step, a new step stands where it was, and it links a refused
+    file. Its mark alone would take the row of the step it was moved over."""
+    await _steps(world, "a", "b")
+    for name in ("a", "b"):
+        (world.content / f"{name}.md").write_text(
+            _step(f"ps.{name}", "moc: true\n" if name == "a" else "", body="- [[odd]]")
+        )
+    await world.sync(VaultKind.CONTENT)
+    (world.content / "a.md").rename(world.content / "b.md")
+    (world.content / "a.md").write_text(_step("ps.fresh"))
+    (world.content / "odd.md").write_text(_step("ps.odd", "reviewed: 2026-02-30\n"))
+    rows = await world.rows(VaultKind.CONTENT)
+    backend = world.reconcilers[VaultKind.CONTENT]._ingestion.ingestion_backend
+    assert backend is not None
+    answers: list[Result[list[dict[str, Any]]]] = [
+        Result.fail(Errors.database("stamp", "no answer"))
+    ]
+    write = backend.update_ingestion_metadata
+
+    async def _fails_once(items: list[dict[str, Any]]) -> Result[list[dict[str, Any]]]:
+        return answers.pop() if answers else await write(items)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(backend, "update_ingestion_metadata", _fails_once)
+        await world.reconcilers[VaultKind.CONTENT].sync(VaultKind.CONTENT, ADMIN)
+    unstamped = await world.rows(VaultKind.CONTENT)
+    (world.content / "odd.md").unlink()
+    synced = await world.sync(VaultKind.CONTENT)
+
+    assert (answers, unstamped) == ([], rows)
+    assert "deleted ps.b (its file b.md was overwritten)" in synced.warnings
+    assert await _bookmarked(world) == ["ps.a"]
+
+
+@pytest.mark.parametrize(
+    ("where", "other_put_back"),
+    [
+        pytest.param("b.md", True, id="both-as-they-were"),
+        pytest.param("b.md", False, id="over-the-one-moved-there"),
+        pytest.param("z.md", False, id="at-another-path"),
+    ],
+)
+async def test_an_overwritten_step_put_back_while_its_deletion_waits_keeps_its_entity(
+    world: World, where: str, other_put_back: bool
+) -> None:
+    """Its last lines are its own row's: the link dropped as it was put back goes, no other.
+    The step that was moved there stays too, with a file or without one."""
+    for uid in (KU_A, KU_B):
+        (world.content / f"{uid}.md").write_text(f"---\ntype: ku\nuid: {uid}\n---\nA ku.\n")
+    both, one = f"uses_kus: [{KU_A}, {KU_B}]\n", f"uses_kus: [{KU_A}]\n"
+    for name in ("a", "b"):
+        (world.content / f"{name}.md").write_text(_step(f"ps.{name}", both))
+    await world.sync(VaultKind.CONTENT)
+    await _bookmark(world, "ps.b")
+    (world.content / "a.md").rename(world.content / "b.md")
+    (world.content / "odd.md").write_text(BROKEN_STEP)
+    await world.sync(VaultKind.CONTENT)
+    if other_put_back:
+        (world.content / "b.md").rename(world.content / "a.md")
+    (world.content / where).write_text(_step("ps.b", one))
+
+    back = await world.sync(VaultKind.CONTENT)
+    (world.content / "odd.md").unlink()
+    later = await world.sync(VaultKind.CONTENT)
+
+    assert back.moves == ([] if where == "b.md" else ["b.md → z.md"])
+    for stats in (back, later):
+        assert (stats.entities_deleted, _hold_lines(stats)) == (0, [])
+    assert await _bookmarked(world) == ["ps.b"]
+    links = {
+        (step, ku): await _edges_between(world, step, ku)
+        for step in ("ps.a", "ps.b")
+        for ku in (KU_A, KU_B)
+    }
+    assert links == {
+        ("ps.a", KU_A): 1,
+        ("ps.a", KU_B): 1,
+        ("ps.b", KU_A): 1,
+        ("ps.b", KU_B): 0,
+    }
+
+
+async def test_a_daily_note_moved_over_another_deletes_the_entry_overwritten(world: World) -> None:
+    """A periodic note's uid is its period's, so a personal file too can take a moved uid."""
+    over = "periodic_notes/2026-08-24.md"
+    (world.personal / DAILY_FILE).write_text(DAILY_TEXT)
+    (world.personal / over).write_text(
+        DAILY_TEXT.replace("08-23", "08-24").replace("Buy goggles", "Swim")
+    )
+    await world.sync(VaultKind.PERSONAL)
+    await world.sync(VaultKind.PERSONAL)
+    rows = await world.rows(VaultKind.PERSONAL)
+    (world.personal / DAILY_FILE).rename(world.personal / over)
+
+    said = f"{rows[over]} (its file {over} was overwritten)"
+    preview = await world.preview_hold(VaultKind.PERSONAL)
+    synced = await world.sync(VaultKind.PERSONAL)
+    await world.sync(VaultKind.PERSONAL)
+
+    assert preview == (None, (said,))
+    assert (synced.entities_deleted, synced.warnings) == (1, [f"deleted {said}"])
+    assert (await world.alive(rows[DAILY_FILE]), await world.alive(rows[over])) == (True, False)
+    tasks = await world.read("MATCH (t:Task) RETURN t.title AS title, t.status AS status")
+    assert {row["title"]: row["status"] for row in tasks} == {
+        "Buy goggles": "draft",
+        "Swim": "cancelled",
+    }
+
+
+async def test_a_task_file_put_back_where_it_was_overwritten_keeps_its_uid(world: World) -> None:
+    """A personal task's uid is its path's; its kept row is no other path that holds it."""
+    task = "activity_notes/book-a-lesson.md"
+    text = "---\ntype: task\ntitle: Book a lesson\n---\n\nCall the leisure centre.\n"
+    (world.personal / task).write_text(text)
+    (world.personal / DAILY_FILE).write_text(DAILY_TEXT)
+    await world.sync(VaultKind.PERSONAL)
+    await world.sync(VaultKind.PERSONAL)
+    uid = (await world.rows(VaultKind.PERSONAL))[task]
+    (world.personal / DAILY_FILE).rename(world.personal / task)
+    broken = world.personal / "activity_notes" / "new-goal.md"
+    broken.write_text(BROKEN_GOAL)
+    await world.sync(VaultKind.PERSONAL)
+
+    (world.personal / task).rename(world.personal / DAILY_FILE)
+    (world.personal / task).write_text(text)
+    await world.sync(VaultKind.PERSONAL)
+    broken.unlink()
+    later = await world.sync(VaultKind.PERSONAL)
+
+    assert later.entities_deleted == 0
+    assert (await world.rows(VaultKind.PERSONAL))[task] == uid
+    assert await world.alive(uid)
+
+
+async def test_a_note_put_back_at_a_new_path_while_its_deletion_waits_keeps_its_entity(
+    world: World,
+) -> None:
+    """The move pass pairs it by its text, as it pairs any gone note's file."""
+    (world.personal / NOTE_FILE).write_text(NOTE_TEXT)
+    (world.personal / DAILY_FILE).write_text(DAILY_TEXT)
+    await world.sync(VaultKind.PERSONAL)
+    await world.sync(VaultKind.PERSONAL)
+    uid = (await world.rows(VaultKind.PERSONAL))[NOTE_FILE]
+    (world.personal / DAILY_FILE).rename(world.personal / NOTE_FILE)
+    (world.personal / "activity_notes" / "new-goal.md").write_text(BROKEN_GOAL)
+    await world.sync(VaultKind.PERSONAL)
+    (world.personal / "knowledge" / "back.md").write_text(NOTE_TEXT)
+
+    back = await world.sync(VaultKind.PERSONAL)
+
+    assert back.moves == [f"{NOTE_FILE} → knowledge/back.md"]
+    assert _hold_lines(back) == []
+    assert (await world.rows(VaultKind.PERSONAL))["knowledge/back.md"] == uid

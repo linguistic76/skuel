@@ -906,12 +906,8 @@ async def ingest_directory(
                     goal_contributions_fn, reconcile_result.value.goals_losing_contributions
                 )
                 await _announce_goals(goal_habits_fn, reconcile_result.value.goals_losing_habits)
-                empty_warnings.extend(reconcile_result.value.ownership_mismatches)
+                empty_warnings.extend(reconcile_result.value.warnings)
                 mass_deletion_refused = reconcile_result.value.mass_deletion_refused
-                if reconcile_result.value.refusal_warning:
-                    empty_warnings.append(reconcile_result.value.refusal_warning)
-                if reconcile_result.value.hold_warning:
-                    empty_warnings.append(reconcile_result.value.hold_warning)
                 if reconcile_result.value.failure:
                     empty_errors.append(_reconcile_failure(reconcile_result.value.failure))
             else:
@@ -1016,12 +1012,8 @@ async def ingest_directory(
                     goal_contributions_fn, reconcile_result.value.goals_losing_contributions
                 )
                 await _announce_goals(goal_habits_fn, reconcile_result.value.goals_losing_habits)
-                reconcile_warnings.extend(reconcile_result.value.ownership_mismatches)
+                reconcile_warnings.extend(reconcile_result.value.warnings)
                 mass_deletion_refused = reconcile_result.value.mass_deletion_refused
-                if reconcile_result.value.refusal_warning:
-                    reconcile_warnings.append(reconcile_result.value.refusal_warning)
-                if reconcile_result.value.hold_warning:
-                    reconcile_warnings.append(reconcile_result.value.hold_warning)
                 if reconcile_result.value.failure:
                     reconcile_errors.append(_reconcile_failure(reconcile_result.value.failure))
             else:
@@ -1875,6 +1867,7 @@ async def ingest_directory(
     edge_successes = edge_outcome.successes
 
     # Update ingestion metadata for successfully processed files
+    stamped = False
     if tracker is not None and ingestion_mode != "full":
         ingestion_updates: list[tuple[Path, str, str, Sequence[str]]] = []
         for file_path in files_to_process:
@@ -1904,33 +1897,43 @@ async def ingest_directory(
                 (edge_path, identity, tracker.compute_file_hash(edge_path), [])
             )
 
-        if ingestion_updates:
-            await tracker.update_ingestion_metadata_batch(ingestion_updates)
-            logger.info(f"Updated ingestion metadata for {len(ingestion_updates)} files")
-
         # A file that persisted but must be retried keeps its identity in a
         # pending row, so its next sync re-ingests it on the same uid — a
         # first sync's minted uid is never lost to a retry.
-        for file_str, uid in retry_uids.items():
-            pending = await tracker.record_pending(
-                Path(file_str), uid, authored_edges=pending_edges_by_file.get(file_str)
+        stamp = await tracker.update_ingestion_metadata_batch(
+            ingestion_updates,
+            pending=[
+                (Path(file_str), uid, pending_edges_by_file.get(file_str))
+                for file_str, uid in retry_uids.items()
+            ],
+            read=files_to_process,
+        )
+        stamped = stamp.is_ok
+        if stamp.is_error:
+            # The rows still say what they said before this sync, so nothing is
+            # deleted by them below. The next sync reads each stored file again, but
+            # one to be retried may keep an old stamp (the next sync may skip it),
+            # and a first sync's minted uid is not recorded.
+            errors.append(
+                {
+                    "message": "Could not record which files this sync stored "
+                    f"({stamp.expect_error()}) — nothing was deleted; sync again",
+                    "operation": "update_ingestion_metadata",
+                }
             )
-            if pending.is_error:
-                # The file persisted but its identity and its retry did not:
-                # an existing row keeps its old stamp (the next sync may skip
-                # the file), and a first sync's minted uid is not recorded.
-                errors.append(
-                    IngestionError(
-                        file=file_str,
-                        error=(
-                            f"Could not record {uid} for a retry ({pending.expect_error()}) — "
-                            "the next sync may skip this file or give it a new uid; "
-                            "re-sync, or sync with --force"
-                        ),
-                        stage="tracking",
-                        error_type="database",
-                    ).to_dict()
-                )
+            errors.extend(
+                IngestionError(
+                    file=file_str,
+                    error=(
+                        f"Could not record {uid} for a retry — "
+                        "the next sync may skip this file or give it a new uid; "
+                        "re-sync, or sync with --force"
+                    ),
+                    stage="tracking",
+                    error_type="database",
+                ).to_dict()
+                for file_str, uid in retry_uids.items()
+            )
 
     # Deletion propagation: vault file deleted -> graph entity/edge deleted.
     # Runs after the metadata updates above so moved/renamed files (already
@@ -1944,7 +1947,7 @@ async def ingest_directory(
     held_entity_uids: list[str] = []
     held_paths: list[str] = []
     unstored_paths: list[str] = []
-    if tracker is not None and ingestion_mode != "full":
+    if tracker is not None and stamped:
         reconcile_result = await tracker.reconcile_deletions(
             directory,
             pattern,
@@ -1962,16 +1965,11 @@ async def ingest_directory(
             applied_moves.extend(reconcile_result.value.renames)
             touched_goal_uids.update(reconcile_result.value.goals_losing_contributions)
             touched_habit_goal_uids.update(reconcile_result.value.goals_losing_habits)
-            validation_warnings.extend(reconcile_result.value.ownership_mismatches)
-            validation_warnings.extend(reconcile_result.value.kept_for_refused)
+            validation_warnings.extend(reconcile_result.value.warnings)
             held_entity_uids = reconcile_result.value.held_entity_uids
             held_paths = reconcile_result.value.held_file_paths
             unstored_paths = reconcile_result.value.unstored_file_paths
-            if reconcile_result.value.hold_warning:
-                validation_warnings.append(reconcile_result.value.hold_warning)
             mass_deletion_refused = reconcile_result.value.mass_deletion_refused
-            if reconcile_result.value.refusal_warning:
-                validation_warnings.append(reconcile_result.value.refusal_warning)
             if reconcile_result.value.failure:
                 errors.append(_reconcile_failure(reconcile_result.value.failure))
         else:
@@ -2035,10 +2033,12 @@ async def ingest_directory(
                     ).to_dict()
                 )
                 moc_pending = True
-            if moc_pending and tracker is not None and ingestion_mode != "full":
+            if moc_pending and tracker is not None and stamped:
                 # Pending, not deleted: the row keeps the uid a uid-less
                 # note was given, so the retry upserts the same entity.
-                await tracker.record_pending(moc_path, moc_uid)
+                await tracker.update_ingestion_metadata_batch(
+                    [], pending=[(moc_path, moc_uid, None)]
+                )
 
     # Status transitions (ADR-087) — AFTER every edge this run writes: phase
     # 2's frontmatter relationships, the edge files, and the MOC pass above.

@@ -232,7 +232,8 @@ async def test_a_note_moved_over_another_with_a_slip_in_it_keeps_its_entity(worl
     _hold, would_delete = await world.preview_hold(VaultKind.CONTENT)
     stats = await world.sync(VaultKind.CONTENT)
 
-    assert stats.warnings == [_missing(moved, UNQUOTED)]
+    overwritten = f"ps.{MARK}.b (its file b.md was overwritten)"
+    assert stats.warnings == [_missing(moved, UNQUOTED), f"deleted {overwritten}"]
     assert (stats.ignored, stats.errors) == ([], [])
-    assert (would_delete, stats.entities_deleted) == ((), 0)
+    assert (would_delete, stats.entities_deleted) == ((overwritten,), 1)
     assert await world.alive(moved)

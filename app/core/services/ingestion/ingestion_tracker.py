@@ -24,7 +24,7 @@ Usage:
 """
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from fnmatch import fnmatch
@@ -102,9 +102,50 @@ def parse_edge_identity(identity: str) -> tuple[str, str, str] | None:
 
 
 # The file_mtime of a pending tracker row — one whose file must be re-ingested on
-# its next sync (``IngestionTracker.record_pending``, ``mark_pending``, a move
-# rewrite). No real file carries the epoch as its mtime.
+# its next sync (``IngestionTracker._pending_row``, ``mark_pending``). No real file carries the epoch as its mtime.
 PENDING_MTIME = 0.0
+
+# The end of a kept row's path (``IngestionTracker._overwritten_rows``). No tracked
+# file's path ends so: each ends in an extension the ingest reads.
+_OVERWRITTEN = " (overwritten)"
+
+
+def _file_of(row_path: str) -> str:
+    """The file a tracker row stands for: its path, or the overwritten file of a kept row."""
+    return row_path.rpartition("/")[0] if row_path.endswith(_OVERWRITTEN) else row_path
+
+
+def _shown(row: Mapping[str, Any], directory: Path) -> str:  # boundary: tracker row
+    """How a person reads a gone row: its file, or what an overwritten file held."""
+    row_path, uid = str(row["file_path"]), str(row["entity_uid"])
+    shown = display_path(_file_of(row_path), directory)
+    if _file_of(row_path) == row_path:
+        return shown
+    return f"{' '.join(parse_edge_identity(uid) or [uid])} (its file {shown} was overwritten)"
+
+
+def _has_left(
+    holder: Mapping[str, Any],  # boundary: tracker row
+    stamped: Mapping[str, str | None],
+    read: Collection[str],
+) -> bool:
+    """Whether a row's file no longer holds the row's uid: it is gone, or names another.
+
+    ``stamped``: the uid each file stored now is given. ``read``: the files this sync
+    read; one it did not store is asked what it names. No other file is opened (the
+    vault's wall may close it, or this run's pattern leave it out), and one that cannot
+    tell has not left. Nor has a non-entity note: the preview does not judge one.
+    """
+    path, uid = str(holder["file_path"]), str(holder["entity_uid"])
+    named = stamped.get(path)
+    if named is None:
+        if not Path(path).exists(follow_symlinks=False):
+            return True
+        if path not in read or is_non_entity_note(Path(path)):
+            return False
+        named = authored_uid(read_document(Path(path), as_text=True))
+    return named is not None and named != uid
+
 
 #: The warning a person reads when the move pass's title read fails (the cause is logged).
 TITLE_PASS_FAILED = (
@@ -243,7 +284,7 @@ def _file_move(
         old_path=row.file_path,
         new_path=new_file.file_path,
         entity_uid=row.entity_uid,
-        display_old=display_path(row.file_path, directory),
+        display_old=display_path(_file_of(row.file_path), directory),
         display_new=display_path(new_file.file_path, directory),
         content_hash=new_file.content_hash,
         authored_edges=row.authored_edges,
@@ -405,36 +446,6 @@ class IngestionTracker:
             "authored_edges": None if authored_edges is None else list(authored_edges),
         }
 
-    async def record_pending(
-        self,
-        file_path: Path,
-        entity_uid: str,
-        authored_edges: Sequence[str] | None = None,
-    ) -> Result[None]:
-        """Keep a file's identity while forcing its next sync to re-ingest it.
-
-        For a file whose entity persisted this run but whose ingest must be
-        retried — a vault note whose frozen copy was not filed, whose
-        extraction failed, or whose vault edit was refused: stamping it
-        normally would skip the retry, and stamping nothing would lose the
-        uid a first sync minted, so every retry would mint another node. The
-        row's edge fingerprint is kept (the file's edge pass did not run)
-        unless ``authored_edges`` names the one the pass wrote.
-
-        Backend: IngestionBackend.update_ingestion_metadata.
-        """
-        result = await self.backend.update_ingestion_metadata(
-            self._pending_row(
-                self._canonical(file_path),
-                entity_uid,
-                self.compute_file_hash(file_path),
-                authored_edges,
-            )
-        )
-        if result.is_error:
-            return Result.fail(result)
-        return Result.ok(None)
-
     async def mark_pending(self, file_path: Path) -> Result[None]:
         """Have the next sync read a file SKUEL has just written into, whatever its bytes.
 
@@ -447,6 +458,74 @@ class IngestionTracker:
         Backend: IngestionBackend.mark_ingestion_metadata.
         """
         return await self.backend.mark_ingestion_metadata(self._canonical(file_path), PENDING_MTIME)
+
+    async def _overwritten_rows(
+        self, stamped: Mapping[str, str | None], read: Iterable[Path]
+    ) -> Result[list[dict[str, Any]]]:  # boundary: tracker rows
+        """The kept rows of the entities whose files other tracked files were moved over.
+
+        A row is found by its path, so the stamp of a file moved over a tracked one
+        gives that path's row its own uid, and nothing would name the entity the path
+        held. That entity keeps its row, fingerprint included, at a path under the
+        file's own, where no file can be. To every reader it is a gone file's row, so
+        ``plan_deletions`` decides it with the guards of any deletion, on this sync or,
+        while one of them keeps it, on a later one.
+
+        Only for a file moved: the uid the path takes had a row at another path, and
+        every such file has left it (``_has_left``). An entity whose file was given a
+        new uid in place, or was overwritten by a copy or by a file never tracked, gets
+        no row, and stays in the graph.
+
+        ``stamped``: the uid each path is given (``None``: one the sync mints), for
+        every file of the sync at once: a holder's own new uid must be seen before its
+        row is replaced. ``read``: the files the sync read (``_has_left``).
+
+        Backend (reads only): IngestionBackend.get_ingestion_metadata /
+        get_ingestion_metadata_by_uids.
+        """
+        rows = await self.backend.get_ingestion_metadata(sorted(stamped))
+        if rows.is_error:
+            return Result.fail(rows)
+        replaced = [
+            (row, uid)
+            for row in rows.value or []
+            if (uid := stamped[str(row["file_path"])]) is not None and uid != row["entity_uid"]
+        ]
+        if not replaced:
+            return Result.ok([])
+        holders = await self.backend.get_ingestion_metadata_by_uids(
+            sorted({uid for _, uid in replaced})
+        )
+        if holders.is_error:
+            return Result.fail(holders)
+        read_paths = {self._canonical(path) for path in read}
+        kept: list[dict[str, Any]] = []
+        for row, uid in replaced:
+            path = str(row["file_path"])
+            left = [
+                _has_left(holder, stamped, read_paths)
+                for holder in holders.value or []
+                if holder["entity_uid"] == uid and _file_of(str(holder["file_path"])) != path
+            ]
+            if left and all(left):
+                kept.append({**row, "file_path": f"{path}/{row['entity_uid']}{_OVERWRITTEN}"})
+        return Result.ok(kept)
+
+    async def _upsert(
+        self,
+        items: list[dict[str, Any]],  # boundary: tracker rows
+        read: Iterable[Path] = (),
+    ) -> Result[list[dict[str, Any]]]:
+        """Write rows and, in the one statement, the kept rows of what they overwrite.
+
+        Backend: ``_overwritten_rows``'s reads / update_ingestion_metadata.
+        """
+        kept = await self._overwritten_rows(
+            {str(item["file_path"]): str(item["entity_uid"]) for item in items}, read
+        )
+        if kept.is_error:
+            return Result.fail(kept)
+        return await self.backend.update_ingestion_metadata([*items, *kept.value])
 
     async def ensure_constraints(self) -> Result[None]:
         """
@@ -594,9 +673,10 @@ class IngestionTracker:
         return Result.ok(fingerprints)
 
     async def tracked_uid_paths(self, uids: list[str]) -> Result[dict[str, frozenset[str]]]:
-        """The canonical paths of the tracker rows holding each of ``uids``.
+        """The canonical paths of the files whose tracker rows hold each of ``uids``.
 
-        A uid no row holds is absent.
+        A kept row's is the overwritten file's own path, so a file put back there finds
+        its uid held nowhere else. A uid no row holds is absent.
 
         Backend: IngestionBackend.get_ingestion_metadata_by_uids.
         """
@@ -607,7 +687,7 @@ class IngestionTracker:
             return Result.fail(rows)
         paths: dict[str, set[str]] = {}
         for row in rows.value or []:
-            paths.setdefault(str(row["entity_uid"]), set()).add(str(row["file_path"]))
+            paths.setdefault(str(row["entity_uid"]), set()).add(_file_of(str(row["file_path"])))
         return Result.ok({uid: frozenset(found) for uid, found in paths.items()})
 
     async def update_ingestion_metadata(
@@ -649,14 +729,16 @@ class IngestionTracker:
                 )
             )
 
-        result = await self.backend.update_ingestion_metadata(
-            {
-                "file_path": self._canonical(file_path),
-                "content_hash": content_hash,
-                "file_mtime": file_mtime,
-                "entity_uid": entity_uid,
-                "authored_edges": list(authored_edges),
-            }
+        result = await self._upsert(
+            [
+                {
+                    "file_path": self._canonical(file_path),
+                    "content_hash": content_hash,
+                    "file_mtime": file_mtime,
+                    "entity_uid": entity_uid,
+                    "authored_edges": list(authored_edges),
+                }
+            ]
         )
 
         if result.is_error:
@@ -674,7 +756,9 @@ class IngestionTracker:
 
     async def update_ingestion_metadata_batch(
         self,
-        updates: list[tuple[Path, str, str, Sequence[str]]],
+        updates: Sequence[tuple[Path, str, str, Sequence[str]]],
+        pending: Sequence[tuple[Path, str, Sequence[str] | None]] = (),
+        read: Iterable[Path] = (),
     ) -> Result[int]:
         """
         Batch update ingestion metadata for multiple files.
@@ -686,14 +770,18 @@ class IngestionTracker:
                 authored_edges) tuples — ``authored_edges`` is the file's
                 frontmatter edge fingerprint (empty for Edge YAML rows and
                 for files that author no edges).
+            pending: (file_path, entity_uid, authored_edges) of each file whose
+                entity persisted but whose ingest must be retried (its frozen
+                copy was not filed, its extraction failed, its vault edit was
+                refused): stamped normally it would be skipped, and with no
+                row the uid a first sync minted would be lost (``_pending_row``).
+            read: The files the sync read (``_has_left``).
 
         Returns:
-            Result with count of updated records
+            Result with count of rows written, kept rows included. A failure
+            wrote none, a pending file that cannot be hashed included.
         """
-        if not updates:
-            return Result.ok(0)
-
-        items = []
+        items: list[dict[str, Any]] = []  # boundary: tracker rows
         for file_path, entity_uid, content_hash, authored_edges in updates:
             try:
                 file_mtime = file_path.stat().st_mtime
@@ -709,11 +797,19 @@ class IngestionTracker:
             except OSError:
                 # File may have been deleted/moved during ingestion
                 continue
+        for file_path, entity_uid, edges in pending:
+            try:
+                content_hash = self.compute_file_hash(file_path)
+            except OSError as e:
+                return Result.fail(Errors.system("Failed to hash a file to retry", exception=e))
+            items.append(
+                self._pending_row(self._canonical(file_path), entity_uid, content_hash, edges)
+            )
 
         if not items:
             return Result.ok(0)
 
-        result = await self.backend.update_ingestion_metadata_batch(items)
+        result = await self._upsert(items, read)
 
         if result.is_error:
             self.logger.error(
@@ -772,6 +868,7 @@ class IngestionTracker:
         owner_only: bool = False,
         projection: TrackerProjection | None = None,
         held: Mapping[str, Sequence[str]] | None = None,
+        new_files: Sequence[Path] = (),
     ) -> Result[_GoneRowClassification | None]:
         """Shared gone-row classification — the valve-free half of ``plan_deletions``.
 
@@ -791,8 +888,9 @@ class IngestionTracker:
 
         ``projection`` (a dry run's): the tracker as the sync will have it after
         its move pre-pass and ingest — the rewritten rows leave, the new rows
-        arrive — so the moved/stale split, and the valves ``plan_deletions``
-        applies over ``all_tracked``, see what the sync's reconciliation sees.
+        arrive, and with them the kept rows of what they overwrite — so the
+        moved/stale split, and the valves ``plan_deletions`` applies over
+        ``all_tracked``, see what the sync's reconciliation sees.
         A stale row whose identity exactly one collectible file claims is a
         rename, reported in ``renames``.
 
@@ -804,7 +902,7 @@ class IngestionTracker:
         move detection stays inert there without the valve (Codex #617).
 
         Backend (reads only): IngestionBackend.get_tracked_files_under /
-        get_entity_owner_uids.
+        get_entity_owner_uids, and for a projection ``_overwritten_rows``'s.
         """
         # Trailing separator so /vault/a never matches /vault/abc.
         prefix = str(directory.resolve()).rstrip("/") + "/"
@@ -814,12 +912,19 @@ class IngestionTracker:
 
         all_tracked = tracked_result.value or []
         if projection is not None:
-            replaced = projection.rewritten_from | {path for path, _ in projection.new_rows}
+            new_rows = dict(projection.new_rows)
+            kept_rows = await self._overwritten_rows(new_rows, new_files)
+            if kept_rows.is_error:
+                return Result.fail(kept_rows)
+            replaced = projection.rewritten_from | new_rows.keys()
             all_tracked = [row for row in all_tracked if str(row["file_path"]) not in replaced] + [
                 {"file_path": new_path, "entity_uid": identity}
-                for new_path, identity in projection.new_rows
+                for new_path, identity in new_rows.items()
             ]
-        tracked = [row for row in all_tracked if _matches_pattern(str(row["file_path"]), pattern)]
+            all_tracked += kept_rows.value
+        tracked = [
+            row for row in all_tracked if _matches_pattern(_file_of(str(row["file_path"])), pattern)
+        ]
         if not tracked:
             return Result.ok(None)
 
@@ -858,7 +963,7 @@ class IngestionTracker:
                     continue
                 claimed_by = ", ".join(display_path(path, directory) for path in refused_paths)
                 kept_for_refused.append(
-                    f"deletion skipped for {display_path(str(row['file_path']), directory)}: "
+                    f"deletion skipped for {_shown(row, directory)}: "
                     f"entity {row['entity_uid']} is claimed by "
                     f"{claimed_by or 'a file'}, which this sync refused — fix that file "
                     "and sync again"
@@ -870,11 +975,14 @@ class IngestionTracker:
             if len(paths) != 1:
                 continue  # two files claim one identity: a duplicate, not a rename
             (new_path,) = paths
+            old_file = _file_of(str(row["file_path"]))
+            if old_file == new_path:
+                continue  # an overwritten file put back where it was
             renames.append(
                 FileRename(
                     old_path=str(row["file_path"]),
                     new_path=new_path,
-                    display_old=display_path(str(row["file_path"]), directory),
+                    display_old=display_path(old_file, directory),
                     display_new=display_path(new_path, directory),
                 )
             )
@@ -924,7 +1032,7 @@ class IngestionTracker:
                         else "belongs to a different user than this vault's owner"
                     )
                     ownership_mismatches.append(
-                        f"deletion skipped for {display_path(str(row['file_path']), directory)}: "
+                        f"deletion skipped for {_shown(row, directory)}: "
                         f"entity {row['entity_uid']} {whose} — resolve ownership before deleting"
                     )
                 self.logger.warning(
@@ -1022,6 +1130,10 @@ class IngestionTracker:
         - **Moved/renamed files**: if the same entity_uid is still claimed by
           ANY tracked file that would still be collected (existing AND allowed),
           only the stale tracking row is removed — the entity survives.
+        - **Overwritten file**: the entity of a file another tracked file was
+          moved over keeps a row where no file can be (``_overwritten_rows``).
+          It is a gone file's to every guard here; its ``display_path`` names the
+          entity, since the path still holds a file.
         - **Refused claimant** (``held``, the write's refusals): if a file
           this sync refused claims the entity_uid (a move whose edit the write
           refused, so the file was never stamped), the row and the entity both
@@ -1092,6 +1204,7 @@ class IngestionTracker:
             owner_only=owner_only,
             projection=projection,
             held=held,
+            new_files=new_files,
         )
         if classification_result.is_error:
             return Result.fail(classification_result)
@@ -1144,7 +1257,7 @@ class IngestionTracker:
                     from_uid=parsed[0],
                     to_uid=parsed[2],
                     rel_type=rel_type,
-                    display_path=display_path(str(row["file_path"]), directory),
+                    display_path=_shown(row, directory),
                 )
             )
 
@@ -1157,15 +1270,19 @@ class IngestionTracker:
         # small cleanups friction-free; the fraction catches a majority wipe
         # (e.g. deleting all-but-one file, which slips past the
         # physical-existence valve above).
+        # A kept row whose entity has a file again is no second tracked file.
         refusal_warning: str | None = None
         graph_delete_count = len(entity_rows) + len(deletable_edges)
+        tracked_count = len(all_tracked) - sum(
+            str(row["file_path"]).endswith(_OVERWRITTEN) for row in stale_rows
+        )
         if (
             graph_delete_count >= MASS_DELETION_MIN_COUNT
-            and graph_delete_count / len(all_tracked) > MASS_DELETION_MAX_FRACTION
+            and graph_delete_count / tracked_count > MASS_DELETION_MAX_FRACTION
         ):
             refusal_warning = (
                 f"Deletion reconciliation refused: {graph_delete_count} of "
-                f"{len(all_tracked)} tracked files in this vault would be "
+                f"{tracked_count} tracked files in this vault would be "
                 "deleted in one sync — that majority wipe looks like data loss, "
                 "not authoring. Delete explicitly via the ingestion dashboard, "
                 "or sync in smaller batches."
@@ -1176,7 +1293,7 @@ class IngestionTracker:
             PlannedEntityDeletion(
                 file_path=str(row["file_path"]),
                 entity_uid=str(row["entity_uid"]),
-                display_path=display_path(str(row["file_path"]), directory),
+                display_path=_shown(row, directory),
                 content_hash=(str(row["content_hash"]) if row.get("content_hash") else None),
             )
             for row in entity_rows
@@ -1639,9 +1756,11 @@ class IngestionTracker:
         still retracts what the file dropped.
         """
         upsert_result = await self.backend.update_ingestion_metadata(
-            self._pending_row(
-                move.new_path, move.entity_uid, move.content_hash, move.authored_edges
-            )
+            [
+                self._pending_row(
+                    move.new_path, move.entity_uid, move.content_hash, move.authored_edges
+                )
+            ]
         )
         if upsert_result.is_error:
             return Result.fail(upsert_result)
@@ -1809,6 +1928,10 @@ class IngestionTracker:
                 directory,
             )
 
+        deleted: list[PlannedEntityDeletion | PlannedEdgeDeletion] = [
+            *plan.entity_deletions,
+            *plan.edge_deletions[:edges_deleted],
+        ]
         return Result.ok(
             DeletionReconciliation(
                 entities_deleted=entities_deleted,
@@ -1821,6 +1944,11 @@ class IngestionTracker:
                 held_file_paths=held_file_paths,
                 unstored_file_paths=list(plan.unstored_file_paths),
                 hold_warning=plan.hold_warning,
+                overwritten_deleted=[
+                    f"deleted {planned.display_path}"
+                    for planned in deleted
+                    if _file_of(planned.file_path) != planned.file_path
+                ],
                 goals_losing_contributions=sorted(set(goals_losing_contributions)),
                 goals_losing_habits=sorted(set(goals_losing_habits)),
                 failure=failure,
@@ -1872,7 +2000,7 @@ class IngestionTracker:
             )
 
         # Pending row: the last ingest persisted but must be retried
-        # (record_pending, a move rewrite), or SKUEL has written into the file
+        # (``_pending_row``), or SKUEL has written into the file
         # since (mark_pending) — never skipped, whatever the hash.
         if metadata.file_mtime == PENDING_MTIME:
             return IngestionDecision(

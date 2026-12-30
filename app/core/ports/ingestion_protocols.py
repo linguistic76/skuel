@@ -88,10 +88,6 @@ class IngestionBackendOperations(Protocol):
         ...
 
     async def update_ingestion_metadata(
-        self, params: dict[str, Any]
-    ) -> Result[list[dict[str, Any]]]: ...
-
-    async def update_ingestion_metadata_batch(
         self, items: list[dict[str, Any]]
     ) -> Result[list[dict[str, Any]]]: ...
 

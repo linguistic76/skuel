@@ -444,7 +444,7 @@ class TestDetectAndApplyMoves:
         # Row rewritten: new path claims the uid marked pending (mtime
         # PENDING_MTIME) so a failed ingest this run still retries next sync,
         # with the file's real hash so a second rename is still recognised.
-        upsert = backend.update_ingestion_metadata.await_args.args[0]
+        (upsert,) = backend.update_ingestion_metadata.await_args.args[0]
         assert upsert == {
             "file_path": str(new_path.resolve()),
             "content_hash": _file_hash(new_path),
@@ -708,7 +708,7 @@ class TestDetectAndApplyMoves:
         assert SIMILARITY_MOVE_THRESHOLD <= move.similarity < 1.0
         # Same rewrite rails as exact moves: marked pending so a failed
         # ingest this run still retries next sync.
-        upsert = backend.update_ingestion_metadata.await_args.args[0]
+        (upsert,) = backend.update_ingestion_metadata.await_args.args[0]
         assert upsert == {
             "file_path": str(new_path.resolve()),
             "content_hash": _file_hash(new_path),
@@ -1202,20 +1202,35 @@ class TestPendingRows:
         assert not IngestionTracker(MagicMock()).needs_ingestion(note, row).needs_ingestion
 
     @pytest.mark.asyncio
-    async def test_record_pending_keeps_the_real_hash_and_the_fingerprint(self, tmp_path) -> None:
+    async def test_a_pending_row_keeps_the_real_hash_and_the_fingerprint(self, tmp_path) -> None:
         note = tmp_path / "note.md"
         note.write_text("a note that persisted but must retry", encoding="utf-8")
-        backend = MagicMock()
-        backend.update_ingestion_metadata = AsyncMock(return_value=Result.ok([]))
-        result = await IngestionTracker(backend).record_pending(note, "ue_1b1b1b1b1b1b1b1b")
+        backend = _backend_for_moves([], live_uids=[])
+        result = await IngestionTracker(backend).update_ingestion_metadata_batch(
+            [], pending=[(note, "ue_1b1b1b1b1b1b1b1b", None)]
+        )
         assert result.is_ok
-        assert backend.update_ingestion_metadata.await_args.args[0] == {
+        (written,) = backend.update_ingestion_metadata.await_args.args[0]
+        assert written == {
             "file_path": str(note.resolve()),
             "content_hash": _file_hash(note),
             "file_mtime": PENDING_MTIME,
             "entity_uid": "ue_1b1b1b1b1b1b1b1b",
             "authored_edges": None,  # the row's fingerprint is kept
         }
+
+    @pytest.mark.asyncio
+    async def test_a_pending_file_that_cannot_be_hashed_fails_the_stamp(self, tmp_path) -> None:
+        """Its uid would be recorded nowhere: the caller says so, and no row is written."""
+        stored, gone = tmp_path / "stored.md", tmp_path / "gone.md"
+        stored.write_text("a note that persisted", encoding="utf-8")
+        backend = _backend_for_moves([], live_uids=[])
+        result = await IngestionTracker(backend).update_ingestion_metadata_batch(
+            [(stored, "ue_1c1c1c1c1c1c1c1c", "hash", ())],
+            pending=[(gone, "ue_1b1b1b1b1b1b1b1b", None)],
+        )
+        assert result.is_error
+        backend.update_ingestion_metadata.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -1510,7 +1525,7 @@ class TestTitleMoves:
         )
 
         assert result.is_ok
-        written = backend.update_ingestion_metadata.await_args.args[0]
+        (written,) = backend.update_ingestion_metadata.await_args.args[0]
         assert (written["file_path"], written["entity_uid"], written["file_mtime"]) == (
             str(new_path),
             _GOAL_UID,

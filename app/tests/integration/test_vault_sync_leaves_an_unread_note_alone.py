@@ -502,8 +502,9 @@ async def test_a_note_renamed_after_skuels_write_was_undone_is_the_same_note(rig
 
 
 async def test_the_mark_leaves_the_row_the_entity_the_ingest_gave_it(rig: Rig) -> None:
-    """One daily note is moved over another. The entry of the note it replaced still names
-    the path, and writes into the file there; the path's row names the note that is there."""
+    """One daily note is moved over another, beside a new file the sync could not store, so
+    the entry of the note it replaced waits to be deleted. That entry still names the path,
+    and writes into the file there; the path's row names the note that is there."""
     kept = daily_frontmatter("2026-08-24") + "- [ ] Water the plants @context(task)\n"
     old = rig.note_at("periodic_notes/2026-08-24.md")
     old.write_text(kept)
@@ -513,18 +514,21 @@ async def test_the_mark_leaves_the_row_the_entity_the_ingest_gave_it(rig: Rig) -
     await rig.sync()
     old.unlink()
     replaced.write_text(kept)
+    rig.note_at("periodic_notes/odd.md").write_text("---\ntitle: [Odd\n---\n")
 
-    stats = await rig.sync()
+    stats = await _sync(rig)
 
     assert stats.ids_injected == 1
     there = periodic_note_uid("daily", OWNER, "2026-08-24")
-    assert await _rows(rig) == {"2026-08-23.md": (there, True)}
+    waits = periodic_note_uid("daily", OWNER, "2026-08-23")
+    rows = {"2026-08-23.md": (there, True), f"{waits} (overwritten)": (waits, True)}
+    assert await _rows(rig) == rows
 
     backend = rig.reconciler._ingestion.ingestion_backend
     assert backend is not None
     unknown = await IngestionTracker(backend).mark_pending(rig.note_at("knowledge/unknown.md"))
     assert unknown.is_ok
-    assert set(await _rows(rig)) == {"2026-08-23.md"}, "the mark made a row"
+    assert await _rows(rig) == rows, "the mark made a row"
 
 
 async def _a_tick_written_to_the_device(agent_world: AgentWorld) -> tuple[Path, bytes]:

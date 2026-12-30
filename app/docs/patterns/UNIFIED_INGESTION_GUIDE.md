@@ -384,12 +384,14 @@ rather than upsert its edits onto what the teacher was handed.
 
 A note that persisted but must be retried — its frozen copy was not filed,
 its extraction failed, or a vault edit of a 🆔 line was refused — is recorded
-in a **pending** tracker row (`IngestionTracker.record_pending`: its uid and
+in a **pending** tracker row (`IngestionTracker._pending_row`: its uid and
 its real hash, with `file_mtime` set to `PENDING_MTIME`, 0). Smart mode never
 skips a pending row, so the next sync re-ingests the file, and it does so on
 the uid the row holds — a first sync's minted uid is never lost to a retry.
 The real hash keeps a rename before the retry recognisable as a move. A
 pending row that cannot be written is itself a sync error (stage `tracking`).
+A sync writes its rows in one statement; when that fails, the error says so and
+the sync deletes nothing, since the rows still say what they said before it.
 
 A note the outbound half of a personal-vault sync has changed (a 🆔, `[x] ✅ date`,
 an un-check) is pending too (`IngestionTracker.mark_pending`, which sets that row's
@@ -1632,6 +1634,37 @@ it names keeps its entity and its row, and the sync warns (`kept_for_refused` �
 `warnings`) until a sync reads the file fixed and finds the rename. The hold is the sync's
 own: a run whose `pattern` does not read the refused file holds nothing (every vault door
 reads the whole vault).
+
+**A file another tracked file was moved over is a deleted one** (ADR-070, second amendment of
+2026-12-30). A tracker row is found by its path, so the file moved to `b.md` takes that path's row.
+The entity `b.md` held keeps its own row, written in the same statement at a path under the file's
+own where no file can be (`{path}/{uid} (overwritten)`, `IngestionTracker._overwritten_rows`). To
+every reader that is a gone file's row, so everything said here of a gone file holds for it: another
+collected file that names the uid makes it a move (two files that changed places, a chain), a refused
+or unstored file makes it wait, the threshold valve counts it, owner scope applies, and an Edge file's row
+takes its relationship. The path still holds a file, so a person reads what was in it: the preview
+lists `ps.b (its file b.md was overwritten)` among the deletions, and the sync's `warnings` say
+`deleted ps.b (its file b.md was overwritten)`. A learner's bookmark goes with the entity, as with
+any deleted file. An overwritten file put back while its deletion waits keeps its entity, but for a
+personal note with no uid put back at its own path: it takes the uid that path's row now holds.
+
+Only a move is read so: the uid `b.md` takes was tracked at another path, and every file it was
+tracked at is gone or names another uid now. A file this sync did not read (walled, or outside the
+run's `pattern`) is not opened, and counts as still holding its uid; so does an untyped note, which
+the preview does not judge. In these cases the entity stays in the graph, with no
+file and no row:
+
+| What happened to `b.md` | Why nothing is deleted |
+|---|---|
+| Its `uid:` line was changed in place, or an Edge file was edited to another relationship | The new uid was tracked nowhere |
+| A file never tracked was written over it | The same |
+| A tracked file was copied over it | The uid's own file still holds it |
+
+In a personal vault only a periodic note carries its uid with it (its period gives it), so only one
+moved over another file is read as a move. Any other file takes the identity of its new path (ADR-070
+Decision 11): moved over a file of its own type it is that file with new text, and moved over a file
+of another type it takes a uid derived from the path, while the entity that was there stays.
+
 **A file the sync could not store holds the deletion of a file gone from disk** (ADR-070,
 amendments 2026-12-21 and 2026-12-30). A new file holds every one; a file at a path the tracker
 knows, a file moved over it perhaps, holds what its `uid:` line lets it be.
