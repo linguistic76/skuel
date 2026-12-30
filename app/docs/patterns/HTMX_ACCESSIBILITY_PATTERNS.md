@@ -118,7 +118,7 @@ Div(
    - Uses `assertive` priority (immediate)
    - `sendError` is a request that got no answer. What the person sent is spoken for on the
      page: one `error` toast for ten seconds (`toastManager`), and the same sentence in the
-     live region. The toast goes when the same form or button has sent again. The refusal of
+     live region. The toast goes when the same form or button is sent again. The refusal of
      an earlier send is hidden (a `role="alert"` inside the request's target, in the form or
      right beside it), and what was typed stays
    - A panel that loads itself (a GET, or a POST with `hx-trigger="load"`) is announced

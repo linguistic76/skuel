@@ -1887,15 +1887,15 @@
 
                     // What the person sent got no answer (the live region says the
                     // same: htmx:sendError above). One toast, for the last form or
-                    // button it happened to; it goes when that one has sent again,
-                    // so it never stands beside an answer.
+                    // button it happened to; it goes when that one is sent again, so
+                    // it never stands beside the answer.
                     var unanswered = null;
                     function dropNoAnswer() {
                         self.toasts = self.toasts.filter(function(t) {
                             return t.message !== NO_ANSWER;
                         });
                     }
-                    document.body.addEventListener('htmx:afterRequest', function(event) {
+                    document.body.addEventListener('htmx:beforeRequest', function(event) {
                         if (event.detail.elt === unanswered) dropNoAnswer();
                     });
                     document.body.addEventListener('htmx:sendError', function(event) {

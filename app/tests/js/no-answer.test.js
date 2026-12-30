@@ -110,32 +110,34 @@ describe('what the person sent gets no answer', () => {
     expect(toaster.toasts).toHaveLength(1);
   });
 
-  it('takes the toast away when the next send is answered, and leaves other toasts', () => {
+  it('takes the toast away when the same form is sent again, and leaves other toasts', () => {
     noAnswer(document.getElementById('sent'));
     toaster.show('Task created', 'success', 0);
 
-    fire(document.getElementById('sent'), 'htmx:afterRequest', { status: 200 });
+    fire(document.getElementById('sent'), 'htmx:beforeRequest');
 
     expect(toaster.toasts.map((toast) => toast.message)).toEqual(['Task created']);
   });
 
-  it('keeps the toast when something else is answered meanwhile', () => {
+  it('keeps the toast while something else is sent and answered', () => {
     noAnswer(document.getElementById('sent'));
 
-    fire(document.getElementById('slot'), 'htmx:afterRequest', { verb: 'get', status: 200 });
-    fire(document.getElementById('alone'), 'htmx:afterRequest', { status: 200 });
+    for (const [id, verb] of [['slot', 'get'], ['alone', 'post']]) {
+      fire(document.getElementById(id), 'htmx:beforeRequest', { verb });
+      fire(document.getElementById(id), 'htmx:afterRequest', { verb, status: 200 });
+    }
 
     expect(toaster.toasts).toHaveLength(1);
   });
 
-  it('shows one toast for two forms, until the last of them has sent again', () => {
+  it('shows one toast for two forms, until the last of them is sent again', () => {
     noAnswer(document.getElementById('sent'));
     noAnswer(document.getElementById('alone'));
     expect(toaster.toasts).toHaveLength(1);
 
-    fire(document.getElementById('sent'), 'htmx:afterRequest', { status: 200 });
+    fire(document.getElementById('sent'), 'htmx:beforeRequest');
     expect(toaster.toasts).toHaveLength(1);
-    fire(document.getElementById('alone'), 'htmx:afterRequest', { status: 200 });
+    fire(document.getElementById('alone'), 'htmx:beforeRequest');
     expect(toaster.toasts).toHaveLength(0);
   });
 });
