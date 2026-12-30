@@ -52,7 +52,10 @@ describe('X-Toast header surface', () => {
       getResponseHeader: (name) => headers[name] ?? null,
     };
     document.body.dispatchEvent(
-      new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { xhr } }),
+      new CustomEvent('htmx:afterRequest', {
+        bubbles: true,
+        detail: { xhr, requestConfig: { verb: 'post' } },
+      }),
     );
   }
 

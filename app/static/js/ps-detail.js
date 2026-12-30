@@ -70,12 +70,11 @@
           }
           self._engageAfterStart = false;
           self.status = self._syncedStatus;
-          // The global toastManager (htmx:afterRequest on body) surfaces
-          // X-Toast headers for every response — only dispatch the local
-          // fallback when the failure carried no header (network error),
-          // so the user never sees a double toast.
+          // The local toast is for an answer without X-Toast headers: the
+          // global toastManager shows those, and skuel.js's htmx:sendError
+          // listener speaks when there was no answer (status 0).
           var xhr = evt.detail.xhr;
-          if (!xhr || !xhr.getResponseHeader('X-Toast-Message')) {
+          if (xhr.status && !xhr.getResponseHeader('X-Toast-Message')) {
             window.dispatchEvent(
               new CustomEvent('toast', {
                 detail: { message: 'Could not update progress — please try again', type: 'error' }
@@ -94,7 +93,7 @@
         }
         // The start landed, so the step stays Learning; only the activities failed.
         var xhr = evt.detail.xhr;
-        if (!xhr || !xhr.getResponseHeader('X-Toast-Message')) {
+        if (xhr.status && !xhr.getResponseHeader('X-Toast-Message')) {
           window.dispatchEvent(
             new CustomEvent('toast', {
               detail: {

@@ -724,6 +724,13 @@
         return null;
     };
 
+    // What a person reads when what they sent got no answer. "May not": the server can
+    // have taken a request whose answer was lost. It stays long enough to be read
+    // slowly, and goes when the next thing they send ends (toastManager).
+    var NO_ANSWER = 'The server did not answer, so this may not have been sent. '
+        + 'Anything you typed is still here. Check your connection and try again.';
+    var NO_ANSWER_STAYS_MS = 10000;
+
     /**
      * HTMX event handlers for accessibility announcements.
      * Announces loading states, success, and errors to screen readers.
@@ -878,7 +885,8 @@
             window.SKUEL.announce(errorMessage, 'assertive');
         });
 
-        // When HTMX encounters a client error
+        // The request got no answer. An answer of any status is htmx:responseError's,
+        // and a request htmx aborts is htmx:sendAbort's: neither comes here.
         body.addEventListener('htmx:sendError', function(event) {
             var target = event.detail.target;
 
@@ -887,8 +895,29 @@
                 target.setAttribute('aria-busy', 'false');
             }
 
-            // Announce network error
-            window.SKUEL.announce('Network error. Please check your connection.', 'assertive');
+            // A GET is a panel loading: ten of them can fail at once, and nothing
+            // the person did is at stake.
+            if (event.detail.requestConfig.verb === 'get') {
+                window.SKUEL.announce('Network error. Please check your connection.', 'assertive');
+                return;
+            }
+
+            // Something the person sent: said on the page and to a screen reader.
+            window.SKUEL.announce(NO_ANSWER, 'assertive');
+            window.dispatchEvent(new CustomEvent('toast', {
+                detail: { message: NO_ANSWER, type: 'error', duration: NO_ANSWER_STAYS_MS }
+            }));
+
+            // The refusal of an earlier send, in the form or beside it, does not
+            // speak for this one. Hidden, not removed: formValidator writes its
+            // message into the field's own role="alert" element.
+            var form = event.detail.elt.closest('form');
+            if (!form) return;
+            form.parentElement.querySelectorAll('[role="alert"]').forEach(function(refusal) {
+                if (form.contains(refusal) || refusal.parentElement === form.parentElement) {
+                    refusal.style.display = 'none';
+                }
+            });
         });
     });
 
@@ -1845,6 +1874,15 @@
                     document.body.addEventListener('htmx:afterRequest', function(event) {
                         var xhr = event.detail.xhr;
                         if (!xhr) return;
+
+                        // A send that has ended, answered or not, puts the sign of
+                        // an earlier one out of date. With no answer again,
+                        // htmx:sendError follows and shows it anew.
+                        if (event.detail.requestConfig.verb !== 'get') {
+                            self.toasts = self.toasts.filter(function(t) {
+                                return t.message !== NO_ANSWER;
+                            });
+                        }
 
                         var msg = xhr.getResponseHeader('X-Toast-Message');
                         var type = xhr.getResponseHeader('X-Toast-Type') || 'success';

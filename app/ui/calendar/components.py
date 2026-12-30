@@ -895,7 +895,9 @@ def reschedule_form(
             )
         )
     fields.append(Button("Reschedule", type="submit", cls=ButtonT.secondary))
-    error_line = P(error, cls="text-sm font-medium text-error mt-2") if error else None
+    error_line = (
+        P(error, cls="text-sm font-medium text-error mt-2", role="alert") if error else None
+    )
     return Form(
         P(
             "Move to",

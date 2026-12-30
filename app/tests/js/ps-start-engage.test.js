@@ -52,9 +52,12 @@ async function notStartedAndClear(host) {
 }
 
 /** Answer the recorded request at `index` the way htmx reports it on its source. */
-function answer(index, successful, toastHeader = null) {
+function answer(index, successful, toastHeader = null, status = successful ? 200 : 500) {
   const { path, source } = requests[index];
-  const xhr = { getResponseHeader: (name) => (name === 'X-Toast-Message' ? toastHeader : null) };
+  const xhr = {
+    status,
+    getResponseHeader: (name) => (name === 'X-Toast-Message' ? toastHeader : null),
+  };
   source.dispatchEvent(
     new CustomEvent('htmx:afterRequest', {
       detail: { requestConfig: { path }, successful, xhr },
@@ -138,6 +141,35 @@ describe('Starting a step with task templates', () => {
     component.advance();
     answer(0, true);
     answer(1, false, 'Nothing to engage with.');
+
+    expect(component.status).toBe('learning');
+    expect(toasts).toEqual([]);
+  });
+
+  it('says a failed start in its own toast when the answer carries none', async () => {
+    const host = mount();
+    const component = await notStartedAndClear(host);
+
+    component.advance();
+    answer(0, false);
+
+    expect(component.status).toBe('not_started');
+    expect(toasts).toEqual([
+      { message: 'Could not update progress — please try again', type: 'error' },
+    ]);
+  });
+
+  it('leaves a start or an engagement with no answer to the one listener in skuel.js', async () => {
+    const host = mount();
+    const component = await notStartedAndClear(host);
+
+    component.advance();
+    answer(0, false, null, 0);
+    expect(component.status).toBe('not_started');
+
+    component.advance();
+    answer(1, true);
+    answer(2, false, null, 0);
 
     expect(component.status).toBe('learning');
     expect(toasts).toEqual([]);

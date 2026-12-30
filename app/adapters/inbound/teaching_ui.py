@@ -130,10 +130,13 @@ def _new_group_modal() -> Any:
     The CRUD door reads the form encoding by Content-Type (``parse_body``): an empty
     optional field arrives as ``None`` and ``max_members`` is coerced from its string.
     """
+    # With no answer (status 0) the page's own toast speaks (skuel.js, htmx:sendError), and the
+    # refusal of an earlier send goes.
     after_request = (
         "if(event.detail.successful){window.location.href='/teaching/groups'}"
         "else{document.getElementById('new-group-status').textContent="
-        "'Failed to create group: ' + (event.detail.xhr.statusText || 'unknown error')}"
+        "event.detail.xhr.status ? "
+        "'Failed to create group: ' + (event.detail.xhr.statusText || 'unknown error') : ''}"
     )
 
     form = Form(

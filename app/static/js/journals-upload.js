@@ -3,8 +3,8 @@
  *
  * Paired with ui/journals/forms.py (render_upload_form / upload_form_script):
  * client-side preflight (no file selected), submit-button busy state, form
- * reset + the journals:upload-complete event on completion, and inline error
- * fallbacks for HTTP/network failures.
+ * reset + the journals:upload-complete event once the server has answered, and an
+ * inline error for an HTTP failure.
  */
 (function () {
     'use strict';
@@ -46,13 +46,19 @@
     document.body.addEventListener('htmx:afterRequest', function (evt) {
         var form = evt.detail.elt;
         if (form.id !== 'upload-form') return;
-        form.reset();
         var btn = form.querySelector('button[type="submit"]');
         if (btn) {
             btn.disabled = false;
             var label = btn.querySelector('.btn-label');
             if (label) label.textContent = 'Process';
         }
+        // With no answer the files stay chosen, to be sent again. skuel.js says so
+        // on the page; the status of an earlier upload does not speak for this one.
+        if (!evt.detail.xhr.status) {
+            setStatus('');
+            return;
+        }
+        form.reset();
         window.dispatchEvent(new CustomEvent('journals:upload-complete'));
     });
 
@@ -62,12 +68,5 @@
         console.error('[Journals] Request failed:', evt.detail.xhr.status);
         setStatus('<p class="text-error text-sm text-center mt-2">Upload failed (' +
             evt.detail.xhr.status + '). Please try again.</p>');
-    });
-
-    document.body.addEventListener('htmx:sendError', function (evt) {
-        var form = evt.detail.elt;
-        if (form.id !== 'upload-form') return;
-        console.error('[Journals] Network error:', evt.detail.error);
-        setStatus('<p class="text-error text-sm text-center mt-2">Network error. Check your connection.</p>');
     });
 })();

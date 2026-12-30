@@ -407,8 +407,9 @@ def _Composer(
         # form) so a Save request bubbling through this same form does NOT wipe an
         # unsent draft when Save fails and keeps the composer (Codex #638 P3).
         # Do NOT call form.reset() — that would clobber the OOB-updated hidden inputs.
+        # With no answer from the server (status 0) the text stays, to be sent again.
         hx_on__after_request=(
-            "if(event.detail.elt===this){"
+            "if(event.detail.elt===this && event.detail.xhr.status){"
             "this.querySelector('textarea').value='';"
             "var s=document.getElementById('journal-thread');"
             "if(s){s.scrollTop=s.scrollHeight;}"

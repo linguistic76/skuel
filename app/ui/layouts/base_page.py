@@ -252,9 +252,12 @@ def BasePage(
                     "x-show": "toasts.length > 0",
                     # Render toasts dispatched via the `toast` Alpine event (e.g. hierarchyTree
                     # bulk actions). `.window` because the dispatcher is not a DOM ancestor.
-                    "@toast.window": "show($event.detail.message, $event.detail.type)",
+                    "@toast.window": (
+                        "show($event.detail.message, $event.detail.type, $event.detail.duration)"
+                    ),
                 },
-                cls="fixed top-4 right-4 z-50 space-y-2",
+                # Above every modal, one appended to the body after this container included.
+                cls="fixed top-4 right-4 z-9999 space-y-2",
             )(
                 # x-for MUST live on a <template> — Alpine only creates the `toast` iteration
                 # variable for template elements (on a plain Div the child bindings evaluate in

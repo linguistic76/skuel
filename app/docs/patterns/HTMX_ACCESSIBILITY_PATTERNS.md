@@ -1,6 +1,6 @@
 ---
 title: HTMX Accessibility Patterns
-updated: '2026-10-17'
+updated: '2026-12-30'
 category: patterns
 related_skills:
 - accessibility-guide
@@ -115,8 +115,14 @@ Div(
 3. **`htmx:responseError` / `htmx:sendError`** — Clears `aria-busy`, announces errors
    - 404: "Item not found"
    - 403: "Permission denied"
-   - Network: "Network error. Please check your connection."
    - Uses `assertive` priority (immediate)
+   - `sendError` is a request that got no answer. What the person sent (a non-GET) is
+     answered on the page: one `error` toast for ten seconds, and the same sentence in the
+     live region. A `role="alert"` in the form or right beside it (the refusal of an earlier
+     send) is hidden, and what was typed stays. The toast goes when the next send ends
+   - A GET that got no answer is a panel loading: it is announced ("Network error. Please
+     check your connection."), with no toast. Where the service worker is in control it
+     answers a GET itself (its copy, or a 503), so `responseError` speaks instead
 
 4. **`htmx:beforeSwap`** — Opts a rendered refusal into the swap
    - An error response (4xx/5xx) carrying `X-SKUEL-Refusal: rendered` (minted only by

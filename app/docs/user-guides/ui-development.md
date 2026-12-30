@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-02
+updated: 2026-12-30
 ---
 
 # UI Development Guide
@@ -784,7 +784,7 @@ One-off state that lives and dies with a single element does not need a register
 | `domainFilter` | `x-data="domainFilter()"` | Client-side sort + filter presets over an already-rendered list. `sortBy`, `filterPreset`, `matchesFilter(...)`, `toggleShowAll()`. |
 | `formValidator` | `x-data="formValidator()"` | Client-side validation with per-field error display. Validates on blur and submit. |
 | `chartVis` | `x-data="chartVis('/api/x.json')"` | Chart.js chart from a JSON endpoint; the response is the whole config, its `type` included. Models the load explicitly: `loading`, `error`, `chart`. |
-| `toastManager` | `x-data="toastManager"` | Toast notification stack. Triggered by `X-Toast-Message`/`X-Toast-Type` HTMX response headers or a `$dispatch('toast', { message, type })` event. Methods: `show(message, type, duration)`, `dismiss(id)`, auto-dismiss. |
+| `toastManager` | `x-data="toastManager"` | Toast notification stack. Triggered by `X-Toast-Message`/`X-Toast-Type` HTMX response headers or a `$dispatch('toast', { message, type, duration })` event. Methods: `show(message, type, duration)`, `dismiss(id)`, auto-dismiss. |
 
 <!-- alpine-registry:end -->
 
