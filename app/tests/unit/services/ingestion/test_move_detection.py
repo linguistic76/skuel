@@ -1202,11 +1202,13 @@ class TestPendingRows:
         assert not IngestionTracker(MagicMock()).needs_ingestion(note, row).needs_ingestion
 
     @pytest.mark.asyncio
-    async def test_record_pending_keeps_the_real_hash_and_the_fingerprint(self, tmp_path) -> None:
+    async def test_a_pending_row_keeps_the_real_hash_and_the_fingerprint(self, tmp_path) -> None:
         note = tmp_path / "note.md"
         note.write_text("a note that persisted but must retry", encoding="utf-8")
         backend = _backend_for_moves([], live_uids=[])
-        result = await IngestionTracker(backend).record_pending(note, "ue_1b1b1b1b1b1b1b1b")
+        result = await IngestionTracker(backend).update_ingestion_metadata_batch(
+            [], pending=[(note, "ue_1b1b1b1b1b1b1b1b", None)]
+        )
         assert result.is_ok
         (written,) = backend.update_ingestion_metadata.await_args.args[0]
         assert written == {

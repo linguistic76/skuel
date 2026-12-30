@@ -24,7 +24,7 @@ Usage:
 """
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from fnmatch import fnmatch
@@ -102,8 +102,7 @@ def parse_edge_identity(identity: str) -> tuple[str, str, str] | None:
 
 
 # The file_mtime of a pending tracker row — one whose file must be re-ingested on
-# its next sync (``IngestionTracker.record_pending``, ``mark_pending``, a move
-# rewrite). No real file carries the epoch as its mtime.
+# its next sync (``IngestionTracker._pending_row``, ``mark_pending``). No real file carries the epoch as its mtime.
 PENDING_MTIME = 0.0
 
 # The end of a kept row's path (``IngestionTracker._overwritten_rows``). No tracked
@@ -128,17 +127,22 @@ def _shown(row: Mapping[str, Any], directory: Path) -> str:  # boundary: tracker
 def _has_left(
     holder: Mapping[str, Any],  # boundary: tracker row
     stamped: Mapping[str, str | None],
+    read: Collection[str],
 ) -> bool:
     """Whether a row's file no longer holds the row's uid: it is gone, or names another.
 
-    ``stamped``: the uid each file stored now is given. Any other file is read; one
-    that cannot tell (unreadable, or with no ``uid:`` line) has not left.
+    ``stamped``: the uid each file stored now is given. ``read``: the files this sync
+    read; one it did not store is asked what it names. No other file is opened (the
+    vault's wall may close it, or this run's pattern leave it out), and one that cannot
+    tell has not left.
     """
     path, uid = str(holder["file_path"]), str(holder["entity_uid"])
     named = stamped.get(path)
     if named is None:
         if not Path(path).exists():
             return True
+        if path not in read:
+            return False
         named = authored_uid(read_document(Path(path), as_text=True))
     return named is not None and named != uid
 
@@ -442,38 +446,6 @@ class IngestionTracker:
             "authored_edges": None if authored_edges is None else list(authored_edges),
         }
 
-    async def record_pending(
-        self,
-        file_path: Path,
-        entity_uid: str,
-        authored_edges: Sequence[str] | None = None,
-    ) -> Result[None]:
-        """Keep a file's identity while forcing its next sync to re-ingest it.
-
-        For a file whose entity persisted this run but whose ingest must be
-        retried — a vault note whose frozen copy was not filed, whose
-        extraction failed, or whose vault edit was refused: stamping it
-        normally would skip the retry, and stamping nothing would lose the
-        uid a first sync minted, so every retry would mint another node. The
-        row's edge fingerprint is kept (the file's edge pass did not run)
-        unless ``authored_edges`` names the one the pass wrote.
-
-        Backend: ``_upsert``.
-        """
-        result = await self._upsert(
-            [
-                self._pending_row(
-                    self._canonical(file_path),
-                    entity_uid,
-                    self.compute_file_hash(file_path),
-                    authored_edges,
-                )
-            ]
-        )
-        if result.is_error:
-            return Result.fail(result)
-        return Result.ok(None)
-
     async def mark_pending(self, file_path: Path) -> Result[None]:
         """Have the next sync read a file SKUEL has just written into, whatever its bytes.
 
@@ -488,7 +460,7 @@ class IngestionTracker:
         return await self.backend.mark_ingestion_metadata(self._canonical(file_path), PENDING_MTIME)
 
     async def _overwritten_rows(
-        self, stamped: Mapping[str, str | None]
+        self, stamped: Mapping[str, str | None], read: Iterable[Path]
     ) -> Result[list[dict[str, Any]]]:  # boundary: tracker rows
         """The kept rows of the entities whose files other tracked files were moved over.
 
@@ -504,7 +476,9 @@ class IngestionTracker:
         new uid in place, or was overwritten by a copy or by a file never tracked, gets
         no row, and stays in the graph.
 
-        ``stamped``: the uid each path is given (``None``: one the sync mints).
+        ``stamped``: the uid each path is given (``None``: one the sync mints), for
+        every file of the sync at once: a holder's own new uid must be seen before its
+        row is replaced. ``read``: the files the sync read (``_has_left``).
 
         Backend (reads only): IngestionBackend.get_ingestion_metadata /
         get_ingestion_metadata_by_uids.
@@ -524,11 +498,12 @@ class IngestionTracker:
         )
         if holders.is_error:
             return Result.fail(holders)
+        read_paths = {self._canonical(path) for path in read}
         kept: list[dict[str, Any]] = []
         for row, uid in replaced:
             path = str(row["file_path"])
             left = [
-                _has_left(holder, stamped)
+                _has_left(holder, stamped, read_paths)
                 for holder in holders.value or []
                 if holder["entity_uid"] == uid and _file_of(str(holder["file_path"])) != path
             ]
@@ -539,13 +514,14 @@ class IngestionTracker:
     async def _upsert(
         self,
         items: list[dict[str, Any]],  # boundary: tracker rows
+        read: Iterable[Path] = (),
     ) -> Result[list[dict[str, Any]]]:
         """Write rows and, in the one statement, the kept rows of what they overwrite.
 
         Backend: ``_overwritten_rows``'s reads / update_ingestion_metadata.
         """
         kept = await self._overwritten_rows(
-            {str(item["file_path"]): str(item["entity_uid"]) for item in items}
+            {str(item["file_path"]): str(item["entity_uid"]) for item in items}, read
         )
         if kept.is_error:
             return Result.fail(kept)
@@ -780,7 +756,9 @@ class IngestionTracker:
 
     async def update_ingestion_metadata_batch(
         self,
-        updates: list[tuple[Path, str, str, Sequence[str]]],
+        updates: Sequence[tuple[Path, str, str, Sequence[str]]],
+        pending: Sequence[tuple[Path, str, Sequence[str] | None]] = (),
+        read: Iterable[Path] = (),
     ) -> Result[int]:
         """
         Batch update ingestion metadata for multiple files.
@@ -792,14 +770,17 @@ class IngestionTracker:
                 authored_edges) tuples — ``authored_edges`` is the file's
                 frontmatter edge fingerprint (empty for Edge YAML rows and
                 for files that author no edges).
+            pending: (file_path, entity_uid, authored_edges) of each file whose
+                entity persisted but whose ingest must be retried (its frozen
+                copy was not filed, its extraction failed, its vault edit was
+                refused): stamped normally it would be skipped, and with no
+                row the uid a first sync minted would be lost (``_pending_row``).
+            read: The files the sync read (``_has_left``).
 
         Returns:
             Result with count of rows written, kept rows included
         """
-        if not updates:
-            return Result.ok(0)
-
-        items = []
+        items: list[dict[str, Any]] = []  # boundary: tracker rows
         for file_path, entity_uid, content_hash, authored_edges in updates:
             try:
                 file_mtime = file_path.stat().st_mtime
@@ -815,11 +796,19 @@ class IngestionTracker:
             except OSError:
                 # File may have been deleted/moved during ingestion
                 continue
+        for file_path, entity_uid, edges in pending:
+            try:
+                content_hash = self.compute_file_hash(file_path)
+            except OSError:
+                continue
+            items.append(
+                self._pending_row(self._canonical(file_path), entity_uid, content_hash, edges)
+            )
 
         if not items:
             return Result.ok(0)
 
-        result = await self._upsert(items)
+        result = await self._upsert(items, read)
 
         if result.is_error:
             self.logger.error(
@@ -878,6 +867,7 @@ class IngestionTracker:
         owner_only: bool = False,
         projection: TrackerProjection | None = None,
         held: Mapping[str, Sequence[str]] | None = None,
+        new_files: Sequence[Path] = (),
     ) -> Result[_GoneRowClassification | None]:
         """Shared gone-row classification — the valve-free half of ``plan_deletions``.
 
@@ -922,7 +912,7 @@ class IngestionTracker:
         all_tracked = tracked_result.value or []
         if projection is not None:
             new_rows = dict(projection.new_rows)
-            kept_rows = await self._overwritten_rows(new_rows)
+            kept_rows = await self._overwritten_rows(new_rows, new_files)
             if kept_rows.is_error:
                 return Result.fail(kept_rows)
             replaced = projection.rewritten_from | new_rows.keys()
@@ -1213,6 +1203,7 @@ class IngestionTracker:
             owner_only=owner_only,
             projection=projection,
             held=held,
+            new_files=new_files,
         )
         if classification_result.is_error:
             return Result.fail(classification_result)
@@ -1278,15 +1269,19 @@ class IngestionTracker:
         # small cleanups friction-free; the fraction catches a majority wipe
         # (e.g. deleting all-but-one file, which slips past the
         # physical-existence valve above).
+        # A kept row whose entity has a file again is no second tracked file.
         refusal_warning: str | None = None
         graph_delete_count = len(entity_rows) + len(deletable_edges)
+        tracked_count = len(all_tracked) - sum(
+            str(row["file_path"]).endswith(_OVERWRITTEN) for row in stale_rows
+        )
         if (
             graph_delete_count >= MASS_DELETION_MIN_COUNT
-            and graph_delete_count / len(all_tracked) > MASS_DELETION_MAX_FRACTION
+            and graph_delete_count / tracked_count > MASS_DELETION_MAX_FRACTION
         ):
             refusal_warning = (
                 f"Deletion reconciliation refused: {graph_delete_count} of "
-                f"{len(all_tracked)} tracked files in this vault would be "
+                f"{tracked_count} tracked files in this vault would be "
                 "deleted in one sync — that majority wipe looks like data loss, "
                 "not authoring. Delete explicitly via the ingestion dashboard, "
                 "or sync in smaller batches."
@@ -2004,7 +1999,7 @@ class IngestionTracker:
             )
 
         # Pending row: the last ingest persisted but must be retried
-        # (record_pending, a move rewrite), or SKUEL has written into the file
+        # (``_pending_row``), or SKUEL has written into the file
         # since (mark_pending) — never skipped, whatever the hash.
         if metadata.file_mtime == PENDING_MTIME:
             return IngestionDecision(

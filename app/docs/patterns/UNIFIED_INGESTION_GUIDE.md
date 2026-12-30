@@ -384,12 +384,14 @@ rather than upsert its edits onto what the teacher was handed.
 
 A note that persisted but must be retried — its frozen copy was not filed,
 its extraction failed, or a vault edit of a 🆔 line was refused — is recorded
-in a **pending** tracker row (`IngestionTracker.record_pending`: its uid and
+in a **pending** tracker row (`IngestionTracker._pending_row`: its uid and
 its real hash, with `file_mtime` set to `PENDING_MTIME`, 0). Smart mode never
 skips a pending row, so the next sync re-ingests the file, and it does so on
 the uid the row holds — a first sync's minted uid is never lost to a retry.
 The real hash keeps a rename before the retry recognisable as a move. A
 pending row that cannot be written is itself a sync error (stage `tracking`).
+A sync writes its rows in one statement; when that fails, the error says so and
+the sync deletes nothing, since the rows still say what they said before it.
 
 A note the outbound half of a personal-vault sync has changed (a 🆔, `[x] ✅ date`,
 an un-check) is pending too (`IngestionTracker.mark_pending`, which sets that row's
@@ -1647,7 +1649,8 @@ any deleted file. An overwritten file put back while its deletion waits keeps it
 personal note with no uid put back at its own path: it takes the uid that path's row now holds.
 
 Only a move is read so: the uid `b.md` takes was tracked at another path, and every file it was
-tracked at is gone or names another uid now. In these cases the entity stays in the graph, with no
+tracked at is gone or names another uid now. A file this sync did not read (walled, or outside the
+run's `pattern`) is not opened, and counts as still holding its uid. In these cases the entity stays in the graph, with no
 file and no row:
 
 | What happened to `b.md` | Why nothing is deleted |
