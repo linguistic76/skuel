@@ -389,7 +389,8 @@ class TrackerProjection:
     ``new_rows``: ``(canonical path, identity)`` for each row the ingest will
     write, replacing any row at that path — the identity the file names by
     itself, or a planned move's uid; ``None`` when the sync mints it, so the
-    row counts and claims nothing.
+    row counts and claims nothing. The kept rows of what the ingest overwrites
+    follow from ``new_rows`` (``IngestionTracker._overwritten_rows``).
     """
 
     rewritten_from: frozenset[str] = frozenset()

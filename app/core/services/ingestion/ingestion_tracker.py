@@ -1139,6 +1139,10 @@ class IngestionTracker:
         - **Moved/renamed files**: if the same entity_uid is still claimed by
           ANY tracked file that would still be collected (existing AND allowed),
           only the stale tracking row is removed — the entity survives.
+        - **Overwritten file**: the entity of a file another tracked file was
+          moved over keeps a row where no file can be (``_overwritten_rows``).
+          It is a gone file's to every guard here; its ``display_path`` names the
+          entity, since the path still holds a file.
         - **Refused claimant** (``held``, the write's refusals): if a file
           this sync refused claims the entity_uid (a move whose edit the write
           refused, so the file was never stamped), the row and the entity both
