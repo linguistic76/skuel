@@ -109,11 +109,27 @@ for _tag in _READ_FROM_TEXT:
 _NoteLoader.add_constructor("tag:yaml.org,2002:str", _construct_text)
 
 
-def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document
+class _TextLoader(_NoteLoader):
+    """A note's document with every value left as the text written.
+
+    With no constructor and no implicit type, each value is built by the shape of its
+    node. What a document is stays the note loader's: ``*name`` is refused, and ``<<``
+    adds a map's lines to the one holding it.
+    """
+
+
+_TextLoader.yaml_constructors = {}
+_TextLoader.yaml_implicit_resolvers = {}
+_TextLoader.add_implicit_resolver("tag:yaml.org,2002:merge", re.compile("^<<$"), ["<"])
+
+
+def load_note_yaml(text: str, *, as_text: bool = False) -> Any:  # boundary: a parsed YAML document
     """The value of a note's YAML: a markdown file's frontmatter, or a YAML file.
 
     Every reader of a note calls this, so what one note holds is that note's refusal and
-    never an exception its caller did not expect.
+    never an exception its caller did not expect. ``as_text``: every value is left as the
+    text written, so a note refused for one value can still be asked what its other lines
+    say.
 
     Raises:
         NoteValueError: the text is YAML and holds a value nobody can read (an impossible
@@ -123,7 +139,7 @@ def load_note_yaml(text: str) -> Any:  # boundary: a parsed YAML document
             refusal of this module's own tells the author what to write.
     """
     try:
-        return yaml.load(text, Loader=_NoteLoader)
+        return yaml.load(text, Loader=_TextLoader if as_text else _NoteLoader)
     except RecursionError as error:
         raise yaml.MarkedYAMLError(
             problem="it nests too deeply to be read: write it with fewer levels"

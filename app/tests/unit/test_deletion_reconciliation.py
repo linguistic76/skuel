@@ -10,6 +10,8 @@ the filesystem directly.
 
 from __future__ import annotations
 
+import hashlib
+import os
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -876,10 +878,11 @@ class TestGoalsLosingHabits:
 
 
 class TestReconcileDeletionsUnstoredFileHold:
-    """A new file this sync could not store may be a gone file renamed: while
+    """A file this sync could not store may be a gone file renamed: while a new
     one exists, every entity and Edge deletion of a file gone from disk waits
-    (``held_for_unstored``), and one line names the file to fix. A new file
-    that holds a tracker row (stored, or paired by the move pass) and a
+    (``held_for_unstored``), and one line names the file to fix. One at a tracked
+    path holds the uid it names, or as a new one does where it names none. A file
+    that was stored (its row has its bytes, or the move pass paired it) and a
     non-entity note hold nothing, a file walled where it is is retracted, and
     the valves and the metadata-only cleanup decide exactly as without it."""
 
@@ -923,8 +926,10 @@ class TestReconcileDeletionsUnstoredFileHold:
         tracker, backend = _tracker_with_tracked(
             [*rows, {"file_path": str(stored), "entity_uid": "ku.new"}]
         )
+        backend.get_live_entity_uids = AsyncMock(return_value=Result.ok([]))
 
-        result = await tracker.reconcile_deletions(tmp_path, new_files=[stored])
+        # A personal vault's: the row alone says it was stored, since such a file names no uid.
+        result = await tracker.reconcile_deletions(tmp_path, owner_only=True, new_files=[stored])
 
         assert result.value.entities_deleted == 1
         assert backend.delete_entities_with_metadata.await_args.args[0][0]["entity_uid"] == (
@@ -949,6 +954,146 @@ class TestReconcileDeletionsUnstoredFileHold:
 
         assert result.value.entities_deleted == 1
         assert result.value.hold_warning is None
+
+    def _over(self, tmp_path, text: str, stored: str = "---\ntype: ku\nuid: ku.over\n---\n"):
+        """The vault with one more tracked file, holding ``text`` where ``stored`` was read."""
+        _, _, rows = self._vault(tmp_path)
+        over = tmp_path / "ku.over.md"
+        over.write_text(text)
+        row = {
+            "file_path": str(over),
+            "entity_uid": "ku.over",
+            "content_hash": hashlib.sha256(stored.encode()).hexdigest(),
+        }
+        other = {"file_path": str(tmp_path / "ku.other.md"), "entity_uid": "ku.other"}
+        return over, [*rows, other, row]
+
+    @pytest.mark.parametrize(
+        ("lines", "owner_only", "held"),
+        [
+            # The file names one uid: only that uid's deletion waits, whatever else is wrong.
+            ("type: ku\nuid: ku.gone\nuses: ku:a\n", False, ["ku.gone"]),
+            ("type: ku\nuid: ku.gone\nreviewed: 2026-02-30\n", False, ["ku.gone"]),
+            ("type: kuu\nuid: ku.gone\n", False, ["ku.gone"]),
+            ("type: ku\nuid: ku.over\nreviewed: 2026-02-30\n", False, []),
+            # Its identity is its own file name's, or no entity's at all.
+            ("type: ku\ntitle: [a]\n", False, []),
+            ("type: edge\nfrom: ku.a\nuid: ku.gone\n", False, []),
+            ("uid: ku.gone\n", False, []),
+            # Nobody can tell: any gone file.
+            ("type: ku\nuid: ku.gone\ntitle: [unclosed\n", False, ["ku.gone", "ku.other"]),
+            ("type: ku\nuid: ku:gone\n", False, ["ku.gone", "ku.other"]),
+            ("type: ku\nuid: 7\n", False, ["ku.gone", "ku.other"]),
+            ("type: ku\nuid:\n", False, ["ku.gone", "ku.other"]),
+            # A personal file authors no uid: the line it may not have claims nothing.
+            ("type: goal\ntitle: 5\n", True, ["ku.gone", "ku.other"]),
+            ("type: goal\nuid: ku.elsewhere\n", True, ["ku.gone", "ku.other"]),
+            ("title: a loose note\n", True, []),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_an_unstored_file_at_a_tracked_path(
+        self, tmp_path, lines, owner_only, held
+    ) -> None:
+        over, rows = self._over(tmp_path, f"---\n{lines}---\n")
+        tracker, backend = _tracker_with_tracked(rows)
+        backend.get_live_entity_uids = AsyncMock(return_value=Result.ok([]))
+
+        result = await tracker.reconcile_deletions(
+            tmp_path, owner_only=owner_only, new_files=[over]
+        )
+
+        assert result.is_ok
+        assert sorted(result.value.held_entity_uids) == held
+        assert result.value.entities_deleted == 2 - len(held)
+        assert result.value.unstored_file_paths == ([str(over)] if held else [])
+        assert (result.value.hold_warning is None) is (not held)
+
+    @pytest.mark.asyncio
+    async def test_a_tracked_file_that_names_a_uid_holds_no_gone_edge_file(self, tmp_path) -> None:
+        """It can be the gone file of that uid, and an Edge file is of no uid."""
+        over, rows = self._over(tmp_path, "---\ntype: ku\nuid: ku.gone\nuses: ku:a\n---\n")
+        gone_edge = {
+            "file_path": str(tmp_path / "edge-a-b.yaml"),
+            "entity_uid": "edge:ku.a|RELATED_TO|ku.b",
+        }
+        tracker, _ = _tracker_with_tracked([*rows, gone_edge])
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[over])
+
+        assert result.value.edges_deleted == 1
+        assert sorted(result.value.held_entity_uids) == ["ku.gone"]
+
+    @pytest.mark.asyncio
+    async def test_a_tracked_file_whose_bytes_are_its_rows_was_stored(self, tmp_path) -> None:
+        """Whatever its text says: it is what the sync last stored, or could not fetch."""
+        broken = "---\ntype: ku\ntitle: [unclosed\n---\n"
+        over, rows = self._over(tmp_path, broken, stored=broken)
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[over])
+
+        assert result.value.entities_deleted == 2
+        assert result.value.hold_warning is None
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser reads any file")
+    @pytest.mark.asyncio
+    async def test_a_tracked_file_nobody_can_read_holds(self, tmp_path) -> None:
+        over, rows = self._over(tmp_path, "---\ntype: ku\nuid: ku.over\n---\nEdited.\n")
+        tracker, _ = _tracker_with_tracked(rows)
+        over.chmod(0)
+        try:
+            result = await tracker.reconcile_deletions(tmp_path, new_files=[over])
+        finally:
+            over.chmod(0o644)
+
+        assert result.is_ok
+        assert sorted(result.value.held_entity_uids) == ["ku.gone", "ku.other"]
+
+    @pytest.mark.asyncio
+    async def test_a_walled_file_whose_uid_another_file_names_is_retracted(self, tmp_path) -> None:
+        """It is still at its own path, so the file naming its uid is no rename of it."""
+        withdrawn, wall = self._je_pro_wall(tmp_path)
+        over, rows = self._over(tmp_path, "---\ntype: ku\nuid: ku.withdrawn\nx: ku:a\n---\n")
+        tracker, backend = _tracker_with_tracked(
+            [rows[0], rows[-1], {"file_path": str(withdrawn), "entity_uid": "ku.withdrawn"}]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, allowlist=wall, new_files=[over])
+
+        [item] = backend.delete_entities_with_metadata.await_args.args[0]
+        assert item["entity_uid"] == "ku.withdrawn"
+        assert result.value.hold_warning is None
+
+    @pytest.mark.asyncio
+    async def test_a_tracked_file_not_on_disk_holds_nothing(self, tmp_path) -> None:
+        """Listed and not fetched, its mirror copy gone: it is itself one of the gone rows."""
+        over, rows = self._over(tmp_path, "---\ntype: ku\ntitle: [unclosed\n---\n")
+        over.unlink()
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[over])
+
+        assert result.value.entities_deleted == 3
+        assert result.value.hold_warning is None
+
+    @pytest.mark.asyncio
+    async def test_the_line_names_only_the_files_that_hold(self, tmp_path) -> None:
+        """An ordinary mistake beside a file moved over another is not the reason."""
+        over, rows = self._over(tmp_path, "---\ntype: ku\nuid: ku.gone\ntitle: [a]\n---\n")
+        own = tmp_path / "ku.own.md"
+        own.write_text("---\ntype: ku\nuid: ku.own\ntitle: [a]\n---\n")
+        tracker, _ = _tracker_with_tracked(
+            [*rows, {"file_path": str(own), "entity_uid": "ku.own", "content_hash": "0"}]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[own, over])
+
+        assert result.value.hold_warning == (
+            "deletion held for ku.gone.md until ku.over.md can be stored — it may be "
+            "that file, renamed; fix or remove it and sync again"
+        )
+        assert result.value.entities_deleted == 1
 
     @pytest.mark.asyncio
     async def test_a_value_yaml_cannot_construct_holds_and_plans(self, tmp_path) -> None:

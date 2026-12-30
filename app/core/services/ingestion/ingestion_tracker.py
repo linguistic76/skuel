@@ -38,6 +38,7 @@ from core.models.type_hints import EntityUID, UserUID
 from core.models.user_entry.user_entry import PERIODIC_NOTE_KINDS
 from core.services.ingestion.config import is_ingestible_path
 from core.services.ingestion.detector import (
+    authored_uid,
     detect_entity_type,
     is_edge_type,
     is_non_entity_note,
@@ -134,7 +135,7 @@ def _named(paths: Sequence[str]) -> str:
 def deletion_hold_warning(held: Sequence[str], unstored: Sequence[str]) -> str:
     """The one line a sync and its preview give for the unstored-file hold.
 
-    ``held``: the gone files whose deletion waits; ``unstored``: the new files
+    ``held``: the gone files whose deletion waits; ``unstored``: the files
     that could not be stored, which the person fixes or removes (both
     vault-relative).
     """
@@ -531,11 +532,13 @@ class IngestionTracker:
         maps to an empty list: nothing was recorded, so nothing can be
         retracted for it on this ingest.
 
-        A file with NO row maps to an empty list too — unless ``uids_by_path``
-        names the uid it authors and a row for that uid exists whose own file
-        is gone. That row is the moved-from row of a rename and an edit landing
-        in one ingest (the directory door's move pre-pass cannot claim a file
-        with no matchable body, and the single-file door has no pre-pass at
+        A file with NO row maps to an empty list too, and so does one whose
+        row names another uid than ``uids_by_path`` gives it: that row is of
+        the file it was moved over, whose edges are not its own — unless a row
+        for its uid exists whose own file is gone. That row is the moved-from
+        row of a rename and an edit landing in one ingest (the directory
+        door's move pre-pass claims neither a file with no matchable body nor
+        one at a path with a row, and the single-file door has no pre-pass at
         all), so its fingerprint is the prior: the edges the file dropped in
         the same sync as the rename are retracted, not kept. A same-uid row
         whose file still exists is a duplicate-uid conflict, not a move, and
@@ -548,6 +551,11 @@ class IngestionTracker:
         if meta_result.is_error:
             return Result.fail(meta_result)
         rows = meta_result.value
+        for file_path in file_paths:
+            uid = (uids_by_path or {}).get(str(file_path))
+            row = rows.get(self._canonical(file_path))
+            if uid and row is not None and row.entity_uid != uid:
+                del rows[self._canonical(file_path)]  # the file this one was moved over
         fingerprints = {
             str(file_path): (
                 list(row.authored_edges)
@@ -940,6 +948,49 @@ class IngestionTracker:
             )
         )
 
+    def _unstored_files(
+        self,
+        files: Sequence[Path],
+        all_tracked: Sequence[Mapping[str, Any]],  # boundary: tracker rows
+        *,
+        owner_only: bool,
+    ) -> dict[str, str | None]:
+        """The files a sync read and did not store, each with the uid it can be a gone file of.
+
+        ``None``: any gone file. That is each file at a path with no row, and a file at a
+        tracked path that names no uid: it cannot be read, its ``uid:`` line holds no uid,
+        or it is a personal vault's (``owner_only``), which authors none. A tracked path's
+        file that names one can be only the file that had it, so an ordinary mistake in a
+        file still at its own path, under its own uid, is no gone file. One with no
+        ``uid:`` line, and an Edge file, carries no entity's uid and is not listed.
+
+        A tracked file was stored when its bytes are the ones its row names. A dry run's
+        projected row names none, and stands for a file the sync will store; a file not
+        on disk was not read.
+        """
+        row_by_path = {str(row["file_path"]): row for row in all_tracked}
+        unstored: dict[str, str | None] = {}
+        for path in sorted({self._canonical(file) for file in files}):
+            file_path = Path(path)
+            row = row_by_path.get(path)
+            if row is not None:
+                stored_hash = row.get("content_hash")
+                if not stored_hash or not file_path.exists():
+                    continue
+                try:
+                    if self.compute_file_hash(file_path) == stored_hash:
+                        continue
+                except OSError:
+                    pass  # A file nobody can read was not stored.
+            if is_non_entity_note(file_path):
+                continue
+            fields = read_document(file_path, as_text=True)
+            if row is None or owner_only or fields is None:
+                unstored[path] = None
+            elif "uid" in fields and not is_edge_type(fields):
+                unstored[path] = authored_uid(fields)
+        return unstored
+
     async def plan_deletions(
         self,
         directory: Path,
@@ -971,10 +1022,11 @@ class IngestionTracker:
         - **Moved/renamed files**: if the same entity_uid is still claimed by
           ANY tracked file that would still be collected (existing AND allowed),
           only the stale tracking row is removed — the entity survives.
-        - **Refused claimant** (``held``, the sync's own refusals): if a file
+        - **Refused claimant** (``held``, the write's refusals): if a file
           this sync refused claims the entity_uid (a move whose edit the write
           refused, so the file was never stamped), the row and the entity both
-          survive and the file is reported (``kept_for_refused``).
+          survive and the file is reported (``kept_for_refused``). A file refused
+          before any write claims through the last guard below.
         - **Mass-deletion safety valve (GLOBAL)**: an unmounted vault or sync
           wipe makes EVERY tracked file physically vanish — so the valve checks
           PHYSICAL existence of all tracked files (independent of the wall: a
@@ -1005,22 +1057,25 @@ class IngestionTracker:
           with ``owner_only`` (a personal vault) a live ownerless node is kept
           as well (``_classify_gone_rows``).
 
-        - **Unstored new file** (``new_files``, ADR-070 amendment 2026-12-21): a
-          file at a new path that could not be stored may be any gone file,
+        - **Unstored file** (``new_files``, ADR-070 amendments 2026-12-21 and
+          2026-12-30): a file that could not be stored may be a gone file,
           renamed: a syntax error names no uid, and a personal file never
           authors one. Each of
           ``new_files`` that holds no tracker row when the plan is made (in
           ``projection``, for a dry run) and is not a non-entity note
           (``is_non_entity_note``) is such a file; while one exists, every entity
           and Edge deletion of a file gone from disk is held (``held_for_unstored``,
-          rows and entities kept, ``hold_warning`` naming the files to fix). A file
+          rows and entities kept, ``hold_warning`` naming the files to fix). So is
+          one at a tracked path, whose bytes are not its row's (a gone file moved
+          over it), but where it names a uid it holds that uid's deletion alone
+          (``_unstored_files``). A file
           still at its path but walled (consent withdrawn, the allowlist narrowed)
           is no renamed file and is retracted as without the hold; so is a file
           under a top-level folder the agent's wall does not open this sync
           (``wall_folders``, the ``local_agent`` mirror's: ``None`` where no wall
           was read), however long ago a refresh swept it. Applied after
           the valves, so they and the metadata-only cleanup decide exactly as
-          without it. The hold ends on the first sync where every new file is
+          without it. The hold ends on the first sync where every such file is
           stored, or removed.
 
         ``projection`` (a dry run's): the tracker as the sync will have it after
@@ -1130,32 +1185,37 @@ class IngestionTracker:
         held_for_unstored: tuple[PlannedEntityDeletion | PlannedEdgeDeletion, ...] = ()
         unstored: list[str] = []
         hold_warning: str | None = None
-        if (entity_deletions or edge_deletions) and new_files:
-            tracked_paths = {str(row["file_path"]) for row in all_tracked}
-            unstored = sorted(
-                {
-                    self._canonical(path)
-                    for path in new_files
-                    if self._canonical(path) not in tracked_paths and not is_non_entity_note(path)
-                }
-            )
-        if unstored:
+        if (entity_deletions or edge_deletions) and (
+            claims := self._unstored_files(new_files, all_tracked, owner_only=owner_only)
+        ):
             # A walled file is no renamed file: one still at its own path (consent
             # withdrawn, the allowlist narrowed), or one under a folder the agent's
             # wall does not open, is retracted as ever.
             root = directory.resolve()
-            held_for_unstored = (
-                *(p for p in entity_deletions if _may_be_renamed(p.file_path, root, wall_folders)),
-                *(p for p in edge_deletions if _may_be_renamed(p.file_path, root, wall_folders)),
-            )
-            entity_deletions = tuple(
-                p for p in entity_deletions if not _may_be_renamed(p.file_path, root, wall_folders)
-            )
-            edge_deletions = tuple(
-                p for p in edge_deletions if not _may_be_renamed(p.file_path, root, wall_folders)
-            )
-            if not held_for_unstored:
-                unstored = []
+            claimed = set(claims.values())
+            holds_any = None in claimed
+            held_entities = [
+                p
+                for p in entity_deletions
+                if (holds_any or p.entity_uid in claimed)
+                and _may_be_renamed(p.file_path, root, wall_folders)
+            ]
+            held_edges = [
+                p
+                for p in edge_deletions
+                if holds_any and _may_be_renamed(p.file_path, root, wall_folders)
+            ]
+            held_for_unstored = (*held_entities, *held_edges)
+            held_paths = {p.file_path for p in held_for_unstored}
+            entity_deletions = tuple(p for p in entity_deletions if p.file_path not in held_paths)
+            edge_deletions = tuple(p for p in edge_deletions if p.file_path not in held_paths)
+            # The files that hold something, which the one line names.
+            held_uids = {p.entity_uid for p in held_entities}
+            unstored = [
+                path
+                for path, uid in claims.items()
+                if (uid is None and held_for_unstored) or uid in held_uids
+            ]
         if unstored:
             hold_warning = deletion_hold_warning(
                 sorted({planned.display_path for planned in held_for_unstored}),
@@ -1633,8 +1693,8 @@ class IngestionTracker:
         the metadata-only cleanup (stale rows, unparseable edge rows) — only
         graph-data deletion is refused. ``held``: each uid a file this sync
         refused claims, with that file's paths (the refused-claimant guard).
-        ``new_files``: the files this sync read, or could not read, at a path
-        that may hold no tracker row (the unstored-file hold); ``wall_folders``:
+        ``new_files``: the files this sync read, or could not read, among which the
+        plan finds the ones not stored (the unstored-file hold); ``wall_folders``:
         the folders the agent's wall opens this sync, outside which it holds nothing.
 
         Backend: IngestionBackend.get_tracked_files_under / get_entity_owner_uids /

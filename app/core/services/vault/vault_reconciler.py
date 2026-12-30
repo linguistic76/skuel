@@ -512,9 +512,10 @@ class VaultReconciler:
         itself — ``parse_verdicts``). So the moved/stale split and both
         mass-deletion valves see what the sync's reconciliation sees: a
         renamed file is reported as a move, as the sync reports it, never as
-        a deletion. Neither the graph nor the vault
-        is touched; outbound preview (would-inject 🆔 IDs / would-mark-done)
-        is deferred.
+        a deletion. A file the parse stage refuses is planned as one the sync
+        will not store, so a gone file it may be is held here too, in the
+        sync's own line. Neither the graph nor the vault is touched; outbound
+        preview (would-inject 🆔 IDs / would-mark-done) is deferred.
 
         A preview never dials the agent (ADR-075 Decision 4): for a
         ``local_agent``-transport vault it reports the MIRROR's state as of
@@ -655,7 +656,14 @@ class VaultReconciler:
                 owner_uid=descriptor.owner_uid,
                 owner_only=owner_only,
                 projection=projection,
-                new_files=[d.file_path for d in decisions if d.needs_ingestion],
+                # A changed file the sync will store may keep its old row here, so only
+                # one it will not store is passed.
+                new_files=[
+                    d.file_path
+                    for d in decisions
+                    if d.needs_ingestion
+                    and (d.reason == "new" or d.file_path in verdicts.value.unwritten)
+                ],
             )
             if plan_result.is_error:
                 return Result.fail(plan_result)

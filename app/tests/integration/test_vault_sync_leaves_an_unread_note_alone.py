@@ -432,6 +432,35 @@ async def test_an_undo_that_takes_out_a_new_lines_id_too_unticks_the_task(rig: R
     assert await rig.stamps() == []
 
 
+async def test_an_undo_beside_an_older_finished_line_unticks_the_task(rig: Rig) -> None:
+    """The write that ticks the new line finds the old one already ticked: a note is
+    changed when any of its lines was, not when each was."""
+    note = await _settle(
+        rig,
+        "knowledge/probe.md",
+        "- [x] Pay the rent @context(task)",
+        "- [ ] Water the plants @context(task)",
+    )
+    await rig.sync()
+    await rig.sync()
+    read = note.read_bytes()
+    assert b"- [x] Pay the rent" in read
+    rent = await _task_of(rig, note, "Pay the rent")
+    plants = await _task_of(rig, note, "Water the plants")
+    await complete_in_skuel(rig, plants)
+    await rig.sync()
+    assert "- [x] Water the plants" in note.read_text()
+
+    note.write_bytes(read)
+    await rig.sync()
+
+    assert note.read_bytes() == read
+    assert dict(await rig.owned_tasks()) == {
+        rent: EntityStatus.COMPLETED.value,
+        plants: EntityStatus.ACTIVE.value,
+    }
+
+
 async def test_a_vault_with_finished_tasks_is_read_once_after_the_write_then_skipped(
     rig: Rig,
 ) -> None:

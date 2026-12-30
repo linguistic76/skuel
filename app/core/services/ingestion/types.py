@@ -220,7 +220,7 @@ class DeletionReconciliation:
     # entity and its row are KEPT and reported here, one message per file, so the
     # next sync decides again once that file is fixed.
     kept_for_refused: list[str] = field(default_factory=list)
-    # Gone rows kept because a new file could not be stored (``DeletionPlan.
+    # Gone rows kept because a file could not be stored (``DeletionPlan.
     # held_for_unstored``): the entities kept and their rows' files, the files that
     # could not be stored (absolute paths), and the one line telling the person
     # which file to fix.
@@ -279,8 +279,8 @@ class DeletionPlan:
     phase) and by the vault sync preview. Every guard ``plan_deletions`` applies
     (pattern scope, the wall, the moved/stale split, the refused-claimant hold,
     both mass-deletion valves, owner scope, edge parseability, the unstored-file
-    hold) is already applied here; the refused-claimant hold keeps rows only for a
-    sync's own refusals, which the preview does not have.
+    hold) is already applied here; the refused-claimant hold keeps rows only for
+    the write's refusals, which the preview does not have.
     """
 
     entity_deletions: tuple[PlannedEntityDeletion, ...] = ()
@@ -294,9 +294,10 @@ class DeletionPlan:
     ownership_mismatches: tuple[str, ...] = ()
     # Gone rows whose identity a file this sync refused claims: entity and row kept.
     kept_for_refused: tuple[str, ...] = ()
-    # Gone rows kept because a new file could not be stored, which may be one of
-    # them renamed: every entity and Edge deletion of a file gone from disk waits
-    # until every new file is stored or removed. ``unstored_file_paths`` are those
+    # Gone rows kept because a file could not be stored, which may be one of them
+    # renamed: the entity and Edge deletions of files gone from disk wait until it is
+    # stored or removed. One that names a uid at a tracked path holds only that
+    # entity's. ``unstored_file_paths`` are those
     # files (absolute paths); ``hold_warning`` names them to the person.
     held_for_unstored: tuple[PlannedEntityDeletion | PlannedEdgeDeletion, ...] = ()
     unstored_file_paths: tuple[str, ...] = ()

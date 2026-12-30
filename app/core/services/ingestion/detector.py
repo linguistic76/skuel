@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from core.models.enums.entity_enums import EntityType, NonEntityDomain
+from core.utils.uid_grammar import UidVerdict, classify
 
 from .parser import parse_markdown, parse_yaml
 
@@ -243,7 +244,7 @@ def is_non_entity_note(file_path: Path) -> bool:
 
 
 # boundary: a parsed YAML document — heterogeneous by authoring
-def read_document(file_path: Path) -> dict[str, Any] | None:
+def read_document(file_path: Path, *, as_text: bool = False) -> dict[str, Any] | None:
     """A file's frontmatter (markdown) or YAML document, read as the ingest gate reads it.
 
     ``None`` for anything the gate would not read as a mapping: an unsupported
@@ -253,6 +254,9 @@ def read_document(file_path: Path) -> dict[str, Any] | None:
     or one that is not a mapping. The readers that classify a file without
     ingesting it — the non-entity predicate above, the vault-kind refusal the sync
     preview reports — share it, so they read every file alike.
+
+    ``as_text`` leaves each value as the text written, so a file the gate refuses for one
+    such value still says what its ``uid:`` line names (:func:`authored_uid`).
     """
     try:
         file_format = detect_format(file_path)
@@ -260,16 +264,31 @@ def read_document(file_path: Path) -> dict[str, Any] | None:
         return None
     data: object
     if file_format == "markdown":
-        parsed_markdown = parse_markdown(file_path)
+        parsed_markdown = parse_markdown(file_path, as_text=as_text)
         if parsed_markdown.is_error:
             return None
         data = parsed_markdown.value[0]
     else:
-        parsed_yaml = parse_yaml(file_path)
+        parsed_yaml = parse_yaml(file_path, as_text=as_text)
         if parsed_yaml.is_error:
             return None
         data = parsed_yaml.value
     return data if isinstance(data, dict) else None
+
+
+# boundary: parsed frontmatter / a YAML document
+def authored_uid(data: dict[str, Any] | None) -> str | None:
+    """The uid an entity file's ``uid:`` line names, whether or not the file can be stored.
+
+    Read by the two passes that act on a file the sync refused: a file linking to that
+    uid stays pending, and a gone file with that uid keeps its entity. ``None`` for a
+    document that cannot be read, for an Edge file, for one with no such line, and for a
+    value no node uid can be (not text, or outside the grammar).
+    """
+    if data is None or is_edge_type(data):
+        return None
+    uid = data.get("uid")
+    return uid if isinstance(uid, str) and classify(uid) is UidVerdict.FITS else None
 
 
 def is_edge_type(data: dict[str, Any]) -> bool:
@@ -280,6 +299,7 @@ def is_edge_type(data: dict[str, Any]) -> bool:
 
 __all__ = [
     "TYPE_MAPPING",
+    "authored_uid",
     "declares_entity_type",
     "detect_entity_type",
     "detect_format",
