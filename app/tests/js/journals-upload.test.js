@@ -53,6 +53,16 @@ it('keeps what was chosen when the server does not answer', () => {
   expect(document.getElementById('upload-status').textContent).toBe('');
 });
 
+it('keeps the result of an earlier upload, and the draft in it, when the server does not answer', () => {
+  document.getElementById('upload-status').innerHTML =
+    '<div id="journal-workspace"><textarea id="draft"></textarea></div>';
+  document.getElementById('draft').value = 'half a reply';
+
+  ends(0);
+
+  expect(document.getElementById('draft')?.value).toBe('half a reply');
+});
+
 it('empties the form and reloads the lists once the server has answered', () => {
   ends(200);
 

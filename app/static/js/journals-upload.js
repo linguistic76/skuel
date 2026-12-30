@@ -52,10 +52,11 @@
             var label = btn.querySelector('.btn-label');
             if (label) label.textContent = 'Process';
         }
-        // With no answer the files stay chosen, to be sent again. skuel.js says so
-        // on the page; the status of an earlier upload does not speak for this one.
+        // With no answer the files stay chosen, to be sent again, and skuel.js says so
+        // on the page. The status of an earlier upload goes; its result, which can
+        // hold a transcript and a draft reply, stays.
         if (!evt.detail.xhr.status) {
-            setStatus('');
+            if (!document.querySelector('#upload-status #journal-workspace')) setStatus('');
             return;
         }
         form.reset();

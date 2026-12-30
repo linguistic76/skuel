@@ -17,9 +17,7 @@ This guide provides step-by-step instructions for integrating the newly implemen
 row: an opaque `bg-background` shell holding a tinted layer whose colour follows
 `toast.type` — the light fill with its dark twin (`bg-green-50 dark:bg-green-400/10 …`). The
 shell is there because a toast floats over the page: the dark twin is a wash, and without an
-opaque surface under it the page's text shows through. A script shows one with
-`window.dispatchEvent(new CustomEvent('toast', { detail: { message, type, duration } }))`;
-`duration` is in milliseconds, 3000 when left out, and `0` keeps the toast until it is dismissed.
+opaque surface under it the page's text shows through.
 
 ### Step 2: Add Toast Headers in Route Handlers
 

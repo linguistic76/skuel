@@ -725,11 +725,17 @@
     };
 
     // What a person reads when what they sent got no answer. "May not": the server can
-    // have taken a request whose answer was lost. It stays long enough to be read
-    // slowly, and goes when the next thing they send ends (toastManager).
+    // have taken a request whose answer was lost. It stays long enough to be read slowly.
     var NO_ANSWER = 'The server did not answer, so this may not have been sent. '
         + 'Anything you typed is still here. Check your connection and try again.';
     var NO_ANSWER_STAYS_MS = 10000;
+
+    // What a person sent, as against a panel that loads itself: a GET, or a POST sent on
+    // load (the journal's suggested activities). Ten panels can fail at once, and nothing
+    // the person did is at stake.
+    function sentByPerson(detail) {
+        return detail.requestConfig.verb !== 'get' && !detail.elt.matches('[hx-trigger="load"]');
+    }
 
     /**
      * HTMX event handlers for accessibility announcements.
@@ -895,25 +901,21 @@
                 target.setAttribute('aria-busy', 'false');
             }
 
-            // A GET is a panel loading: ten of them can fail at once, and nothing
-            // the person did is at stake.
-            if (event.detail.requestConfig.verb === 'get') {
+            if (!sentByPerson(event.detail)) {
                 window.SKUEL.announce('Network error. Please check your connection.', 'assertive');
                 return;
             }
 
-            // Something the person sent: said on the page and to a screen reader.
+            // The sentence toastManager shows.
             window.SKUEL.announce(NO_ANSWER, 'assertive');
-            window.dispatchEvent(new CustomEvent('toast', {
-                detail: { message: NO_ANSWER, type: 'error', duration: NO_ANSWER_STAYS_MS }
-            }));
 
-            // The refusal of an earlier send, in the form or beside it, does not
-            // speak for this one. Hidden, not removed: formValidator writes its
-            // message into the field's own role="alert" element.
+            // The refusal of an earlier send does not speak for this one. It stands
+            // where the form's answer goes (the target), in the form or beside it.
+            // Hidden, not removed: formValidator writes its message into the field's
+            // own role="alert" element.
             var form = event.detail.elt.closest('form');
             if (!form) return;
-            form.parentElement.querySelectorAll('[role="alert"]').forEach(function(refusal) {
+            target.querySelectorAll('[role="alert"]').forEach(function(refusal) {
                 if (form.contains(refusal) || refusal.parentElement === form.parentElement) {
                     refusal.style.display = 'none';
                 }
@@ -1875,21 +1877,32 @@
                         var xhr = event.detail.xhr;
                         if (!xhr) return;
 
-                        // A send that has ended, answered or not, puts the sign of
-                        // an earlier one out of date. With no answer again,
-                        // htmx:sendError follows and shows it anew.
-                        if (event.detail.requestConfig.verb !== 'get') {
-                            self.toasts = self.toasts.filter(function(t) {
-                                return t.message !== NO_ANSWER;
-                            });
-                        }
-
                         var msg = xhr.getResponseHeader('X-Toast-Message');
                         var type = xhr.getResponseHeader('X-Toast-Type') || 'success';
 
                         if (msg) {
                             self.show(msg, type);
                         }
+                    });
+
+                    // What the person sent got no answer (the live region says the
+                    // same: htmx:sendError above). One toast, for the last form or
+                    // button it happened to; it goes when that one has sent again,
+                    // so it never stands beside an answer.
+                    var unanswered = null;
+                    function dropNoAnswer() {
+                        self.toasts = self.toasts.filter(function(t) {
+                            return t.message !== NO_ANSWER;
+                        });
+                    }
+                    document.body.addEventListener('htmx:afterRequest', function(event) {
+                        if (event.detail.elt === unanswered) dropNoAnswer();
+                    });
+                    document.body.addEventListener('htmx:sendError', function(event) {
+                        if (!sentByPerson(event.detail)) return;
+                        unanswered = event.detail.elt;
+                        dropNoAnswer();
+                        self.show(NO_ANSWER, 'error', NO_ANSWER_STAYS_MS);
                     });
                 }
             };

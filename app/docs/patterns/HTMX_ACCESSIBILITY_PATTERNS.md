@@ -116,13 +116,15 @@ Div(
    - 404: "Item not found"
    - 403: "Permission denied"
    - Uses `assertive` priority (immediate)
-   - `sendError` is a request that got no answer. What the person sent (a non-GET) is
-     answered on the page: one `error` toast for ten seconds, and the same sentence in the
-     live region. A `role="alert"` in the form or right beside it (the refusal of an earlier
-     send) is hidden, and what was typed stays. The toast goes when the next send ends
-   - A GET that got no answer is a panel loading: it is announced ("Network error. Please
-     check your connection."), with no toast. Where the service worker is in control it
-     answers a GET itself (its copy, or a 503), so `responseError` speaks instead
+   - `sendError` is a request that got no answer. What the person sent is spoken for on the
+     page: one `error` toast for ten seconds (`toastManager`), and the same sentence in the
+     live region. The toast goes when the same form or button has sent again. The refusal of
+     an earlier send is hidden (a `role="alert"` inside the request's target, in the form or
+     right beside it), and what was typed stays
+   - A panel that loads itself (a GET, or a POST with `hx-trigger="load"`) is announced
+     ("Network error. Please check your connection."), with no toast. Where the service
+     worker is in control it answers a GET itself (its copy, or a 503), so `responseError`
+     speaks instead
 
 4. **`htmx:beforeSwap`** — Opts a rendered refusal into the swap
    - An error response (4xx/5xx) carrying `X-SKUEL-Refusal: rendered` (minted only by

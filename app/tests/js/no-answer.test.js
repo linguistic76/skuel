@@ -3,10 +3,8 @@
  *
  * htmx fires htmx:afterRequest (status 0) and then htmx:sendError on the element that sent.
  * The person sees one toast and a screen reader hears the same sentence once; the refusal of
- * an earlier send of that form goes; a GET, an abort and an answer of any status show nothing.
- *
- * The toast container is ui/layouts/base_page.py's: `onToast` is its `@toast.window` line,
- * which tests/unit/ui/test_no_answer_from_the_server.py holds.
+ * an earlier send of that form goes; a panel that loads itself, an abort and an answer of any
+ * status show nothing.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSkuel } from './helpers/load-skuel.js';
@@ -18,16 +16,17 @@ const SENTENCE =
 let toaster;
 let spoken;
 
-function fire(elt, name, { verb = 'post', status = 0, headers = {} } = {}) {
+function fire(elt, name, { verb = 'post', status = 0 } = {}) {
+  const target = document.querySelector(elt.getAttribute('hx-target')) ?? elt;
   elt.dispatchEvent(
     new CustomEvent(name, {
       bubbles: true,
       detail: {
         elt,
-        target: elt,
+        target,
         successful: status >= 200 && status < 400,
         requestConfig: { verb },
-        xhr: { status, getResponseHeader: (key) => headers[key] ?? null },
+        xhr: { status, getResponseHeader: () => null },
       },
     }),
   );
@@ -47,9 +46,6 @@ beforeAll(() => {
   const skuel = loadSkuel();
   toaster = skuel.make('toastManager');
   toaster.init();
-  window.addEventListener('toast', function onToast(event) {
-    toaster.show(event.detail.message, event.detail.type, event.detail.duration);
-  });
 });
 
 beforeEach(() => {
@@ -60,14 +56,19 @@ beforeEach(() => {
     <div id="live-region"></div>
     <div id="panel">
       <div id="beside" role="alert">Due date cannot be before scheduled date</div>
-      <form id="sent">
+      <form id="sent" hx-target="#panel">
         <input name="title" value="What I typed">
         <div id="inside" role="alert">Title is required</div>
-        <button id="save">Save</button>
+        <button id="save" hx-target="#panel">Save</button>
       </form>
       <div id="status" role="status">Saved</div>
       <div id="slot"><div id="elsewhere" role="alert">Could not load this panel</div></div>
     </div>
+    <div id="card">
+      <div id="card-refusal" role="alert">This task was not updated</div>
+      <form id="defer"><button>Defer</button></form>
+    </div>
+    <div id="loads" hx-trigger="load"></div>
     <button id="alone">Mark done</button>`;
 });
 
@@ -118,12 +119,24 @@ describe('what the person sent gets no answer', () => {
     expect(toaster.toasts.map((toast) => toast.message)).toEqual(['Task created']);
   });
 
-  it('keeps the toast when a panel loads meanwhile', () => {
+  it('keeps the toast when something else is answered meanwhile', () => {
     noAnswer(document.getElementById('sent'));
 
     fire(document.getElementById('slot'), 'htmx:afterRequest', { verb: 'get', status: 200 });
+    fire(document.getElementById('alone'), 'htmx:afterRequest', { status: 200 });
 
     expect(toaster.toasts).toHaveLength(1);
+  });
+
+  it('shows one toast for two forms, until the last of them has sent again', () => {
+    noAnswer(document.getElementById('sent'));
+    noAnswer(document.getElementById('alone'));
+    expect(toaster.toasts).toHaveLength(1);
+
+    fire(document.getElementById('sent'), 'htmx:afterRequest', { status: 200 });
+    expect(toaster.toasts).toHaveLength(1);
+    fire(document.getElementById('alone'), 'htmx:afterRequest', { status: 200 });
+    expect(toaster.toasts).toHaveLength(0);
   });
 });
 
@@ -144,6 +157,12 @@ describe('the refusal of an earlier send', () => {
     expect(shown('#beside')).toBe(false);
   });
 
+  it('leaves a refusal beside the form that its own answers would not replace', () => {
+    noAnswer(document.getElementById('defer'));
+
+    expect(shown('#card-refusal')).toBe(true);
+  });
+
   it('stays while the server answers', () => {
     const form = document.getElementById('sent');
     fire(form, 'htmx:afterRequest', { status: 500 });
@@ -161,6 +180,13 @@ describe('no toast', () => {
 
     expect(toaster.toasts).toEqual([]);
     expect(shown('#elsewhere')).toBe(true);
+  });
+
+  it('for a panel that posts to load itself', () => {
+    noAnswer(document.getElementById('loads'));
+
+    expect(toaster.toasts).toEqual([]);
+    expect(spoken.mock.calls.flat()).not.toContain(SENTENCE);
   });
 
   it('for a request htmx aborts', () => {

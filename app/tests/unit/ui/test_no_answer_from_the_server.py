@@ -24,12 +24,6 @@ def _after_request(html: str) -> str:
     return found.group(1)
 
 
-def test_the_page_shows_a_toast_for_as_long_as_its_sender_asks() -> None:
-    html = to_xml(BasePage(Div("content"), title="A page"))
-
-    assert "show($event.detail.message, $event.detail.type, $event.detail.duration)" in html
-
-
 def test_the_toast_is_above_every_modal() -> None:
     html = to_xml(BasePage(Div("content"), title="A page"))
 
