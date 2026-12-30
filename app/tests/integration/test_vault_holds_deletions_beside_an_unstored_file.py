@@ -1143,6 +1143,19 @@ async def test_a_file_linking_to_a_refused_file_thrown_away_is_read_once_more(
     assert (quiet.entries_ingested, quiet.warnings, quiet.ignored) == (0, [], [])
 
 
+async def test_a_file_linking_to_a_loose_notes_uid_does_not_wait_for_it(world: World) -> None:
+    """A note with no ``type:`` is set aside on purpose: it is no file to be fixed."""
+    (world.content / "links.md").write_text(
+        _step(LINKS_UID, f"prerequisite_step_uids: [{PS_UID}]\n")
+    )
+    (world.content / PS_FILE).write_text(PS_TEXT.replace("type: path_step\n", ""))
+    await world.sync(VaultKind.CONTENT)
+
+    quiet = await world.sync(VaultKind.CONTENT)
+
+    assert (quiet.entries_ingested, quiet.warnings) == (0, [])
+
+
 async def test_an_exercise_moved_over_another_with_a_teacher_who_is_none_keeps_its_entity(
     world: World,
 ) -> None:

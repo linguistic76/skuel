@@ -1154,15 +1154,14 @@ async def ingest_directory(
     # Each uid that a file refused before any write names (by the parse stage, or for its
     # exercise's teacher), with that file's paths: a file or a map linking to it stays
     # pending, as beside ``held_by_refusal``. The deletion plan is not given these: it
-    # reads the files itself (``new_files``), after its valves have counted. A personal
-    # file authors no uid, so it names none.
+    # reads the files itself (``new_files``), after its valves have counted.
     refused_before_write: dict[str, list[str]] = {}
 
     for i, (entity_type, entity_data, error) in enumerate(parse_results):
         if error is not None:
             errors.append(error)
             refused_file = files_to_process[i]
-            if vault_kind is not VaultKind.PERSONAL and not is_non_entity_note(refused_file):
+            if not is_non_entity_note(refused_file):
                 named_uid = authored_uid(read_document(refused_file, as_text=True))
                 if named_uid is not None:
                     refused_before_write.setdefault(named_uid, []).append(str(refused_file))

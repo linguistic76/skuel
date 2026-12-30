@@ -11,6 +11,7 @@ the filesystem directly.
 from __future__ import annotations
 
 import hashlib
+import os
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -1016,6 +1017,35 @@ class TestReconcileDeletionsUnstoredFileHold:
         result = await tracker.reconcile_deletions(tmp_path, new_files=[over])
 
         assert result.value.entities_deleted == 2
+        assert result.value.hold_warning is None
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser reads any file")
+    @pytest.mark.asyncio
+    async def test_a_tracked_file_nobody_can_read_holds(self, tmp_path) -> None:
+        over, rows = self._over(tmp_path, "---\ntype: ku\nuid: ku.over\n---\nEdited.\n")
+        tracker, _ = _tracker_with_tracked(rows)
+        over.chmod(0)
+        try:
+            result = await tracker.reconcile_deletions(tmp_path, new_files=[over])
+        finally:
+            over.chmod(0o644)
+
+        assert result.is_ok
+        assert sorted(result.value.held_entity_uids) == ["ku.gone", "ku.other"]
+
+    @pytest.mark.asyncio
+    async def test_a_walled_file_whose_uid_another_file_names_is_retracted(self, tmp_path) -> None:
+        """It is still at its own path, so the file naming its uid is no rename of it."""
+        withdrawn, wall = self._je_pro_wall(tmp_path)
+        over, rows = self._over(tmp_path, "---\ntype: ku\nuid: ku.withdrawn\nx: ku:a\n---\n")
+        tracker, backend = _tracker_with_tracked(
+            [rows[0], rows[-1], {"file_path": str(withdrawn), "entity_uid": "ku.withdrawn"}]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, allowlist=wall, new_files=[over])
+
+        [item] = backend.delete_entities_with_metadata.await_args.args[0]
+        assert item["entity_uid"] == "ku.withdrawn"
         assert result.value.hold_warning is None
 
     @pytest.mark.asyncio
