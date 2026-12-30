@@ -40,6 +40,7 @@ from core.ingestion.ingestion_types import PostWriteRow, PostWriteRows
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.neo_labels import NeoLabel
+from core.models.relationship_names import RelationshipName
 from core.utils import timestamp_helpers
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.result_simplified import Errors, Result
@@ -54,7 +55,6 @@ if TYPE_CHECKING:
     from core.ingestion.ingestion_types import AuthoredEdge
     from core.models.entity import Entity
     from core.models.enums.entity_enums import EntityType
-    from core.models.relationship_names import RelationshipName
     from core.models.type_hints import Neo4jProperties
 
 
@@ -341,13 +341,12 @@ class IngestionWriteBackend:
         records, _, _ = await self._driver.execute_query(
             """
             MATCH (n:Entity {uid: $source_uid})
+            OPTIONAL MATCH (row:IngestionMetadata)
+            WHERE row.entity_uid STARTS WITH $edge_file_prefix
+            WITH n, collect(row.entity_uid) AS edge_files
             OPTIONAL MATCH (n)-[stale:ORGANIZES]->(t:Entity)
             WHERE NOT t.uid IN $target_uids AND NOT t.uid IN $protected_uids
-              AND NOT EXISTS {
-                MATCH (:IngestionMetadata {
-                  entity_uid: 'edge:' + $source_uid + '|ORGANIZES|' + t.uid
-                })
-              }
+              AND NOT $edge_file_prefix + t.uid IN edge_files
             DELETE stale
             WITH DISTINCT n
             UNWIND range(0, size($target_uids) - 1) AS idx
@@ -359,6 +358,8 @@ class IngestionWriteBackend:
             source_uid=source_uid,
             target_uids=list(target_uids),
             protected_uids=list(protected_target_uids),
+            # An Edge file's row names its edge ``edge:{from}|{type}|{to}``.
+            edge_file_prefix=f"edge:{source_uid}|{RelationshipName.ORGANIZES.value}|",
         )
         return int(records[0]["edges"]) if records else 0
 
