@@ -1219,6 +1219,19 @@ class TestPendingRows:
             "authored_edges": None,  # the row's fingerprint is kept
         }
 
+    @pytest.mark.asyncio
+    async def test_a_pending_file_that_cannot_be_hashed_fails_the_stamp(self, tmp_path) -> None:
+        """Its uid would be recorded nowhere: the caller says so, and no row is written."""
+        stored, gone = tmp_path / "stored.md", tmp_path / "gone.md"
+        stored.write_text("a note that persisted", encoding="utf-8")
+        backend = _backend_for_moves([], live_uids=[])
+        result = await IngestionTracker(backend).update_ingestion_metadata_batch(
+            [(stored, "ue_1c1c1c1c1c1c1c1c", "hash", ())],
+            pending=[(gone, "ue_1b1b1b1b1b1b1b1b", None)],
+        )
+        assert result.is_error
+        backend.update_ingestion_metadata.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # The title pass: a renamed personal Activity file, its title unchanged

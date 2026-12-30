@@ -1650,7 +1650,8 @@ personal note with no uid put back at its own path: it takes the uid that path's
 
 Only a move is read so: the uid `b.md` takes was tracked at another path, and every file it was
 tracked at is gone or names another uid now. A file this sync did not read (walled, or outside the
-run's `pattern`) is not opened, and counts as still holding its uid. In these cases the entity stays in the graph, with no
+run's `pattern`) is not opened, and counts as still holding its uid; so does an untyped note, which
+the preview does not judge. In these cases the entity stays in the graph, with no
 file and no row:
 
 | What happened to `b.md` | Why nothing is deleted |

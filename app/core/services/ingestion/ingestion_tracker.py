@@ -134,14 +134,14 @@ def _has_left(
     ``stamped``: the uid each file stored now is given. ``read``: the files this sync
     read; one it did not store is asked what it names. No other file is opened (the
     vault's wall may close it, or this run's pattern leave it out), and one that cannot
-    tell has not left.
+    tell has not left. Nor has a non-entity note: the preview does not judge one.
     """
     path, uid = str(holder["file_path"]), str(holder["entity_uid"])
     named = stamped.get(path)
     if named is None:
-        if not Path(path).exists():
+        if not Path(path).exists(follow_symlinks=False):
             return True
-        if path not in read:
+        if path not in read or is_non_entity_note(Path(path)):
             return False
         named = authored_uid(read_document(Path(path), as_text=True))
     return named is not None and named != uid
@@ -778,7 +778,8 @@ class IngestionTracker:
             read: The files the sync read (``_has_left``).
 
         Returns:
-            Result with count of rows written, kept rows included
+            Result with count of rows written, kept rows included. A failure
+            wrote none, a pending file that cannot be hashed included.
         """
         items: list[dict[str, Any]] = []  # boundary: tracker rows
         for file_path, entity_uid, content_hash, authored_edges in updates:
@@ -799,8 +800,8 @@ class IngestionTracker:
         for file_path, entity_uid, edges in pending:
             try:
                 content_hash = self.compute_file_hash(file_path)
-            except OSError:
-                continue
+            except OSError as e:
+                return Result.fail(Errors.system("Failed to hash a file to retry", exception=e))
             items.append(
                 self._pending_row(self._canonical(file_path), entity_uid, content_hash, edges)
             )

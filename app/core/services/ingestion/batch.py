@@ -2033,7 +2033,7 @@ async def ingest_directory(
                     ).to_dict()
                 )
                 moc_pending = True
-            if moc_pending and tracker is not None and ingestion_mode != "full":
+            if moc_pending and tracker is not None and stamped:
                 # Pending, not deleted: the row keeps the uid a uid-less
                 # note was given, so the retry upserts the same entity.
                 await tracker.update_ingestion_metadata_batch(

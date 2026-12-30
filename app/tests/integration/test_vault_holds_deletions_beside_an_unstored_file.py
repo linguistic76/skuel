@@ -1547,17 +1547,29 @@ async def test_a_step_with_no_file_left_after_half_a_swap_is_deleted(world: Worl
 
 
 @pytest.mark.parametrize(
-    "case", ["a-copy", "a-uid-changed-in-place", "a-duplicate-moved", "a-link-left-behind"]
+    "case",
+    [
+        "a-copy",
+        "a-uid-changed-in-place",
+        "a-duplicate-moved",
+        "a-link-left-behind",
+        "a-link-to-nothing-left-behind",
+        "an-untyped-note-left-behind",
+    ],
 )
 async def test_a_step_whose_file_took_no_moved_files_uid_stays(world: World, case: str) -> None:
     """The uid ``b.md`` takes was at no other path, or its file still holds it, or no sync
-    may open what is there now: a link is walled, whatever the file it leads to names."""
+    may open what is there now: a link is walled, whatever the file it leads to names. An
+    untyped note is not judged: the preview counts it and says nothing more of it."""
     await _steps(world, "a", "b")
-    if case == "a-link-left-behind":
+    if case.startswith("a-link"):
         outside = world.content.parent / "outside.md"
-        outside.write_text(_step("ps.outside"))
+        if case == "a-link-left-behind":
+            outside.write_text(_step("ps.outside"))
         (world.content / "a.md").unlink()
         (world.content / "a.md").symlink_to(outside)
+    if case == "an-untyped-note-left-behind":
+        (world.content / "a.md").write_text("---\nuid: ps.c\ntitle: Plans\n---\n\nLater.\n")
     if case == "a-duplicate-moved":
         (world.content / "a2.md").write_text(_step("ps.a"))
         await world.sync(VaultKind.CONTENT)
@@ -1754,6 +1766,43 @@ async def test_a_stamp_that_fails_deletes_nothing_and_loses_no_overwritten_file(
     assert await _bookmarked(world) == ["ps.a1"]
     left = await world.read("MATCH (:Ku)-[:RELATED_TO]->(k:Ku) RETURN k.uid AS uid")
     assert left == [{"uid": "ku.b"}]
+
+
+async def test_a_map_to_be_read_again_is_not_marked_by_a_sync_whose_stamp_failed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The map was moved over a step, a new step stands where it was, and it links a refused
+    file. Its mark alone would take the row of the step it was moved over."""
+    await _steps(world, "a", "b")
+    for name in ("a", "b"):
+        (world.content / f"{name}.md").write_text(
+            _step(f"ps.{name}", "moc: true\n" if name == "a" else "", body="- [[odd]]")
+        )
+    await world.sync(VaultKind.CONTENT)
+    (world.content / "a.md").rename(world.content / "b.md")
+    (world.content / "a.md").write_text(_step("ps.fresh"))
+    (world.content / "odd.md").write_text(_step("ps.odd", "reviewed: 2026-02-30\n"))
+    rows = await world.rows(VaultKind.CONTENT)
+    backend = world.reconcilers[VaultKind.CONTENT]._ingestion.ingestion_backend
+    assert backend is not None
+    answers: list[Result[list[dict[str, Any]]]] = [
+        Result.fail(Errors.database("stamp", "no answer"))
+    ]
+    write = backend.update_ingestion_metadata
+
+    async def _fails_once(items: list[dict[str, Any]]) -> Result[list[dict[str, Any]]]:
+        return answers.pop() if answers else await write(items)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(backend, "update_ingestion_metadata", _fails_once)
+        await world.reconcilers[VaultKind.CONTENT].sync(VaultKind.CONTENT, ADMIN)
+    unstamped = await world.rows(VaultKind.CONTENT)
+    (world.content / "odd.md").unlink()
+    synced = await world.sync(VaultKind.CONTENT)
+
+    assert (answers, unstamped) == ([], rows)
+    assert "deleted ps.b (its file b.md was overwritten)" in synced.warnings
+    assert await _bookmarked(world) == ["ps.a"]
 
 
 @pytest.mark.parametrize(
