@@ -171,6 +171,8 @@ class TestAuthoredUid:
             pytest.param("type: kuu\nuid: ku.a\n", "ku.a", id="an-unknown-type"),
             pytest.param("type: ku\nuid: ku.a\ntitle: [open\n", None, id="a-syntax-error"),
             pytest.param("type: ku\nuid: ku.a\nx: " + "[" * 3000, None, id="nested-too-deep"),
+            pytest.param("<<: {type: ku, uid: ku.a}\nx: 2026-02-30\n", "ku.a", id="a-merged-map"),
+            pytest.param("type: &t ku\nuid: ku.a\nx: *t\n", None, id="a-value-written-elsewhere"),
             pytest.param("type: ku\ntitle: a\n", None, id="no-uid-line"),
             pytest.param("type: ku\nuid:\n", None, id="an-empty-uid"),
             pytest.param("type: ku\nuid: 7\n", None, id="a-number"),
