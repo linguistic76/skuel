@@ -512,9 +512,10 @@ class VaultReconciler:
         itself — ``parse_verdicts``). So the moved/stale split and both
         mass-deletion valves see what the sync's reconciliation sees: a
         renamed file is reported as a move, as the sync reports it, never as
-        a deletion. Neither the graph nor the vault
-        is touched; outbound preview (would-inject 🆔 IDs / would-mark-done)
-        is deferred.
+        a deletion. A file the parse stage refuses is planned as one the sync
+        will not store, so a gone file it may be is held here too, in the
+        sync's own line. Neither the graph nor the vault is touched; outbound
+        preview (would-inject 🆔 IDs / would-mark-done) is deferred.
 
         A preview never dials the agent (ADR-075 Decision 4): for a
         ``local_agent``-transport vault it reports the MIRROR's state as of

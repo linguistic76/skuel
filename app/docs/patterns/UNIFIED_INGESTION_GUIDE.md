@@ -648,17 +648,18 @@ MOC because it has ORGANIZES edges (the "ORGANIZES Path" to knowledge).
   an unresolved link is a **plan**, not an error — skipped silently, filling
   in when the MOC file is next re-ingested after the target lands. The
   *content* vault keeps Arc E strict dangling-target warnings. A link to a
-  file this sync refused spares the edge to that file's entity and leaves
-  the MOC file unstamped, so the sync after the file is fixed resolves it.
-  A link to a new file the sync could not store does the same for the
-  entities the deletion hold kept.
+  file this sync refused, before the write or by it, spares the edge to the
+  entity that file's `uid:` line names and leaves the MOC file unstamped, so
+  the sync after the file is fixed resolves it. A link to any other file the
+  sync could not store does the same for the entities the deletion hold kept.
 - **Re-sync semantics:** editing the MOC re-draws its edges on next sync —
   removed links drop their edges (full refresh, mirroring how rel-config
   `order_property` values refresh); an unchanged file is skipped entirely
   (no-op). File deletion propagates through the normal deletion
   reconciliation (entity + edges). The refresh spares the file's own
   `organizes:` frontmatter targets — the rel-config authoring surface and
-  the body-link surface coexist on one file.
+  the body-link surface coexist on one file — and an edge an Edge file
+  authored (its tracker row names it), which only that file's deletion takes.
 - **Batch timing:** the directory door applies MOC passes at the END of a
   sync — after `IngestionMetadata` stamping and deletion reconciliation — so
   a MOC and its targets ingested in the *same* sync link correctly.
@@ -677,9 +678,9 @@ Implementation: `core/services/ingestion/moc_links.py` (extraction),
 The one dry run is the reconciler's: `./dev vault-sync --preview [--vault content]`, or
 the "Preview sync" button / `POST /api/vault/preview` for a personal vault — see
 [API Endpoints](#api-endpoints). `ingest_directory` has no preview mode of its own.
-A new file the parse stage refuses or cannot read, beside a gone file, makes the preview give
-the sync's hold line (`hold_warning`, among the warnings) and list nothing to delete; the
-preview foresees the hold only for the refusals it can see, so a value the write refuses, a
+A file the parse stage refuses or cannot read, beside a gone file it may be
+([Deletion propagation](#api-endpoints), the hold), makes the preview give the sync's hold line (`hold_warning`, among the
+warnings) and not list the gone file as deleted; the preview foresees the hold only for the refusals it can see, so a value the write refuses, a
 teacher who names no user or an Edge whose target is missing is held by the sync unforeseen.
 A file the parse stage cannot read is listed as not ingested, with its reason. The preview's
 move lines come from the sync's own move pass (`plan_moves`), title pairs included. The
@@ -895,10 +896,10 @@ yet. The two-phase ingest persists ALL nodes before ANY relationships (Phase 1
 then Phase 2), so same-sync forward references resolve on the single pass — a
 wave of new, mutually-referencing entities links completely on one sync with no
 warning and no `--force` follow-up. Only targets missing from BOTH the graph and
-the sync payload (typos, cross-vault references) warn — and a target in the payload
-whose file the write then refuses, when no node of it is stored: the edge is named
-missing and its source file stays unstamped, so the sync after the target is fixed
-draws it (the source's other edges are written and retracted as usual, and its
+the sync payload (typos, cross-vault references) warn — and a target whose file this
+sync refused, before the write (its `uid:` line still names it) or by it, when no node
+of it is stored: the edge is named missing and its source file stays unstamped, so the
+sync after the target is fixed draws it (the source's other edges are written and retracted as usual, and its
 tracker row keeps the fingerprint they leave):
 
 ```python
@@ -1628,8 +1629,9 @@ it names keeps its entity and its row, and the sync warns (`kept_for_refused` �
 `warnings`) until a sync reads the file fixed and finds the rename. The hold is the sync's
 own: a run whose `pattern` does not read the refused file holds nothing (every vault door
 reads the whole vault).
-**A new file the sync could not store holds every deletion of a file gone from disk** (ADR-070,
-amendment 2026-12-21).
+**A file the sync could not store holds the deletion of a file gone from disk** (ADR-070,
+amendments 2026-12-21 and 2026-12-30). A new file holds every one; a file at a path the tracker
+knows, a file moved over it perhaps, holds what its `uid:` line lets it be.
 A new file the sync could not store — a syntax error, a refused field, type or vault, an
 unreadable file, a value the write refuses, an Edge whose target is missing — may be any gone
 file, renamed: a syntax error names no uid, and a personal file never authors one. While a
@@ -1638,15 +1640,34 @@ tracker row once the sync has stamped, every entity and Edge deletion of a file 
 waits: rows and entities kept (`DeletionPlan.held_for_unstored`), and one line in the sync's
 `warnings`: `deletion held for <gone> until <new> can be stored — it may
 be that file, renamed; fix or remove it and sync again`. A non-entity note
-(`is_non_entity_note`) and a file the move pass paired hold nothing, and a file still at its own
-path but walled (a `je_pro` note whose consent is withdrawn, a narrowed allowlist) is no renamed
-file: it is retracted in the same sync, as without the hold. So is a file under a folder the
-`local_agent` wall does not open this sync (`MirrorPullStats.effective_folders`, handed on as
-`wall_folders`), though the refresh swept it from the mirror, in this sync or an earlier one. A file no reader can build (an
+(`is_non_entity_note`) and a file the move pass paired hold nothing.
+
+*A file at a tracked path.* The tracker knows its path and not its bytes, so it may be a gone file
+moved over the one that was there (`IngestionTracker._unstored_files`: its bytes are not the ones
+its row names). What it holds is what it says of itself:
+
+| The file the sync could not store | What it holds |
+|---|---|
+| Its `uid:` line names a uid (content vault) | The gone file of that uid, and nothing else. A mistake in a file still under its own uid holds nothing |
+| Its YAML cannot be read, nobody can read the file, or its `uid:` line holds no uid | Every gone file, as a new file does |
+| Any file of a personal vault, which names no uid | Every gone file, as a new file does |
+| It has no `uid:` line, or is an Edge file that can be read (content vault) | Nothing |
+
+The `uid:` line is read where a value beside it cannot be: a mistyped date hides no uid
+(`read_document(…, as_text=True)`). Once the file is fixed, a content file's move is found by its
+uid and its entity keeps its links and its learners' edges. A personal Activity file moved over
+another is stored under the uid of the path it now has, as a valid one is, and the entity of its
+old path is deleted then: the hold keeps it until the fix, not through it.
+
+A tracked file still at its own path but walled (a `je_pro` note whose consent is withdrawn, a
+narrowed allowlist) is no renamed file: it is retracted in the same sync, as without the hold. So
+is a file under a folder the `local_agent` wall does not open this sync
+(`MirrorPullStats.effective_folders`, handed on as `wall_folders`), though the refresh swept it
+from the mirror, in this sync or an earlier one. A file no reader can build (an
 impossible date such as `2026-02-30`) is no non-entity note either. The valves, the
 metadata-only cleanup, renames, owner scope and the refused-claimant hold run as without it;
 when the refused-claimant hold has kept every gone row there is no hold line. The hold ends on
-the first sync that stores every new file or finds it removed. A personal Activity file fixed
+the first sync that stores every such file or finds it removed. A personal Activity file fixed
 to text other than it had is then stored under the uid its new path gives and the old entity
 is deleted, one sync later than without the hold, unless its title is the one it had: then
 the move pass pairs it by its title (rule B of

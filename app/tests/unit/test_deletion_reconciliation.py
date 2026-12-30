@@ -926,8 +926,10 @@ class TestReconcileDeletionsUnstoredFileHold:
         tracker, backend = _tracker_with_tracked(
             [*rows, {"file_path": str(stored), "entity_uid": "ku.new"}]
         )
+        backend.get_live_entity_uids = AsyncMock(return_value=Result.ok([]))
 
-        result = await tracker.reconcile_deletions(tmp_path, new_files=[stored])
+        # A personal vault's: the row alone says it was stored, since such a file names no uid.
+        result = await tracker.reconcile_deletions(tmp_path, owner_only=True, new_files=[stored])
 
         assert result.value.entities_deleted == 1
         assert backend.delete_entities_with_metadata.await_args.args[0][0]["entity_uid"] == (
