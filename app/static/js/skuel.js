@@ -724,6 +724,19 @@
         return null;
     };
 
+    // What a person reads when what they sent got no answer. "May not": the server can
+    // have taken a request whose answer was lost. It stays long enough to be read slowly.
+    var NO_ANSWER = 'The server did not answer, so this may not have been sent. '
+        + 'Anything you typed is still here. Check your connection and try again.';
+    var NO_ANSWER_STAYS_MS = 10000;
+
+    // What a person sent, as against a panel that loads itself: a GET, or a POST sent on
+    // load (the journal's suggested activities). Ten panels can fail at once, and nothing
+    // the person did is at stake.
+    function sentByPerson(detail) {
+        return detail.requestConfig.verb !== 'get' && !detail.elt.matches('[hx-trigger="load"]');
+    }
+
     /**
      * HTMX event handlers for accessibility announcements.
      * Announces loading states, success, and errors to screen readers.
@@ -878,7 +891,8 @@
             window.SKUEL.announce(errorMessage, 'assertive');
         });
 
-        // When HTMX encounters a client error
+        // The request got no answer. An answer of any status is htmx:responseError's,
+        // and a request htmx aborts is htmx:sendAbort's: neither comes here.
         body.addEventListener('htmx:sendError', function(event) {
             var target = event.detail.target;
 
@@ -887,8 +901,27 @@
                 target.setAttribute('aria-busy', 'false');
             }
 
-            // Announce network error
-            window.SKUEL.announce('Network error. Please check your connection.', 'assertive');
+            if (!sentByPerson(event.detail)) {
+                window.SKUEL.announce('Network error. Please check your connection.', 'assertive');
+                return;
+            }
+
+            // The sentence toastManager shows.
+            window.SKUEL.announce(NO_ANSWER, 'assertive');
+
+            // The refusal of an earlier send does not speak for this one. It stands
+            // where the form's answer goes (the target): in the form, beside it, or
+            // alone in a slot of its own.
+            // Hidden, not removed: formValidator writes its message into the field's
+            // own role="alert" element.
+            var form = event.detail.elt.closest('form');
+            if (!form) return;
+            target.querySelectorAll('[role="alert"]').forEach(function(refusal) {
+                if (form.contains(refusal) || refusal.parentElement === form.parentElement
+                    || refusal.parentElement === target) {
+                    refusal.style.display = 'none';
+                }
+            });
         });
     });
 
@@ -1811,6 +1844,7 @@
         // ---------------------------------------------------------------------
         // Manages toast notifications with auto-dismiss
         Alpine.data('toastManager', function() {
+            var lastId = 0;
             return {
                 toasts: [],
 
@@ -1818,7 +1852,7 @@
                     type = type || 'info';
                     duration = typeof duration !== 'undefined' ? duration : 3000;
 
-                    var id = Date.now();
+                    var id = ++lastId;
                     this.toasts.push({ id: id, message: message, type: type });
 
                     if (duration > 0) {
@@ -1852,6 +1886,26 @@
                         if (msg) {
                             self.show(msg, type);
                         }
+                    });
+
+                    // What the person sent got no answer (the live region says the
+                    // same: htmx:sendError above). One toast, for the last form or
+                    // button it happened to; it goes when that one is sent again, so
+                    // it never stands beside the answer.
+                    var unanswered = null;
+                    function dropNoAnswer() {
+                        self.toasts = self.toasts.filter(function(t) {
+                            return t.message !== NO_ANSWER;
+                        });
+                    }
+                    document.body.addEventListener('htmx:beforeRequest', function(event) {
+                        if (event.detail.elt === unanswered) dropNoAnswer();
+                    });
+                    document.body.addEventListener('htmx:sendError', function(event) {
+                        if (!sentByPerson(event.detail)) return;
+                        unanswered = event.detail.elt;
+                        dropNoAnswer();
+                        self.show(NO_ANSWER, 'error', NO_ANSWER_STAYS_MS);
                     });
                 }
             };

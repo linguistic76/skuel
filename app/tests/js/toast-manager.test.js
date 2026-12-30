@@ -46,6 +46,16 @@ describe('toast lifecycle', () => {
   });
 });
 
+it('two toasts of the same moment are dismissed one by one', () => {
+  const component = skuel.make('toastManager');
+
+  component.show('Which half failed', 'error');
+  component.show('What to do', 'error', 0);
+  vi.advanceTimersByTime(3000);
+
+  expect(component.toasts.map((toast) => toast.message)).toEqual(['What to do']);
+});
+
 describe('X-Toast header surface', () => {
   function fireAfterRequest(headers) {
     const xhr = {

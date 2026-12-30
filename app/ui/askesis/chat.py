@@ -562,8 +562,10 @@ def _composer_form(
         # hidden fields (mode/nous): e.g. after clearing the scope chip, reset()
         # would restore the handoff nous and silently re-scope the next message
         # (Codex #545 P2). Leaving the :value bindings authoritative avoids that.
+        # With no answer from the server (status 0) the question stays, to be sent again.
         "hx-on::after-request": (
-            "var ta=this.querySelector('textarea'); if(ta){ta.value='';ta.style.height='auto';}"
+            "var ta=this.querySelector('textarea');"
+            " if(ta && event.detail.xhr.status){ta.value='';ta.style.height='auto';}"
             " var s=document.getElementById('thread-scroll'); if(s){s.scrollTop=s.scrollHeight;}"
         ),
     }

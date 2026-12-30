@@ -179,8 +179,11 @@ region:
 - **Override the words** with `data-announce` (success) and `data-announce-loading` on the
   triggering element, or put `data-announce` inside the swapped content.
 - **Errors are assertive:** 404 "Item not found", 403 "Permission denied", 400 "Invalid
-  request", 5xx "Server error. Please try again later.", a network failure "Network error.
-  Please check your connection."
+  request", 5xx "Server error. Please try again later."
+- **No answer is said to everyone.** When what the person sent gets no answer, the live region
+  and an error toast say the same sentence, and the refusal of an earlier send
+  (`role="alert"` in the request's target: in the form, right beside it, or directly in a slot
+  of its own) is hidden. A panel that loads itself is only announced.
 - **`aria-busy`** is set on the request's target while it is in flight.
 - **Refusals don't read as success.** A rendered ownership refusal (`X-SKUEL-Refusal:
   rendered`) swaps in, but the success announcement is skipped because

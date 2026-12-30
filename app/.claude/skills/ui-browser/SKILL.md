@@ -180,6 +180,11 @@ form that hosts htmx widgets adds `hx_disinherit="*"`. The door answers a refusa
 and no body either way. See `/docs/patterns/API_VALIDATION_PATTERNS.md` § When to Use Each
 Pattern.
 
+**A send can get no answer at all.** `static/js/skuel.js` says so on the page for every htmx
+form and button (`htmx:sendError`); add no message of your own. An `htmx:afterRequest`
+handler runs then too, with `event.detail.xhr.status` at `0`: one that empties a field or a
+form checks the status first, or it throws away what was typed.
+
 ### 5. Target — Which Element to Update
 
 ```html
