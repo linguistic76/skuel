@@ -1641,7 +1641,7 @@ The entity `b.md` held keeps its own row, written in the same statement at a pat
 own where no file can be (`{path}/{uid} (overwritten)`, `IngestionTracker._overwritten_rows`). To
 every reader that is a gone file's row, so everything said here of a gone file holds for it: another
 collected file that names the uid makes it a move (two files that changed places, a chain), a refused
-or unstored file makes it wait, both valves count it, owner scope applies, and an Edge file's row
+or unstored file makes it wait, the threshold valve counts it, owner scope applies, and an Edge file's row
 takes its relationship. The path still holds a file, so a person reads what was in it: the preview
 lists `ps.b (its file b.md was overwritten)` among the deletions, and the sync's `warnings` say
 `deleted ps.b (its file b.md was overwritten)`. A learner's bookmark goes with the entity, as with

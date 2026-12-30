@@ -1508,13 +1508,15 @@ async def test_an_overwritten_steps_deletion_waits_beside_an_unstored_file(world
 async def test_an_overwritten_step_moved_on_with_a_mistake_is_kept_until_the_fix(
     world: World, moved_to: str, mistake: str
 ) -> None:
-    """To a new path, over a third file, or to the path the first one left (a swap)."""
+    """To a new path, over a third file, or to the path the first one left (a swap). The
+    preview says the same line, but for a value only the write refuses."""
     await _steps(world, "a", "b", "c")
     (world.content / "b.md").unlink()
     (world.content / "a.md").rename(world.content / "b.md")
     moved = world.content / f"{moved_to}.md"
     moved.write_text(_step("ps.b", mistake))
 
+    foreseen, _ = await world.preview_hold(VaultKind.CONTENT)
     held = await world.sync(VaultKind.CONTENT)
     kept = await _bookmarked(world)
     moved.write_text(_step("ps.b"))
@@ -1523,6 +1525,7 @@ async def test_an_overwritten_step_moved_on_with_a_mistake_is_kept_until_the_fix
     assert (held.entities_deleted, kept) == (0, ["ps.a", "ps.b", "ps.c"])
     [line] = _hold_lines(held)
     assert "ps.b (its file b.md was overwritten)" in line and moved.name in line
+    assert foreseen == (line if "reviewed" in mistake else None)
     assert f"b.md → {moved.name}" in fixed.moves
     survivors = ["ps.a", "ps.b"] if moved_to == "c" else ["ps.a", "ps.b", "ps.c"]
     assert await _bookmarked(world) == survivors
@@ -1634,7 +1637,8 @@ async def test_an_edge_file_and_an_entity_file_overwrite_each_other(world: World
 async def test_the_majority_valve_counts_an_overwritten_step_and_a_smaller_sync_deletes_it(
     world: World,
 ) -> None:
-    """Nine files gone are under the valve's floor; the step overwritten is the tenth."""
+    """Nine files gone are under the valve's floor; the step overwritten is the tenth, and
+    counts among the tracked files as a gone file does."""
     gone = [f"gone{number}" for number in range(9)]
     await _steps(world, "a", "b", "c", *gone)
     (world.content / "a.md").rename(world.content / "b.md")
@@ -1647,7 +1651,7 @@ async def test_the_majority_valve_counts_an_overwritten_step_and_a_smaller_sync_
     smaller = await world.sync(VaultKind.CONTENT)
 
     assert (refused.entities_deleted, kept) == (0, 12)
-    assert [w for w in refused.warnings if "Deletion reconciliation refused: 10 of" in w]
+    assert [w for w in refused.warnings if "Deletion reconciliation refused: 10 of 13 tracked" in w]
     assert smaller.entities_deleted == 9
     assert smaller.warnings == ["deleted ps.b (its file b.md was overwritten)"]
     assert await _bookmarked(world) == ["ps.a", "ps.c", "ps.gone0"]
