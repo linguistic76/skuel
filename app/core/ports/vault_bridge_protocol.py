@@ -263,9 +263,9 @@ class VaultSyncStats:
     # exist, as it does over ``files_failed`` (R4).
     files_broken: int = 0
     # local_agent transport only: files the staging mirror could not bring
-    # current this sync (fetch failure, torn read, write failure, a copy it
-    # could not remove) — the inbound pass then did not read them. The third
-    # reason the sweep holds.
+    # current this sync (fetch failure, torn read, write failure) — the
+    # inbound pass then did not read what the device holds. The third reason
+    # the sweep holds.
     mirror_files_stale: int = 0
     # The inbound pass had reason to distrust the vault AS A WHOLE: the
     # directory walk found no files at all (an unmounted root, a sync client

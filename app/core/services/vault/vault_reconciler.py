@@ -415,19 +415,23 @@ class VaultReconciler:
             # Pull warnings survive into the sync stats (G10): a torn read or
             # walled row is a real "your sync did not cover this" signal.
             unread_files: list[Path] = []
+            unremoved_files: list[Path] = []
             wall_folders: frozenset[str] | None = None
             if descriptor.mirror_pull is not None:
                 pull_result = await descriptor.mirror_pull.refresh(owner)
                 if pull_result.is_error:
                     return Result.fail(pull_result)
                 stats.warnings.extend(pull_result.value.warnings)
-                # A file the mirror could not refresh is not read by the ingest
-                # below — it has not had its say, and the retirement sweep must
-                # hold on it like on a failed file. One the mirror never held is
-                # a new file the ingest cannot see: the deletions wait for it as
-                # for a new file it could not store.
+                # A file the mirror could not refresh is not read as the device
+                # holds it now — it has not had its say, and the retirement sweep
+                # must hold on it like on a failed file. One the mirror never held
+                # is a new file the ingest cannot see: the deletions wait for it
+                # as for a new file it could not store.
                 stats.mirror_files_stale = pull_result.value.stale
                 unread_files = pull_result.value.unfetched
+                # A copy the mirror could not remove is of a note gone from the
+                # device: neither half touches it, and nothing waits for it.
+                unremoved_files = pull_result.value.unremoved
                 # A file under a folder the wall does not open this sync is
                 # walled, not renamed: no unstored file holds its deletion.
                 wall_folders = pull_result.value.effective_folders
@@ -451,6 +455,7 @@ class VaultReconciler:
                 user_uid=owner,
                 allowlist=descriptor.allowlist,
                 unread_files=unread_files,
+                unremoved_files=unremoved_files,
                 wall_folders=wall_folders,
             )
             if ingest_result.is_error:
@@ -475,7 +480,7 @@ class VaultReconciler:
             if not descriptor.supports_task_round_trip or sync_cutoff is None:
                 return Result.ok(stats)
 
-            unread = _unread_files(ingest_result.value, unread_files)
+            unread = _unread_files(ingest_result.value, [*unread_files, *unremoved_files])
             await self._run_outbound(descriptor, stats, unread)
 
             # Step 5: the retirement sweep — after both halves, so a 🆔 that
@@ -1395,19 +1400,20 @@ _LINES_READ_STAGES: frozenset[str] = frozenset({"submission"})
 
 
 def _unread_files(
-    ingest: IngestionStats | IncrementalStats | None, unfetched: Iterable[Path]
+    ingest: IngestionStats | IncrementalStats | None, mirror_unread: Iterable[Path]
 ) -> frozenset[Path]:
     """The files, resolved, that this sync's inbound half did not read.
 
     Each one the ingest names in an error, whatever the stage but ``_LINES_READ_STAGES``,
-    and each one the mirror could not refresh (``unfetched``). A file so named holds no
-    stamp, so an untouched one is named again by the next sync.
+    and each one the mirror could not refresh or could not remove (``mirror_unread``). A
+    file the ingest names holds no stamp, so an untouched one is named again by the next
+    sync.
     """
     errors = (ingest.errors if ingest is not None else None) or []
     return frozenset(
         path.resolve()
         for path in (
-            *unfetched,
+            *mirror_unread,
             *(
                 Path(str(error["file"]))
                 for error in errors

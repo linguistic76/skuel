@@ -73,13 +73,17 @@ class MirrorPullStats:
     server-side wall refusal) so a sync door never says "complete" over a
     partially-refreshed mirror; paths in it are vault-relative only.
     ``stale`` counts the files the mirror could NOT bring current — a fetch
-    failure, a torn read, a write failure, a copy it could not remove: those
-    notes have not had their say this sync, and the retirement sweep holds
-    while any exist (R4). A wall refusal is not stale: that file is outside
-    what SKUEL may read at all. ``unfetched`` names them, as mirror paths: the
-    ingest does not read the older copy the mirror holds of one, and one the
-    mirror never held is a new file it cannot see, over which deletion
-    reconciliation holds its deletions (the unstored-file hold).
+    failure, a torn read, a write failure: those notes have not had their say
+    this sync, and the retirement sweep holds while any exist (R4). A wall
+    refusal is not stale: that file is outside what SKUEL may read at all.
+    ``unfetched`` names them, as mirror paths: the ingest does not read the
+    older copy the mirror holds of a stored one, and one the mirror never held
+    is a new file it cannot see, over which deletion reconciliation holds its
+    deletions (the unstored-file hold).
+    ``unremoved`` names the copies the sweep could not delete, of notes the
+    device no longer lists. Neither half of the sync touches one, and nothing
+    waits for it: a note that is gone has no say left, so it is not stale and
+    holds no deletion.
     ``effective_folders`` names the top-level folders the effective wall
     (agent ∩ server) opens this refresh. A file under any other folder was
     walled, not renamed: the hold retracts it even if an earlier refresh
@@ -91,6 +95,7 @@ class MirrorPullStats:
     deleted: int = 0
     stale: int = 0
     unfetched: list[Path] = field(default_factory=list)
+    unremoved: list[Path] = field(default_factory=list)
     effective_folders: frozenset[str] = frozenset()
     warnings: list[str] = field(default_factory=list)
 
@@ -282,10 +287,7 @@ class VaultMirrorPuller:
                 try:
                     path.unlink()
                 except OSError as exc:
-                    # The copy stays, of a note the device no longer shows: named
-                    # with the unfetched, so the ingest does not read it.
-                    stats.stale += 1
-                    stats.unfetched.append(path)
+                    stats.unremoved.append(path)
                     stats.warnings.append(
                         f"mirror refresh could not remove {relative.as_posix()!r}: "
                         f"{type(exc).__name__}"

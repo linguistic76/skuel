@@ -30,7 +30,7 @@ from core.services.vault.vault_descriptor import (
     VaultRegistry,
 )
 from core.services.vault.vault_reconciler import VaultReconciler
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 
 pytestmark = pytest.mark.asyncio
@@ -123,6 +123,9 @@ class _FakeIngestionBackend:
 
     async def get_ingestion_metadata(self, path_strings: list[str]) -> Result[list[dict[str, Any]]]:
         return Result.ok([self.metadata[p] for p in path_strings if p in self.metadata])
+
+    async def get_ingestion_metadata_by_uids(self, uids: list[str]) -> Result[list[dict[str, Any]]]:
+        return Result.ok([row for row in self.metadata.values() if row["entity_uid"] in uids])
 
     async def update_ingestion_metadata(self, item: dict[str, Any]) -> Result[list[dict[str, Any]]]:
         self.batch_updates.append(item)
@@ -264,6 +267,81 @@ async def test_the_older_copy_of_a_file_the_sync_could_not_read_is_not_ingested(
     assert (stats.total_files, stats.files_ingested, stats.files_skipped) == (2, 1, 1)
     assert [e["uid"] for e in bulk.upserted["Ku"]] == ["ku.beside"]
     assert [u["file_path"] for u in backend.batch_updates] == [str(beside.resolve())]
+    assert backend.deleted_entities == []
+
+
+@pytest.mark.parametrize("force", [False, True])
+async def test_the_older_copy_of_a_file_never_stored_is_read_as_a_new_file(
+    tmp_path: Path, force: bool
+) -> None:
+    """With no tracker row nothing was ever written into it, so no line of it can be
+    taken for an undo."""
+    unread = _write_ku(tmp_path, "unread")
+    backend = _FakeIngestionBackend()
+    bulk = _FakeBulkBackend()
+
+    result = await ingest_directory(
+        default_user_uid=INGESTION_TEST_OWNER,
+        directory=tmp_path,
+        bulk_backend=bulk,
+        ingestion_backend=backend,
+        ingestion_mode="smart",
+        force=force,
+        unread_files=[unread],
+    )
+
+    assert result.is_ok, f"ingest failed: {result}"
+    assert [e["uid"] for e in bulk.upserted["Ku"]] == ["ku.unread"]
+
+
+async def test_an_older_copy_is_left_out_when_its_row_cannot_be_looked_up(tmp_path: Path) -> None:
+    unread = _write_ku(tmp_path, "unread")
+    backend = _FakeIngestionBackend()
+    lookup = AsyncMock(return_value=Result.fail(Errors.database("lookup", "the graph is down")))
+    backend.get_ingestion_metadata = lookup  # type: ignore[method-assign]
+    bulk = _FakeBulkBackend()
+
+    result = await ingest_directory(
+        default_user_uid=INGESTION_TEST_OWNER,
+        directory=tmp_path,
+        bulk_backend=bulk,
+        ingestion_backend=backend,
+        ingestion_mode="smart",
+        unread_files=[unread],
+    )
+
+    assert result.is_ok, f"ingest failed: {result}"
+    assert "Ku" not in bulk.upserted
+
+
+@pytest.mark.parametrize("stored", [False, True])
+@pytest.mark.parametrize("force", [False, True])
+async def test_a_copy_of_a_file_gone_from_the_vault_is_not_ingested(
+    tmp_path: Path, force: bool, stored: bool
+) -> None:
+    """``local_agent``: the mirror could not remove it. Stored or not, it says nothing."""
+    unremoved = _write_ku(tmp_path, "unremoved")
+    backend = _FakeIngestionBackend()
+    if stored:
+        backend.seed(unremoved, "ku.unremoved", _sha256(unremoved))
+        backend.metadata[str(unremoved.resolve())]["file_mtime"] = PENDING_MTIME
+    bulk = _FakeBulkBackend()
+
+    result = await ingest_directory(
+        default_user_uid=INGESTION_TEST_OWNER,
+        directory=tmp_path,
+        bulk_backend=bulk,
+        ingestion_backend=backend,
+        ingestion_mode="smart",
+        force=force,
+        unremoved_files=[unremoved],
+    )
+
+    assert result.is_ok, f"ingest failed: {result}"
+    stats = cast("IncrementalStats", result.value)
+    assert (stats.total_files, stats.files_ingested, stats.files_skipped) == (1, 0, 1)
+    assert "Ku" not in bulk.upserted
+    assert backend.batch_updates == []
     assert backend.deleted_entities == []
 
 
