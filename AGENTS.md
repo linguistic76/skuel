@@ -84,13 +84,13 @@ invariants — keep comments focused on real, high-priority risks.
   and **Kody** review a PR only on request; a read of the final head by either is the
   verdict when Codex has none to give. A PR opened by a cloud session is reviewed the
   same way, by its number, from the laptop.
-- **Codex** is the Codex CLI on the laptop, signed in to the business workspace, on its
-  top model at reasoning `high`. It reviews the PR's head against its base by number,
-  whatever the laptop's own checkout holds, with this file as its guidelines. How the
-  review is isolated is stated once, in the script's header ("What it defends, and what
-  it does not"). Its verdict is read from the CLI's session record and posted as **one
-  PR comment** whose first line is the marker `<!-- codex-cli-review head=<sha> … -->`;
-  a clean verdict is labeled by the script.
+- **Codex** is the Codex CLI on the laptop, under the account signed in at `CODEX_HOME`
+  (default `~/.codex`), on its top model at reasoning `high`. It reviews the PR's head
+  against its base by number, whatever the laptop's own checkout holds, with this file as
+  its guidelines. How the review is isolated is stated once, in the script's header ("What
+  it defends, and what it does not"). Its verdict is read from the CLI's session record
+  and posted as **one PR comment** whose first line is the marker
+  `<!-- codex-cli-review head=<sha> … -->`; a clean verdict is labeled by the script.
 - **Do not post `@codex review`** — nor write the handle anywhere in a PR's body or
   comments, even in a code span. It requests no review: the hosted Codex reviewer
   (`chatgpt-codex-connector`) is switched off for this repo (2026-12-08), no script
@@ -145,9 +145,10 @@ invariants — keep comments focused on real, high-priority risks.
   sign-in the CLI refuses — the output's "no verdict for `<head>`: codex exited …"; an
   exit 1 that withheld, failed to post or failed to label a verdict Codex did give is
   recovered at the stage the output names, never replaced): the script prints the account's two usage windows (5-hour
-  and weekly) before it launches and after the run. Try another signed-in Codex account
-  when one has room (`CODEX_HOME=<its home>` before the script, and before `--resume`).
-  When none can review, ask CodeRabbit or Kody for a review of the final head (their
+  and weekly) before it launches and after the run. When the refusal was the sign-in, run it
+  again with `CODEX_HOME=<the home that is signed in>` (`ls -d ~/.codex*` lists the homes)
+  before the script, and before every `--resume`. When the signed-in account has no room, or
+  no home is signed in, go straight to CodeRabbit or Kody for a review of the final head (their
   commands above; when CodeRabbit answers with a skip notice and no review, ask Kody),
   and its read is the verdict: carry on without waiting for Mike, and say in the
   consideration note and in the report that Codex refused and which reviewer read the

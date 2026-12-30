@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 
 # Working Through an Arc
@@ -122,7 +122,8 @@ order; the first "yes" decides.
 3. **Does a later row of this arc own it?** It goes into that row in the ledger, in this PR.
 4. **Does it need a decision the rulings do not hold?** A behaviour change, deleting something that
    may be staged, a new check or rule, a contract change. It goes to Mike in prose with a
-   recommendation. Building goes on with whatever does not depend on the answer.
+   recommendation (in orchestrator mode the orchestrator decides it, by the
+   [stop rules](#stop-rules)). Building goes on with whatever does not depend on the answer.
 5. **Does it pass the threshold?** It gets its own PR between rows, in its smallest form.
 6. **Otherwise it is filed.**
 
@@ -156,8 +157,8 @@ the arc ends.
 1. **Start clean** and read the ledger. Take the first row whose Status is not done.
 2. **Write the builder's prompt** (below). Re-measure the facts you hand over.
 3. **Spawn one fresh builder** and wait for it. Never a fork (a fork inherits the context the
-   handoff exists to shed) and never two at once (they share one working tree). Tell Mike the
-   branch name.
+   handoff exists to shed) and never two at once (they share one working tree). Nothing is
+   reported to Mike when a PR starts: the report is the one after the merge.
 4. **When it returns, apply the stop rules first.**
 5. **Verify.** The PR's state, head and checks; the review names that head; CI Gate is green.
    Read CI's job list against the row's files. CI runs each test job only for the paths its
@@ -207,17 +208,22 @@ The orchestrator reads a builder's report and decides. When the report raises so
 holds, it decides on its own recommendation, records the decision and its reason in the to-do file
 under "Decided on Mike's behalf", tells him in the relay report, and goes on (Mike, 2026-12-15). A
 decision that would retire a staged capability or change what a page shows is made the conservative
-way and flagged as the one he is likeliest to reverse.
+way and flagged as the one he is likeliest to reverse. The orchestrator never asks him to confirm
+a recommendation (Mike, 2026-12-30).
+
+Two review rounds in a row that find a regression in the same place are decided the same way: the
+orchestrator measures `main` and the PR and takes the better end, which is to merge with the
+leftover filed or to take the failing part out. A known security hole or a new loss of a person's
+data is never merged that way: that part comes out.
 
 What still stops the run, because deciding does not fix it:
 
 - `main`'s CI is red, or no reviewer has read a PR's final head;
 - the same builder hands back unfinished twice;
 - the row needs something only Mike can do or allow (each arc lists its own: a write to the live
-  graph, a paid call, a sign-in);
-- anything that would need a gate bent (`--admin`, a hand-applied label);
-- two review rounds in a row finding a regression in the same place: stop and set the end with
-  Mike before a third.
+  graph, a paid call, a sign-in), or a choice of product direction where the orchestrator has
+  no clear recommendation;
+- anything that would need a gate bent (`--admin`, a hand-applied label).
 
 It does not stop for a find that is filed, a find the threshold passes (its own PR between rows,
 named in the relay report), or a review round that is all wording.

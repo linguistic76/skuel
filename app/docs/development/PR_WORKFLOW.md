@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-30
 ---
 
 # PR-Based Development Workflow
@@ -137,10 +137,11 @@ a comment that failed to post, a label that failed to apply. Those reviews produ
 verdict — recover it (the output names the stage and what to re-run) and consider it.
 When the CLI itself gave no verdict, in order:
 
-1. **Another signed-in Codex account, when one has room.** Read the usage windows the
-   script printed; run it again with `CODEX_HOME=<that account's home>` before the
-   command (and before every `--resume`). Codex at `high` reads deeper than either
-   reviewer asked for in its place, so it is worth a window when there is one.
+1. **The home that is signed in, when the refusal was the sign-in.** Run it again with
+   `CODEX_HOME=<the home that is signed in>` before the command (and before every
+   `--resume`); `ls -d ~/.codex*` lists the homes. Codex at `high` reads deeper than either
+   reviewer asked for in its place, so it is worth the second run. When the signed-in account
+   has no room (the script prints its usage windows), go straight to 2.
 2. **Ask CodeRabbit or Kody for a review of the final head; its read is the verdict.**
    Post `@coderabbitai full review` or `@kody start-review` as a comment of its own; when
    CodeRabbit answers the request with a skip notice and no review, ask Kody. Carry on
@@ -170,7 +171,7 @@ Codex reads every PR, and CodeRabbit and Kody read one when asked; **two require
 |---|---|---|---|---|
 | **CI Gate** (`ci.yml`) | Mechanical invariants: 0 MyPy errors, valid doc cross-references | A required status check | **Automatic** — every PR/push | **Yes** — required check |
 | **Codex Review Gate** (`codex-gate.yml`) | That an AI review of the head was **considered** — not any reviewer's verdict. The name, like the `codex-considered` label, is historical: whichever reviewer read the head | A required status check | **Automatic** — two tiers: (1) **Python files changed** → RED until `codex-considered` label applied; (2) **docs/tooling only** → RED only while a Codex verdict comment is on the PR and not yet considered; passes automatically with none | **Yes** — required check; cleared by applying the `codex-considered` label (auto-dropped on every new commit, so changed code is re-considered) |
-| **Codex** — the standard review (the Codex CLI on the laptop, the business workspace's top model at reasoning `high`) | Full-spectrum review against `AGENTS.md` invariants | **One PR comment per reviewed head — never itself a status check** | **On demand** — `scripts/request_codex_review.sh <PR#>`, after the final push | **No** — advisory; the *gate* enforces only that a review was considered |
+| **Codex** — the standard review (the Codex CLI on the laptop, under the account signed in at `CODEX_HOME`, default `~/.codex`; its top model at reasoning `high`) | Full-spectrum review against `AGENTS.md` invariants | **One PR comment per reviewed head — never itself a status check** | **On demand** — `scripts/request_codex_review.sh <PR#>`, after the final push | **No** — advisory; the *gate* enforces only that a review was considered |
 | **CodeRabbit** — on request (`coderabbitai[bot]`, configured by `.coderabbit.yaml`) | Full-spectrum review at its `assertive` profile, with `AGENTS.md` and `app/CLAUDE.md` as guidelines, plus the linters CI does not run (workflow, secret, Docker and infrastructure scanners) | One summary comment, edited in place; a review ("Actionable comments") or inline comments when it has findings; a check run named `CodeRabbit` (`skipped` on a push nobody asked it to review) | **On request** — a comment that is only `@coderabbitai full review` (or `@coderabbitai review`); about nine minutes. Its automatic review is off in `.coderabbit.yaml` | **No** — advisory, and its check is not required. It never approves or requests changes |
 | **Kody** — on request (`kody-ai[bot]`, Kodus) | Semantic risks CI cannot prove — the v2 categories bug, security, performance and business logic at `high` severity and above, plus the dashboard Kody Rules — per `kodus-config.yml` (honoured only while the repo's `kodusConfigFileOverridesWebPreferences` is ON in app.kodus.io) | A check-run always; a real PR review **only when it has findings** — a clean run posts no review object, so its check-run concluding `success` on the head is its verdict | **On request** — `@kody start-review` | **Yes, when summoned** — `CHANGES_REQUESTED` holds the merge until resolved/dismissed |
 
