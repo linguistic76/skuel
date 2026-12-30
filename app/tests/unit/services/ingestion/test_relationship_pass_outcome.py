@@ -94,11 +94,7 @@ class _Tracker:
     async def get_ingestion_metadata_by_uids(self, uids: list[str]) -> Result[list[object]]:
         return Result.ok([])
 
-    async def update_ingestion_metadata(self, item: dict[str, object]) -> Result[list[object]]:
-        self.rows.append(item)
-        return Result.ok([{"updated": 1}])
-
-    async def update_ingestion_metadata_batch(
+    async def update_ingestion_metadata(
         self, items: list[dict[str, object]]
     ) -> Result[list[object]]:
         self.rows.extend(items)

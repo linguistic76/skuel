@@ -147,8 +147,7 @@ def _backend_with_rows(rows: list[dict]) -> MagicMock:
         return Result.ok([by_path[p] for p in paths if p in by_path])
 
     backend.get_ingestion_metadata = AsyncMock(side_effect=_metadata_for)
-    backend.update_ingestion_metadata = AsyncMock(return_value=Result.ok([]))
-    backend.update_ingestion_metadata_batch = AsyncMock(return_value=Result.ok([{"updated": 1}]))
+    backend.update_ingestion_metadata = AsyncMock(return_value=Result.ok([{"updated": 1}]))
     backend.delete_ingestion_metadata = AsyncMock(return_value=Result.ok([{"deleted": 1}]))
     return backend
 
@@ -346,7 +345,7 @@ class TestTrackerFingerprintPlumbing:
         )
 
         assert result.is_ok
-        payload = backend.update_ingestion_metadata.await_args.args[0]
+        (payload,) = backend.update_ingestion_metadata.await_args.args[0]
         assert payload["authored_edges"] == ["USES_KU|outgoing|ku.t.a"]
 
     @pytest.mark.asyncio
@@ -366,7 +365,7 @@ class TestTrackerFingerprintPlumbing:
         )
 
         assert result.is_ok
-        items = backend.update_ingestion_metadata_batch.await_args.args[0]
+        items = backend.update_ingestion_metadata.await_args.args[0]
         assert [item["authored_edges"] for item in items] == [["USES_KU|outgoing|ku.t.a"], []]
 
     @pytest.mark.asyncio
@@ -388,7 +387,7 @@ class TestTrackerFingerprintPlumbing:
         result = await tracker._rewrite_move_row(move)
 
         assert result.is_ok
-        payload = backend.update_ingestion_metadata.await_args.args[0]
+        (payload,) = backend.update_ingestion_metadata.await_args.args[0]
         assert payload["file_path"] == str(tmp_path / "new.md")
         assert payload["entity_uid"] == "ps.t.x"
         assert payload["authored_edges"] == [

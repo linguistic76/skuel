@@ -906,12 +906,8 @@ async def ingest_directory(
                     goal_contributions_fn, reconcile_result.value.goals_losing_contributions
                 )
                 await _announce_goals(goal_habits_fn, reconcile_result.value.goals_losing_habits)
-                empty_warnings.extend(reconcile_result.value.ownership_mismatches)
+                empty_warnings.extend(reconcile_result.value.warnings)
                 mass_deletion_refused = reconcile_result.value.mass_deletion_refused
-                if reconcile_result.value.refusal_warning:
-                    empty_warnings.append(reconcile_result.value.refusal_warning)
-                if reconcile_result.value.hold_warning:
-                    empty_warnings.append(reconcile_result.value.hold_warning)
                 if reconcile_result.value.failure:
                     empty_errors.append(_reconcile_failure(reconcile_result.value.failure))
             else:
@@ -1016,12 +1012,8 @@ async def ingest_directory(
                     goal_contributions_fn, reconcile_result.value.goals_losing_contributions
                 )
                 await _announce_goals(goal_habits_fn, reconcile_result.value.goals_losing_habits)
-                reconcile_warnings.extend(reconcile_result.value.ownership_mismatches)
+                reconcile_warnings.extend(reconcile_result.value.warnings)
                 mass_deletion_refused = reconcile_result.value.mass_deletion_refused
-                if reconcile_result.value.refusal_warning:
-                    reconcile_warnings.append(reconcile_result.value.refusal_warning)
-                if reconcile_result.value.hold_warning:
-                    reconcile_warnings.append(reconcile_result.value.hold_warning)
                 if reconcile_result.value.failure:
                     reconcile_errors.append(_reconcile_failure(reconcile_result.value.failure))
             else:
@@ -1962,16 +1954,11 @@ async def ingest_directory(
             applied_moves.extend(reconcile_result.value.renames)
             touched_goal_uids.update(reconcile_result.value.goals_losing_contributions)
             touched_habit_goal_uids.update(reconcile_result.value.goals_losing_habits)
-            validation_warnings.extend(reconcile_result.value.ownership_mismatches)
-            validation_warnings.extend(reconcile_result.value.kept_for_refused)
+            validation_warnings.extend(reconcile_result.value.warnings)
             held_entity_uids = reconcile_result.value.held_entity_uids
             held_paths = reconcile_result.value.held_file_paths
             unstored_paths = reconcile_result.value.unstored_file_paths
-            if reconcile_result.value.hold_warning:
-                validation_warnings.append(reconcile_result.value.hold_warning)
             mass_deletion_refused = reconcile_result.value.mass_deletion_refused
-            if reconcile_result.value.refusal_warning:
-                validation_warnings.append(reconcile_result.value.refusal_warning)
             if reconcile_result.value.failure:
                 errors.append(_reconcile_failure(reconcile_result.value.failure))
         else:

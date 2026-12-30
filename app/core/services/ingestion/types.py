@@ -220,6 +220,9 @@ class DeletionReconciliation:
     # entity and its row are KEPT and reported here, one message per file, so the
     # next sync decides again once that file is fixed.
     kept_for_refused: list[str] = field(default_factory=list)
+    # What was deleted because another file was moved over its file, one line each: the
+    # path still holds a file, so no list of deleted files would name it.
+    overwritten_deleted: list[str] = field(default_factory=list)
     # Gone rows kept because a file could not be stored (``DeletionPlan.
     # held_for_unstored``): the entities kept and their rows' files, the files that
     # could not be stored (absolute paths), and the one line telling the person
@@ -240,6 +243,12 @@ class DeletionReconciliation:
     # goals still reach the caller.
     failure: str | None = None
 
+    @property
+    def warnings(self) -> list[str]:
+        """The lines a person reads, which every caller adds to ``IncrementalStats.warnings``."""
+        lines = [*self.ownership_mismatches, *self.kept_for_refused, *self.overwritten_deleted]
+        return lines + [line for line in (self.hold_warning, self.refusal_warning) if line]
+
 
 @dataclass(frozen=True)
 class PlannedEntityDeletion:
@@ -247,7 +256,8 @@ class PlannedEntityDeletion:
 
     ``file_path`` is the absolute tracked path (the execute phase keys backend
     deletes on it); ``display_path`` is the vault-relative rendering (#525
-    sanitization policy) — the ONLY form that may reach user-facing surfaces.
+    sanitization policy) — the ONLY form that may reach user-facing surfaces —
+    and, for an entity whose file was overwritten, names the entity.
     ``content_hash`` is the last-ingested SHA-256 — the move-detection
     pre-pass matches it against new files' on-disk hashes to turn a pure
     rename into a tracker-row rewrite instead of a delete+create.
