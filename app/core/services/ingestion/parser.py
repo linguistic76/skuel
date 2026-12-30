@@ -91,6 +91,8 @@ def _not_utf8(file_path: Path) -> ErrorContext:
 def parse_markdown(
     file_path: Path,
     max_file_size_bytes: int = DEFAULT_MAX_FILE_SIZE_BYTES,
+    *,
+    as_text: bool = False,
 ) -> Result[tuple[dict[str, Any], str]]:
     """
     Parse markdown file into frontmatter dict and body content.
@@ -104,6 +106,7 @@ def parse_markdown(
     Args:
         file_path: Path to markdown file
         max_file_size_bytes: Maximum allowed file size
+        as_text: Leave each value as the text written (:func:`load_note_yaml`)
 
     Returns:
         Result with tuple of (frontmatter_dict, body_content)
@@ -122,7 +125,7 @@ def parse_markdown(
         raw_yaml, body = split_frontmatter(content)
         if raw_yaml is not None:
             try:
-                frontmatter = load_note_yaml(raw_yaml) or {}
+                frontmatter = load_note_yaml(raw_yaml, as_text=as_text) or {}
             except yaml.YAMLError as e:
                 # An authored ``---`` fence is a statement of intent, so a fence
                 # that does not parse is a broken statement — not the absence of
@@ -162,6 +165,8 @@ def parse_markdown(
 def parse_yaml(
     file_path: Path,
     max_file_size_bytes: int = DEFAULT_MAX_FILE_SIZE_BYTES,
+    *,
+    as_text: bool = False,
 ) -> Result[dict[str, Any]]:
     """
     Parse YAML file into dictionary.
@@ -169,6 +174,7 @@ def parse_yaml(
     Args:
         file_path: Path to YAML file
         max_file_size_bytes: Maximum allowed file size
+        as_text: Leave each value as the text written (:func:`load_note_yaml`)
 
     Returns:
         Result with parsed dictionary
@@ -183,7 +189,7 @@ def parse_yaml(
             content = file_path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             return Result.fail(_not_utf8(file_path))
-        data = load_note_yaml(content)
+        data = load_note_yaml(content, as_text=as_text)
 
         if not data:
             return Result.fail(

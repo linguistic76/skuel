@@ -333,6 +333,8 @@ class IngestionWriteBackend:
         stale-delete: a file can author ORGANIZES through BOTH the
         ``organizes:`` frontmatter field (rel-config) and ``moc: true`` body
         links; the MOC refresh must not erase the frontmatter-authored set.
+        An edge that an Edge file authors (its tracker row names it) is spared
+        too: that file draws it once, and only its own deletion takes it away.
 
         Returns the number of body-link ORGANIZES edges now present.
         """
@@ -341,6 +343,11 @@ class IngestionWriteBackend:
             MATCH (n:Entity {uid: $source_uid})
             OPTIONAL MATCH (n)-[stale:ORGANIZES]->(t:Entity)
             WHERE NOT t.uid IN $target_uids AND NOT t.uid IN $protected_uids
+              AND NOT EXISTS {
+                MATCH (:IngestionMetadata {
+                  entity_uid: 'edge:' + $source_uid + '|ORGANIZES|' + t.uid
+                })
+              }
             DELETE stale
             WITH DISTINCT n
             UNWIND range(0, size($target_uids) - 1) AS idx

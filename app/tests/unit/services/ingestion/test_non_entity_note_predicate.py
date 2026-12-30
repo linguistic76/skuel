@@ -15,6 +15,7 @@ import pytest
 
 from core.models.enums.entity_enums import EntityType
 from core.services.ingestion.detector import (
+    authored_uid,
     declares_entity_type,
     detect_entity_type,
     is_non_entity_note,
@@ -156,3 +157,32 @@ class TestIsNonEntityNote:
 
         assert read_document(path) is None
         assert is_non_entity_note(path) is False
+
+
+class TestAuthoredUid:
+    """The uid a file names, read as text: one value nobody can read hides no other line."""
+
+    @pytest.mark.parametrize(
+        ("document", "uid"),
+        [
+            pytest.param("type: ku\nuid: ku.a.b\n", "ku.a.b", id="a-sound-file"),
+            pytest.param("type: ku\nuid: 'ku.a'\nreviewed: 2026-02-30\n", "ku.a", id="a-bad-date"),
+            pytest.param("type: ku\nuid: ku.a\nflag: !!bool maybe\n", "ku.a", id="a-bad-flag"),
+            pytest.param("type: kuu\nuid: ku.a\n", "ku.a", id="an-unknown-type"),
+            pytest.param("type: ku\nuid: ku.a\ntitle: [open\n", None, id="a-syntax-error"),
+            pytest.param("type: ku\nuid: ku.a\nx: " + "[" * 3000, None, id="nested-too-deep"),
+            pytest.param("type: ku\ntitle: a\n", None, id="no-uid-line"),
+            pytest.param("type: ku\nuid:\n", None, id="an-empty-uid"),
+            pytest.param("type: ku\nuid: 7\n", None, id="a-number"),
+            pytest.param("type: ku\nuid: [ku.a]\n", None, id="a-list"),
+            pytest.param("type: ku\nuid: ku:a\n", None, id="outside-the-grammar"),
+            pytest.param("type: edge\nuid: ku.a\n", None, id="an-edge-file"),
+        ],
+    )
+    @pytest.mark.parametrize("suffix", [".md", ".yaml"])
+    def test_what_a_file_names(
+        self, tmp_path: Path, document: str, uid: str | None, suffix: str
+    ) -> None:
+        path = tmp_path / f"a{suffix}"
+        path.write_text(f"---\n{document}\n---\nbody\n" if suffix == ".md" else document)
+        assert authored_uid(read_document(path, as_text=True)) == uid

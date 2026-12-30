@@ -655,7 +655,14 @@ class VaultReconciler:
                 owner_uid=descriptor.owner_uid,
                 owner_only=owner_only,
                 projection=projection,
-                new_files=[d.file_path for d in decisions if d.needs_ingestion],
+                # A changed file the sync will store may keep its old row here, so only
+                # one it will not store is passed.
+                new_files=[
+                    d.file_path
+                    for d in decisions
+                    if d.needs_ingestion
+                    and (d.reason == "new" or d.file_path in verdicts.value.unwritten)
+                ],
             )
             if plan_result.is_error:
                 return Result.fail(plan_result)

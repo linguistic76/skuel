@@ -56,7 +56,14 @@ from .config import (
     collect_files_detailed,
     ingested_model_class,
 )
-from .detector import detect_entity_type, detect_format, is_edge_type
+from .detector import (
+    authored_uid,
+    detect_entity_type,
+    detect_format,
+    is_edge_type,
+    is_non_entity_note,
+    read_document,
+)
 from .exercise_teacher import refuse_unqualified_teachers
 from .ingestion_tracker import IngestionTracker, edge_identity
 from .moc_links import frontmatter_organizes_targets
@@ -1144,10 +1151,21 @@ async def ingest_directory(
     # re-ingested next sync — stamped as a pending tracker row.
     retry_uids: dict[str, str] = {}
     errors: list[dict[str, str]] = []
+    # Each uid that a file refused before any write names (by the parse stage, or for its
+    # exercise's teacher), with that file's paths: a file or a map linking to it stays
+    # pending, as beside ``held_by_refusal``. The deletion plan is not given these: it
+    # reads the files itself (``new_files``), after its valves have counted. A personal
+    # file authors no uid, so it names none.
+    refused_before_write: dict[str, list[str]] = {}
 
     for i, (entity_type, entity_data, error) in enumerate(parse_results):
         if error is not None:
             errors.append(error)
+            refused_file = files_to_process[i]
+            if vault_kind is not VaultKind.PERSONAL and not is_non_entity_note(refused_file):
+                named_uid = authored_uid(read_document(refused_file, as_text=True))
+                if named_uid is not None:
+                    refused_before_write.setdefault(named_uid, []).append(str(refused_file))
         elif entity_data is not None and entity_data.get("_is_edge"):
             # Edge file — processed separately after entity ingestion
             entity_data.pop("_is_edge", None)
@@ -1220,6 +1238,7 @@ async def ingest_directory(
                 ).to_dict()
             )
             file_entity_map.pop(refused_path, None)
+            refused_before_write.setdefault(str(entity["uid"]), []).append(refused_path)
         entities_by_type[EntityType.EXERCISE] = [
             entity for entity in exercise_entities if id(entity) not in refused_ids
         ]
@@ -1290,11 +1309,11 @@ async def ingest_directory(
     total_nodes_created = 0
     total_nodes_updated = 0
     total_relationships_created = 0
-    # Each uid a file this sync refused names (another owner's node, a value the
+    # Each uid that a file the write refused names (another owner's node, a value the
     # write refuses, or the single-file door's refusal of its content), with that
     # file's paths. The file wrote nothing and was not stamped: deletion
     # reconciliation keeps a gone row naming it, and a file drawing an edge to it
-    # stays pending.
+    # stays pending. A file refused before any write is in ``refused_before_write``.
     held_by_refusal: dict[str, list[str]] = {}
 
     # MOC edge passes (``moc: true`` files) collected during the per-type loops
@@ -1669,14 +1688,13 @@ async def ingest_directory(
     # The uids this sync refused whose node is not in the graph: an edge to one was
     # not drawn. A refused edit of a node already stored leaves that node, and its
     # edges, in place. Unread (a failed lookup) counts every refused uid as absent.
-    absent_refused: set[str] = set()
-    if held_by_refusal and relationship_passes:
-        absent_refused = set(held_by_refusal)
+    absent_refused = set(held_by_refusal) | set(refused_before_write)
+    if absent_refused and relationship_passes:
         if write_backend is not None:
             try:
                 absent_refused -= set(
                     await write_backend.find_existing_uids_for_label(
-                        NeoLabel.ENTITY, sorted(held_by_refusal)
+                        NeoLabel.ENTITY, sorted(absent_refused)
                     )
                 )
             except NEO4J_EXCEPTIONS as e:
@@ -1786,9 +1804,10 @@ async def ingest_directory(
             )
             if refused_targets:
                 for target_uid in refused_targets:
-                    validation_warnings.append(
-                        missing_target_warning(str(entity["uid"]), target_uid)
-                    )
+                    # The check before the writes has named it, where that check ran.
+                    warning = missing_target_warning(str(entity["uid"]), target_uid)
+                    if warning not in validation_warnings:
+                        validation_warnings.append(warning)
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
                 pending_edges_by_file[file_str] = fingerprint
@@ -1920,8 +1939,8 @@ async def ingest_directory(
     edges_deleted = 0
     stale_metadata_removed = 0
     mass_deletion_refused = False
-    # The unstored-file hold: a new file this sync could not store holds no
-    # tracker row now, and may be a gone file renamed (``plan_deletions``).
+    # The unstored-file hold: a file this sync could not store may be a gone file
+    # renamed (``plan_deletions``).
     held_entity_uids: list[str] = []
     held_paths: list[str] = []
     unstored_paths: list[str] = []
@@ -1970,15 +1989,18 @@ async def ingest_directory(
     # re-processes it (its hash would otherwise read as unchanged and the
     # edge pass would never retry).
     #
-    # A link to a file this sync refused finds no tracker row for its path: the
+    # A link to a file this sync refused finds no row naming its entity: the
     # refresh spares the edge to that file's entity, and the MOC stays pending, so
-    # the sync after the file is fixed resolves the link. A link to a new file
+    # the sync after the file is fixed resolves the link. A link to any other file
     # this sync could not store is the same, with the entities whose deletion it
     # held spared: it may be one of them renamed. A link to a row the hold keeps
     # resolves as ever (the shortest tracked path), and the MOC stays pending, so
     # the sync that deletes the held entity resolves the link again.
     refused_by_path = {
-        Path(path).as_posix(): uid for uid, paths in held_by_refusal.items() for path in paths
+        Path(path).as_posix(): uid
+        for refused_uids in (held_by_refusal, refused_before_write)
+        for uid, paths in refused_uids.items()
+        for path in paths
     }
     unstored_posix = [Path(path).as_posix() for path in unstored_paths]
     held_posix = [Path(path).as_posix() for path in held_paths]

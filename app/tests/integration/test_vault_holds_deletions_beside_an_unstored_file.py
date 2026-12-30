@@ -1,13 +1,19 @@
-"""A vault sync holds its deletions while a new file it could not store is in the vault.
+"""A vault sync holds its deletions while a file it could not store is in the vault.
 
-A file the sync cannot store names nothing it could be matched by — a syntax error names no
-uid, an unreadable file has no text — so it may be any file that is gone, renamed. While one
-such file is new (it holds no tracker row), the sync deletes no entity and no Edge: every row
-and entity it would delete is kept, and one warning names the file to fix. The hold ends on
-the first sync that stores the file, or finds it removed. A new file that is stored, or that
+A file the sync cannot store may name nothing it could be matched by — a syntax error names
+no uid, an unreadable file has no text — so it may be any file that is gone, renamed. While
+one such file is new (it holds no tracker row), the sync deletes no entity and no Edge: every
+row and entity it would delete is kept, and one warning names the file to fix. The hold ends
+on the first sync that stores the file, or finds it removed. A file that is stored, or that
 is a non-entity note, holds nothing.
 
-Measured here, rule A alone (ADR-070 amendment 2026-12-21):
+A gone file may also have been moved over another tracked file. A tracked file that names no
+uid (its YAML cannot be read, or it is a personal file) holds as a new one does; one that
+names a uid holds that uid's deletion alone, so an ordinary mistake in a step at its own path
+holds nothing (ADR-070 amendment 2026-12-30). A file or a map linking to a refused file's uid
+is read again each sync until that file is stored or removed.
+
+Measured here for a new file, rule A alone (ADR-070 amendment 2026-12-21):
 
 - a personal goal renamed with a new title and left broken keeps its entity and both links
   while the file is broken; fixed back to the text it had, the move pass pairs it and it keeps
@@ -907,3 +913,391 @@ async def test_a_map_linking_no_held_row_is_complete_during_a_hold(world: World)
     assert held.entities_deleted == 0
     assert broken.exists()
     assert await _map_state(world) == (["B"], False)
+
+
+# ---------------------------------------------------------------------------
+# A file moved over another tracked file, with a mistake in it
+# ---------------------------------------------------------------------------
+
+OVER = "stroke.md"
+OVER_UID = f"ps.{MARK}.stroke"
+LINKS_UID = f"ps.{MARK}.links"
+BESIDE_UID = f"ps.{MARK}.beside"
+COLON_TARGET = ("title: Breathing\n", "title: Breathing\nuses_kus: [ku:zzz.a]\n")
+MISTYPED_DATE = ("title: Breathing\n", "title: Breathing\nreviewed: 2026-02-30\n")
+SYNTAX_ERROR = ("title: Breathing\n", "title: [Breathing\n")
+UNUSABLE_UID = (f"uid: {PS_UID}\n", f"uid: {PS_UID.replace('.', ':')}\n")
+
+
+def _step(uid: str, fields: str = "", body: str = "A step.") -> str:
+    return (
+        f"---\ntype: path_step\nuid: {uid}\ntitle: {uid}\n{fields}"
+        f"publication_state: published\n---\n\n{body}\n"
+    )
+
+
+async def _bookmark(world: World, uid: str) -> None:
+    async with world.driver.session() as session:
+        await session.run(
+            "MATCH (u:User {uid: $owner}), (s:PathStep {uid: $uid}) MERGE (u)-[:BOOKMARKED]->(s)",
+            owner=OWNER,
+            uid=uid,
+        )
+
+
+async def _edges_between(world: World, source: str, target: str) -> int:
+    return await world.count(f"(:Entity {{uid: '{source}'}})-[]->(:Entity {{uid: '{target}'}})")
+
+
+def _hold_lines(stats: VaultSyncStats) -> list[str]:
+    """Every line about a deletion that did not happen, whichever guard gave it."""
+    return [w for w in stats.warnings if w.startswith("deletion ")]
+
+
+@pytest.mark.parametrize(
+    "mistake",
+    [
+        pytest.param(COLON_TARGET, id="a-colon-spelled-target"),
+        pytest.param(MISTYPED_DATE, id="a-mistyped-date"),
+        pytest.param(SYNTAX_ERROR, id="a-syntax-error"),
+        pytest.param(UNUSABLE_UID, id="a-uid-no-node-can-have"),
+    ],
+)
+async def test_a_step_moved_over_another_file_with_a_mistake_keeps_its_entity_and_links(
+    world: World, mistake: tuple[str, str]
+) -> None:
+    (world.content / PS_FILE).write_text(PS_TEXT)
+    (world.content / OVER).write_text(_step(OVER_UID))
+    (world.content / "links.md").write_text(
+        _step(LINKS_UID, f"prerequisite_step_uids: [{PS_UID}]\n")
+    )
+    await world.sync(VaultKind.CONTENT)
+    await _bookmark(world, PS_UID)
+    moved = _rename(world.content, PS_FILE, OVER, PS_TEXT.replace(*mistake))
+
+    hold, would_delete = await world.preview_hold(VaultKind.CONTENT)
+    first = await world.sync(VaultKind.CONTENT)
+    second = await world.sync(VaultKind.CONTENT)
+    moved.write_text(PS_TEXT)
+    fixed = await world.sync(VaultKind.CONTENT)
+    quiet = await world.sync(VaultKind.CONTENT)
+
+    line = HOLD.format(gone=PS_FILE, new=OVER)
+    assert (hold, would_delete) == (line, ())
+    for stats in (first, second):
+        assert _hold_lines(stats) == [line]
+        assert stats.entities_deleted == 0
+        assert len(stats.ignored) == 1
+    assert fixed.moves == [f"{PS_FILE} → {OVER}"]
+    assert (fixed.entities_deleted, fixed.warnings) == (0, [])
+    assert (quiet.entries_ingested, quiet.warnings) == (0, [])
+    assert (await world.rows(VaultKind.CONTENT))[OVER] == PS_UID
+    bookmark = f"(:User)-[:BOOKMARKED]->(:PathStep {{uid: '{PS_UID}'}})"
+    assert await world.count(bookmark) == 1, "a learner's bookmark is on the entity, not the file"
+    assert await _edges_between(world, LINKS_UID, PS_UID) == 1
+
+
+@pytest.mark.parametrize(
+    ("uid_line", "mistake"),
+    [
+        pytest.param(True, "uses_kus: [ku:zzz.a]\n", id="a-colon-spelled-target"),
+        pytest.param(True, "reviewed: 2026-02-30\n", id="a-mistyped-date"),
+        pytest.param(False, "uses_kus: [ku:zzz.a]\n", id="a-uid-taken-from-the-file-name"),
+    ],
+)
+async def test_an_ordinary_mistake_in_a_tracked_step_holds_no_unrelated_deletion(
+    world: World, uid_line: bool, mistake: str
+) -> None:
+    """The file names its own uid, or takes it from its own name, so it is no gone file."""
+    text = _step("ps.stroke") if uid_line else _step("ps.stroke").replace("uid: ps.stroke\n", "")
+    (world.content / OVER).write_text(text)
+    (world.content / PS_FILE).write_text(PS_TEXT)
+    (world.content / "beside.md").write_text(_step(BESIDE_UID))
+    await world.sync(VaultKind.CONTENT)
+    assert (await world.rows(VaultKind.CONTENT))[OVER] == "ps.stroke"
+    (world.content / OVER).write_text(
+        text.replace("publication_state", f"{mistake}publication_state")
+    )
+    (world.content / PS_FILE).unlink()
+
+    preview = await world.preview_hold(VaultKind.CONTENT)
+    synced = await world.sync(VaultKind.CONTENT)
+
+    assert preview == (None, (PS_FILE,))
+    assert len(synced.ignored) == 1
+    assert (synced.entities_deleted, _hold_lines(synced)) == (1, [])
+    assert (await world.alive(PS_UID), await world.alive("ps.stroke")) == (False, True)
+
+
+async def test_a_step_whose_yaml_cannot_be_read_holds_an_unrelated_deletion(world: World) -> None:
+    """Nobody can tell it from a gone file moved over it, so the deletion waits, and says so."""
+    (world.content / OVER).write_text(_step(OVER_UID))
+    (world.content / PS_FILE).write_text(PS_TEXT)
+    await world.sync(VaultKind.CONTENT)
+    (world.content / OVER).write_text(_step(OVER_UID).replace("title: ", "title: ["))
+    (world.content / PS_FILE).unlink()
+
+    held = await world.sync(VaultKind.CONTENT)
+    (world.content / OVER).write_text(_step(OVER_UID, body="Mended."))
+    fixed = await world.sync(VaultKind.CONTENT)
+
+    assert (held.entities_deleted, _hold_lines(held)) == (0, [HOLD.format(gone=PS_FILE, new=OVER)])
+    assert (fixed.entities_deleted, _hold_lines(fixed)) == (1, [])
+    assert not await world.alive(PS_UID)
+
+
+async def test_a_renamed_step_that_names_its_uid_is_held_with_one_line(world: World) -> None:
+    (world.content / PS_FILE).write_text(PS_TEXT)
+    (world.content / OVER).write_text(_step(OVER_UID))
+    await world.sync(VaultKind.CONTENT)
+    _rename(world.content, PS_FILE, PS_RENAMED, PS_TEXT.replace(*COLON_TARGET))
+
+    preview = await world.preview_hold(VaultKind.CONTENT)
+    held = await world.sync(VaultKind.CONTENT)
+
+    line = HOLD.format(gone=PS_FILE, new=PS_RENAMED)
+    assert preview == (line, ())
+    assert _hold_lines(held) == [line]
+
+
+async def test_the_majority_valve_counts_the_deletions_that_files_with_a_mistake_hold(
+    world: World,
+) -> None:
+    """11 of 20 files gone is a refused majority; two of them moved over other files with a
+    mistake leave nine, under the valve's floor, which the valve must not read as nine."""
+    names = [f"{MARK}-{number}" for number in range(20)]
+    for name in names:
+        (world.content / f"{name}.md").write_text(_step(f"ps.{name}"))
+    await world.sync(VaultKind.CONTENT)
+    for name in names[:11]:
+        (world.content / f"{name}.md").unlink()
+    for gone, over in ((names[0], names[18]), (names[1], names[19])):
+        (world.content / f"{over}.md").write_text(_step(f"ps.{gone}", "uses_kus: [ku:zzz.a]\n"))
+
+    refused = await world.sync(VaultKind.CONTENT)
+
+    assert refused.entities_deleted == 0
+    assert [w for w in refused.warnings if "11 of 20 tracked files" in w]
+    assert await world.count("(:PathStep)") == 20
+
+
+@pytest.mark.parametrize(
+    "mistake",
+    [
+        pytest.param(COLON_TARGET, id="a-colon-spelled-target"),
+        pytest.param(MISTYPED_DATE, id="a-mistyped-date"),
+    ],
+)
+async def test_a_link_to_a_new_file_with_a_mistake_is_drawn_once_the_file_is_fixed(
+    world: World, mistake: tuple[str, str]
+) -> None:
+    """From a file's frontmatter and from a map's body; the Edge file's own ``ORGANIZES``
+    edge from that map, which its body does not link, outlives the map's repeated reads."""
+    (world.content / OVER).write_text(_step(OVER_UID))
+    (world.content / "links.md").write_text(
+        _step(LINKS_UID, f"prerequisite_step_uids: [{PS_UID}]\n")
+    )
+    (world.content / "map.md").write_text(
+        _step(MAP_UID, "moc: true\n", body=f"- [[{PS_RENAMED.removesuffix('.md')}]]")
+    )
+    odd = world.content / PS_RENAMED
+    odd.write_text(PS_TEXT.replace(*mistake))
+
+    refused = await world.sync(VaultKind.CONTENT)
+    (world.content / "map-over.yaml").write_text(
+        f"type: Edge\nfrom: {MAP_UID}\nto: {OVER_UID}\nrelationship: ORGANIZES\n"
+    )
+    again = await world.sync(VaultKind.CONTENT)
+    await world.sync(VaultKind.CONTENT)
+    odd.write_text(PS_TEXT)
+    await world.sync(VaultKind.CONTENT)
+    quiet = await world.sync(VaultKind.CONTENT)
+
+    missing = f"{LINKS_UID}: relationship target '{PS_UID}' does not exist — edge not created"
+    for stats in (refused, again):
+        assert stats.warnings.count(missing) == 1
+    assert await _edges_between(world, LINKS_UID, PS_UID) == 1
+    assert await _edges_between(world, MAP_UID, PS_UID) == 1
+    assert await _edges_between(world, MAP_UID, OVER_UID) == 1
+    assert (quiet.entries_ingested, quiet.warnings) == (0, [])
+
+
+async def test_a_file_linking_to_a_refused_file_thrown_away_is_read_once_more(
+    world: World,
+) -> None:
+    """Two refused files name one uid; the linking file waits for the last of them."""
+    (world.content / "links.md").write_text(
+        _step(LINKS_UID, f"prerequisite_step_uids: [{PS_UID}]\n")
+    )
+    for name in (PS_FILE, PS_RENAMED):
+        (world.content / name).write_text(PS_TEXT.replace(*COLON_TARGET))
+    await world.sync(VaultKind.CONTENT)
+
+    read = []
+    for name in (PS_FILE, PS_RENAMED):
+        (world.content / name).unlink()
+        read.append((await world.sync(VaultKind.CONTENT)).entries_ingested)
+    quiet = await world.sync(VaultKind.CONTENT)
+
+    assert read == [1, 1]
+    assert (quiet.entries_ingested, quiet.warnings, quiet.ignored) == (0, [], [])
+
+
+async def test_an_exercise_moved_over_another_with_a_teacher_who_is_none_keeps_its_entity(
+    world: World,
+) -> None:
+    """The teacher is read in the graph, after the parse and before any write."""
+    async with world.driver.session() as session:
+        await session.run("MATCH (u:User {uid: $uid}) SET u.role = 'admin'", uid=ADMIN)
+    exercise = (
+        "---\ntype: exercise\nuid: ex.{name}\ntitle: {name}\nscope: curriculum\n"
+        "instructions: Swim.\nteacher: {teacher}\n---\n\nSwim {name}.\n"
+    )
+    for name in ("kick", "glide"):
+        (world.content / f"{name}.md").write_text(exercise.format(name=name, teacher=ADMIN))
+    (world.content / "links.md").write_text(_step(LINKS_UID, "exercise_uids: [ex.kick, ex.turn]\n"))
+    (world.content / "turn.md").write_text(exercise.format(name="turn", teacher=OWNER))
+    await world.sync(VaultKind.CONTENT)
+    _rename(world.content, "kick.md", "glide.md", exercise.format(name="kick", teacher=OWNER))
+
+    held = await world.sync(VaultKind.CONTENT)
+    kept = await _edges_between(world, LINKS_UID, "ex.kick")
+    for name, file in (("kick", "glide.md"), ("turn", "turn.md")):
+        (world.content / file).write_text(exercise.format(name=name, teacher=ADMIN))
+    fixed = await world.sync(VaultKind.CONTENT)
+
+    assert (held.entities_deleted, len(held.errors), kept) == (0, 2, 1)
+    assert _hold_lines(held) == [
+        HOLD.format(gone="kick.md", new="glide.md and turn.md")
+        .replace("it may be", "either may be")
+        .replace("fix or remove it", "fix or remove them")
+    ]
+    assert fixed.moves == ["kick.md → glide.md"]
+    for name in ("kick", "turn"):
+        assert await _edges_between(world, LINKS_UID, f"ex.{name}") == 1
+
+
+@pytest.mark.parametrize(
+    "mistake", ["progress_percentage: [10", "uid: goal.zzz.mine", "progress_percentage: lots"]
+)
+async def test_a_goal_moved_over_another_keeps_its_entity_until_the_file_is_fixed(
+    world: World, mistake: str
+) -> None:
+    """A personal file's identity is its path's, so the file, once stored, is the goal that
+    was there: the hold gives its owner the time and the line to put it back at a new path."""
+    other = "activity_notes/run.md"
+    (world.personal / other).write_text(GOAL_TEXT.replace("Learn to swim", "Learn to run"))
+    goal_uid = await _settle_goal(world)
+    moved = _rename(
+        world.personal, GOAL_FILE, other, GOAL_TEXT.replace("progress_percentage: 10", mistake)
+    )
+
+    held = await world.sync(VaultKind.PERSONAL)
+    kept = (await world.alive(goal_uid), await world.goal_links())
+    moved.rename(world.personal / GOAL_RENAMED)
+    (world.personal / GOAL_RENAMED).write_text(GOAL_TEXT)
+    (world.personal / other).write_text(GOAL_TEXT.replace("Learn to swim", "Learn to run"))
+    put_back = await world.sync(VaultKind.PERSONAL)
+
+    assert _hold_lines(held) == [HOLD.format(gone=GOAL_FILE, new=other)]
+    assert (held.entities_deleted, kept) == (0, (True, 2))
+    assert put_back.moves == [f"{GOAL_FILE} → {GOAL_RENAMED}"]
+    assert (await world.alive(goal_uid), await world.goal_links()) == (True, 2)
+
+
+async def test_a_daily_note_moved_over_another_with_a_mistake_keeps_its_entry_and_task(
+    world: World,
+) -> None:
+    over = "periodic_notes/2026-08-24.md"
+    (world.personal / DAILY_FILE).write_text(DAILY_TEXT)
+    (world.personal / over).write_text(
+        DAILY_TEXT.replace("08-23", "08-24").replace("Buy goggles", "Swim")
+    )
+    await world.sync(VaultKind.PERSONAL)
+    await world.sync(VaultKind.PERSONAL)
+    entry_uid = (await world.rows(VaultKind.PERSONAL))[DAILY_FILE]
+    note = (world.personal / DAILY_FILE).read_text()
+    moved = _rename(
+        world.personal, DAILY_FILE, over, note.replace("date: 2026-08-23\n", "date: 2026-08-32\n")
+    )
+
+    preview = await world.preview_hold(VaultKind.PERSONAL)
+    held = await world.sync(VaultKind.PERSONAL)
+    kept = await world.alive(entry_uid)
+    moved.write_text(note)
+    fixed = await world.sync(VaultKind.PERSONAL)
+
+    line = HOLD.format(gone=DAILY_FILE, new=over)
+    assert preview == (line, ())
+    assert (_hold_lines(held), held.entities_deleted, kept) == ([line], 0, True)
+    assert fixed.moves == [f"{DAILY_FILE} → {over}"]
+    assert await world.alive(entry_uid)
+    [task] = await world.read(
+        "MATCH (t:Task {title: 'Buy goggles'})-[:EXTRACTED_FROM]->(e:UserEntry) "
+        "RETURN e.uid AS entry, t.retired_vault_id AS retired"
+    )
+    assert task == {"entry": entry_uid, "retired": None}
+
+
+async def test_changed_files_the_sync_will_store_hold_nothing_in_the_preview(world: World) -> None:
+    """A changed note keeps its old row in the dry run: it is no file the sync refused."""
+    note, goal = world.personal / NOTE_FILE, world.personal / GOAL_FILE
+    note.write_text(NOTE_TEXT)
+    goal.write_text(GOAL_TEXT)
+    gone = world.personal / "knowledge" / "gone.md"
+    gone.write_text(_knowledge_note("Gone", "A note about gliding off the wall."))
+    await world.sync(VaultKind.PERSONAL)
+    note.write_text(NOTE_TEXT + "Again.\n")
+    goal.write_text(GOAL_TEXT + "Again.\n")
+    gone.unlink()
+
+    preview = await world.preview_hold(VaultKind.PERSONAL)
+    synced = await world.sync(VaultKind.PERSONAL)
+
+    assert preview == (None, ("knowledge/gone.md",))
+    assert (synced.entities_deleted, _hold_lines(synced)) == (1, [])
+
+
+async def test_a_goal_moved_over_another_on_the_device_is_held(agent_world: AgentWorld) -> None:
+    other = agent_world.device / "activity_notes" / "run.md"
+    (agent_world.device / GOAL_FILE).write_text(GOAL_TEXT)
+    other.write_text(GOAL_TEXT.replace("Learn to swim", "Learn to run"))
+    await agent_world.world.sync(VaultKind.PERSONAL)
+    _rename(
+        agent_world.device,
+        GOAL_FILE,
+        "activity_notes/run.md",
+        GOAL_TEXT.replace("progress_percentage: 10", "progress_percentage: [10"),
+    )
+
+    held = await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert _held_lines(held) == [HOLD.format(gone=GOAL_FILE, new="activity_notes/run.md")]
+    assert held.entities_deleted == 0
+    assert await agent_world.world.count("(:Goal)") == 2
+
+
+async def test_a_tracked_file_the_mirror_could_not_fetch_holds_nothing(
+    agent_world: AgentWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its copy is the one last stored: nothing of the vault was read and refused."""
+    goal = agent_world.device / GOAL_FILE
+    goal.write_text(GOAL_TEXT)
+    note_uid = await _settle_note(agent_world)
+    goal.write_text(GOAL_TEXT + "Again.\n")
+    (agent_world.device / NOTE_FILE).unlink()
+    transport = agent_world.puller._transport
+    read_note = transport.read_note
+
+    async def refuse_the_goal(user_uid: Any, path: str) -> Any:  # boundary: the port's own types
+        if path == GOAL_FILE:
+            raise ConnectionError("no answer")
+        return await read_note(user_uid, path)
+
+    monkeypatch.setattr(transport, "read_note", refuse_the_goal)
+
+    synced = await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert synced.mirror_files_stale == 1
+    assert (synced.entities_deleted, _held_lines(synced)) == (1, [])
+    assert not await agent_world.world.alive(note_uid)
