@@ -323,8 +323,9 @@ class VaultReconciler:
            a. inject 🆔 IDs into ID-less task lines;
            b. write ``[x]`` + ``✅ date`` for SKUEL-completed tasks, and take
               both back for a task reopened in SKUEL.
-           A note step 2 or 3 did not read is left alone (:meth:`_run_outbound`),
-           and one this step wrote into is read by the next sync whatever its bytes.
+           A note step 2 or 3 did not read is left alone (:meth:`_run_outbound`).
+           One this step wrote into is read by the next sync whatever its bytes,
+           in a vault with no mirror (:meth:`_process_entry_outbound`).
         5. The retirement sweep (R4): every task whose 🆔 line vanished
            BEFORE this sync started and is still stamped has had its one-sync
            grace — terminal or still tracked from another note, the stamp is
@@ -415,23 +416,19 @@ class VaultReconciler:
             # Pull warnings survive into the sync stats (G10): a torn read or
             # walled row is a real "your sync did not cover this" signal.
             unread_files: list[Path] = []
-            unremoved_files: list[Path] = []
             wall_folders: frozenset[str] | None = None
             if descriptor.mirror_pull is not None:
                 pull_result = await descriptor.mirror_pull.refresh(owner)
                 if pull_result.is_error:
                     return Result.fail(pull_result)
                 stats.warnings.extend(pull_result.value.warnings)
-                # A file the mirror could not refresh is not read as the device
-                # holds it now — it has not had its say, and the retirement sweep
-                # must hold on it like on a failed file. One the mirror never held
-                # is a new file the ingest cannot see: the deletions wait for it
-                # as for a new file it could not store.
+                # A file the mirror could not refresh is read stale (or not at
+                # all) by the ingest below — it has not had its say, and the
+                # retirement sweep must hold on it like on a failed file. One
+                # the mirror never held is a new file the ingest cannot see:
+                # the deletions wait for it as for a new file it could not store.
                 stats.mirror_files_stale = pull_result.value.stale
                 unread_files = pull_result.value.unfetched
-                # A copy the mirror could not remove is of a note gone from the
-                # device: neither half touches it, and nothing waits for it.
-                unremoved_files = pull_result.value.unremoved
                 # A file under a folder the wall does not open this sync is
                 # walled, not renamed: no unstored file holds its deletion.
                 wall_folders = pull_result.value.effective_folders
@@ -455,7 +452,6 @@ class VaultReconciler:
                 user_uid=owner,
                 allowlist=descriptor.allowlist,
                 unread_files=unread_files,
-                unremoved_files=unremoved_files,
                 wall_folders=wall_folders,
             )
             if ingest_result.is_error:
@@ -480,7 +476,7 @@ class VaultReconciler:
             if not descriptor.supports_task_round_trip or sync_cutoff is None:
                 return Result.ok(stats)
 
-            unread = _unread_files(ingest_result.value, [*unread_files, *unremoved_files])
+            unread = _unread_files(ingest_result.value, unread_files)
             await self._run_outbound(descriptor, stats, unread)
 
             # Step 5: the retirement sweep — after both halves, so a 🆔 that
@@ -938,9 +934,10 @@ class VaultReconciler:
         branch reconciles the line against the base its edge holds, ADR-070
         Decision 3). ``_run_outbound`` hands this pass only a note whose ingest
         went through in this sync, or that has not changed since the last one that
-        did (a note this pass changed is marked, so the next sync reads it even where
-        an undo of the write restored its bytes), so the vault's own edits are already
-        in the task it reads and what it writes back is SKUEL's side of the merge.
+        did, so the vault's own edits are already in the task it reads and what it
+        writes back is SKUEL's side of the merge. A note this pass changed is marked,
+        so the next sync reads it even where an undo of the write restored its bytes.
+        A mirrored vault's note is not marked: there such an undo is written over.
 
         A minted 🆔 is persisted onto its ``EXTRACTED_FROM`` edge only when the
         write reports THAT injection as applied — never on file-level success
@@ -1158,9 +1155,15 @@ class VaultReconciler:
         # owner's undo of SKUEL's write restores the ones the last read stamped, and a
         # skipped note is an edit written over. The merge sees that edit against the
         # base this write advances below. A write that changed nothing (every done
-        # line, every sync) marks nothing.
+        # line, every sync) marks nothing. Nor does one into a mirrored vault: the
+        # mirror may go on holding its copy from before the write (a failed fetch or
+        # removal), and a marked row would have that copy read as the owner's undo.
         backend = self._ingestion.ingestion_backend
-        if any(write_result.updates_applied) and backend is not None:
+        if (
+            any(write_result.updates_applied)
+            and backend is not None
+            and descriptor.mirror_pull is None
+        ):
             marked = await IngestionTracker(backend).mark_pending(Path(vault_file_path))
             if marked.is_error:
                 error = marked.expect_error()
@@ -1400,20 +1403,19 @@ _LINES_READ_STAGES: frozenset[str] = frozenset({"submission"})
 
 
 def _unread_files(
-    ingest: IngestionStats | IncrementalStats | None, mirror_unread: Iterable[Path]
+    ingest: IngestionStats | IncrementalStats | None, unfetched: Iterable[Path]
 ) -> frozenset[Path]:
     """The files, resolved, that this sync's inbound half did not read.
 
     Each one the ingest names in an error, whatever the stage but ``_LINES_READ_STAGES``,
-    and each one the mirror could not refresh or could not remove (``mirror_unread``). A
-    file the ingest names holds no stamp, so an untouched one is named again by the next
-    sync.
+    and each one the mirror could not refresh (``unfetched``). A file so named holds no
+    stamp, so an untouched one is named again by the next sync.
     """
     errors = (ingest.errors if ingest is not None else None) or []
     return frozenset(
         path.resolve()
         for path in (
-            *mirror_unread,
+            *unfetched,
             *(
                 Path(str(error["file"]))
                 for error in errors

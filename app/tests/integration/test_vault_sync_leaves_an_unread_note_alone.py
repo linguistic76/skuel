@@ -11,13 +11,12 @@ leaves it alone:
 - a note whose lines were read by nobody because its write or its extraction failed;
 - a journal note whose consent is withdrawn, kept only because the sync refused to delete
   so many at once;
-- on ``local_agent``, a note the mirror could not refresh, or could not remove once the
-  device no longer had it; the older copy there of either is not read. A copy of a note that
-  is gone holds nothing else back: no deletion, no cancel.
+- on ``local_agent``, a note the mirror could not refresh.
 
 A note SKUEL has written into since it was read is read again whatever its bytes: its
 owner's undo of the write restores the very bytes of the last read. A vault nothing has
-touched is still skipped.
+touched is still skipped. A mirrored vault (``local_agent``) is as it was without the rule:
+its mirror may still hold the copy from before the write, which is not read as an undo.
 
 Nothing is lost by waiting: each outbound write is driven by the task's state against the
 line's, so the first sync after the note is fixed makes them all, and an edit of its owner
@@ -54,13 +53,8 @@ from tests.integration._vault_rig import (
     reopen_in_skuel,
 )
 from tests.integration.test_vault_holds_deletions_beside_an_unstored_file import (
-    AGENT_FOLDERS,
     AgentWorld,
-    VaultRPCHandler,
     agent_world,
-)
-from tests.integration.test_vault_holds_deletions_beside_an_unstored_file import (
-    OWNER as AGENT_OWNER,
 )
 
 __all__ = ["agent_world"]  # the fixture this module's tests take
@@ -526,184 +520,26 @@ async def _a_tick_written_to_the_device(agent_world: AgentWorld) -> tuple[Path, 
     return note, read
 
 
-async def test_an_undo_on_the_device_is_read_though_the_mirror_fetches_nothing(
-    agent_world: AgentWorld,
-) -> None:
-    note, read = await _a_tick_written_to_the_device(agent_world)
-
-    note.write_bytes(read)
-    await agent_world.world.sync(VaultKind.PERSONAL)
-
-    assert note.read_bytes() == read, "the owner's edit was written over"
-    [task] = await agent_world.world.read("MATCH (t:Task) RETURN t.status AS status")
-    assert task["status"] == EntityStatus.ACTIVE.value
-
-
-@pytest.mark.parametrize("force", [False, True])
-async def test_the_mirrors_copy_from_before_skuels_write_is_not_read_as_its_undo(
-    agent_world: AgentWorld, monkeypatch: pytest.MonkeyPatch, force: bool
-) -> None:
-    """The refresh cannot fetch the ticked note, so the mirror still holds the open box."""
-    note, _ = await _a_tick_written_to_the_device(agent_world)
-    ticked = note.read_bytes()
-    reconciler = agent_world.world.reconcilers[VaultKind.PERSONAL]
-
-    with monkeypatch.context() as patched:
-        patched.setattr(
-            agent_world.puller._transport,
-            "read_note",
-            AsyncMock(side_effect=ConnectionError("the agent did not answer")),
-        )
-        result = await reconciler.sync(VaultKind.PERSONAL, AGENT_OWNER, force=force)
-
-    assert result.is_ok, result
-    assert result.value.mirror_files_stale == 1
-    [task] = await agent_world.world.read("MATCH (t:Task) RETURN t.status AS status")
-    assert task["status"] == EntityStatus.COMPLETED.value, "the older copy was read as an untick"
-    assert note.read_bytes() == ticked
-
-
-def _cannot_remove(patched: pytest.MonkeyPatch, copy: Path) -> None:
-    """The mirror's ``copy`` of a note gone from the device will not go; any other file does."""
-    unlink = Path.unlink
-
-    def refuses(path: Path, missing_ok: bool = False) -> None:
-        if path == copy.resolve():
-            raise PermissionError("read-only")
-        unlink(path, missing_ok=missing_ok)
-
-    patched.setattr(Path, "unlink", refuses)
-
-
 async def _statuses(agent_world: AgentWorld) -> list[str]:
     tasks = await agent_world.world.read("MATCH (t:Task) RETURN t.status AS status")
     return [task["status"] for task in tasks]
 
 
-@pytest.mark.parametrize("force", [False, True])
-async def test_a_copy_the_mirror_cannot_remove_is_not_read_as_an_undo(
-    agent_world: AgentWorld, monkeypatch: pytest.MonkeyPatch, force: bool
-) -> None:
-    """The ticked note is deleted on the device; the mirror's copy, its box open, stays."""
-    note, read = await _a_tick_written_to_the_device(agent_world)
-    copy = agent_world.mirror / "knowledge" / "probe.md"
-    note.unlink()
+async def test_a_write_into_a_mirrored_vault_marks_nothing(agent_world: AgentWorld) -> None:
+    await _a_tick_written_to_the_device(agent_world)
 
-    with monkeypatch.context() as patched:
-        _cannot_remove(patched, copy)
-        result = await agent_world.world.reconcilers[VaultKind.PERSONAL].sync(
-            VaultKind.PERSONAL, AGENT_OWNER, force=force
-        )
+    rows = await agent_world.world.read("MATCH (m:IngestionMetadata) RETURN m.file_mtime AS mtime")
 
-    assert result.is_ok, result
-    assert copy.read_bytes() == read
-    assert await _statuses(agent_world) == [EntityStatus.COMPLETED.value]
-    assert result.value.errors == [], "the outbound half tried a note that is gone"
-    assert result.value.warnings == [
-        "mirror refresh could not remove 'knowledge/probe.md': PermissionError"
-    ]
-
-    removed = await agent_world.world.sync(VaultKind.PERSONAL)
-
-    assert removed.entities_deleted == 1
-    assert await _statuses(agent_world) == [EntityStatus.COMPLETED.value]
+    assert len(rows) == 3
+    assert PENDING_MTIME not in [row["mtime"] for row in rows]
 
 
-EXEMPLAR = "---\ntype: user_entry\ntitle: An exemplar\n---\n\nSome text.\n"
-BROKEN = "---\ntype: user_entry\ntitle: [unclosed\n---\n\nSome text.\n"
-
-
-@pytest.mark.parametrize(
-    ("stuck", "text"),
-    [
-        pytest.param("je_pro/gone.md", EXEMPLAR, id="an-exemplar"),
-        pytest.param("activity_notes/gone.md", BROKEN, id="a-broken-note"),
-    ],
-)
-async def test_a_copy_the_mirror_cannot_remove_holds_no_deletion(
-    agent_world: AgentWorld, monkeypatch: pytest.MonkeyPatch, stuck: str, text: str
-) -> None:
-    """It was never stored, but it is gone from the device: no gone file renamed."""
-    device = agent_world.device
-    agent_world.agent.handler = VaultRPCHandler(device, (*AGENT_FOLDERS, "je_pro"))
-    (device / "je_pro").mkdir()
-    (device / stuck).write_text(text)
-    other = device / "knowledge" / "other.md"
-    other.write_text(_note("A page.", fields="type: user_entry\npipeline: knowledge\n"))
-    await agent_world.world.sync(VaultKind.PERSONAL)
-    assert (agent_world.mirror / stuck).exists()
-    (device / stuck).unlink()
-    other.unlink()
-
-    with monkeypatch.context() as patched:
-        _cannot_remove(patched, agent_world.mirror / stuck)
-        stats = await agent_world.world.sync(VaultKind.PERSONAL)
-
-    assert (agent_world.mirror / stuck).exists()
-    assert stats.entities_deleted == 1
-    assert not [warning for warning in stats.warnings if warning.startswith("deletion held")]
-
-
-async def _a_task_line_beside(agent_world: AgentWorld, beside: str, text: str) -> Path:
-    """A note holding one open task's line, and another note beside it, both synced."""
-    note = agent_world.device / "knowledge" / "probe.md"
-    note.write_text(_note("- [ ] Water the plants @context(task)", "Some words."))
-    (agent_world.device / beside).write_text(text)
-    await agent_world.world.sync(VaultKind.PERSONAL)
-    await agent_world.world.sync(VaultKind.PERSONAL)
-    return note
-
-
-async def test_a_copy_the_mirror_cannot_remove_does_not_hold_the_sweep(
+async def test_the_mirrors_copy_from_before_skuels_write_is_not_read_as_its_undo(
     agent_world: AgentWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The line of an open task goes; the sync after the grace cancels it, as ever."""
-    stuck = "activity_notes/gone.md"
-    page = _note("A page.", fields="type: user_entry\npipeline: knowledge\n")
-    note = await _a_task_line_beside(agent_world, stuck, page)
-    note.write_text(_note("Some words."))
-    (agent_world.device / stuck).unlink()
-
-    with monkeypatch.context() as patched:
-        _cannot_remove(patched, agent_world.mirror / stuck)
-        await agent_world.world.sync(VaultKind.PERSONAL)
-        judged = await agent_world.world.sync(VaultKind.PERSONAL)
-
-    assert (agent_world.mirror / stuck).exists()
-    assert (judged.tasks_cancelled_by_deletion, judged.retirements_held) == (1, 0)
-    assert await _statuses(agent_world) == [EntityStatus.CANCELLED.value]
-
-
-@pytest.mark.parametrize(
-    ("older_copy", "deleted"),
-    [
-        pytest.param(None, 0, id="no-copy"),
-        pytest.param(BROKEN, 0, id="a-broken-copy"),
-        pytest.param(
-            _note("Notes on rope.", fields="type: user_entry\npipeline: knowledge\n"),
-            1,
-            id="a-sound-copy",
-        ),
-    ],
-)
-async def test_a_new_file_the_mirror_could_not_fetch_holds_what_it_held(
-    agent_world: AgentWorld,
-    monkeypatch: pytest.MonkeyPatch,
-    older_copy: str | None,
-    deleted: int,
-) -> None:
-    """A file the sync could not store holds the deletion, and the sweep in every case;
-    a sound older copy, never stored before, is stored and holds no deletion."""
-    page = _note("A page.", fields="type: user_entry\npipeline: knowledge\n")
-    note = await _a_task_line_beside(agent_world, "knowledge/other.md", page)
-    note.write_text(_note("Some words."))
-    await agent_world.world.sync(VaultKind.PERSONAL)
-    new = "activity_notes/new.md"
-    (agent_world.device / new).write_text(page.replace("A page.", "Notes on sailing knots."))
-    if older_copy is not None:
-        (agent_world.mirror / "activity_notes").mkdir(exist_ok=True)
-        (agent_world.mirror / new).write_text(older_copy)
-    (agent_world.device / "knowledge" / "other.md").unlink()
+    """The refresh cannot fetch the ticked note, so the mirror still holds the open box."""
+    note, _ = await _a_tick_written_to_the_device(agent_world)
+    ticked = note.read_bytes()
 
     with monkeypatch.context() as patched:
         patched.setattr(
@@ -714,10 +550,27 @@ async def test_a_new_file_the_mirror_could_not_fetch_holds_what_it_held(
         stats = await agent_world.world.sync(VaultKind.PERSONAL)
 
     assert stats.mirror_files_stale == 1
-    assert stats.entities_deleted == deleted
-    assert (stats.tasks_cancelled_by_deletion, stats.retirements_held) == (0, 1)
+    assert await _statuses(agent_world) == [EntityStatus.COMPLETED.value]
+    assert note.read_bytes() == ticked
 
-    after = await agent_world.world.sync(VaultKind.PERSONAL)
 
-    assert after.entities_deleted == 1 - deleted
-    assert (after.tasks_cancelled_by_deletion, after.retirements_held) == (1, 0)
+async def test_a_copy_the_mirror_cannot_remove_is_not_read_as_an_undo(
+    agent_world: AgentWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ticked note is deleted on the device; the mirror's copy, its box open, stays."""
+    note, read = await _a_tick_written_to_the_device(agent_world)
+    copy = agent_world.mirror / "knowledge" / "probe.md"
+    note.unlink()
+    unlink = Path.unlink
+
+    def refuses(path: Path, missing_ok: bool = False) -> None:
+        if path == copy.resolve():
+            raise PermissionError("read-only")
+        unlink(path, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", refuses)
+        await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert copy.read_bytes() == read
+    assert await _statuses(agent_world) == [EntityStatus.COMPLETED.value]

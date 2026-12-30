@@ -11,7 +11,8 @@ pure function the file took, not a copy of the file line — and base + digest
 advance to the result. A vault edit sitting on the line stays a diff.
 
 The note itself is marked for the next sync to read, whatever its bytes: the
-owner's undo of the write restores the ones the tracker row calls unchanged.
+owner's undo of the write restores the ones the tracker row calls unchanged. A
+mirrored vault's is not.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from core.ports.vault_bridge_protocol import (
 )
 from core.services.ingestion.config import SyncAllowlist
 from core.services.ingestion.ingestion_tracker import PENDING_MTIME
+from core.services.vault.mirror_sync import VaultMirrorPuller
 from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
 from core.services.vault.vault_reconciler import VaultReconciler, VaultSyncStats
 from core.utils.result_simplified import Errors, Result
@@ -50,7 +52,7 @@ OPEN_LINE = f"- [ ] Ship the fix 🆔 {VAULT_ID}"
 DONE_LINE = f"- [x] Ship the fix 🆔 {VAULT_ID} ✅ {DONE.isoformat()}"
 
 
-def _descriptor(root: Path, bridge: Mock) -> VaultDescriptor:
+def _descriptor(root: Path, bridge: Mock, mirror: VaultMirrorPuller | None) -> VaultDescriptor:
     return VaultDescriptor(
         kind=VaultKind.PERSONAL,
         root=root,
@@ -58,6 +60,7 @@ def _descriptor(root: Path, bridge: Mock) -> VaultDescriptor:
         allowlist=SyncAllowlist(governed_root=root.resolve(), allowed_dirs=frozenset()),
         bridge=cast("VaultBridgePort", bridge),
         supports_task_round_trip=True,
+        mirror_pull=mirror,
     )
 
 
@@ -79,6 +82,7 @@ async def _run(
     applied: tuple[bool, ...] = (True,),
     lands: bool = True,
     mark: AsyncMock | None = None,
+    mirror: VaultMirrorPuller | None = None,
     tmp_path: Path,
 ) -> tuple[VaultSyncStats, Mock, Mock]:
     bridge = Mock()
@@ -111,7 +115,7 @@ async def _run(
     entry.metadata = {}
     stats = VaultSyncStats()
     await reconciler._process_entry_outbound(
-        _descriptor(tmp_path, bridge), entry, str(tmp_path / "daily.md"), stats
+        _descriptor(tmp_path, bridge, mirror), entry, str(tmp_path / "daily.md"), stats
     )
     return stats, bridge, user_entry
 
@@ -251,6 +255,21 @@ async def test_a_note_no_write_is_known_to_have_changed_is_not_marked(
         mark=mark,
         tmp_path=tmp_path,
     )
+    mark.assert_not_awaited()
+
+
+async def test_a_note_of_a_mirrored_vault_is_not_marked(tmp_path: Path) -> None:
+    """The mirror may still hold the copy from before the write."""
+    mark = AsyncMock(return_value=Result.ok(None))
+    stats, _bridge, _user_entry = await _run(
+        _task(EntityStatus.COMPLETED),
+        OPEN_LINE + "\n",
+        edge=_edge(OPEN_LINE),
+        mark=mark,
+        mirror=Mock(spec=VaultMirrorPuller),
+        tmp_path=tmp_path,
+    )
+    assert stats.tasks_marked_done == 1
     mark.assert_not_awaited()
 
 

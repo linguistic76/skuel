@@ -665,31 +665,6 @@ async def _announce_goals(
         await goals_fn(goals)
 
 
-async def _without_older_copies(
-    tracker: IngestionTracker,
-    files: list[Path],
-    unread_files: Sequence[Path],
-    unremoved_files: Sequence[Path],
-) -> list[Path]:
-    """``files`` without the older copies of notes SKUEL may have written into since.
-
-    The copy of a file this sync could not read does not hold the lines SKUEL has
-    written into the file since, so a pending row or ``force`` would read it as an edit
-    that undoes them. One with no tracker row was never stored, so SKUEL has written
-    nothing into it, and it is read as any new file is. A copy of a file gone from the
-    vault (``unremoved_files``) says nothing any more and is always left out. A lookup
-    that fails leaves out every copy.
-    """
-    rows = await tracker.get_ingestion_metadata(list(unread_files))
-    older = {path.resolve() for path in unremoved_files}
-    older.update(
-        path.resolve()
-        for path in unread_files
-        if rows.is_error or str(path.resolve()) in rows.value
-    )
-    return [path for path in files if path.resolve() not in older]
-
-
 async def ingest_directory(
     directory: Path,
     default_user_uid: UserUID,
@@ -731,7 +706,6 @@ async def ingest_directory(
     | None = None,
     vault_kind: VaultKind | None = None,
     unread_files: Sequence[Path] = (),
-    unremoved_files: Sequence[Path] = (),
     wall_folders: frozenset[str] | None = None,
 ) -> Result[IngestionStats | IncrementalStats]:
     """
@@ -835,14 +809,9 @@ async def ingest_directory(
             (``default_user_uid``) or nobody's — see ``vault_policy``.
         unread_files: Files the vault holds that this sync could not read — on
             the ``local_agent`` transport, the listed files the mirror could not
-            fetch. The older copy ``directory`` may hold of a stored one is not
-            ingested (``_without_older_copies``). With every file this sync
-            processed, they are the ``new_files`` deletion reconciliation holds its
-            deletions over while one of them holds no tracker row (the
-            unstored-file hold).
-        unremoved_files: Copies ``directory`` still holds of files gone from the
-            vault — on the ``local_agent`` transport, those the mirror could not
-            remove. None is ingested, and no deletion is held over one.
+            fetch. With every file this sync processed, they are the
+            ``new_files`` deletion reconciliation holds its deletions over while
+            one of them holds no tracker row (the unstored-file hold).
         wall_folders: The top-level folders the agent's wall opens this sync, on
             the ``local_agent`` transport. The unstored-file hold keeps no
             deletion under another folder: that file was walled, not renamed.
@@ -973,28 +942,22 @@ async def ingest_directory(
         tracker = IngestionTracker(ingestion_backend)
         await tracker.ensure_constraints()
 
-        if unread_files or unremoved_files:
-            files_to_process = await _without_older_copies(
-                tracker, all_files, unread_files, unremoved_files
-            )
-            files_skipped = len(all_files) - len(files_to_process)
-
         if force:
             # Force: bypass the hash/mtime skip filter — every surviving file
             # re-processes. The tracker stays live so metadata rows are
             # re-stamped below and deletion reconciliation still runs.
             logger.info(
-                f"Force re-ingestion: processing all {len(files_to_process)} files "
+                f"Force re-ingestion: processing all {len(all_files)} files "
                 "regardless of hash/mtime"
             )
         else:
             # Get existing ingestion metadata
-            metadata_result = await tracker.get_ingestion_metadata(files_to_process)
+            metadata_result = await tracker.get_ingestion_metadata(all_files)
             metadata_map = metadata_result.value if metadata_result.is_ok else {}
 
             # Filter to only files needing ingestion
             files_to_process, decisions = tracker.filter_files_needing_ingestion(
-                files_to_process, metadata_map
+                all_files, metadata_map
             )
 
             # Count skip reasons

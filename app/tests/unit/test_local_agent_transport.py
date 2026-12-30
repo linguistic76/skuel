@@ -31,7 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -323,26 +323,6 @@ class TestMirrorPullNamesWhatItCouldNotFetch:
         assert result.is_ok
         assert result.value.stale == 1
         assert result.value.unfetched == [(mirror_root / "periodic_notes/sub/new.md").resolve()]
-
-    @pytest.mark.asyncio
-    async def test_a_copy_that_could_not_be_removed_is_named(
-        self, mirror_root: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The device no longer lists the note and the mirror's copy of it stays: named
-        by itself, for a note that is gone is neither unfetched nor stale."""
-        copy = mirror_root / "periodic_notes" / "gone.md"
-        copy.parent.mkdir(parents=True, exist_ok=True)
-        copy.write_text("gone\n")
-        monkeypatch.setattr(Path, "unlink", Mock(side_effect=PermissionError("read-only")))
-
-        result = await self._puller(mirror_root, {}, AsyncMock()).refresh(str(OWNER))
-
-        assert result.value.unremoved == [copy.resolve()]
-        assert (result.value.deleted, result.value.stale) == (0, 0)
-        assert result.value.unfetched == []
-        assert result.value.warnings == [
-            "mirror refresh could not remove 'periodic_notes/gone.md': PermissionError"
-        ]
 
     @pytest.mark.asyncio
     async def test_a_fetched_file_is_not_named(self, mirror_root: Path) -> None:
