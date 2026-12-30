@@ -1199,8 +1199,9 @@ class IngestionTracker:
                 if holds_any and _may_be_renamed(p.file_path, root, wall_folders)
             ]
             held_for_unstored = (*held_entities, *held_edges)
-            entity_deletions = tuple(p for p in entity_deletions if p not in held_entities)
-            edge_deletions = tuple(p for p in edge_deletions if p not in held_edges)
+            held_paths = {p.file_path for p in held_for_unstored}
+            entity_deletions = tuple(p for p in entity_deletions if p.file_path not in held_paths)
+            edge_deletions = tuple(p for p in edge_deletions if p.file_path not in held_paths)
             # The files that hold something, which the one line names.
             held_uids = {p.entity_uid for p in held_entities}
             unstored = [
