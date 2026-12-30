@@ -9,6 +9,10 @@ ingest: a task reopened after its ``[x] ✅`` landed would be re-completed by it
 own write-back. So each landed mutation is applied to the BASE too — the same
 pure function the file took, not a copy of the file line — and base + digest
 advance to the result. A vault edit sitting on the line stays a diff.
+
+The note itself is marked for the next sync to read, whatever its bytes: the
+owner's undo of the write restores the ones the tracker row calls unchanged. A
+mirrored vault's is not.
 """
 
 from __future__ import annotations
@@ -30,9 +34,11 @@ from core.ports.vault_bridge_protocol import (
     normalize_vault_line_hash,
 )
 from core.services.ingestion.config import SyncAllowlist
+from core.services.ingestion.ingestion_tracker import PENDING_MTIME
+from core.services.vault.mirror_sync import VaultMirrorPuller
 from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
 from core.services.vault.vault_reconciler import VaultReconciler, VaultSyncStats
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 
 pytestmark = pytest.mark.asyncio
 
@@ -46,7 +52,7 @@ OPEN_LINE = f"- [ ] Ship the fix 🆔 {VAULT_ID}"
 DONE_LINE = f"- [x] Ship the fix 🆔 {VAULT_ID} ✅ {DONE.isoformat()}"
 
 
-def _descriptor(root: Path, bridge: Mock) -> VaultDescriptor:
+def _descriptor(root: Path, bridge: Mock, mirror: VaultMirrorPuller | None) -> VaultDescriptor:
     return VaultDescriptor(
         kind=VaultKind.PERSONAL,
         root=root,
@@ -54,6 +60,7 @@ def _descriptor(root: Path, bridge: Mock) -> VaultDescriptor:
         allowlist=SyncAllowlist(governed_root=root.resolve(), allowed_dirs=frozenset()),
         bridge=cast("VaultBridgePort", bridge),
         supports_task_round_trip=True,
+        mirror_pull=mirror,
     )
 
 
@@ -73,12 +80,17 @@ async def _run(
     *,
     edge: dict,
     applied: tuple[bool, ...] = (True,),
+    lands: bool = True,
+    mark: AsyncMock | None = None,
+    mirror: VaultMirrorPuller | None = None,
     tmp_path: Path,
 ) -> tuple[VaultSyncStats, Mock, Mock]:
     bridge = Mock()
     bridge.read_note = AsyncMock(return_value=NoteSnapshot.from_content("daily.md", note))
     bridge.write_task_updates = AsyncMock(
         return_value=WriteResult(success=True, new_sha256="abc", updates_applied=applied)
+        if lands
+        else WriteResult(success=False, error="the agent did not answer")
     )
     user_entry = Mock()
     user_entry.get_extracted_entities = AsyncMock(return_value=Result.ok([edge]))
@@ -89,7 +101,11 @@ async def _run(
     tasks.get_task = AsyncMock(return_value=Result.ok(task))
     reconciler = VaultReconciler(
         registry=Mock(spec=VaultRegistry),
-        unified_ingestion=Mock(),
+        unified_ingestion=Mock(
+            ingestion_backend=Mock(
+                mark_ingestion_metadata=mark or AsyncMock(return_value=Result.ok(None))
+            )
+        ),
         user_entry_service=user_entry,
         tasks_service=tasks,
         user_service=Mock(),
@@ -99,7 +115,7 @@ async def _run(
     entry.metadata = {}
     stats = VaultSyncStats()
     await reconciler._process_entry_outbound(
-        _descriptor(tmp_path, bridge), entry, str(tmp_path / "daily.md"), stats
+        _descriptor(tmp_path, bridge, mirror), entry, str(tmp_path / "daily.md"), stats
     )
     return stats, bridge, user_entry
 
@@ -204,3 +220,71 @@ async def test_a_mutation_that_does_not_apply_to_the_base_leaves_it(tmp_path: Pa
         tmp_path=tmp_path,
     )
     user_entry.advance_extracted_from_links.assert_not_awaited()
+
+
+async def test_a_note_the_write_changed_is_marked_for_the_next_sync(tmp_path: Path) -> None:
+    mark = AsyncMock(return_value=Result.ok(None))
+    stats, _bridge, _user_entry = await _run(
+        _task(EntityStatus.COMPLETED),
+        OPEN_LINE + "\n",
+        edge=_edge(OPEN_LINE),
+        mark=mark,
+        tmp_path=tmp_path,
+    )
+    mark.assert_awaited_once_with(str((tmp_path / "daily.md").resolve()), PENDING_MTIME)
+    assert stats.errors == []
+
+
+@pytest.mark.parametrize(
+    ("applied", "lands"),
+    [
+        pytest.param((False,), True, id="the-line-is-already-done"),
+        pytest.param((), False, id="the-write-failed"),
+    ],
+)
+async def test_a_note_no_write_is_known_to_have_changed_is_not_marked(
+    tmp_path: Path, applied: tuple[bool, ...], lands: bool
+) -> None:
+    mark = AsyncMock(return_value=Result.ok(None))
+    await _run(
+        _task(EntityStatus.COMPLETED),
+        DONE_LINE + "\n",
+        edge=_edge(DONE_LINE),
+        applied=applied,
+        lands=lands,
+        mark=mark,
+        tmp_path=tmp_path,
+    )
+    mark.assert_not_awaited()
+
+
+async def test_a_note_of_a_mirrored_vault_is_not_marked(tmp_path: Path) -> None:
+    """The mirror may still hold the copy from before the write."""
+    mark = AsyncMock(return_value=Result.ok(None))
+    stats, _bridge, _user_entry = await _run(
+        _task(EntityStatus.COMPLETED),
+        OPEN_LINE + "\n",
+        edge=_edge(OPEN_LINE),
+        mark=mark,
+        mirror=Mock(spec=VaultMirrorPuller),
+        tmp_path=tmp_path,
+    )
+    assert stats.tasks_marked_done == 1
+    mark.assert_not_awaited()
+
+
+async def test_a_mark_that_fails_is_reported_and_the_pass_goes_on(tmp_path: Path) -> None:
+    mark = AsyncMock(return_value=Result.fail(Errors.database("mark", "the graph is down")))
+    stats, _bridge, user_entry = await _run(
+        _task(EntityStatus.COMPLETED),
+        OPEN_LINE + "\n",
+        edge=_edge(OPEN_LINE),
+        mark=mark,
+        tmp_path=tmp_path,
+    )
+    assert stats.errors == [
+        "daily.md: written, but not marked to be read again — an edit that takes the write "
+        "back may be missed: A database error occurred. Please try again later."
+    ]
+    assert stats.tasks_marked_done == 1
+    user_entry.advance_extracted_from_links.assert_awaited_once()

@@ -324,6 +324,8 @@ class VaultReconciler:
            b. write ``[x]`` + ``✅ date`` for SKUEL-completed tasks, and take
               both back for a task reopened in SKUEL.
            A note step 2 or 3 did not read is left alone (:meth:`_run_outbound`).
+           One this step wrote into is read by the next sync whatever its bytes,
+           in a vault with no mirror (:meth:`_process_entry_outbound`).
         5. The retirement sweep (R4): every task whose 🆔 line vanished
            BEFORE this sync started and is still stamped has had its one-sync
            grace — terminal or still tracked from another note, the stamp is
@@ -933,7 +935,9 @@ class VaultReconciler:
         Decision 3). ``_run_outbound`` hands this pass only a note whose ingest
         went through in this sync, or that has not changed since the last one that
         did, so the vault's own edits are already in the task it reads and what it
-        writes back is SKUEL's side of the merge.
+        writes back is SKUEL's side of the merge. A note this pass changed is marked,
+        so the next sync reads it even where an undo of the write restored its bytes.
+        A mirrored vault's note is not marked: there such an undo is written over.
 
         A minted 🆔 is persisted onto its ``EXTRACTED_FROM`` edge only when the
         write reports THAT injection as applied — never on file-level success
@@ -1146,6 +1150,29 @@ class VaultReconciler:
             # The snapshot every recovery 🆔 was read from is stale by
             # definition here — nothing from this pass is trustworthy.
             return
+
+        # A note this pass changed is read by the next sync whatever its bytes: its
+        # owner's undo of SKUEL's write restores the ones the last read stamped, and a
+        # skipped note is an edit written over. The merge sees that edit against the
+        # base this write advances below. A write that changed nothing (every done
+        # line, every sync) marks nothing. Nor does one into a mirrored vault: the
+        # mirror may go on holding its copy from before the write (a failed fetch or
+        # removal), and a marked row would have that copy read as the owner's undo.
+        backend = self._ingestion.ingestion_backend
+        if (
+            any(write_result.updates_applied)
+            and backend is not None
+            and descriptor.mirror_pull is None
+        ):
+            marked = await IngestionTracker(backend).mark_pending(Path(vault_file_path))
+            if marked.is_error:
+                error = marked.expect_error()
+                logger.error("mark_pending failed for %s: %s", vault_file_path, error)
+                stats.errors.append(
+                    f"{display_path(vault_file_path, descriptor.root)}: written, but not marked "
+                    "to be read again — an edit that takes the write back may be missed: "
+                    f"{error.display_message}"
+                )
 
         # The two task-line counters are settled here, from what LANDED — the
         # same standard the 🆔 persist below holds, and the same standard

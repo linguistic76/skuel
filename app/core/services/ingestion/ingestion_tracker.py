@@ -101,8 +101,8 @@ def parse_edge_identity(identity: str) -> tuple[str, str, str] | None:
 
 
 # The file_mtime of a pending tracker row — one whose file must be re-ingested on
-# its next sync (``IngestionTracker.record_pending``, a move rewrite). No real
-# file carries the epoch as its mtime.
+# its next sync (``IngestionTracker.record_pending``, ``mark_pending``, a move
+# rewrite). No real file carries the epoch as its mtime.
 PENDING_MTIME = 0.0
 
 #: The warning a person reads when the move pass's title read fails (the cause is logged).
@@ -433,6 +433,19 @@ class IngestionTracker:
         if result.is_error:
             return Result.fail(result)
         return Result.ok(None)
+
+    async def mark_pending(self, file_path: Path) -> Result[None]:
+        """Have the next sync read a file SKUEL has just written into, whatever its bytes.
+
+        The row's hash is that of the last read, so the owner's undo of SKUEL's
+        write restores the very bytes the row calls unchanged. Only the mtime of
+        the row at this path is set: which entity it names is the ingest's to
+        say, never the writer's. A file with no row gets none, and is read as a
+        new file is.
+
+        Backend: IngestionBackend.mark_ingestion_metadata.
+        """
+        return await self.backend.mark_ingestion_metadata(self._canonical(file_path), PENDING_MTIME)
 
     async def ensure_constraints(self) -> Result[None]:
         """
@@ -1799,7 +1812,8 @@ class IngestionTracker:
             )
 
         # Pending row: the last ingest persisted but must be retried
-        # (record_pending, a move rewrite) — never skipped, whatever the hash.
+        # (record_pending, a move rewrite), or SKUEL has written into the file
+        # since (mark_pending) — never skipped, whatever the hash.
         if metadata.file_mtime == PENDING_MTIME:
             return IngestionDecision(
                 file_path=file_path,

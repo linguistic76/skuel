@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-29
+updated: 2026-12-30
 category: patterns
 related_skills: []
 related_docs:
@@ -390,6 +390,14 @@ skips a pending row, so the next sync re-ingests the file, and it does so on
 the uid the row holds — a first sync's minted uid is never lost to a retry.
 The real hash keeps a rename before the retry recognisable as a move. A
 pending row that cannot be written is itself a sync error (stage `tracking`).
+
+A note the outbound half of a personal-vault sync has changed (a 🆔, `[x] ✅ date`,
+an un-check) is pending too (`IngestionTracker.mark_pending`, which sets that row's
+`file_mtime` alone and makes no row). An owner's undo of the write restores the very
+bytes the row's hash names; the next sync reads the note all the same, and the edit
+reaches the task instead of being written over. The read stamps the row as usual, so
+the sync after it skips the note. On `local_agent` nothing is marked, and such an undo
+is still written over (ADR-070 Decision 4, amendment 2026-12-29).
 
 **Renames preserve identity too.** A file whose uid is in the authored shape
 — its `uid:` line, or (content vault) its file name — names its identity by
