@@ -1172,7 +1172,9 @@ class VaultReconciler:
             and backend is not None
             and descriptor.mirror_pull is None
         ):
-            marked = await IngestionTracker(backend).mark_pending(Path(vault_file_path))
+            marked = await IngestionTracker(backend).mark_pending(
+                Path(vault_file_path), written_hash=write_result.new_sha256
+            )
             if marked.is_error:
                 error = marked.expect_error()
                 logger.error("mark_pending failed for %s: %s", vault_file_path, error)

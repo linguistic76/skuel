@@ -226,6 +226,8 @@ class IngestionBackend:
 
         A null ``authored_edges`` keeps the fingerprint the row already has
         (a pending row written for a file whose edge pass did not run).
+        Clears ``written_hash`` so a prior outbound write hash never lingers
+        past the file's next ingest or move rewrite.
         """
         return await self._executor.execute_query(
             """
@@ -235,21 +237,26 @@ class IngestionBackend:
                 s.file_mtime = item.file_mtime,
                 s.last_ingested_at = datetime(),
                 s.entity_uid = item.entity_uid,
-                s.authored_edges = coalesce(item.authored_edges, s.authored_edges, [])
+                s.authored_edges = coalesce(item.authored_edges, s.authored_edges, []),
+                s.written_hash = null
             RETURN count(s) AS updated
             """,
             {"items": items},
         )
 
-    async def mark_ingestion_metadata(self, path: str, file_mtime: float) -> Result[None]:
-        """Set the recorded mtime of one file's row: matched, never made, and its
-        entity, hash and fingerprint are left as they are."""
+    async def mark_ingestion_metadata(
+        self, path: str, file_mtime: float, written_hash: str | None = None
+    ) -> Result[None]:
+        """Set the recorded mtime and optional post-write hash of one file's row:
+        matched, never made, and its entity, last-ingested hash and fingerprint
+        are left as they are."""
         result = await self._executor.execute_query(
             """
             MATCH (s:IngestionMetadata {file_path: $path})
-            SET s.file_mtime = $file_mtime
+            SET s.file_mtime = $file_mtime,
+                s.written_hash = $written_hash
             """,
-            {"path": path, "file_mtime": file_mtime},
+            {"path": path, "file_mtime": file_mtime, "written_hash": written_hash},
         )
         return Result.fail(result) if result.is_error else Result.ok(None)
 
@@ -266,14 +273,15 @@ class IngestionBackend:
         )
 
     async def get_tracked_files_under(self, path_prefix: str) -> Result[list[dict[str, Any]]]:
-        """List all tracked (file_path, entity_uid, content_hash) rows under a directory prefix.
+        """List all tracked (file_path, entity_uid, content_hash, written_hash) rows under a directory prefix.
 
         Used by deletion reconciliation: tracked files that no longer exist on
-        disk are vault deletions to propagate. ``content_hash`` feeds the
-        move-detection pre-pass — a gone row and a new file sharing a hash is
-        a rename, not a delete+create — and ``authored_edges`` rides along so
-        the re-keyed row keeps the file's edge fingerprint. The prefix must end
-        with the path separator so /vault/a doesn't match /vault/abc.
+        disk are vault deletions to propagate. ``content_hash`` and
+        ``written_hash`` feed the move-detection pre-pass — a gone row and a
+        new file sharing either hash is a rename, not a delete+create — and
+        ``authored_edges`` rides along so the re-keyed row keeps the file's
+        edge fingerprint. The prefix must end with the path separator so
+        /vault/a doesn't match /vault/abc.
         """
         return await self._executor.execute_query(
             """
@@ -281,6 +289,7 @@ class IngestionBackend:
             WHERE s.file_path STARTS WITH $path_prefix
             RETURN s.file_path AS file_path, s.entity_uid AS entity_uid,
                    s.content_hash AS content_hash,
+                   s.written_hash AS written_hash,
                    s.authored_edges AS authored_edges
             """,
             {"path_prefix": path_prefix},

@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-30
+updated: 2026-12-31
 category: patterns
 related_skills: []
 related_docs:
@@ -395,10 +395,14 @@ the sync deletes nothing, since the rows still say what they said before it.
 
 A note the outbound half of a personal-vault sync has changed (a 🆔, `[x] ✅ date`,
 an un-check) is pending too (`IngestionTracker.mark_pending`, which sets that row's
-`file_mtime` alone and makes no row). An owner's undo of the write restores the very
-bytes the row's hash names; the next sync reads the note all the same, and the edit
-reaches the task instead of being written over. The read stamps the row as usual, so
-the sync after it skips the note. On `local_agent` nothing is marked, and such an undo
+`file_mtime` and records the post-write `written_hash` while keeping its last-ingested
+`content_hash`, and makes no row). An owner's undo of the write restores the very
+bytes `content_hash` names; the next sync reads the note all the same, and the edit
+reaches the task instead of being written over. If the note is renamed before that
+sync — whether keeping SKUEL's write (`written_hash`) or undoing it (`content_hash`) —
+exact-hash move detection recognises either hash 1:1 and preserves the note's identity.
+The next normal ingest stamps the row as usual and clears `written_hash`, so the sync
+after it skips the note. On `local_agent` nothing is marked, and such an undo
 is still written over (ADR-070 Decision 4, amendment 2026-12-29).
 
 **Renames preserve identity too.** A file whose uid is in the authored shape

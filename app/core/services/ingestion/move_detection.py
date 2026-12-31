@@ -45,6 +45,18 @@ class MoveCandidate:
     # The row's frontmatter edge fingerprint — re-keyed with the row on a move so
     # the file's next ingest can still retract what it dropped.
     authored_edges: tuple[str, ...] = ()
+    # Post-write SHA-256 recorded when SKUEL's outbound pass modified the file
+    # since its last ingest; None once the file is next ingested.
+    written_hash: str | None = None
+
+    def candidate_hashes(self) -> tuple[str, ...]:
+        """Distinct non-empty content hashes this row may match on disk."""
+        hashes: list[str] = []
+        if self.content_hash:
+            hashes.append(self.content_hash)
+        if self.written_hash and self.written_hash not in hashes:
+            hashes.append(self.written_hash)
+        return tuple(hashes)
 
 
 @dataclass(frozen=True)
@@ -83,47 +95,96 @@ def match_moves_by_hash(
 ) -> HashMatchResult:
     """Pair gone rows with new files by exact content hash — 1:1 matches only.
 
-    A hash claimed by exactly one gone row AND exactly one new file is a
-    move; any ambiguity (2+ on either side) is skipped with a message and
-    both sides land in the residual. Trivial-content filtering (empty /
-    whitespace-only files) is the caller's job — this function assumes every
-    candidate already carries a meaningful hash.
+    A gone row matches a new file when the file's SHA-256 equals either the
+    row's last-ingested ``content_hash`` or its post-write ``written_hash``. A
+    pair is accepted iff the hash is claimed by exactly one gone row and
+    exactly one new file, AND that row matches no other new file through its
+    other hash. Any ambiguity (2+ rows or 2+ files on a hash, or one row
+    matching 2+ distinct new files across its pre-write and post-write hashes)
+    is skipped with a message. Pure ``content_hash`` collisions stay in the
+    residual for Phase 2; ambiguities involving a ``written_hash`` are excluded
+    from the residual because stored node bodies hold pre-write text, so
+    Phase 2 similarity would asymmetrically favor the pre-write side instead
+    of abstaining. Trivial-content filtering (empty / whitespace-only files)
+    is the caller's job — this function assumes every candidate already
+    carries a meaningful hash.
     """
     rows_by_hash: dict[str, list[MoveCandidate]] = {}
     for row in delete_candidates:
-        rows_by_hash.setdefault(row.content_hash, []).append(row)
+        for candidate_hash in row.candidate_hashes():
+            rows_by_hash.setdefault(candidate_hash, []).append(row)
     files_by_hash: dict[str, list[NewFileCandidate]] = {}
     for new_file in new_files:
         files_by_hash.setdefault(new_file.content_hash, []).append(new_file)
 
-    pairs: list[MovePair] = []
     ambiguous: list[str] = []
-    matched_row_paths: set[str] = set()
-    matched_file_paths: set[str] = set()
+    ambiguous_hashes: set[str] = set()
+    excluded_row_paths: set[str] = set()
+    excluded_hashes: set[str] = set()
 
     for content_hash, rows in rows_by_hash.items():
         files = files_by_hash.get(content_hash)
         if not files:
             continue
         if len(rows) > 1 or len(files) > 1:
+            ambiguous_hashes.add(content_hash)
             ambiguous.append(
                 f"content hash {content_hash[:12]}… shared by {len(rows)} deleted "
                 f"and {len(files)} new file(s) — ambiguous, falling back to "
                 "delete+create"
             )
+            if any(
+                row.written_hash == content_hash and row.content_hash != content_hash
+                for row in rows
+            ):
+                excluded_row_paths.update(row.file_path for row in rows)
+                excluded_hashes.add(content_hash)
+
+    ambiguous_row_paths: set[str] = set()
+    for row in delete_candidates:
+        matching_hashes = [h for h in row.candidate_hashes() if files_by_hash.get(h)]
+        if len(matching_hashes) > 1:
+            matched_file_count = sum(len(files_by_hash[h]) for h in matching_hashes)
+            ambiguous.append(
+                f"gone row {row.file_path} matches {matched_file_count} new files across "
+                "pre-write and post-write hashes — ambiguous, falling back to "
+                "delete+create"
+            )
+            ambiguous_row_paths.add(row.file_path)
+            excluded_row_paths.add(row.file_path)
+            excluded_hashes.update(matching_hashes)
+
+    pairs: list[MovePair] = []
+    matched_row_paths: set[str] = set()
+    matched_file_paths: set[str] = set()
+
+    for content_hash, rows in rows_by_hash.items():
+        if content_hash in ambiguous_hashes:
             continue
-        pairs.append(MovePair(row=rows[0], new_file=files[0]))
-        matched_row_paths.add(rows[0].file_path)
-        matched_file_paths.add(files[0].file_path)
+        files = files_by_hash.get(content_hash)
+        if not files:
+            continue
+        row = rows[0]
+        new_file = files[0]
+        if row.file_path in ambiguous_row_paths:
+            continue
+        pairs.append(MovePair(row=row, new_file=new_file))
+        matched_row_paths.add(row.file_path)
+        matched_file_paths.add(new_file.file_path)
 
     return HashMatchResult(
         pairs=tuple(pairs),
         ambiguous=tuple(ambiguous),
         residual_rows=tuple(
-            row for row in delete_candidates if row.file_path not in matched_row_paths
+            row
+            for row in delete_candidates
+            if row.file_path not in matched_row_paths and row.file_path not in excluded_row_paths
         ),
         residual_files=tuple(
-            new_file for new_file in new_files if new_file.file_path not in matched_file_paths
+            new_file
+            for new_file in new_files
+            if new_file.file_path not in matched_file_paths
+            and new_file.content_hash not in excluded_hashes
         ),
     )
 

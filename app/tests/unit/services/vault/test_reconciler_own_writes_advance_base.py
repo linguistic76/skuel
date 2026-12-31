@@ -231,7 +231,9 @@ async def test_a_note_the_write_changed_is_marked_for_the_next_sync(tmp_path: Pa
         mark=mark,
         tmp_path=tmp_path,
     )
-    mark.assert_awaited_once_with(str((tmp_path / "daily.md").resolve()), PENDING_MTIME)
+    mark.assert_awaited_once_with(
+        str((tmp_path / "daily.md").resolve()), PENDING_MTIME, written_hash="abc"
+    )
     assert stats.errors == []
 
 
