@@ -524,6 +524,25 @@ def needs_mark_undone(content: str, vault_id: str) -> bool:
     return changed
 
 
+def vault_id_line_matches_base(content: str, vault_id: str, base: str) -> bool:
+    """Whether the line carrying ``🆔 vault_id`` in ``content`` matches ``base`` verbatim.
+
+    Uses the same first-match ``🆔`` line selector as :func:`apply_mark_done` and
+    :func:`apply_mark_undone`. When a vault line holds an edit that inbound did
+    not accept (refused by domain rules, unparsable, or unread), its
+    ``EXTRACTED_FROM.source_line`` base stays at the pre-edit text; the outbound
+    pass checks this before queuing ``mark_done`` or ``mark_undone`` so it
+    leaves that line alone while healthy sibling lines in the same note keep
+    syncing.
+    """
+    for line in content.splitlines(keepends=True):
+        m = VAULT_ID_RE.search(line)
+        if not m or m.group(1) != vault_id:
+            continue
+        return line.rstrip("\r\n") == base
+    return False
+
+
 def apply_inject_id(
     lines: list[str], vault_id: str, source_line_hash: str | None
 ) -> tuple[list[str], bool]:

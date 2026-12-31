@@ -51,6 +51,7 @@ from core.ports.vault_bridge_protocol import (
     apply_task_updates,
     needs_mark_undone,
     normalize_vault_line_hash,
+    vault_id_line_matches_base,
 )
 from core.services.ingestion.config import collect_files, is_ingestible_path
 from core.services.ingestion.detector import is_non_entity_note
@@ -943,9 +944,14 @@ class VaultReconciler:
         Decision 3). ``_run_outbound`` hands this pass only a note whose ingest
         went through in this sync, or that has not changed since the last one that
         did, so the vault's own edits are already in the task it reads and what it
-        writes back is SKUEL's side of the merge. A note this pass changed is marked,
-        so the next sync reads it even where an undo of the write restored its bytes.
-        A mirrored vault's note is not marked: there such an undo is written over.
+        writes back is SKUEL's side of the merge. Within a read note, each 🆔
+        line whose edge carries a ``source_line`` base is written only when the
+        on-disk line matches that base verbatim: a line whose inbound edit was
+        refused or could not be parsed keeps its prior base and is left untouched
+        while healthy sibling lines in the same note continue to sync. A note this
+        pass changed is marked, so the next sync reads it even where an undo of
+        the write restored its bytes. A mirrored vault's note is not marked: there
+        such an undo is written over.
 
         A minted 🆔 is persisted onto its ``EXTRACTED_FROM`` edge only when the
         write reports THAT injection as applied — never on file-level success
@@ -1076,6 +1082,20 @@ class VaultReconciler:
                     )
                     own_writes.append(_OwnWrite(len(updates) - 1, entity_uid, new_vault_id, base))
             else:
+                # Leave any 🆔 line whose on-disk text differs from its edge's
+                # base untouched: inbound did not accept the line's edit
+                # (refused, unparsable, or unread), so outbound must not
+                # overwrite it. Healthy sibling lines in the same note continue.
+                if base is not None and not vault_id_line_matches_base(
+                    snapshot.content, vault_id, base
+                ):
+                    logger.debug(
+                        "Outbound: skipping %s (🆔 %s) in %s — line differs from base",
+                        entity_uid,
+                        vault_id,
+                        vault_file_path,
+                    )
+                    continue
                 # The file carries the edge's 🆔 — check if COMPLETED in SKUEL
                 task_result = await self._tasks.get_task(entity_uid)
                 if task_result.is_error or task_result.value is None:
