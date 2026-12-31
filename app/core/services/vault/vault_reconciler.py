@@ -190,12 +190,16 @@ class _PendingInjection:
     ``update_index`` points at the queued ``TaskLineUpdate`` whose OWN outcome
     decides whether the 🆔 may be persisted (``WriteResult.was_applied``).
     ``None`` marks the recovery case — the vault line already carried the 🆔,
-    so nothing was queued and there is no write to gate on.
+    so nothing was queued and there is no write to gate on; ``base`` and
+    ``line_hash`` let recovery advance ``EXTRACTED_FROM.source_line`` by
+    applying the recovered 🆔 to the stored base text once the persist lands.
     """
 
     entity_uid: str
     vault_id: str
     update_index: int | None
+    base: str | None = None
+    line_hash: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1062,6 +1066,8 @@ class VaultReconciler:
                             entity_uid=entity_uid,
                             vault_id=existing_id_match.group(1),
                             update_index=None,
+                            base=base,
+                            line_hash=line_hash,
                         )
                     )
                 else:
@@ -1243,6 +1249,7 @@ class VaultReconciler:
         # re-mints (the line still has no 🆔) or adopts the 🆔 the file already
         # carries (the recovery arm above) — which is exactly why that arm has
         # to run, and to be guarded, on a pass with nothing to write.
+        advances: list[tuple[str, str, str, str]] = []
         for pending in injections:
             if pending.update_index is not None:
                 if not write_result.was_applied(pending.update_index):
@@ -1267,6 +1274,24 @@ class VaultReconciler:
                     f"update_extracted_vault_id failed ({pending.entity_uid}): "
                     f"{upd_result.expect_error()}"
                 )
+                continue
+            if pending.update_index is None and pending.base is not None:
+                recovery_update = TaskLineUpdate(
+                    vault_id=pending.vault_id,
+                    inject_vault_id=True,
+                    source_line_hash=pending.line_hash,
+                )
+                advanced, (applied,) = apply_task_updates(pending.base + "\n", [recovery_update])
+                if applied:
+                    new_base = advanced.rstrip("\n")
+                    advances.append(
+                        (
+                            pending.entity_uid,
+                            normalize_vault_line_hash(new_base),
+                            pending.vault_id,
+                            new_base,
+                        )
+                    )
 
         # SKUEL's own writes are seen: each landed mutation is applied to its
         # edge's base too, and base + digest advance to the result — after the
@@ -1274,7 +1299,6 @@ class VaultReconciler:
         # has only just written. A mutation that does not apply to the base
         # (the base holds no 🆔 yet, or is already in the written state) leaves
         # it for the ingest to bring current.
-        advances: list[tuple[str, str, str, str]] = []
         for own in own_writes:
             if own.base is None or not write_result.was_applied(own.update_index):
                 continue

@@ -1470,3 +1470,53 @@ class TestRefusedAndUnparsableLinesLeftAlone:
         assert _line_with(rig.note, mom_id) == mom_broken, (
             "outbound mark_undone overwrote the unparsable line"
         )
+
+    async def test_id_recovery_advances_base_so_subsequent_completion_syncs(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """If Sync 1 injects ``🆔`` into the file but ``update_extracted_vault_id``
+        fails, Sync 2 recovers the ``🆔`` onto the edge AND advances ``source_line``
+        so Sync 3 still marks a SKUEL-side completion on the unchanged note."""
+        from core.utils.result_simplified import Errors, Result
+
+        rig.note.write_text(FRONTMATTER + "- [ ] Pay rent\n", encoding="utf-8")
+
+        real_update = rig.reconciler._user_entry.update_extracted_vault_id
+        failed_once = False
+
+        async def fail_first(entry_uid: str, entity_uid: str, vault_id: str) -> Result[bool]:
+            nonlocal failed_once
+            if not failed_once:
+                failed_once = True
+                return Result.fail(Errors.database("update_extracted_vault_id", "transient"))
+            return await real_update(entry_uid, entity_uid, vault_id)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(rig.reconciler._user_entry, "update_extracted_vault_id", fail_first)
+            first = await rig.reconciler.sync(VaultKind.PERSONAL, OWNER)
+            assert first.is_ok and first.value.ids_injected == 1
+            assert any("update_extracted_vault_id failed" in e for e in first.value.errors)
+
+        [(task_uid, _)] = await rig.owned_tasks()
+        [(edge_uid, edge_vid, _, base_after_first)] = await rig.edges()
+        assert edge_uid == task_uid and edge_vid is None
+        assert base_after_first == "- [ ] Pay rent"
+        injected_line = next(
+            ln for ln in rig.note.read_text(encoding="utf-8").splitlines() if "Pay rent" in ln
+        )
+        assert "🆔 sk_" in injected_line
+
+        # Sync 2: recovers the 🆔 and advances source_line to match the injected line.
+        second = await rig.sync()
+        assert not second.warnings, second.warnings
+        [(_, recovered_id, _, base_after_recovery)] = await rig.edges()
+        assert recovered_id and recovered_id in injected_line
+        assert base_after_recovery == injected_line
+
+        # Sync 3 (note unchanged): completing in SKUEL still writes [x] ✅ to disk.
+        await complete_in_skuel(rig, task_uid)
+        third = await rig.sync()
+        assert third.entries_ingested == 0
+        assert third.tasks_marked_done == 1
+        assert _line_with(rig.note, recovered_id).startswith("- [x] Pay rent")
+        assert "✅" in _line_with(rig.note, recovered_id)

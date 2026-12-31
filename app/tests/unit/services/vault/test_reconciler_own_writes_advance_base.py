@@ -220,6 +220,50 @@ async def test_an_injection_advances_the_base_after_the_id_is_persisted(tmp_path
     )
 
 
+async def test_id_recovery_advances_the_base_with_the_recovered_id(tmp_path: Path) -> None:
+    """When recovery adopts an already-injected 🆔 onto an edge whose base holds
+    the pre-injection text, the base takes the recovered 🆔 too (applied to the
+    base, never copied from the file) so subsequent outbound syncs recognize the
+    unchanged line."""
+    seed = "- [ ] Ship the fix"
+    stats, _bridge, user_entry = await _run(
+        _task(EntityStatus.DRAFT),
+        OPEN_LINE + "\n",
+        edge=_edge(seed, vault_id=None),
+        applied=(),
+        tmp_path=tmp_path,
+    )
+    assert stats.ids_injected == 0
+    assert stats.errors == []
+    user_entry.update_extracted_vault_id.assert_awaited_once_with(ENTRY_UID, TASK_UID, VAULT_ID)
+    user_entry.advance_extracted_from_links.assert_awaited_once_with(
+        ENTRY_UID,
+        [(TASK_UID, normalize_vault_line_hash(OPEN_LINE), VAULT_ID, OPEN_LINE)],
+    )
+
+
+async def test_id_recovery_applies_to_base_not_unreconciled_file_checkbox(
+    tmp_path: Path,
+) -> None:
+    """If the file line also carries an unchecked->checked flip during recovery,
+    the base takes only the recovered 🆔 on its stored text so the flip stays a
+    diff."""
+    seed = "- [ ] Ship the fix"
+    checked_on_disk = f"- [x] Ship the fix 🆔 {VAULT_ID}"
+    stats, _bridge, user_entry = await _run(
+        _task(EntityStatus.DRAFT),
+        checked_on_disk + "\n",
+        edge=_edge(seed, vault_id=None),
+        applied=(),
+        tmp_path=tmp_path,
+    )
+    assert stats.errors == []
+    user_entry.advance_extracted_from_links.assert_awaited_once_with(
+        ENTRY_UID,
+        [(TASK_UID, normalize_vault_line_hash(OPEN_LINE), VAULT_ID, OPEN_LINE)],
+    )
+
+
 async def test_an_edge_without_a_base_is_not_advanced(tmp_path: Path) -> None:
     _stats, _bridge, user_entry = await _run(
         _task(EntityStatus.COMPLETED), OPEN_LINE + "\n", edge=_edge(None), tmp_path=tmp_path
