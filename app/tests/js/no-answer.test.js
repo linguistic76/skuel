@@ -92,6 +92,26 @@ describe('what the person sent gets no answer', () => {
     expect(shown('#beside')).toBe(true);
   });
 
+  it('does not throw when a button in no form targets a slot holding an alert', () => {
+    const errors = [];
+    const onError = (event) => {
+      errors.push(event.error ?? event.message);
+      event.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    try {
+      const alone = document.getElementById('alone');
+      alone.setAttribute('hx-target', '#slot');
+      noAnswer(alone);
+
+      expect(errors).toEqual([]);
+      expect(toaster.toasts).toHaveLength(1);
+      expect(shown('#elsewhere')).toBe(true);
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+  });
+
   it('keeps the toast ten seconds', () => {
     noAnswer(document.getElementById('sent'));
 
