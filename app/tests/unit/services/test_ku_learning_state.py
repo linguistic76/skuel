@@ -187,6 +187,7 @@ def test_mark_studying_route_swaps_control_on_success(monkeypatch: pytest.Monkey
     assert resp.status_code == 200
     assert 'id="ku-status-control"' in resp.text
     assert 'hx-sync="this:drop"' in resp.text
+    assert 'hx-indicator="#ku-status-control"' in resp.text
     assert 'data-ku-action="studying"' in resp.text
     assert 'aria-checked="true"' in resp.text
     assert 'hx-target="#ku-status-control"' in resp.text

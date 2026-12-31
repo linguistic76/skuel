@@ -288,6 +288,7 @@ def render_ku_status_control(
         *parts,
         id=KU_STATUS_CONTROL_ID,
         hx_sync="this:drop",
+        hx_indicator=f"#{KU_STATUS_CONTROL_ID}",
         cls="inline-flex flex-wrap items-center gap-2",
     )
 
