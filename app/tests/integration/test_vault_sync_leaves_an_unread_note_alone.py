@@ -599,10 +599,28 @@ async def test_subsequent_ingest_clears_written_hash(rig: Rig) -> None:
     assert rows["stale.md"][0] != entry
 
 
-async def test_duplicating_pre_write_and_post_write_copies_is_ambiguous(rig: Rig) -> None:
+@pytest.mark.parametrize(
+    "extra_lines",
+    [
+        pytest.param((), id="short-note"),
+        pytest.param(
+            (
+                "Morning garden notes covering soil moisture, sunlight across the "
+                "raised beds, and seasonal compost scheduling for every perennial.",
+            ),
+            id="long-note-above-similarity-floor",
+        ),
+    ],
+)
+async def test_duplicating_pre_write_and_post_write_copies_is_ambiguous(
+    rig: Rig, extra_lines: tuple[str, ...]
+) -> None:
     """Keeping both the pre-write and post-write copies under new names when the old path
-    vanishes is ambiguous and falls back to delete+create rather than guessing."""
-    note = await _settle(rig, "knowledge/probe.md", "- [ ] Water the plants @context(task)")
+    vanishes is ambiguous and falls back to delete+create rather than guessing — even on
+    notes long enough for Phase 2 similarity matching."""
+    note = await _settle(
+        rig, "knowledge/probe.md", "- [ ] Water the plants @context(task)", *extra_lines
+    )
     await rig.sync()
     pre_write = note.read_bytes()
     task = await _task_of(rig, note, "Water the plants")

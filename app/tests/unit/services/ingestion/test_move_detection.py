@@ -178,13 +178,18 @@ class TestMatchMovesByHash:
         row = _row("/v/old.md", "ue_abc", "pre-write body", written_content="post-write body")
         pre_file = _new("/v/pre.md", "pre-write body")
         post_file = _new("/v/post.md", "post-write body")
+        unrelated_row = _row("/v/other.md", "ue_other", "other original")
+        unrelated_file = _new("/v/other-moved.md", "other edited")
 
-        result = match_moves_by_hash([row], [pre_file, post_file])
+        result = match_moves_by_hash([row, unrelated_row], [pre_file, post_file, unrelated_file])
 
         assert result.pairs == ()
         assert len(result.ambiguous) == 1
-        assert result.residual_rows == (row,)
-        assert set(result.residual_files) == {pre_file, post_file}
+        # Dual-hash ambiguity participants are excluded from residual so Phase 2
+        # similarity cannot bypass the refusal by scoring pre-write higher than
+        # post-write, while unrelated candidates remain eligible for Phase 2.
+        assert result.residual_rows == (unrelated_row,)
+        assert result.residual_files == (unrelated_file,)
 
     def test_ambiguous_when_two_gone_rows_share_written_hash(self) -> None:
         rows = [
@@ -197,8 +202,8 @@ class TestMatchMovesByHash:
 
         assert result.pairs == ()
         assert len(result.ambiguous) == 1
-        assert set(result.residual_rows) == set(rows)
-        assert result.residual_files == (new_file,)
+        assert result.residual_rows == ()
+        assert result.residual_files == ()
 
     def test_ambiguous_when_written_hash_collides_with_another_rows_content_hash(self) -> None:
         rows = [
@@ -211,12 +216,12 @@ class TestMatchMovesByHash:
 
         assert result.pairs == ()
         assert len(result.ambiguous) == 1
-        assert set(result.residual_rows) == set(rows)
-        assert result.residual_files == (new_file,)
+        assert result.residual_rows == ()
+        assert result.residual_files == ()
 
     def test_ambiguous_chain_when_row_matches_own_content_and_colliding_written_hash(self) -> None:
         # Row a matches both file_a (via content_hash) and file_b (via written_hash,
-        # which also matches row b). Neither pair is guessed.
+        # which also matches row b). Neither pair is guessed, and neither enters Phase 2.
         rows = [
             _row("/v/a.md", "ue_a", "body a", written_content="body b"),
             _row("/v/b.md", "ue_b", "body b"),
@@ -228,8 +233,8 @@ class TestMatchMovesByHash:
 
         assert result.pairs == ()
         assert len(result.ambiguous) >= 1
-        assert set(result.residual_rows) == set(rows)
-        assert set(result.residual_files) == {file_a, file_b}
+        assert result.residual_rows == ()
+        assert result.residual_files == ()
 
 
 _LONG_BODY = (
