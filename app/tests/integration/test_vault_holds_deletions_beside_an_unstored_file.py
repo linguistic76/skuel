@@ -1785,11 +1785,12 @@ async def test_a_map_to_be_read_again_is_not_marked_by_a_sync_whose_stamp_failed
     rows = await world.rows(VaultKind.CONTENT)
     backend = world.reconcilers[VaultKind.CONTENT]._ingestion.ingestion_backend
     assert backend is not None
-    answers: list[Result[list[dict[str, Any]]]] = [
+    answers: list[Result[list[dict[str, Any]]]] = [  # boundary: tracker rows
         Result.fail(Errors.database("stamp", "no answer"))
     ]
     write = backend.update_ingestion_metadata
 
+    # boundary: tracker rows
     async def _fails_once(items: list[dict[str, Any]]) -> Result[list[dict[str, Any]]]:
         return answers.pop() if answers else await write(items)
 

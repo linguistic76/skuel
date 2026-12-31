@@ -1455,6 +1455,94 @@ class TestOverwrittenFile:
         assert (await tracker.update_ingestion_metadata_batch(stamp)).is_error
         backend.update_ingestion_metadata.assert_not_called()
 
+    @pytest.mark.asyncio
+    async def test_a_file_that_still_names_its_uid_has_not_moved_away(self, tmp_path) -> None:
+        """``b.md`` overwritten with a copy of ``a.md`` while ``a.md`` is edited too keeps no row."""
+        a = tmp_path / "a.md"
+        b = tmp_path / "b.md"
+        a.write_text("---\ntype: path_step\nuid: ps.a\n---\nEdited.\n")
+        b.write_text("---\ntype: path_step\nuid: ps.a\n---\nCopy.\n")
+        row_a = {
+            "file_path": str(a),
+            "entity_uid": "ps.a",
+            "content_hash": "ha0",
+            "file_mtime": 1.0,
+            "last_ingested_at": None,
+            "authored_edges": [],
+        }
+        row_b = {
+            "file_path": str(b),
+            "entity_uid": "ps.b",
+            "content_hash": "hb0",
+            "file_mtime": 1.0,
+            "last_ingested_at": None,
+            "authored_edges": [],
+        }
+        tracker, backend = _tracker_with_tracked([])
+        backend.get_ingestion_metadata = AsyncMock(return_value=Result.ok([row_a, row_b]))
+        backend.get_ingestion_metadata_by_uids = AsyncMock(return_value=Result.ok([row_a]))
+        backend.update_ingestion_metadata = AsyncMock(return_value=Result.ok([{"updated": 2}]))
+
+        result = await tracker.update_ingestion_metadata_batch(
+            [(a, "ps.a", "ha1", ()), (b, "ps.a", "ha1", ())],
+            read=[a, b],
+        )
+
+        assert result.is_ok
+        (written,) = backend.update_ingestion_metadata.await_args.args
+        assert [item["file_path"] for item in written] == [str(a), str(b)]
+
+    @pytest.mark.asyncio
+    async def test_only_files_that_held_that_uid_are_asked(self, tmp_path) -> None:
+        """``a.md`` moved over ``b.md`` keeps ``ps.b`` even when ``c.md`` is copied over ``d.md``."""
+        a = tmp_path / "a.md"  # gone: moved over b.md
+        b = tmp_path / "b.md"
+        c = tmp_path / "c.md"  # still on disk: copied over d.md
+        d = tmp_path / "d.md"
+        b.write_text("---\ntype: path_step\nuid: ps.a\n---\n")
+        c.write_text("---\ntype: path_step\nuid: ps.c\n---\n")
+        d.write_text("---\ntype: path_step\nuid: ps.c\n---\n")
+        row_b = {
+            "file_path": str(b),
+            "entity_uid": "ps.b",
+            "content_hash": "hb",
+            "file_mtime": 1.0,
+            "last_ingested_at": None,
+            "authored_edges": [],
+        }
+        row_d = {
+            "file_path": str(d),
+            "entity_uid": "ps.d",
+            "content_hash": "hd",
+            "file_mtime": 1.0,
+            "last_ingested_at": None,
+            "authored_edges": [],
+        }
+        tracker, backend = _tracker_with_tracked([])
+        backend.get_ingestion_metadata = AsyncMock(return_value=Result.ok([row_b, row_d]))
+        backend.get_ingestion_metadata_by_uids = AsyncMock(
+            return_value=Result.ok(
+                [
+                    {"file_path": str(a), "entity_uid": "ps.a"},
+                    {"file_path": str(c), "entity_uid": "ps.c"},
+                ]
+            )
+        )
+        backend.update_ingestion_metadata = AsyncMock(return_value=Result.ok([{"updated": 3}]))
+
+        result = await tracker.update_ingestion_metadata_batch(
+            [(b, "ps.a", "ha", ()), (d, "ps.c", "hc", ())],
+            read=[b, c, d],
+        )
+
+        assert result.is_ok
+        (written,) = backend.update_ingestion_metadata.await_args.args
+        assert [item["file_path"] for item in written] == [
+            str(b),
+            str(d),
+            f"{b}/ps.b (overwritten)",
+        ]
+
 
 @pytest.mark.parametrize(
     ("held", "unstored", "line"),
