@@ -201,7 +201,10 @@ diff before pushing.
 final head has been obtained and considered, `./dev pre-merge <PR#>` passes, and
 no earlier merge's CI run is still running on `main`, merge autonomously with a
 bare `gh pr merge <PR#> --squash --delete-branch` (no `--admin`, no per-merge
-ask; see `../AGENTS.md` and `/docs/development/PR_WORKFLOW.md`).
+ask; see `../AGENTS.md` and `/docs/development/PR_WORKFLOW.md`). For stacked
+PRs, rebase and retarget any child PR onto `main` before deleting the base
+branch (or omit `--delete-branch` until the child is safe), since branch
+deletion auto-closes open stacked PRs.
 
 ---
 
