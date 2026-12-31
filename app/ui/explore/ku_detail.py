@@ -13,8 +13,7 @@ No async, no service calls — receives pre-fetched data.
 
 from __future__ import annotations
 
-import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from fasthtml.common import (
     FT,
@@ -53,6 +52,9 @@ if TYPE_CHECKING:
     from ui.page_contexts import RelatedConceptChip
 
 _COLUMN_CLS = "mx-auto max-w-[700px] px-4 sm:px-6 pt-6 sm:pt-9 pb-28"
+
+KU_STATUS_CONTROL_ID = "ku-status-control"
+KuLearningStatus = Literal["none", "studying", "understood"]
 
 # ---------------------------------------------------------------------------
 # Public entry points
@@ -103,18 +105,13 @@ def render_ku_detail_content(
             similarity). FULL tier only — False (section absent) when the
             vector search service is unavailable.
     """
-    status = (
+    status: KuLearningStatus = (
         "understood"
         if learning_state.get("is_understood")
         else "studying"
         if learning_state.get("is_studying")
         else "none"
     )
-    seed = {"uid": uid, "status": status}
-    # Inline in x-data, never a window global set by a sibling <script>: htmx
-    # defers inline-script evaluation to the settle phase, but Alpine
-    # initializes the swapped tree first — the global would be undefined.
-    seed_json = json.dumps(seed, default=str)
 
     title = getattr(ku, "title", uid) or uid
     description = (getattr(ku, "description", None) or "").strip()
@@ -137,7 +134,7 @@ def render_ku_detail_content(
     return Div(
         detail_back_link("Explore", "/explore", htmx=True),
         Article(
-            _article_header(uid, title, description, reading_minutes, user_uid, is_pinned),
+            _article_header(uid, title, description, reading_minutes, user_uid, status, is_pinned),
             _body(content_html, description),
             _end_of_read_marker(),
         ),
@@ -146,7 +143,7 @@ def render_ku_detail_content(
         id="ku-detail-content",
         cls=_COLUMN_CLS,
         **{
-            "x-data": f"kuReading({seed_json})",
+            "x-data": "kuReading()",
             "@keydown.window": "onKey($event)",
         },
     )
@@ -163,10 +160,11 @@ def _article_header(
     description: str,
     reading_minutes: int | None,
     user_uid: str | None,
+    status: KuLearningStatus = "none",
     is_pinned: bool = False,
 ) -> FT:
     """The kind label, the title, the lead, then the meta row when it holds anything."""
-    meta_items = _meta_items(uid, reading_minutes, user_uid, is_pinned)
+    meta_items = _meta_items(uid, reading_minutes, user_uid, status, is_pinned)
     return Header(
         Div(
             Span(
@@ -201,7 +199,11 @@ def _reading_minutes(content_html: str) -> int | None:
 
 
 def _meta_items(
-    uid: str, reading_minutes: int | None, user_uid: str | None, is_pinned: bool
+    uid: str,
+    reading_minutes: int | None,
+    user_uid: str | None,
+    status: KuLearningStatus,
+    is_pinned: bool,
 ) -> list[FT]:
     """The reading time, when there is a body, and the signed-in reader's status and pin
     controls; the "·" separator only when both are there."""
@@ -211,7 +213,10 @@ def _meta_items(
         else []
     )
     controls: list[FT] = (
-        [_status_control(uid), PinButton(entity_uid=EntityUID(uid), is_pinned=is_pinned)]
+        [
+            render_ku_status_control(uid, status),
+            PinButton(entity_uid=EntityUID(uid), is_pinned=is_pinned),
+        ]
         if user_uid
         else []
     )
@@ -221,28 +226,70 @@ def _meta_items(
     return [*reading, *separator, *controls]
 
 
-def _status_control(uid: str) -> FT:
-    def _btn(label: str, val: str, endpoint: str) -> FT:
+def render_ku_status_control(
+    uid: str,
+    status: KuLearningStatus,
+    feedback: str | None = None,
+) -> FT:
+    """Server-rendered Studying / Understood control shared by initial render and POST swaps.
+
+    Each click posts via HTMX and swaps ``#ku-status-control`` with the server's persisted
+    state. The active button is disabled (no client-side clearing / no regression). Optional
+    ``feedback`` renders beside the control with ``role="alert"`` on refusals (5-Ku cap,
+    already mastered, not found).
+    """
+
+    def _btn(label: str, val: Literal["studying", "understood"], endpoint: str) -> FT:
+        if status == val:
+            return Button(
+                label,
+                type="button",
+                role="radio",
+                disabled=True,
+                cls="px-2.5 py-1 rounded-md text-xs font-medium transition-colors bg-foreground text-background",
+                **{
+                    "aria-checked": "true",
+                    "data-ku-action": val,
+                },
+            )
         return Button(
             label,
             type="button",
             role="radio",
             hx_post=endpoint,
-            hx_swap="none",
-            cls="px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
+            hx_target=f"#{KU_STATUS_CONTROL_ID}",
+            hx_swap="outerHTML",
+            hx_disabled_elt=f"#{KU_STATUS_CONTROL_ID} button:not([disabled])",
+            cls="px-2.5 py-1 rounded-md text-xs font-medium transition-colors text-muted-foreground hover:text-foreground cursor-pointer",
             **{
-                ":aria-checked": f"(status==='{val}').toString()",
-                "@click": f"setStatus('{val}')",
-                ":class": f"status==='{val}' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'",
+                "aria-checked": "false",
+                "data-ku-action": val,
             },
         )
 
+    parts: list[FT] = [
+        Div(
+            _btn("Studying", "studying", f"/api/ku/{uid}/mark-studying"),
+            _btn("Understood", "understood", f"/api/ku/{uid}/mark-understood"),
+            cls="inline-flex items-center rounded-lg border border-border p-0.5 bg-muted shrink-0",
+            role="radiogroup",
+            **{"aria-label": "Your status with this idea"},
+        )
+    ]
+    if feedback:
+        parts.append(
+            P(
+                feedback,
+                role="alert",
+                cls="text-xs text-error font-medium m-0 basis-full sm:basis-auto",
+            )
+        )
     return Div(
-        _btn("Studying", "studying", f"/api/ku/{uid}/mark-studying"),
-        _btn("Understood", "understood", f"/api/ku/{uid}/mark-understood"),
-        cls="inline-flex items-center rounded-lg border border-border p-0.5 bg-muted",
-        role="radiogroup",
-        **{"aria-label": "Your status with this idea"},
+        *parts,
+        id=KU_STATUS_CONTROL_ID,
+        hx_sync="this:drop",
+        hx_indicator=f"#{KU_STATUS_CONTROL_ID}",
+        cls="inline-flex flex-wrap items-center gap-2",
     )
 
 
@@ -473,9 +520,12 @@ def render_ku_related_concepts(related: list[RelatedConceptChip]) -> FT:
 
 
 __all__ = [
+    "KU_STATUS_CONTROL_ID",
+    "KuLearningStatus",
     "render_ku_application_error",
     "render_ku_application_opportunities",
     "render_ku_detail_content",
     "render_ku_not_found",
     "render_ku_related_concepts",
+    "render_ku_status_control",
 ]

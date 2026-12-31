@@ -83,6 +83,7 @@ def _expected_handler_counts(full_tier: bool) -> dict[type, int]:
         HabitUpdated,
         KnowledgeCreated,
         KnowledgeMastered,
+        KnowledgeStudyingStarted,
         LearningPathCompleted,
         LearningPathProgressUpdated,
         LearningPathStarted,
@@ -196,6 +197,7 @@ def _expected_handler_counts(full_tier: bool) -> dict[type, int]:
         # Curriculum / learning
         KnowledgeCreated: 1,
         KnowledgeMastered: 5,  # invalidate + LP/PS-mastery/PS-progress chains + recs
+        KnowledgeStudyingStarted: 1,  # invalidate context on IN_PROGRESS transition
         LearningPathStarted: 2,  # invalidate + LP progress init on enrollment
         LearningPathCompleted: 3,  # invalidate + recommendations + staged milestone report
         LearningPathProgressUpdated: 1,

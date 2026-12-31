@@ -28,6 +28,7 @@ import pytest
 from adapters.persistence.neo4j import _learning_state_mixin, user_backend
 from adapters.persistence.neo4j.backends import curriculum_backends
 from core.models.auth.session import create_session
+from core.services.ku_service import KU_STUDYING_CAP
 from core.services.ps.ps_mastery_service import (
     ENROLLMENT_CAP,
     ENROLLMENT_CAP_RULE,
@@ -245,7 +246,7 @@ async def _learner_write_mix(driver: AsyncDriver) -> list[str]:
             steps.create_bookmark(user, d),
             users.record_knowledge_mastery(user, ku_uids[0], 0.9),
             users.record_knowledge_progress(user, ku_uids[1], 0.5),
-            kus.mark_in_progress(user, ku_uids[2]),
+            kus.mark_in_progress(user, ku_uids[2], KU_STUDYING_CAP),
             sessions.create_session(create_session(user, "test", "test").session),
         ]
         results = await asyncio.gather(*writes)

@@ -15,14 +15,17 @@ and the goal create door.
 
     clicks   the Understood-only learner: Understood on ``c1k`` and ``c2k`` (the button
              scores 0.7), Studying on ``c-next``, whose one prerequisite is ``c1k``
-    page     the Ku page's two orders that leave both edges on one Ku: Studying then
-             Understood (``both-su``), Understood then Studying (``both-us``); beside
-             them ``studying`` and ``need-both``, which requires ``both-su``
-    mix      the third order, pathways progress then Understood (``p09-then-u``); a
-             report's mastery scored 0.4 (``r04``) and one scored 0.95 (``r095``); the
-             pathways door's progress at 0.9 (``p09``) and at 0.3 (``p03``); a
-             ``MASTERED`` edge holding no score (``unscored``: no door writes one); a
-             goal requiring ``r04``, ``p09`` and ``goal-only``
+    page     the Ku page's two orders: Studying then Understood (``both-su``, which
+             retires ``IN_PROGRESS``) and Understood then Studying (``both-us``, where
+             Studying is refused on an already-mastered Ku); beside them ``studying``
+             and ``need-both``, which requires ``both-su``
+    mix      pathways progress then Understood (``p09-then-u``, seeded with a legacy
+             ``IN_PROGRESS`` edge beside ``MASTERED`` to pin that context readers still
+             prefer ``MASTERED`` on pre-existing graphs); a report's mastery scored 0.4
+             (``r04``) and one scored 0.95 (``r095``); the pathways door's progress at
+             0.9 (``p09``) and at 0.3 (``p03``); a ``MASTERED`` edge holding no score
+             (``unscored``: no door writes one); a goal requiring ``r04``, ``p09`` and
+             ``goal-only``
     empty    nothing
 
 A fifth learner, ``momentum``, signs in inside the one test that reads the Insights card
@@ -120,10 +123,12 @@ STANDING: dict[str, tuple[set[str], set[str]]] = {
     "mix": ({"p09-then-u", "r04", "r095", "unscored"}, {"p03", "p09"}),
     "empty": (set(), set()),
 }
-# learner -> the Kus the doors left holding both edges
+# learner -> the Kus holding both edges (only ``p09-then-u``, seeded directly to cover
+# pre-existing graphs; the real Ku doors retire IN_PROGRESS on mastery and refuse
+# Studying on a mastered Ku)
 BOTH_EDGES: dict[str, set[str]] = {
     "clicks": set(),
-    "page": {"both-su", "both-us"},
+    "page": set(),
     "mix": {"p09-then-u"},
     "empty": set(),
 }
@@ -229,7 +234,8 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
         await studying("page", "both-su")
         await understood("page", "both-su")
         await understood("page", "both-us")
-        await studying("page", "both-us")
+        refused = await clients["page"].post(f"/api/ku/{ku('both-us')}/mark-studying")
+        assert refused.status_code == 422, refused.text[:300]
         await studying("page", "need-both")
 
         enrolled = await clients["mix"].post(f"/api/pathways/enroll/{lp('m')}")
@@ -237,6 +243,15 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
         await progress("mix", "s-p03", 0.3)
         await progress("mix", "s-p09", 0.9)
         await understood("mix", "p09-then-u")
+        # Seed a legacy IN_PROGRESS edge beside MASTERED (no door leaves both edges
+        # anymore) so the context-reader invariant for pre-existing graphs stays pinned.
+        await _run(
+            driver,
+            "MATCH (u:User {uid: $user}), (k:Ku {uid: $ku}) "
+            "CREATE (u)-[:IN_PROGRESS {progress: 0.9}]->(k)",
+            user=UIDS["mix"],
+            ku=ku("p09-then-u"),
+        )
         await reported("mix", "r04", 0.4)
         await reported("mix", "r095", 0.95)
         await _run(
@@ -307,6 +322,9 @@ async def test_the_doors_left_the_edges_the_cases_need(env: Env) -> None:
     for user, names in BOTH_EDGES.items():
         both = {k for (who, k), edges in held.items() if who == user and len(edges) == 2}
         assert both == names, user
+    # Ku page orders leave clean single edges: only MASTERED on both-su and both-us.
+    assert set(held["page", "both-su"]) == {"MASTERED"}
+    assert set(held["page", "both-us"]) == {"MASTERED"}
     # a MASTERED edge scored 0.4, one holding no score, an Understood
     assert held["mix", "r04"]["MASTERED"]["mastery_score"] == 0.4
     assert held["mix", "unscored"]["MASTERED"]["mastery_score"] is None

@@ -13,14 +13,14 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from core.events import publish_event
-from core.events.learning_events import KnowledgeMastered
+from core.events.learning_events import KnowledgeMastered, KnowledgeStudyingStarted
 from core.models.type_hints import UserUID
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import coerce_int
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorContext, Errors, Result
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -45,10 +45,34 @@ _SELF_REPORT_MASTERY_SCORE = 0.7
 """The score a self-reported "understood" earns — below every report-derived score
 (``MasteryImpact``), so an approved report always upgrades it."""
 
+KU_STUDYING_CAP: Final = 5
+"""Maximum number of Kus a learner may hold in progress simultaneously."""
+
+KU_STUDYING_CAP_RULE: Final = "ku_studying_cap"
+KU_ALREADY_MASTERED_RULE: Final = "ku_already_mastered"
+
 
 def _ku_not_found(ku_uid: str) -> Result[bool]:
     """The one answer a learner write gives for a uid its MATCH admitted no row for."""
     return Result.fail(Errors.not_found("Ku", ku_uid))
+
+
+def _studying_cap_reached() -> ErrorContext:
+    return Errors.business(
+        rule=KU_STUDYING_CAP_RULE,
+        message=(
+            f"You can study at most {KU_STUDYING_CAP} concepts at once — "
+            "mark one Understood to start another."
+        ),
+    )
+
+
+def _already_mastered(ku_uid: str) -> ErrorContext:
+    return Errors.business(
+        rule=KU_ALREADY_MASTERED_RULE,
+        message="You already marked this concept Understood.",
+        ku_uid=ku_uid,
+    )
 
 
 class KuService:
@@ -271,17 +295,32 @@ class KuService:
         return Result.ok(coerce_int(records[0]["cnt"]) if records else 0)
 
     async def mark_as_studying(self, user_uid: UserUID, ku_uid: str) -> Result[bool]:
-        """Mark a Ku as actively being studied (IN_PROGRESS relationship).
+        """Mark a published Ku as actively being studied (IN_PROGRESS relationship).
 
-        The far end is admitted by the write: a published Ku. Any other uid — a
-        draft, another kind of node, a uid that names nothing — writes no edge and
-        is refused as the Ku not being found, one answer for all of them.
+        Decided atomically under ``LOCK_LEARNER`` by the backend write:
+        - A uid that is not a published Ku writes nothing and returns not_found.
+        - A Ku already mastered is refused (mastery is terminal).
+        - A new Ku when the learner already studies ``KU_STUDYING_CAP`` active Kus
+          is refused; a Ku already held occupies no new slot and succeeds idempotently.
+        - Publishes ``KnowledgeStudyingStarted`` on the transition only so the
+          cached ``UserContext`` reflects ``in_progress_knowledge_uids`` immediately.
         """
-        result = await self.backend.mark_in_progress(user_uid, ku_uid)
+        result = await self.backend.mark_in_progress(user_uid, ku_uid, cap=KU_STUDYING_CAP)
         if result.is_error:
             return Result.fail(result)
         if not result.value:
             return Result.fail(_ku_not_found(ku_uid))
+        row = result.value[0]
+        if row["mastered"]:
+            return Result.fail(_already_mastered(ku_uid))
+        if row["capped"]:
+            return Result.fail(_studying_cap_reached())
+        if row["started"]:
+            await publish_event(
+                self.event_bus,
+                KnowledgeStudyingStarted(ku_uid=ku_uid, user_uid=user_uid),
+                logger,
+            )
         return Result.ok(True)
 
     async def mark_as_understood(self, user_uid: UserUID, ku_uid: str) -> Result[bool]:
@@ -323,9 +362,11 @@ class KuService:
         if not records:
             return Result.ok({"is_studying": False, "is_understood": False})
         rec = records[0]
-        # MARKED_AS_READ treated as equivalent to studying for backward compat
-        is_studying = bool(rec.get("is_studying")) or bool(rec.get("is_marked_as_read"))
         is_understood = bool(rec.get("is_understood"))
+        # MARKED_AS_READ treated as equivalent to studying; mastery is terminal.
+        is_studying = not is_understood and (
+            bool(rec.get("is_studying")) or bool(rec.get("is_marked_as_read"))
+        )
         return Result.ok({"is_studying": is_studying, "is_understood": is_understood})
 
     async def get_user_learning_states(self, user_uid: UserUID) -> Result[list[dict[str, Any]]]:

@@ -2,36 +2,42 @@
  * Ku reader — Alpine factory.
  *
  * Registers Alpine.data('kuReading', factory); paired with
- * x-data="kuReading({...})" on the content root (ui/explore/ku_detail.py).
- * The seed is inlined in the x-data expression — never a window global set
- * by a sibling <script>: htmx defers inline-script evaluation to the settle
- * phase, but Alpine initializes the swapped tree first.
+ * x-data="kuReading()" on the content root (ui/explore/ku_detail.py).
  *
- * Owns: status toggle (studying/understood), mastery level selection
- * for the perception-gap form, keyboard shortcuts (u / Escape).
- * Pin/unpin is handled by PinButton (self-contained HTMX).
- * All other content is server-rendered.
+ * Owns: mastery level selection for the perception-gap form and keyboard
+ * shortcuts (u / Escape). Studying / Understood state is server-owned via
+ * HTMX swaps on #ku-status-control; pressing `u` clicks the Understood
+ * button so the shortcut takes the same server round-trip. Pin/unpin is
+ * handled by PinButton (self-contained HTMX).
  */
 (function () {
   'use strict';
 
-  function kuReadingFactory(seed) {
-    var s = seed || {};
+  function kuReadingFactory() {
     return {
-      seed: s,
-      status: s.status || 'none',
       mastery: 'familiar',
       note: '',
-      open: { blocking: false, alt: false },
-
-      setStatus: function (v) {
-        this.status = (this.status === v) ? 'none' : v;
-      },
 
       onKey: function (e) {
-        var tag = (e.target.tagName || '').toLowerCase();
-        if (tag === 'input' || tag === 'textarea' || tag === 'select') { return; }
-        if (e.key === 'u') { e.preventDefault(); this.setStatus('understood'); }
+        if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+        var target = e.target;
+        var tag = (target && target.tagName || '').toLowerCase();
+        if (
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          (target && target.isContentEditable)
+        ) {
+          return;
+        }
+        if (e.key === 'u') {
+          var btn = this.$root && this.$root.querySelector('[data-ku-action="understood"]');
+          if (btn && !btn.disabled) {
+            e.preventDefault();
+            btn.click();
+          }
+          return;
+        }
         if (e.key === 'Escape') { window.location.href = '/explore'; }
       },
     };

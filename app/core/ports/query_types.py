@@ -3813,6 +3813,19 @@ class StepStartRow(TypedDict):
     capped: bool
 
 
+class KuStudyStartRow(TypedDict):
+    """What ``KuBackend.mark_in_progress`` reports for a published Ku, decided under
+    the learner's lock: ``mastered`` (nothing written — mastery is the terminal state),
+    ``held`` (the learner held IN_PROGRESS or MARKED_AS_READ on this Ku before this
+    write — no new slot), ``started`` (this write created the IN_PROGRESS edge) and
+    ``capped`` (nothing written — the learner holds the studying cap)."""
+
+    mastered: bool
+    held: bool
+    started: bool
+    capped: bool
+
+
 class StepHoldRow(TypedDict):
     """What the writes that need a step held in progress report — mark as read and
     Review again: ``held``, whether the learner holds the step's IN_PROGRESS edge (only
@@ -5240,6 +5253,7 @@ __all__ = [
     "PsPrerequisiteStatusRow",
     "StepHoldRow",
     "StepStartRow",
+    "KuStudyStartRow",
     "PsTaughtKuRow",
     # LP Intelligence Result Types
     "LpDomainInsights",

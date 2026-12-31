@@ -35,10 +35,6 @@ KU_CONFIG = DomainRouteConfig(
     primary_service_attr="ku",  # services.ku -> KuService
     # Ku API routes are registered inline in ku_ui.py via @rt().
     ui_factory=create_ku_ui_routes,
-    ui_related_services={
-        "user_relationship_service": "user_relationships",
-        "exercises_service": "exercises",
-    },
     intelligence=IntelligenceRouteConfig(scope=ContentScope.SHARED),
 )
 

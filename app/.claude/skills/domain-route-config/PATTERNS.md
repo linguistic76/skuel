@@ -126,7 +126,7 @@ no-op would be misleading.
 
 ### Solution
 
-Simply omit `api_factory` — it defaults to `None`. Use `ui_factory` and `ui_related_services` for the UI routes and their dependencies.
+Simply omit `api_factory` — it defaults to `None`. Use `ui_factory` (and `ui_related_services` when the UI factory needs extra services) for the UI routes.
 
 ```python
 # adapters/inbound/ku_routes.py
@@ -134,10 +134,7 @@ KU_CONFIG = DomainRouteConfig(
     domain_name="ku",
     primary_service_attr="ku",  # services.ku -> KuService
     ui_factory=create_ku_ui_routes,
-    ui_related_services={
-        "user_relationship_service": "user_relationships",
-        "exercises_service": "exercises",
-    },
+    intelligence=IntelligenceRouteConfig(scope=ContentScope.SHARED),
 )
 ```
 

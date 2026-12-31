@@ -96,6 +96,7 @@ from core.ports.query_types import (
     EnrollmentProgressGapRow,
     KuEdgeRow,
     KuEmbeddingRow,
+    KuStudyStartRow,
     LearningGapResult,
     LearningRecommendationResult,
     LinkOfTypeRow,
@@ -390,9 +391,9 @@ class KuOperations(BackendOperations["Ku"], Protocol):
     # =========================================================================
 
     async def mark_in_progress(
-        self, user_uid: UserUID, ku_uid: str
-    ) -> Result[list[Neo4jProperties]]:
-        """Mark a Ku as actively being studied (IN_PROGRESS relationship)."""
+        self, user_uid: UserUID, ku_uid: str, cap: int
+    ) -> Result[list[KuStudyStartRow]]:
+        """Mark a published Ku as actively being studied (IN_PROGRESS), enforcing the cap."""
         ...
 
     async def mark_mastered(

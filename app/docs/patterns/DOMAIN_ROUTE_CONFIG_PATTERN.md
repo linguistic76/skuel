@@ -1,6 +1,6 @@
 ---
 title: Domain Route Configuration Pattern
-updated: 2026-12-14
+updated: 2026-12-31
 category: patterns
 related_skills:
 - fasthtml
@@ -590,17 +590,14 @@ KU_CONFIG = DomainRouteConfig(
     primary_service_attr="ku",  # services.ku -> KuService
     # Ku API routes are registered inline in ku_ui.py via @rt().
     ui_factory=create_ku_ui_routes,
-    ui_related_services={
-        "user_relationship_service": "user_relationships",
-        "exercises_service": "exercises",
-    },
+    intelligence=IntelligenceRouteConfig(scope=ContentScope.SHARED),
 )
 ```
 
 **Key features:**
 - `api_factory` is optional — a UI-only domain simply omits it (no placeholder factory)
 - PathStep has its own routes in `pathways_routes.py` with `PS_CONFIG` (PsService serves `/path-steps`)
-- Demonstrates minimal DomainRouteConfig setup with related services injected by name
+- Demonstrates minimal DomainRouteConfig setup with shared intelligence routes
 
 ### Example 2: API Dependencies Only (Habits)
 
