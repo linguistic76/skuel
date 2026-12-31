@@ -182,6 +182,8 @@ These are mechanically enforced by `./dev quality` and unit tests:
 ./dev health                  # Doc links, xrefs, dead modules, stale names, secrets (--list for roster)
 ./dev docs-check              # Flag docs and skills referencing files changed in HEAD (pass a ref for another commit)
 ./dev bloat                   # Dead-code & PLANNED_* audit
+./dev css-prod                # Rebuild minified static/css/output.css (checked by CI CSS Freshness; not in ./dev quality)
+./dev test-js                 # JS unit tests (vitest over static/js/)
 uv run pytest tests/unit/     # Unit test tier (or target a specific file)
 uv run pytest tests/integration/<file>.py  # One integration file (Neo4j testcontainers)
 ./dev pre-merge <PR#>         # Verify CI Gate + Codex Review Gate + reviewed head before gh pr merge
@@ -189,6 +191,17 @@ uv run pytest tests/integration/<file>.py  # One integration file (Neo4j testcon
 
 **Laptop rule:** Never run the unit and integration tiers simultaneously on the
 development laptop, and leave the whole integration tier to CI.
+
+**CSS freshness:** `./dev quality` does not rebuild Tailwind CSS. After changing
+`static/css/input.css` or Tailwind classes in scanned UI/template trees, run
+`./dev css-prod` (`npm run css:prod`) and commit any `static/css/output.css`
+diff before pushing.
+
+**Merge policy:** Once CI Gate and Codex Review Gate are green, a review of the
+final head has been obtained and considered, `./dev pre-merge <PR#>` passes, and
+no earlier merge's CI run is still running on `main`, merge autonomously with a
+bare `gh pr merge <PR#> --squash --delete-branch` (no `--admin`, no per-merge
+ask; see `../AGENTS.md` and `/docs/development/PR_WORKFLOW.md`).
 
 ---
 
