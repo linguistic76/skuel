@@ -11,7 +11,9 @@ gives the composed analytics service its own empty report directory, and after i
 hands a report to the service's writer itself: the file lands in the directory the test
 read, so the place it looked is where a file would be.
 
-The app runs bootstrapped over its own graph (``tests/integration/_activity_link_rig.py``).
+The app runs bootstrapped over its own graph (``tests/integration/_activity_link_rig.py``),
+with the process clock held on the run's instant (``tests/helpers/run_clock.py``): the
+seeded entities and the custom range share one day.
 """
 
 from __future__ import annotations
@@ -24,8 +26,7 @@ import pytest_asyncio
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from core.models.enums import AnalyticsDomain, AnalyticsPeriod
-from core.utils.timestamp_helpers import today_in
-from core.utils.zone_context import current_zone
+from tests.helpers.run_clock import RUN_TODAY
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import create, signed_in_client
 from tests.integration._analytics_reports_rig import files, the_writer_fills_this_directory
@@ -37,7 +38,11 @@ if TYPE_CHECKING:
 
     import httpx
 
-pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    NEEDS_THE_APP,
+    pytest.mark.usefixtures("held_run_clock"),
+]
 
 MARK = "zzzavwnf"
 USER = seed_user_uid(MARK)
@@ -58,7 +63,7 @@ class Env:
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
     async with signed_in_client(skuel_app, USER, MARK) as client:
-        today = today_in(current_zone())
+        today = RUN_TODAY
         await create(client, "tasks", f"{MARK} task", due_date=today.isoformat())
         await create(client, "habits", f"{MARK} habit")
         await create(
@@ -83,8 +88,7 @@ def reports(env: Env, tmp_path: Path) -> Iterator[Path]:
 def _query(domain: AnalyticsDomain, period: AnalyticsPeriod) -> str:
     query = f"analytics_domain={domain.value}&period={period.value}"
     if period is AnalyticsPeriod.CUSTOM:
-        today = today_in(current_zone())
-        query += f"&start_date={today - timedelta(days=30)}&end_date={today + timedelta(days=30)}"
+        query += f"&start_date={RUN_TODAY - timedelta(days=30)}&end_date={RUN_TODAY + timedelta(days=30)}"
     return query
 
 
