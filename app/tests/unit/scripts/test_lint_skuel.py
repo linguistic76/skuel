@@ -2437,20 +2437,22 @@ class TestSKUEL018:
         assert violations[0].rule_id == "SKUEL018"
         assert "at_risk_habits" in violations[0].message
 
-    def test_detects_all_six_fields(self) -> None:
+    def test_detects_all_rich_only_fields(self) -> None:
         linter = make_linter(["SKUEL018"])
         content = "\n".join(
             [
-                "x = ctx.tasks_by_goal",
-                "y = ctx.habits_by_goal",
-                "z = ctx.at_risk_habits",
-                "w = ctx.blocked_task_uids",
-                "v = ctx.principle_guided_choice_counts",
-                "u = ctx.recent_principle_aligned_choices",
+                "a = ctx.tasks_by_goal",
+                "b = ctx.habits_by_goal",
+                "c = ctx.at_risk_habits",
+                "d = ctx.blocked_task_uids",
+                "e = ctx.principle_guided_choice_counts",
+                "f = ctx.principle_choice_satisfaction_avg",
+                "g = ctx.recent_principle_aligned_choices",
+                "h = ctx.principle_integration_score",
             ]
         )
         violations = lint_content(linter, content)
-        assert len(violations) == 6
+        assert len(violations) == 8
         flagged = {v.message.split("`.")[1].split("`")[0] for v in violations}
         assert flagged == {
             "tasks_by_goal",
@@ -2458,7 +2460,9 @@ class TestSKUEL018:
             "at_risk_habits",
             "blocked_task_uids",
             "principle_guided_choice_counts",
+            "principle_choice_satisfaction_avg",
             "recent_principle_aligned_choices",
+            "principle_integration_score",
         }
 
     def test_does_not_flag_or_empty_accessor(self) -> None:
