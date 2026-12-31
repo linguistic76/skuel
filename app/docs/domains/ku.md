@@ -1,7 +1,7 @@
 ---
 title: KU (Knowledge Unit) Domain
 created: 2025-12-04
-updated: 2026-12-28
+updated: 2026-12-31
 status: current
 category: domains
 tags:
@@ -153,8 +153,8 @@ reference still links the entry to an existing Ku (ADR-069). It is read on its p
 registered:
 
 ### Learning state (`adapters/inbound/ku_ui.py`)
-- `POST /api/ku/{uid}/mark-studying` — `(User)-[:IN_PROGRESS]->(Ku)`; capped at 5 Kus studying at once
-- `POST /api/ku/{uid}/mark-understood` — `(User)-[:MASTERED]->(Ku)`
+- `POST /api/ku/{uid}/mark-studying` — `(User)-[:IN_PROGRESS]->(Ku)`; atomically capped at 5 active studying Kus under `LOCK_LEARNER` (refuses already-mastered Kus, succeeds idempotently when already studying, publishes `KnowledgeStudyingStarted` on new transition)
+- `POST /api/ku/{uid}/mark-understood` — `(User)-[:MASTERED]->(Ku)` (retires any `IN_PROGRESS` edge on the Ku and publishes `KnowledgeMastered` on new transition)
 
 Both write onto a published Ku only (`KuBackend`'s MATCH admits the far end): a draft Ku, a PathStep, a Task or a uid that names nothing writes no edge and renders the same fragment, so no refusal confirms that a node exists.
 

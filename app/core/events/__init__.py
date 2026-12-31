@@ -171,6 +171,7 @@ from core.events.knowledge_substance_events import (
 from core.events.learning_events import (
     KnowledgeCreated,
     KnowledgeMastered,
+    KnowledgeStudyingStarted,
     LearningPathCompleted,
     LearningPathProgressUpdated,
     LearningPathStarted,
@@ -313,6 +314,7 @@ __all__ = [
     "KnowledgePracticed",
     "KnowledgePracticedInEvent",
     "KnowledgeReflectedInEntry",
+    "KnowledgeStudyingStarted",
     "KuEmbeddingRequested",
     "LearningPathCompleted",
     "LearningPathEmbeddingRequested",

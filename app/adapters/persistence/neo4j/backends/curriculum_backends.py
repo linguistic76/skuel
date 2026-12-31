@@ -42,6 +42,7 @@ from core.ports.query_types import (
     KnowledgeHealthRaw,
     KnowledgeKuLessStep,
     KnowledgeOrphanKu,
+    KuStudyStartRow,
     MasteredWriteRow,
     PsEngagementCountsRow,
     PsKnowledgeSummaryResult,
@@ -490,24 +491,60 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
     # ========================================================================
 
     async def mark_in_progress(
-        self, user_uid: UserUID, ku_uid: str
-    ) -> Result[list[Neo4jProperties]]:
-        """MERGE IN_PROGRESS onto a published Ku; no row for any other uid."""
+        self, user_uid: UserUID, ku_uid: str, cap: int = 5
+    ) -> Result[list[KuStudyStartRow]]:
+        """Start studying a published Ku under the learner's studying cap; one statement.
+
+        Decided BY the write (ADR-087): locks the learner's ``User`` node first
+        (``LOCK_LEARNER``) so concurrent starts serialize. Refuses already-mastered
+        Kus (mastery is terminal) and new Kus once the learner holds ``cap`` active
+        studying Kus (excluding any mastered Ku). A Ku the learner already holds
+        (IN_PROGRESS or MARKED_AS_READ) occupies no new slot and succeeds
+        idempotently. Writes ``r.progress = 0.0`` on create so ``UserContext`` reads
+        match every other Ku IN_PROGRESS writer. One row for a published Ku; no row
+        for any other uid.
+        """
         query = f"""
         MATCH (u:User {{uid: $user_uid}})
         {LOCK_LEARNER}
         {_MATCH_PUBLISHED_KU}
-        MERGE (u)-[r:IN_PROGRESS]->(ku)
-        ON CREATE SET
-            r.started_at = datetime(),
-            r.last_activity_at = datetime(),
-            r.progress_score = 0.0
-        ON MATCH SET
-            r.last_activity_at = datetime()
-        RETURN ku.uid AS uid
+        OPTIONAL MATCH (u)-[:IN_PROGRESS|MARKED_AS_READ]->(other:Entity:Ku)
+        WHERE NOT EXISTS {{ (u)-[:MASTERED]->(other) }}
+        WITH u, ku, count(DISTINCT other) AS studying_count
+        WITH u, ku,
+             EXISTS {{ (u)-[:MASTERED]->(ku) }} AS mastered,
+             EXISTS {{ (u)-[:IN_PROGRESS|MARKED_AS_READ]->(ku) }} AS held,
+             EXISTS {{ (u)-[:IN_PROGRESS]->(ku) }} AS had_in_progress,
+             studying_count
+        WITH u, ku, mastered, held, had_in_progress,
+             NOT mastered AND NOT held AND studying_count >= $cap AS capped
+        FOREACH (_ IN CASE WHEN mastered OR capped THEN [] ELSE [1] END |
+            MERGE (u)-[r:IN_PROGRESS]->(ku)
+            ON CREATE SET
+                r.started_at = datetime(),
+                r.last_activity_at = datetime(),
+                r.progress = 0.0
+            ON MATCH SET
+                r.last_activity_at = datetime()
+        )
+        RETURN mastered, held, capped,
+               NOT (mastered OR capped) AND NOT had_in_progress AS started
         """
-        return await self.execute_query(
-            query, {"user_uid": user_uid, "ku_uid": ku_uid, **_PUBLISHED_KU_PARAMS}
+        result = await self.execute_query(
+            query, {"user_uid": user_uid, "ku_uid": ku_uid, "cap": cap, **_PUBLISHED_KU_PARAMS}
+        )
+        if result.is_error:
+            return Result.fail(result)
+        return Result.ok(
+            [
+                {
+                    "mastered": bool(row["mastered"]),
+                    "held": bool(row["held"]),
+                    "started": bool(row["started"]),
+                    "capped": bool(row["capped"]),
+                }
+                for row in (result.value or [])
+            ]
         )
 
     async def mark_mastered(
@@ -517,7 +554,7 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
         mastery_score: float = 0.7,
         method: str = "self_report",
     ) -> Result[list[MasteredWriteRow]]:
-        """MERGE MASTERED onto a published Ku; the higher score wins; no row for any other uid.
+        """MERGE MASTERED onto a published Ku and retire any IN_PROGRESS edge; no row for any other uid.
 
         Reports ``was_mastered`` (the edge existed before this write) so the
         service publishes on the transition only — decided by the ``MERGE``
@@ -545,8 +582,11 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
             END,
             r.method = $method,
             r.transition = false
-        WITH r, NOT r.transition AS was_mastered
+        WITH u, ku, r, NOT r.transition AS was_mastered
         REMOVE r.transition
+        WITH u, ku, r, was_mastered
+        OPTIONAL MATCH (u)-[ip:IN_PROGRESS]->(ku)
+        DELETE ip
         RETURN r.mastery_score AS mastery_score, was_mastered
         """
         result = await self.execute_query(
@@ -580,10 +620,11 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
         return await self.execute_query(query, {"user_uid": user_uid, "ku_uid": ku_uid})
 
     async def count_studying_kus(self, user_uid: UserUID) -> Result[list[Neo4jProperties]]:
-        """Count Kus the user has marked as studying (IN_PROGRESS or MARKED_AS_READ)."""
+        """Count distinct Kus the user is actively studying (IN_PROGRESS or MARKED_AS_READ, excluding MASTERED)."""
         query = """
         MATCH (u:User {uid: $user_uid})-[:IN_PROGRESS|MARKED_AS_READ]->(ku:Entity:Ku)
-        RETURN count(ku) AS cnt
+        WHERE NOT EXISTS { (u)-[:MASTERED]->(ku) }
+        RETURN count(DISTINCT ku) AS cnt
         """
         return await self.execute_query(query, {"user_uid": user_uid})
 
@@ -596,7 +637,7 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
         OPTIONAL MATCH (u2:User {uid: $user_uid})-[m:MASTERED]->(ku)
         OPTIONAL MATCH (u3:User {uid: $user_uid})-[mr:MARKED_AS_READ]->(ku)
         RETURN ku.uid AS uid, ku.title AS title,
-               (p IS NOT NULL OR mr IS NOT NULL) AS is_studying,
+               (m IS NULL AND (p IS NOT NULL OR mr IS NOT NULL)) AS is_studying,
                m IS NOT NULL AS is_understood
         ORDER BY ku.title ASC
         """

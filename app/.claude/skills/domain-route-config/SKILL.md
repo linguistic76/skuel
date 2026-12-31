@@ -242,10 +242,7 @@ KU_CONFIG = DomainRouteConfig(
     # Ku API routes are registered inline in ku_ui.py via @rt() — api_factory is
     # optional, so a UI-only domain simply omits it.
     ui_factory=create_ku_ui_routes,
-    ui_related_services={
-        "user_relationship_service": "user_relationships",
-        "exercises_service": "exercises",
-    },
+    intelligence=IntelligenceRouteConfig(scope=ContentScope.SHARED),
 )
 ```
 

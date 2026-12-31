@@ -2,143 +2,54 @@
 Ku UI Routes — Learning State API
 ===================================
 
-POST mutation endpoints for HTMX learning state actions. The Ku browse and
-detail PAGES live under /explore (explore_routes.py) — no GET routes are
-registered here.
+POST mutation endpoints for HTMX learning state actions on /explore/ku/{uid}.
+The Ku browse and detail PAGES live under /explore (learning_loop_routes.py) —
+no GET routes are registered here.
 
 Routes:
 - POST /api/ku/{uid}/mark-studying   — Mark Ku as studying (IN_PROGRESS)
 - POST /api/ku/{uid}/mark-understood — Mark Ku as understood (MASTERED)
 """
 
-import json
-from typing import Any
-
-from fasthtml.common import (
-    FT,
-    H3,
-    Div,
-    P,
-    Span,
-)
+from fasthtml.common import FT, FtResponse
+from starlette.responses import Response
 
 from adapters.inbound.auth import require_authenticated_user
+from adapters.inbound.boundary import status_for_error
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
+from adapters.inbound.route_factories.route_helpers import (
+    refuse_not_found,
+    refuse_unavailable,
+)
+from core.services.ku_service import (
+    KU_ALREADY_MASTERED_RULE,
+    KU_STUDYING_CAP_RULE,
+    KuService,
+)
 from core.utils.logging import get_logger
-from ui.components import Button, ButtonT
-from ui.exercises.inline_form import render_inline_exercise_form
-from ui.feedback import Badge, BadgeT
+from core.utils.result_simplified import ErrorCategory, ErrorContext
+from ui.explore.ku_detail import render_ku_status_control
 
 logger = get_logger("skuel.routes.ku.ui")
 
-
-# =============================================================================
-# Shared helpers
-# =============================================================================
+_OPERATIONAL_ERROR_MESSAGE = "Could not update your learning status. Please try again."
+_NOT_FOUND_MESSAGE = "This concept could not be found."
 
 
-def _ku_learning_buttons(uid: str, is_studying: bool, is_understood: bool) -> FT:
-    """Render progressive learning state buttons for a Ku.
+def _operational_error_response(error: ErrorContext) -> Response:
+    """Return a non-swapping error response with a user-visible toast header.
 
-    States: Not started → Studying → Understood (no regression).
-    Wrapped in id="ku-learning-actions" for HTMX outerHTML swap.
+    Omits ``X-SKUEL-Refusal`` so HTMX leaves ``#ku-status-control`` at its
+    previous server state while ``toastManager`` surfaces the error.
     """
-    if is_understood:
-        return Div(
-            Badge("Understood", variant=BadgeT.success),
-            id="ku-learning-actions",
-        )
-    if is_studying:
-        return Div(
-            Badge("Studying", variant=BadgeT.secondary),
-            Button(
-                "Mark as Understood",
-                cls=ButtonT.primary,
-                size="sm",
-                hx_post=f"/api/ku/{uid}/mark-understood",
-                hx_swap="outerHTML",
-                hx_target="#ku-learning-actions",
-            ),
-            id="ku-learning-actions",
-            cls="flex gap-2 items-center",
-        )
-    # Not started
-    return Div(
-        Button(
-            "Mark as Studying",
-            cls=ButtonT.primary,
-            size="sm",
-            hx_post=f"/api/ku/{uid}/mark-studying",
-            hx_swap="outerHTML",
-            hx_target="#ku-learning-actions",
-        ),
-        Button(
-            "Mark as Understood",
-            cls=ButtonT.ghost,
-            size="sm",
-            disabled=True,
-        ),
-        id="ku-learning-actions",
-        cls="flex gap-2 items-center",
-    )
-
-
-def _parse_form_schema(raw: Any) -> list[dict] | None:
-    """Parse form_schema from Neo4j (may be JSON string, list, or None)."""
-    if raw is None:
-        return None
-    if isinstance(raw, str):
-        try:
-            parsed = json.loads(raw)
-            return parsed if isinstance(parsed, list) and parsed else None
-        except json.JSONDecodeError, TypeError:
-            return None
-    if isinstance(raw, list) and raw:
-        return raw
-    return None
-
-
-# =============================================================================
-# Detail page helpers
-# =============================================================================
-
-
-def _exercises_for_ku_section(exercises: list[dict]) -> Any:
-    """Exercises that practice this knowledge — Ku -> Exercise loop entry point."""
-    if not exercises:
-        return Div()
-
-    rows = []
-    for e in exercises:
-        form_schema = _parse_form_schema(e.get("form_schema"))
-
-        if form_schema:
-            rows.append(
-                render_inline_exercise_form(
-                    exercise_uid=e.get("uid", ""),
-                    form_schema=form_schema,
-                    exercise_title=e.get("title"),
-                )
-            )
-        else:
-            due = e.get("due_date")
-            due_span = Span(f" · due {due}", cls="text-xs text-muted-foreground") if due else None
-            row_parts: list[Any] = [
-                Span(e.get("title", "Untitled Exercise"), cls="text-sm font-medium"),
-            ]
-            if due_span:
-                row_parts.append(due_span)
-            rows.append(Div(*row_parts, cls="flex items-center py-1.5"))
-
-    return Div(
-        H3("Practice This Knowledge", cls="text-base font-semibold mb-3"),
-        P(
-            "These exercises develop understanding of this knowledge unit.",
-            cls="text-sm text-muted-foreground mb-3",
-        ),
-        Div(*rows, cls="space-y-2"),
-        cls="border-t border-border pt-6 mt-8",
+    return Response(
+        _OPERATIONAL_ERROR_MESSAGE,
+        status_code=status_for_error(error),
+        headers={
+            "X-Toast-Message": _OPERATIONAL_ERROR_MESSAGE,
+            "X-Toast-Type": "error",
+        },
     )
 
 
@@ -149,14 +60,13 @@ def _exercises_for_ku_section(exercises: list[dict]) -> Any:
 
 def create_ku_ui_routes(
     rt: RouteDecorator,
-    ku_service: Any,
-    user_relationship_service: Any = None,
-    exercises_service: Any = None,
+    ku_service: KuService,
 ) -> None:
     """Create the Ku learning-state API routes.
 
-    POST mutation endpoints for HTMX learning state actions. The Ku detail
-    PAGE is /explore/ku/{uid} (learning_loop_routes.py); there is no /ku page.
+    POST mutation endpoints for HTMX learning state actions. Each handler returns
+    the shared ``render_ku_status_control`` fragment so the page reflects only
+    what the server persisted.
     """
 
     # -----------------------------------------------------------------
@@ -165,22 +75,42 @@ def create_ku_ui_routes(
 
     @rt("/api/ku/{uid}/mark-studying", methods=["POST"])
     @csrf_protected
-    async def mark_ku_as_studying(request: Request, uid: str) -> FT:
-        """Mark Ku as studying. Returns updated learning buttons for HTMX swap.
+    async def mark_ku_as_studying(request: Request, uid: str) -> FT | FtResponse | Response:
+        """Mark Ku as studying. Returns updated status control for HTMX swap.
 
-        Enforces a limit of 5 simultaneously studying Kus.
+        Enforces the 5-Ku active studying limit and mastery finality atomically
+        in ``KuService.mark_as_studying``.
         """
         user_uid = require_authenticated_user(request)
-
-        # Enforce 5-Ku studying limit
-        count_result = await ku_service.count_studying_kus(user_uid)
-        if not count_result.is_error and (count_result.value or 0) >= 5:
-            return _ku_learning_buttons(uid, False, False)
-
         result = await ku_service.mark_as_studying(user_uid, uid)
-        if result.is_error:
-            return _ku_learning_buttons(uid, False, False)
-        return _ku_learning_buttons(uid, is_studying=True, is_understood=False)
+        if result.is_ok:
+            return render_ku_status_control(uid, "studying")
+
+        error = result.expect_error()
+        if error.category == ErrorCategory.NOT_FOUND:
+            return refuse_not_found(
+                render_ku_status_control(uid, "none", feedback=_NOT_FOUND_MESSAGE)
+            )
+        if error.category == ErrorCategory.BUSINESS:
+            rule = error.details.get("rule")
+            if rule == KU_ALREADY_MASTERED_RULE:
+                return refuse_unavailable(
+                    render_ku_status_control(uid, "understood", feedback=error.display_message),
+                    error,
+                )
+            if rule == KU_STUDYING_CAP_RULE:
+                return refuse_unavailable(
+                    render_ku_status_control(uid, "none", feedback=error.display_message),
+                    error,
+                )
+
+        logger.warning(
+            "Failed to mark Ku as studying",
+            user_uid=user_uid,
+            ku_uid=uid,
+            error=error.message,
+        )
+        return _operational_error_response(error)
 
     # -----------------------------------------------------------------
     # POST /api/ku/{uid}/mark-understood — Mark Ku as understood
@@ -188,13 +118,26 @@ def create_ku_ui_routes(
 
     @rt("/api/ku/{uid}/mark-understood", methods=["POST"])
     @csrf_protected
-    async def mark_ku_as_understood(request: Request, uid: str) -> FT:
-        """Mark Ku as understood. Returns updated learning buttons for HTMX swap."""
+    async def mark_ku_as_understood(request: Request, uid: str) -> FT | FtResponse | Response:
+        """Mark Ku as understood. Returns updated status control for HTMX swap."""
         user_uid = require_authenticated_user(request)
         result = await ku_service.mark_as_understood(user_uid, uid)
-        if result.is_error:
-            return _ku_learning_buttons(uid, True, False)
-        return _ku_learning_buttons(uid, is_studying=True, is_understood=True)
+        if result.is_ok:
+            return render_ku_status_control(uid, "understood")
+
+        error = result.expect_error()
+        if error.category == ErrorCategory.NOT_FOUND:
+            return refuse_not_found(
+                render_ku_status_control(uid, "none", feedback=_NOT_FOUND_MESSAGE)
+            )
+
+        logger.warning(
+            "Failed to mark Ku as understood",
+            user_uid=user_uid,
+            ku_uid=uid,
+            error=error.message,
+        )
+        return _operational_error_response(error)
 
     logger.info(
         "Ku API routes registered: /api/ku/{uid}/mark-studying, /api/ku/{uid}/mark-understood"

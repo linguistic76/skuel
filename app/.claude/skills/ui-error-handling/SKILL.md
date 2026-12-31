@@ -349,7 +349,7 @@ lives on the request model, so it is tested there — the route only renders the
 - ✅ Exercises (`exercises_ui.py`) — `render_error_banner()` for dashboard; edit/view not-found is `refuse` → `render_inline_error()` at 404
 - ✅ Habits (`habits_ui.py`) — `render_inline_error()` for completion, pattern analysis, goal system/velocity/impact
 - ✅ Goals (`goals_ui.py`) — `render_error_banner()` for full-page not-found
-- ✅ KU (`ku_ui.py`) — the two learning-state POSTs return the unchanged buttons on a failed `Result` (HTMX swap keeps the page consistent)
+- ✅ KU (`ku_ui.py`) — the two learning-state POSTs return the shared server-rendered `#ku-status-control` fragment (`refuse_unavailable` / `refuse_not_found` with an inline `role="alert"` on business refusals and missing Kus; non-swapping 5xx with `X-Toast-Message` on operational failures so the displayed state stays intact)
 - ✅ Admin (`admin_dashboard_ui.py`) — `render_error_banner()` for user-not-found; warning banners for stats, system status
 - ✅ Insights (`insights_ui.py`) — error banner on insights/stats load failure, load-more endpoint
 - ✅ Finance (`finance_ui.py`) — typed context methods with Result[TypedDict]

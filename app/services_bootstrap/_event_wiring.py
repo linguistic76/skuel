@@ -77,6 +77,7 @@ def _wire_event_subscribers(
         HabitUpdated,
         KnowledgeCreated,
         KnowledgeMastered,
+        KnowledgeStudyingStarted,
         LearningPathCompleted,
         LearningPathProgressUpdated,
         LearningPathStarted,
@@ -366,6 +367,7 @@ def _wire_event_subscribers(
     learning_context_events = [
         KnowledgeCreated,
         KnowledgeMastered,
+        KnowledgeStudyingStarted,
         LearningPathStarted,
         LearningPathCompleted,
         LearningPathProgressUpdated,

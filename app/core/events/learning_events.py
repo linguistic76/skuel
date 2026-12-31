@@ -65,6 +65,25 @@ class KnowledgeMastered(BaseEvent):
 
 
 @dataclass(frozen=True)
+class KnowledgeStudyingStarted(BaseEvent):
+    """
+    Published when a user starts studying a knowledge unit (IN_PROGRESS edge created).
+
+    One event per transition: re-clicking Studying on a Ku already holding
+    ``IN_PROGRESS`` is not an event.
+
+    Subscribers:
+    - UserService (invalidate context: ``in_progress_knowledge_uids`` and
+      ``knowledge_mastery`` read the IN_PROGRESS edge)
+    """
+
+    ku_uid: str
+    user_uid: UserUID
+
+    event_type: ClassVar[str] = "knowledge.studying_started"
+
+
+@dataclass(frozen=True)
 class PathStepProgressUpdated(BaseEvent):
     """
     Published when path step progress changes.
