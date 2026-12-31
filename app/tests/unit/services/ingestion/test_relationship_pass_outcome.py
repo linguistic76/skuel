@@ -24,6 +24,7 @@ from core.ingestion.ingestion_types import IngestionResult
 from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.services.ingestion.batch import ingest_directory
 from core.services.ingestion.ingestion_tracker import PENDING_MTIME
+from core.services.ingestion.types import IncrementalStats, IngestionStats
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 
@@ -82,8 +83,9 @@ class _Bulk:
 class _Tracker:
     """The tracker's backend in memory: no prior rows, every write recorded."""
 
-    def __init__(self) -> None:
+    def __init__(self, update_result: Result[list[object]] | None = None) -> None:
         self.rows: list[dict[str, object]] = []
+        self.update_result = update_result
 
     async def ensure_tracker_constraints(self) -> Result[None]:
         return Result.ok(None)
@@ -97,6 +99,8 @@ class _Tracker:
     async def update_ingestion_metadata(
         self, items: list[dict[str, object]]
     ) -> Result[list[object]]:
+        if self.update_result is not None:
+            return self.update_result
         self.rows.extend(items)
         return Result.ok([{"updated": len(items)}])
 
@@ -141,7 +145,9 @@ def _task_file(directory: Path) -> Path:
     return path
 
 
-async def _sync(directory: Path, bulk: _Bulk, tracker: _Tracker, heard: _Heard) -> None:
+async def _sync(
+    directory: Path, bulk: _Bulk, tracker: _Tracker, heard: _Heard
+) -> IngestionStats | IncrementalStats:
     result = await ingest_directory(
         directory=directory,
         default_user_uid=INGESTION_TEST_OWNER,
@@ -151,6 +157,7 @@ async def _sync(directory: Path, bulk: _Bulk, tracker: _Tracker, heard: _Heard) 
         links_created_fn=heard,
     )
     assert result.is_ok, result
+    return result.value
 
 
 async def test_a_failed_relationship_pass_leaves_its_file_pending(tmp_path: Path) -> None:
@@ -205,3 +212,23 @@ async def test_a_pass_that_created_nothing_reports_nothing(tmp_path: Path) -> No
     await _sync(tmp_path, _Bulk(Result.ok(_result())), _Tracker(), heard)
 
     assert heard.calls == []
+
+
+async def test_a_failed_stamp_names_each_file_to_be_read_again(tmp_path: Path) -> None:
+    path = _task_file(tmp_path)
+    tracker = _Tracker(
+        update_result=Result.fail(Errors.database("update_ingestion_metadata", "down"))
+    )
+
+    stats = await _sync(
+        tmp_path,
+        _Bulk(Result.fail(Errors.database("create_relationships", "down"))),
+        tracker,
+        _Heard(),
+    )
+
+    assert stats.errors is not None
+    tracking_errors = [error for error in stats.errors if error.get("stage") == "tracking"]
+    assert len(tracking_errors) == 1
+    assert tracking_errors[0]["file"] == str(path)
+    assert tracking_errors[0]["error"].startswith(f"Could not record {TASK_UID} for a retry")

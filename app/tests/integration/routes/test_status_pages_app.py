@@ -116,7 +116,7 @@ async def world(skuel_app: FastHTMLApp) -> AsyncIterator[World]:
         await _run(driver, "MATCH (e:AuthEvent) WHERE e.email IN $e DETACH DELETE e", e=emails)
 
     leftover = await _run(
-        driver, "MATCH (u:User) WHERE u.username STARTS WITH $m RETURN u.uid AS uid", m=MARK
+        driver, "MATCH (u:User) WHERE u.title STARTS WITH $m RETURN u.uid AS uid", m=MARK
     )
     await wipe([row["uid"] for row in leftover])
     uids: dict[str, str] = {}

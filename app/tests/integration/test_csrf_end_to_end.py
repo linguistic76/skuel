@@ -11,10 +11,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from fasthtml.common import to_xml
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.responses import PlainTextResponse
+from starlette.responses import HTMLResponse, PlainTextResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
@@ -25,6 +26,7 @@ from adapters.inbound.csrf import (
     csrf_protected,
     session_csrf_token,
 )
+from ui.patterns.csrf import csrf_hidden_input
 
 if TYPE_CHECKING:
     from starlette.requests import Request
@@ -33,33 +35,40 @@ SECRET = "a-test-secret"
 
 
 def _build_app() -> Starlette:
-    async def read(request: Request) -> PlainTextResponse:
+    def read(request: Request) -> PlainTextResponse:
         return PlainTextResponse("ok")
+
+    def form(request: Request) -> HTMLResponse:
+        return HTMLResponse(to_xml(csrf_hidden_input()))
 
     @csrf_protected
     async def write(request: Request) -> PlainTextResponse:
         return PlainTextResponse("written")
 
-    async def begin(request: Request) -> PlainTextResponse:
+    def begin(request: Request) -> PlainTextResponse:
         """Stands in for a sign-in: a session begins, with the token the query names."""
         request.session["session_token"] = request.query_params["session"]
         return PlainTextResponse("begun")
 
-    async def end(request: Request) -> PlainTextResponse:
+    def end(request: Request) -> PlainTextResponse:
         request.session.clear()
         return PlainTextResponse("ended")
 
-    async def static_asset(request: Request) -> PlainTextResponse:
+    def static_asset(request: Request) -> PlainTextResponse:
         return PlainTextResponse("body {}")
 
-    async def manifest(request: Request) -> PlainTextResponse:
+    def manifest(request: Request) -> PlainTextResponse:
         return PlainTextResponse("{}")
 
     return Starlette(
         routes=[
             Route("/read", read, methods=["GET"]),
+            Route("/form", form, methods=["GET"]),
             Route("/write", write, methods=["POST"]),
             Route("/login/submit", write, methods=["POST"]),
+            Route("/register/submit", write, methods=["POST"]),
+            Route("/forgot-password", write, methods=["POST"]),
+            Route("/reset-password/submit", write, methods=["POST"]),
             Route("/begin", begin, methods=["GET"]),
             Route("/end", end, methods=["GET"]),
             Route("/static/css/main.css", static_asset, methods=["GET"]),
@@ -163,16 +172,38 @@ class TestSessionToken:
         assert CSRF_COOKIE_NAME not in client.get("/end").cookies
         assert client.post("/write", headers={CSRF_HEADER_NAME: token}).status_code == 200
 
-    def test_a_visitors_form_is_held_to_the_cookie_while_a_session_is_live(
+    def test_a_forms_hidden_field_holds_the_sessions_token_whatever_the_cookie_says(
         self, client: TestClient
     ):
         client.get("/begin?session=one")
         client.cookies.delete(CSRF_COOKIE_NAME)
+        client.cookies.set(CSRF_COOKIE_NAME, "planted")
+        page = client.get("/form")
+        assert page.status_code == 200
+        assert f'value="{session_csrf_token("one", SECRET)}"' in page.text
+        assert "planted" not in page.text
+
+    def test_signing_in_over_a_live_session_answers_with_the_new_sessions_token(
+        self, client: TestClient
+    ):
+        client.get("/begin?session=one")
+        second = client.get("/begin?session=two")
+        assert second.cookies[CSRF_COOKIE_NAME] == session_csrf_token("two", SECRET)
+
+    @pytest.mark.parametrize(
+        "path",
+        ["/login/submit", "/register/submit", "/forgot-password", "/reset-password/submit"],
+    )
+    def test_a_visitors_form_is_held_to_the_cookie_while_a_session_is_live(
+        self, client: TestClient, path: str
+    ):
+        client.get("/begin?session=one")
+        client.cookies.delete(CSRF_COOKIE_NAME)
         client.cookies.set(CSRF_COOKIE_NAME, "a-visitors")
-        sent = client.post("/login/submit", data={"csrf_token": "a-visitors"})
+        sent = client.post(path, data={"csrf_token": "a-visitors"})
         assert sent.status_code == 200
         assert CSRF_COOKIE_NAME not in sent.cookies
-        assert client.post("/login/submit", data={"csrf_token": "another"}).status_code == 403
+        assert client.post(path, data={"csrf_token": "another"}).status_code == 403
 
 
 class TestMintExemption:

@@ -33,6 +33,8 @@ from core.utils.embedding_text_builder import build_embedding_text
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 
+pytestmark = pytest.mark.usefixtures("ensure_test_users")
+
 
 class TestTaskEmbeddingEvents:
     """Test embedding event publishing for tasks."""

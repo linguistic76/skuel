@@ -40,8 +40,7 @@ PASSWORD = "Csrf-session-pass-123!"
 BROWSER = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
 VISION = "/lifepath/vision"
 PLANTED = "planted-by-another-host-0000000000000000000"
-#: The random token a browser holds that has not signed in yet, or was signed in before the
-#: token followed the session.
+#: The random token a browser holds that has not signed in yet.
 VISITORS = "a-visitors-token-0000000000000000000000000"
 
 

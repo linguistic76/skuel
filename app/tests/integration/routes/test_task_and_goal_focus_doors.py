@@ -721,6 +721,27 @@ async def test_the_section_shows_what_the_graph_holds_in_each_state(env: Env) ->
     assert cleared.text == none
 
 
+@pytest.mark.parametrize(
+    "inactive", [EntityStatus.COMPLETED, EntityStatus.PAUSED], ids=["completed", "paused"]
+)
+async def test_a_finished_or_paused_focus_is_not_named_on_another_tasks_section(
+    env: Env, inactive: EntityStatus
+) -> None:
+    await _clear_all(env)
+    focused = await create(env.main, "tasks", f"focus {inactive.value} task")
+    other = await create(env.main, "tasks", f"other open task beside {inactive.value}")
+    await _focus(env.main, TASK, focused)
+    assert "Your focus now:" in await _section(env.main, TASK, other)
+
+    await _store_status(env, focused, inactive)
+    while_inactive = await _section(env.main, TASK, other)
+    assert "Your focus now:" not in while_inactive
+    assert "Make this my focus" in while_inactive
+
+    await _store_status(env, focused, EntityStatus.ACTIVE)
+    assert "Your focus now:" in await _section(env.main, TASK, other)
+
+
 async def test_a_stale_pages_button_shows_what_the_graph_holds_after_the_press(env: Env) -> None:
     """Two tabs: the focus is set in one; the other still shows its old button."""
     await _clear_all(env)

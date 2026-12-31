@@ -1,6 +1,6 @@
 ---
 title: User Architecture — User Model, Auth, Roles, and UserContext
-updated: 2026-12-28
+updated: 2026-12-31
 status: current
 category: architecture
 tags:
@@ -214,7 +214,7 @@ These are listed on `RichUserContext.RICH_ONLY_FIELDS` — metadata about what t
 | Mechanism | What it is | What it protects against |
 |-----------|------------|--------------------------|
 | **Compile-time guard** | `RichUserContext(UserContext)` — subclass that narrows the eight fields from `X \| None` to `X`. Consumers that require rich data type their `context: RichUserContext`. | Calling rich-requiring methods with a standard context. mypy rejects it before runtime. |
-| **Uniform read path** | `get_X()` / `X_or_empty()` accessors on `UserContext`. `get_X()` raises `RichContextRequiredError` at standard depth; `X_or_empty()` returns an empty container. SKUEL018 (lint) forbids a direct `.<rich_only_field>` read outside the class and the populator; it holds its own list of names (`scripts/lint_skuel.py`), which has seven of the eight (`principle_choice_satisfaction_avg` is not in it). | Runtime None-leaks and inconsistent read shapes across consumers. |
+| **Uniform read path** | `get_X()` / `X_or_empty()` accessors on `UserContext`. `get_X()` raises `RichContextRequiredError` at standard depth; `X_or_empty()` returns an empty container. SKUEL018 (lint) forbids a direct `.<rich_only_field>` read outside the class and the populator; it holds its own list of all eight names (`scripts/lint_skuel.py`), pinned to `RichUserContext.RICH_ONLY_FIELDS` by `tests/unit/test_user_context_rich_only_drift.py`. | Runtime None-leaks and inconsistent read shapes across consumers. |
 
 **They stack; they do not substitute.** Narrowing to `RichUserContext` does not license inlining `self.context.habits_by_goal` in place of `self.context.get_habits_by_goal()`. The reason is consistency: not every consumer is typed against `RichUserContext` (some take plain `UserContext` and use the `_or_empty()` accessors), and SKUEL018 is name-based by design so the read path stays uniform across both. The accessor call is the single audit chokepoint if the rich/standard contract ever changes; the type is the static safety net.
 

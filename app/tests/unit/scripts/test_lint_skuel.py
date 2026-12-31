@@ -2437,20 +2437,22 @@ class TestSKUEL018:
         assert violations[0].rule_id == "SKUEL018"
         assert "at_risk_habits" in violations[0].message
 
-    def test_detects_all_six_fields(self) -> None:
+    def test_detects_all_rich_only_fields(self) -> None:
         linter = make_linter(["SKUEL018"])
         content = "\n".join(
             [
-                "x = ctx.tasks_by_goal",
-                "y = ctx.habits_by_goal",
-                "z = ctx.at_risk_habits",
-                "w = ctx.blocked_task_uids",
-                "v = ctx.principle_guided_choice_counts",
-                "u = ctx.recent_principle_aligned_choices",
+                "a = ctx.tasks_by_goal",
+                "b = ctx.habits_by_goal",
+                "c = ctx.at_risk_habits",
+                "d = ctx.blocked_task_uids",
+                "e = ctx.principle_guided_choice_counts",
+                "f = ctx.principle_choice_satisfaction_avg",
+                "g = ctx.recent_principle_aligned_choices",
+                "h = ctx.principle_integration_score",
             ]
         )
         violations = lint_content(linter, content)
-        assert len(violations) == 6
+        assert len(violations) == 8
         flagged = {v.message.split("`.")[1].split("`")[0] for v in violations}
         assert flagged == {
             "tasks_by_goal",
@@ -2458,7 +2460,9 @@ class TestSKUEL018:
             "at_risk_habits",
             "blocked_task_uids",
             "principle_guided_choice_counts",
+            "principle_choice_satisfaction_avg",
             "recent_principle_aligned_choices",
+            "principle_integration_score",
         }
 
     def test_does_not_flag_or_empty_accessor(self) -> None:
@@ -8494,6 +8498,44 @@ class TestExplicitFileTargetHonoursExclusions:
         linter.lint()
         assert linter.result.files_scanned == 0
         assert capsys.readouterr().err == ""
+
+
+class TestMissingFileTarget:
+    """A missing `--file` target is refused rather than reported clean."""
+
+    def test_direct_linter_refuses_missing_target(self, tmp_path: Path) -> None:
+        linter = SkuelLinter(root_dir=tmp_path, target_path="core/does_not_exist.py")
+        with pytest.raises(FileNotFoundError, match=r"does_not_exist\.py"):
+            linter.lint()
+
+    @pytest.mark.parametrize(
+        "extra_flags",
+        [[], ["--strict"], ["--json"], ["--json", "--strict"]],
+        ids=["default", "strict", "json", "json-strict"],
+    )
+    def test_cli_exits_2_names_missing_path_on_stderr_and_prints_no_verdict(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        extra_flags: list[str],
+    ) -> None:
+        import lint_skuel  # type: ignore[import-not-found]
+
+        monkeypatch.setattr(lint_skuel, "__file__", str(tmp_path / "scripts" / "lint_skuel.py"))
+        monkeypatch.setattr(
+            sys, "argv", ["lint_skuel.py", "--file", "core/does_not_exist.py", *extra_flags]
+        )
+        for name in ("RED", "GREEN", "YELLOW", "BLUE", "CYAN", "BOLD", "DIM", "RESET"):
+            monkeypatch.setattr(lint_skuel.Colors, name, "")
+
+        with pytest.raises(SystemExit) as exc:
+            lint_skuel.main()
+
+        assert exc.value.code == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "does_not_exist.py" in captured.err
 
 
 # ============================================================================

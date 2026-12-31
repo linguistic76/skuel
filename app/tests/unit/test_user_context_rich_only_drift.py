@@ -1,15 +1,16 @@
 """
-Drift Test — RICH_ONLY_FIELDS stays in sync with the populator.
+Drift Test — RICH_ONLY_FIELDS stays in sync with the populator and linter.
 
 The sentinel in ``test_user_context_rich_only_sentinel.py`` pins the *current*
-seven rich-only fields. This file catches *drift*: a new field quietly added
+eight rich-only fields. This file catches *drift*: a new field quietly added
 to a rich-only populator without being registered in
-``RichUserContext.RICH_ONLY_FIELDS`` or given a ``None`` default.
+``RichUserContext.RICH_ONLY_FIELDS`` or given a ``None`` default, or the
+linter's SKUEL018 copy drifting out of sync with ``RichUserContext``.
 
 The risk surface:
 
 ``UserContextPopulator.populate_from_consolidated_data`` (standard-depth) does
-NOT touch the seven rich-only fields. ``populate_derived_fields`` and
+NOT touch the eight rich-only fields. ``populate_derived_fields`` and
 ``populate_principle_choice_integration`` (rich-only) do. If a new container
 field is added to a rich-only populator but forgotten in the registry, it
 silently defaults to an empty container at standard depth — exactly the
@@ -19,25 +20,33 @@ Mechanism:
 
 1. AST-scan ``user_context_populator.py`` and collect every
    ``context.<field> = ...`` target in the three methods of interest.
-2. Cross-check the three invariants below against the registry and dataclass
-   defaults.
+2. Cross-check the invariants below against the registry, dataclass defaults,
+   and ``SkuelLinter.RICH_ONLY_FIELDS``.
 
 Scope: container fields (list/dict/set) only. Scalar fields have a distinct
 ambiguity (``0.0`` can be legitimate zero state) that a None-default cannot
-express; they are out of scope for this test.
+express; they are out of scope for the container-drift check.
 """
 
 from __future__ import annotations
 
 import ast
 import inspect
+import sys
 from dataclasses import MISSING, fields
 from functools import cache
+from pathlib import Path
 
 import pytest
 
+import core as _core_pkg
 from core.services.user import user_context_populator
 from core.services.user.unified_user_context import RichUserContext, UserContext
+
+_CORE = Path(next(iter(_core_pkg.__path__))).resolve()
+sys.path.insert(0, str(_CORE.parent / "scripts"))
+
+from lint_skuel import SkuelLinter  # type: ignore[import-not-found]  # noqa: E402
 
 # =============================================================================
 # Populator AST — extract `context.<field>` assignment targets per method
@@ -198,4 +207,24 @@ def test_no_rich_only_container_field_is_unregistered() -> None:
         f"registered in RICH_ONLY_FIELDS: {sorted(drift)}. This is the silent "
         f"blind-spot pattern. Either register the field (+ default=None) or "
         f"populate it in populate_from_consolidated_data too."
+    )
+
+
+# =============================================================================
+# Invariant 4 — linter SKUEL018 mirror stays in sync with RichUserContext
+# =============================================================================
+
+
+def test_linter_rich_only_fields_matches_rich_user_context() -> None:
+    """``SkuelLinter.RICH_ONLY_FIELDS`` mirrors ``RichUserContext.RICH_ONLY_FIELDS``.
+
+    ``scripts/lint_skuel.py`` has no runtime import of ``core/``, so it keeps
+    its own copy for SKUEL018. Any drift leaves a rich-only field unguarded or
+    points the linter at a removed name.
+    """
+    missing = RichUserContext.RICH_ONLY_FIELDS - SkuelLinter.RICH_ONLY_FIELDS
+    extra = SkuelLinter.RICH_ONLY_FIELDS - RichUserContext.RICH_ONLY_FIELDS
+    assert SkuelLinter.RICH_ONLY_FIELDS == RichUserContext.RICH_ONLY_FIELDS, (
+        f"SkuelLinter.RICH_ONLY_FIELDS drifted from RichUserContext.RICH_ONLY_FIELDS: "
+        f"missing={sorted(missing)}, extra={sorted(extra)}"
     )

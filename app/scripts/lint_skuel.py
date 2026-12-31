@@ -445,7 +445,8 @@ Use accessors from UserContext:
 
 Rich-only fields:
   tasks_by_goal, habits_by_goal, at_risk_habits, blocked_task_uids,
-  principle_guided_choice_counts, recent_principle_aligned_choices
+  principle_guided_choice_counts, principle_choice_satisfaction_avg,
+  recent_principle_aligned_choices, principle_integration_score
 
 Relationship to RichUserContext (design note):
   RichUserContext narrows these fields to non-None at the type level. That
@@ -1645,27 +1646,6 @@ class SkuelLinter:
         "neo4j/backends/",  # All 27 domain backends live in the backends/ cluster package
     ]
 
-    # SKUEL018: UserContext fields that default to None at standard depth and are
-    # populated only by build_rich(). Direct reads must route through accessors
-    # (get_X() strict / X_or_empty() graceful). Scalar rich-only fields have no
-    # graceful accessor — a standard-depth read is a bug, not a degraded path.
-    #
-    # Canonical source of truth: `RichUserContext.RICH_ONLY_FIELDS` in
-    # `core/services/user/unified_user_context.py`. Mirrored here because the
-    # linter deliberately has no runtime dependency on `core/`. Keep both in
-    # sync — `test_user_context_rich_only_drift.py` pins the contract.
-    RICH_ONLY_FIELDS: ClassVar[frozenset[str]] = frozenset(
-        {
-            "tasks_by_goal",
-            "habits_by_goal",
-            "at_risk_habits",
-            "blocked_task_uids",
-            "principle_guided_choice_counts",
-            "recent_principle_aligned_choices",
-            "principle_integration_score",
-        }
-    )
-
     RICH_ONLY_WHITELIST: ClassVar[tuple[str, ...]] = (
         "core/services/user/unified_user_context.py",
         "core/services/user/user_context_populator.py",
@@ -1813,10 +1793,17 @@ class SkuelLinter:
         "BasePlanningService": "core.services.base_planning_service",
     }
 
-    # Field → (strict_accessor, graceful_accessor). Strict raises at standard depth;
-    # graceful returns an empty container. Fields with per-key accessors (e.g.
-    # get_tasks_for_goal(uid)) also have dict-level strict accessors listed here.
-    # graceful=None for scalar fields where a standard-depth read is a bug.
+    # SKUEL018: UserContext fields that default to None at standard depth and are
+    # populated only by build_rich(). Field → (strict_accessor, graceful_accessor).
+    # Strict raises at standard depth; graceful returns an empty container. Fields
+    # with per-key accessors (e.g. get_tasks_for_goal(uid)) also have dict-level
+    # strict accessors listed here. graceful=None for scalar fields where a
+    # standard-depth read is a bug.
+    #
+    # Canonical source of truth: `RichUserContext.RICH_ONLY_FIELDS` in
+    # `core/services/user/unified_user_context.py`. Mirrored here because the
+    # linter deliberately has no runtime dependency on `core/`. Keep both in
+    # sync — `test_user_context_rich_only_drift.py` pins the contract.
     RICH_ONLY_ACCESSORS: ClassVar[dict[str, tuple[str, str | None]]] = {
         "tasks_by_goal": ("get_tasks_by_goal()", "tasks_by_goal_or_empty()"),
         "habits_by_goal": ("get_habits_by_goal()", "habits_by_goal_or_empty()"),
@@ -1829,12 +1816,18 @@ class SkuelLinter:
             "get_principle_guided_choice_counts()",
             "principle_guided_choice_counts_or_empty()",
         ),
+        "principle_choice_satisfaction_avg": (
+            "get_principle_choice_satisfaction_avg()",
+            "principle_choice_satisfaction_avg_or_empty()",
+        ),
         "recent_principle_aligned_choices": (
             "get_recent_principle_aligned_choices()",
             "recent_principle_aligned_choices_or_empty()",
         ),
         "principle_integration_score": ("get_principle_integration_score()", None),
     }
+
+    RICH_ONLY_FIELDS: ClassVar[frozenset[str]] = frozenset(RICH_ONLY_ACCESSORS)
 
     def __init__(
         self,
@@ -2257,8 +2250,7 @@ class SkuelLinter:
         if self.target_path:
             search_root = self.root_dir / self.target_path
             if not search_root.exists():
-                print(f"Error: Path not found: {search_root}", file=sys.stderr)
-                return []
+                raise FileNotFoundError(f"Path not found: {search_root}")
             if search_root.is_file():
                 if search_root.suffix != ".py":
                     return []
@@ -8019,7 +8011,10 @@ Examples:
         changed_files=changed_files,
         jobs=args.jobs,
     )
-    linter.lint()
+    try:
+        linter.lint()
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
 
     # Apply fixes if requested
     if args.fix:

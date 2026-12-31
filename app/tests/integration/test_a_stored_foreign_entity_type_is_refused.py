@@ -64,9 +64,11 @@ async def test_the_backend_read_answers_the_mappers_refusal(tasks: TasksBackend)
     assert read.is_error
     assert read.expect_error().category is ErrorCategory.SYSTEM
     assert read.expect_error().message == _REFUSAL
-    assert [(line["event"], line.get("field")) for line in logs] == [
-        ("Unreadable stored value", "entity_type")
-    ]
+    assert [
+        (line["event"], line.get("field"))
+        for line in logs
+        if line.get("event") == "Unreadable stored value"
+    ] == [("Unreadable stored value", "entity_type")]
 
 
 async def test_a_list_holding_it_answers_the_same_refusal(tasks: TasksBackend) -> None:

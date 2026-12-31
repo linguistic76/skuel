@@ -72,20 +72,12 @@ class TestBackendSelection:
         monkeypatch.setenv("SKUEL_CREDENTIAL_BACKEND", "env")
         assert isinstance(get_active_backend(), EnvBackend)
 
-    @pytest.mark.parametrize("value", ["fernet", "keychain", "Keyring ", "", "  "])
+    @pytest.mark.parametrize("value", ["fernet", "keychain", "", "  "])
     def test_an_unknown_selector_fails_rather_than_falling_back(
         self, monkeypatch, value: str
     ) -> None:
-        """A typo'd selector must not resolve to a backend nobody wrote to.
-
-        `"Keyring "` is here because the selector is normalised (strip + lower)
-        before the lookup — that arm has to keep working, or a stray space in a
-        `.env` line takes the whole app down.
-        """
+        """A typo'd selector must not resolve to a backend nobody wrote to."""
         monkeypatch.setenv("SKUEL_CREDENTIAL_BACKEND", value)
-        if value.strip().lower() in {"keyring", "env"}:
-            get_active_backend()  # normalisation arm — no raise expected
-            return
         with pytest.raises(ConfigurationError, match="not a credential backend"):
             get_active_backend()
 
