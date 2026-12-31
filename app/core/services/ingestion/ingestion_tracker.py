@@ -446,18 +446,24 @@ class IngestionTracker:
             "authored_edges": None if authored_edges is None else list(authored_edges),
         }
 
-    async def mark_pending(self, file_path: Path) -> Result[None]:
+    async def mark_pending(
+        self, file_path: Path, *, written_hash: str | None = None
+    ) -> Result[None]:
         """Have the next sync read a file SKUEL has just written into, whatever its bytes.
 
-        The row's hash is that of the last read, so the owner's undo of SKUEL's
-        write restores the very bytes the row calls unchanged. Only the mtime of
-        the row at this path is set: which entity it names is the ingest's to
-        say, never the writer's. A file with no row gets none, and is read as a
-        new file is.
+        The row keeps its last-ingested ``content_hash`` (so an undo + rename
+        still matches on the pre-write bytes) and optionally records
+        ``written_hash`` (the post-write SHA-256, so a rename without undo also
+        matches by exact hash). Only the mtime and ``written_hash`` of the row
+        at this path are set: which entity it names is the ingest's to say,
+        never the writer's. A file with no row gets none, and is read as a new
+        file is.
 
         Backend: IngestionBackend.mark_ingestion_metadata.
         """
-        return await self.backend.mark_ingestion_metadata(self._canonical(file_path), PENDING_MTIME)
+        return await self.backend.mark_ingestion_metadata(
+            self._canonical(file_path), PENDING_MTIME, written_hash=written_hash or None
+        )
 
     async def _overwritten_rows(
         self, stamped: Mapping[str, str | None], read: Iterable[Path]
@@ -1437,6 +1443,7 @@ class IngestionTracker:
                 entity_uid=str(row["entity_uid"]),
                 content_hash=str(row["content_hash"]),
                 authored_edges=tuple(str(key) for key in (row.get("authored_edges") or [])),
+                written_hash=str(row["written_hash"]) if row.get("written_hash") else None,
             )
             for row in classification.entity_rows
             if row.get("content_hash")

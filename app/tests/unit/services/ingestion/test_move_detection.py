@@ -52,8 +52,13 @@ def _sha(content: str) -> str:
     return hashlib.sha256(content.encode()).hexdigest()
 
 
-def _row(path: str, uid: str, content: str) -> MoveCandidate:
-    return MoveCandidate(file_path=path, entity_uid=uid, content_hash=_sha(content))
+def _row(path: str, uid: str, content: str, *, written_content: str | None = None) -> MoveCandidate:
+    return MoveCandidate(
+        file_path=path,
+        entity_uid=uid,
+        content_hash=_sha(content),
+        written_hash=_sha(written_content) if written_content is not None else None,
+    )
 
 
 def _new(path: str, content: str) -> NewFileCandidate:
@@ -130,6 +135,101 @@ class TestMatchMovesByHash:
         assert by_uid == {"ue_1": "/v/moved-one.md", "ue_2": "/v/moved-two.md"}
         assert result.residual_rows == ()
         assert result.residual_files == ()
+
+    def test_matches_via_written_hash_when_content_hash_differs(self) -> None:
+        row = _row("/v/old.md", "ue_abc", "pre-write body", written_content="post-write body")
+        new_file = _new("/v/new.md", "post-write body")
+
+        result = match_moves_by_hash([row], [new_file])
+
+        assert len(result.pairs) == 1
+        assert result.pairs[0].row == row
+        assert result.pairs[0].new_file == new_file
+        assert result.ambiguous == ()
+        assert result.residual_rows == ()
+        assert result.residual_files == ()
+
+    def test_matches_via_content_hash_when_written_hash_also_set(self) -> None:
+        # Undo + rename: post-write hash is present on the row, file carries pre-write bytes.
+        row = _row("/v/old.md", "ue_abc", "pre-write body", written_content="post-write body")
+        new_file = _new("/v/new.md", "pre-write body")
+
+        result = match_moves_by_hash([row], [new_file])
+
+        assert len(result.pairs) == 1
+        assert result.pairs[0].row == row
+        assert result.pairs[0].new_file == new_file
+        assert result.ambiguous == ()
+        assert result.residual_rows == ()
+        assert result.residual_files == ()
+
+    def test_written_hash_equal_to_content_hash_is_deduplicated(self) -> None:
+        row = _row("/v/old.md", "ue_abc", "same body", written_content="same body")
+        new_file = _new("/v/new.md", "same body")
+
+        result = match_moves_by_hash([row], [new_file])
+
+        assert len(result.pairs) == 1
+        assert result.pairs[0].row == row
+        assert result.pairs[0].new_file == new_file
+        assert result.ambiguous == ()
+
+    def test_ambiguous_when_one_row_matches_both_pre_write_and_post_write_files(self) -> None:
+        row = _row("/v/old.md", "ue_abc", "pre-write body", written_content="post-write body")
+        pre_file = _new("/v/pre.md", "pre-write body")
+        post_file = _new("/v/post.md", "post-write body")
+
+        result = match_moves_by_hash([row], [pre_file, post_file])
+
+        assert result.pairs == ()
+        assert len(result.ambiguous) == 1
+        assert result.residual_rows == (row,)
+        assert set(result.residual_files) == {pre_file, post_file}
+
+    def test_ambiguous_when_two_gone_rows_share_written_hash(self) -> None:
+        rows = [
+            _row("/v/a.md", "ue_a", "body a", written_content="shared post-write"),
+            _row("/v/b.md", "ue_b", "body b", written_content="shared post-write"),
+        ]
+        new_file = _new("/v/c.md", "shared post-write")
+
+        result = match_moves_by_hash(rows, [new_file])
+
+        assert result.pairs == ()
+        assert len(result.ambiguous) == 1
+        assert set(result.residual_rows) == set(rows)
+        assert result.residual_files == (new_file,)
+
+    def test_ambiguous_when_written_hash_collides_with_another_rows_content_hash(self) -> None:
+        rows = [
+            _row("/v/a.md", "ue_a", "body a", written_content="body b"),
+            _row("/v/b.md", "ue_b", "body b"),
+        ]
+        new_file = _new("/v/c.md", "body b")
+
+        result = match_moves_by_hash(rows, [new_file])
+
+        assert result.pairs == ()
+        assert len(result.ambiguous) == 1
+        assert set(result.residual_rows) == set(rows)
+        assert result.residual_files == (new_file,)
+
+    def test_ambiguous_chain_when_row_matches_own_content_and_colliding_written_hash(self) -> None:
+        # Row a matches both file_a (via content_hash) and file_b (via written_hash,
+        # which also matches row b). Neither pair is guessed.
+        rows = [
+            _row("/v/a.md", "ue_a", "body a", written_content="body b"),
+            _row("/v/b.md", "ue_b", "body b"),
+        ]
+        file_a = _new("/v/new-a.md", "body a")
+        file_b = _new("/v/new-b.md", "body b")
+
+        result = match_moves_by_hash(rows, [file_a, file_b])
+
+        assert result.pairs == ()
+        assert len(result.ambiguous) >= 1
+        assert set(result.residual_rows) == set(rows)
+        assert set(result.residual_files) == {file_a, file_b}
 
 
 _LONG_BODY = (
@@ -453,6 +553,73 @@ class TestDetectAndApplyMoves:
             "authored_edges": [],
         }
         backend.delete_ingestion_metadata.assert_awaited_once_with([str(old_path)])
+
+    @pytest.mark.asyncio
+    async def test_rename_matching_written_hash_rewrites_row_with_new_file_hash(
+        self, tmp_path
+    ) -> None:
+        old_path = tmp_path / "probe.md"
+        new_path = tmp_path / "garden.md"
+        new_path.write_text("- [x] Water the plants 🆔 sk_abc ✅ 2026-08-24\n", encoding="utf-8")
+        anchor = tmp_path / "anchor.md"
+        anchor.write_text("anchor", encoding="utf-8")
+
+        backend = _backend_for_moves(
+            [
+                {
+                    "file_path": str(old_path),
+                    "entity_uid": "ue_1a1a1a1a1a1a1a1a",
+                    "content_hash": _sha("- [ ] Water the plants 🆔 sk_abc\n"),
+                    "written_hash": _file_hash(new_path),
+                },
+                {
+                    "file_path": str(anchor),
+                    "entity_uid": "ue_0c0c0c0c0c0c0c0c",
+                    "content_hash": "other",
+                    "written_hash": None,
+                },
+            ],
+            live_uids=["ue_1a1a1a1a1a1a1a1a"],
+        )
+        tracker = IngestionTracker(backend)
+
+        result = await tracker.detect_and_apply_moves(tmp_path, [new_path])
+
+        assert result.is_ok
+        assert len(result.value.moves) == 1
+        move = result.value.moves[0]
+        assert move.entity_uid == "ue_1a1a1a1a1a1a1a1a"
+        assert move.old_path == str(old_path)
+        assert move.new_path == str(new_path.resolve())
+        (upsert,) = backend.update_ingestion_metadata.await_args.args[0]
+        assert upsert == {
+            "file_path": str(new_path.resolve()),
+            "content_hash": _file_hash(new_path),
+            "file_mtime": PENDING_MTIME,
+            "entity_uid": "ue_1a1a1a1a1a1a1a1a",
+            "authored_edges": [],
+        }
+        backend.delete_ingestion_metadata.assert_awaited_once_with([str(old_path)])
+
+    @pytest.mark.asyncio
+    async def test_mark_pending_forwards_written_hash_and_normalizes_empty(self, tmp_path) -> None:
+        note = tmp_path / "probe.md"
+        backend = MagicMock()
+        backend.mark_ingestion_metadata = AsyncMock(return_value=Result.ok(None))
+        tracker = IngestionTracker(backend)
+
+        res = await tracker.mark_pending(note, written_hash="deadbeef")
+        assert res.is_ok
+        backend.mark_ingestion_metadata.assert_awaited_once_with(
+            str(note.resolve()), PENDING_MTIME, written_hash="deadbeef"
+        )
+
+        backend.mark_ingestion_metadata.reset_mock()
+        res_empty = await tracker.mark_pending(note, written_hash="")
+        assert res_empty.is_ok
+        backend.mark_ingestion_metadata.assert_awaited_once_with(
+            str(note.resolve()), PENDING_MTIME, written_hash=None
+        )
 
     @pytest.mark.asyncio
     async def test_rename_plus_edit_falls_back_to_delete_create(self, tmp_path) -> None:

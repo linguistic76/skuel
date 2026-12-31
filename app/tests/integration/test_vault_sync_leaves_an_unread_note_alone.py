@@ -493,12 +493,138 @@ async def test_a_note_renamed_after_skuels_write_was_undone_is_the_same_note(rig
     renamed = note.with_name("garden.md")
     note.unlink()
     renamed.write_bytes(read)
+    preview = await rig.reconciler.preview(VaultKind.PERSONAL, OWNER)
     stats = await rig.sync()
 
+    assert preview.is_ok
+    assert preview.value.would_move_count == 1
+    assert preview.value.would_move_examples == ("knowledge/probe.md → knowledge/garden.md",)
+    assert preview.value.would_delete_entities == 0
     assert stats.moves == ["knowledge/probe.md → knowledge/garden.md"]
     assert await _rows(rig) == {"garden.md": (entry, False)}
     assert renamed.read_bytes() == read
     assert dict(await rig.owned_tasks()) == {task: EntityStatus.ACTIVE.value}
+
+
+async def test_a_note_renamed_after_skuels_write_is_kept_as_the_same_note(rig: Rig) -> None:
+    """A short note renamed right after SKUEL writes ``[x] ✅`` keeps its identity."""
+    note = await _settle(rig, "knowledge/probe.md", "- [ ] Water the plants @context(task)")
+    await rig.sync()
+    task = await _task_of(rig, note, "Water the plants")
+    [(entry, _)] = (await _rows(rig)).values()
+    edges_before = await rig.extracted_edges()
+    await complete_in_skuel(rig, task)
+    await rig.sync()
+    written = note.read_bytes()
+    assert b"- [x] Water the plants" in written
+
+    renamed = note.with_name("garden.md")
+    note.rename(renamed)
+    preview = await rig.reconciler.preview(VaultKind.PERSONAL, OWNER)
+    stats = await rig.sync()
+
+    assert preview.is_ok
+    assert preview.value.would_move_count == 1
+    assert preview.value.would_move_examples == ("knowledge/probe.md → knowledge/garden.md",)
+    assert preview.value.would_delete_entities == 0
+    assert stats.moves == ["knowledge/probe.md → knowledge/garden.md"]
+    assert await _rows(rig) == {"garden.md": (entry, False)}
+    assert await rig.extracted_edges() == edges_before
+    assert renamed.read_bytes() == written
+    assert dict(await rig.owned_tasks()) == {task: EntityStatus.COMPLETED.value}
+
+
+async def test_a_note_renamed_right_after_first_sync_id_injection_is_the_same_note(
+    rig: Rig,
+) -> None:
+    """A short note renamed right after first-sync 🆔 injection keeps its identity."""
+    note = await _settle(rig, "knowledge/probe.md", "- [ ] Water the plants @context(task)")
+    task = await _task_of(rig, note, "Water the plants")
+    [(entry, _)] = (await _rows(rig)).values()
+    edges_before = await rig.extracted_edges()
+    written = note.read_bytes()
+    assert "🆔 " in note.read_text()
+
+    renamed = note.with_name("garden.md")
+    note.rename(renamed)
+    preview = await rig.reconciler.preview(VaultKind.PERSONAL, OWNER)
+    stats = await rig.sync()
+
+    assert preview.is_ok
+    assert preview.value.would_move_count == 1
+    assert preview.value.would_move_examples == ("knowledge/probe.md → knowledge/garden.md",)
+    assert preview.value.would_delete_entities == 0
+    assert stats.moves == ["knowledge/probe.md → knowledge/garden.md"]
+    assert await _rows(rig) == {"garden.md": (entry, False)}
+    assert await rig.extracted_edges() == edges_before
+    assert renamed.read_bytes() == written
+    assert dict(await rig.owned_tasks()) == {task: EntityStatus.DRAFT.value}
+
+
+async def test_subsequent_ingest_clears_written_hash(rig: Rig) -> None:
+    """Once the file is next ingested normally, a stale copy carrying the old written hash
+    cannot steal its identity on a later edit+delete."""
+    note = await _settle(rig, "knowledge/probe.md", "- [ ] Water the plants @context(task)")
+    await rig.sync()
+    task = await _task_of(rig, note, "Water the plants")
+    [(entry, _)] = (await _rows(rig)).values()
+    await complete_in_skuel(rig, task)
+    await rig.sync()
+    stale_post_write = note.read_bytes()
+
+    # Normal ingest reads the pending row and clears written_hash.
+    await rig.sync()
+    async with rig.driver.session() as session:
+        result = await session.run(
+            "MATCH (m:IngestionMetadata {entity_uid: $uid}) RETURN m.written_hash AS wh",
+            uid=entry,
+        )
+        record = await result.single()
+        assert record is not None
+        assert record["wh"] is None
+
+    # Later edit the note so content_hash moves on, then replace probe.md with a
+    # differently-named stale copy holding the old written_hash bytes.
+    note.write_text(note.read_text() + "Extra note line.\n")
+    await rig.sync()
+    note.unlink()
+    stale_copy = note.with_name("stale.md")
+    stale_copy.write_bytes(stale_post_write)
+
+    stats = await rig.sync()
+
+    assert stats.moves == []
+    rows = await _rows(rig)
+    assert set(rows) == {"stale.md"}
+    assert rows["stale.md"][0] != entry
+
+
+async def test_duplicating_pre_write_and_post_write_copies_is_ambiguous(rig: Rig) -> None:
+    """Keeping both the pre-write and post-write copies under new names when the old path
+    vanishes is ambiguous and falls back to delete+create rather than guessing."""
+    note = await _settle(rig, "knowledge/probe.md", "- [ ] Water the plants @context(task)")
+    await rig.sync()
+    pre_write = note.read_bytes()
+    task = await _task_of(rig, note, "Water the plants")
+    [(entry, _)] = (await _rows(rig)).values()
+    await complete_in_skuel(rig, task)
+    await rig.sync()
+    post_write = note.read_bytes()
+
+    note.unlink()
+    note.with_name("copy-pre.md").write_bytes(pre_write)
+    note.with_name("copy-post.md").write_bytes(post_write)
+
+    preview = await rig.reconciler.preview(VaultKind.PERSONAL, OWNER)
+    stats = await rig.sync()
+
+    assert preview.is_ok
+    assert preview.value.would_move_count == 0
+    assert preview.value.would_delete_entities == 1
+    assert stats.moves == []
+    rows = await _rows(rig)
+    assert set(rows) == {"copy-pre.md", "copy-post.md"}
+    assert all(uid != entry for uid, _ in rows.values())
 
 
 async def test_the_mark_leaves_the_row_the_entity_the_ingest_gave_it(rig: Rig) -> None:
