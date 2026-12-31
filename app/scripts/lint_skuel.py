@@ -2257,8 +2257,7 @@ class SkuelLinter:
         if self.target_path:
             search_root = self.root_dir / self.target_path
             if not search_root.exists():
-                print(f"Error: Path not found: {search_root}", file=sys.stderr)
-                return []
+                raise FileNotFoundError(f"Path not found: {search_root}")
             if search_root.is_file():
                 if search_root.suffix != ".py":
                     return []
@@ -8019,7 +8018,10 @@ Examples:
         changed_files=changed_files,
         jobs=args.jobs,
     )
-    linter.lint()
+    try:
+        linter.lint()
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
 
     # Apply fixes if requested
     if args.fix:

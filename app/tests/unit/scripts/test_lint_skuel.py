@@ -8496,6 +8496,44 @@ class TestExplicitFileTargetHonoursExclusions:
         assert capsys.readouterr().err == ""
 
 
+class TestMissingFileTarget:
+    """A missing `--file` target is refused rather than reported clean."""
+
+    def test_direct_linter_refuses_missing_target(self, tmp_path: Path) -> None:
+        linter = SkuelLinter(root_dir=tmp_path, target_path="core/does_not_exist.py")
+        with pytest.raises(FileNotFoundError, match=r"does_not_exist\.py"):
+            linter.lint()
+
+    @pytest.mark.parametrize(
+        "extra_flags",
+        [[], ["--strict"], ["--json"], ["--json", "--strict"]],
+        ids=["default", "strict", "json", "json-strict"],
+    )
+    def test_cli_exits_2_names_missing_path_on_stderr_and_prints_no_verdict(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        extra_flags: list[str],
+    ) -> None:
+        import lint_skuel  # type: ignore[import-not-found]
+
+        monkeypatch.setattr(lint_skuel, "__file__", str(tmp_path / "scripts" / "lint_skuel.py"))
+        monkeypatch.setattr(
+            sys, "argv", ["lint_skuel.py", "--file", "core/does_not_exist.py", *extra_flags]
+        )
+        for name in ("RED", "GREEN", "YELLOW", "BLUE", "CYAN", "BOLD", "DIM", "RESET"):
+            monkeypatch.setattr(lint_skuel.Colors, name, "")
+
+        with pytest.raises(SystemExit) as exc:
+            lint_skuel.main()
+
+        assert exc.value.code == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "does_not_exist.py" in captured.err
+
+
 # ============================================================================
 # TEST-FILE SCOPE — pytest's collection scope, not a filename shape
 # ============================================================================
