@@ -391,7 +391,7 @@ class KuOperations(BackendOperations["Ku"], Protocol):
     # =========================================================================
 
     async def mark_in_progress(
-        self, user_uid: UserUID, ku_uid: str, cap: int = 5
+        self, user_uid: UserUID, ku_uid: str, cap: int
     ) -> Result[list[KuStudyStartRow]]:
         """Mark a published Ku as actively being studied (IN_PROGRESS), enforcing the cap."""
         ...

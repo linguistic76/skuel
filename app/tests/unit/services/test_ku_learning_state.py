@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -14,7 +13,8 @@ from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.ku_ui import create_ku_ui_routes
 from adapters.inbound.route_factories.route_helpers import REFUSAL_HEADER, REFUSAL_RENDERED
 from core.events.learning_events import KnowledgeStudyingStarted
-from core.models.type_hints import UserUID
+from core.models.type_hints import Neo4jProperties, UserUID
+from core.ports.query_types import KuStudyStartRow
 from core.services.ku_service import (
     KU_ALREADY_MASTERED_RULE,
     KU_STUDYING_CAP,
@@ -36,8 +36,8 @@ class _Bus:
 
 def _ku_service(
     *,
-    mark_in_progress: Result[Any] | None = None,
-    learning_state: Result[Any] | None = None,
+    mark_in_progress: Result[list[KuStudyStartRow]] | None = None,
+    learning_state: Result[list[Neo4jProperties]] | None = None,
     bus: _Bus | None = None,
 ) -> tuple[KuService, MagicMock, _Bus]:
     event_bus = bus if bus is not None else _Bus()
@@ -186,10 +186,12 @@ def test_mark_studying_route_swaps_control_on_success(monkeypatch: pytest.Monkey
 
     assert resp.status_code == 200
     assert 'id="ku-status-control"' in resp.text
+    assert 'hx-sync="this:drop"' in resp.text
     assert 'data-ku-action="studying"' in resp.text
     assert 'aria-checked="true"' in resp.text
     assert 'hx-target="#ku-status-control"' in resp.text
     assert 'hx-swap="outerHTML"' in resp.text
+    assert 'hx-disabled-elt="#ku-status-control button:not([disabled])"' in resp.text
 
 
 def test_mark_studying_route_renders_cap_refusal_alert(monkeypatch: pytest.MonkeyPatch) -> None:

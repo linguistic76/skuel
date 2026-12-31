@@ -259,7 +259,7 @@ def render_ku_status_control(
             hx_post=endpoint,
             hx_target=f"#{KU_STATUS_CONTROL_ID}",
             hx_swap="outerHTML",
-            hx_disabled_elt="this",
+            hx_disabled_elt=f"#{KU_STATUS_CONTROL_ID} button:not([disabled])",
             cls="px-2.5 py-1 rounded-md text-xs font-medium transition-colors text-muted-foreground hover:text-foreground cursor-pointer",
             **{
                 "aria-checked": "false",
@@ -287,6 +287,7 @@ def render_ku_status_control(
     return Div(
         *parts,
         id=KU_STATUS_CONTROL_ID,
+        hx_sync="this:drop",
         cls="inline-flex flex-wrap items-center gap-2",
     )
 

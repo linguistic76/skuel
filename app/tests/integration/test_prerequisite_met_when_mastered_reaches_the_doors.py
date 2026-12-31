@@ -210,6 +210,15 @@ async def env(skuel_app: FastHTMLApp) -> AsyncIterator[Env]:
         await progress("s-study", 0.9)
         understood = await client.post(f"/api/ku/{ku('both')}/mark-understood")
         assert understood.status_code == 200, understood.text[:300]
+        # Seed a legacy IN_PROGRESS edge beside MASTERED (mark-understood retires it)
+        # so the two-edge case stays pinned for pre-existing graphs.
+        await _run(
+            driver,
+            "MATCH (u:User {uid: $user}), (k:Ku {uid: $ku}) "
+            "CREATE (u)-[:IN_PROGRESS {progress: 0.9}]->(k)",
+            user=USER,
+            ku=ku("both"),
+        )
         await reported("low", 0.4)
         await reported("high", 0.95)
         await reported("g-both-k", 0.9)

@@ -845,9 +845,9 @@ WITH user,
          edge: type(mastered),
          // MASTERED carries mastery_score; IN_PROGRESS carries progress (0.0-1.0)
          // from KuBackend.mark_in_progress / record_knowledge_progress /
-         // UserProgressBackend.record_progress (progress_score covers pre-existing edges).
-         // The constants are the last resort for an edge with none.
-         score: coalesce(mastered.mastery_score, mastered.progress, mastered.progress_score, CASE WHEN type(mastered) = 'MASTERED' THEN 1.0 ELSE 0.1 END),
+         // UserProgressBackend.record_progress.
+         // The constants are the last resort for an edge with neither.
+         score: coalesce(mastered.mastery_score, mastered.progress, CASE WHEN type(mastered) = 'MASTERED' THEN 1.0 ELSE 0.1 END),
          mastered_at: mastered.mastered_at,
          confidence: coalesce(mastered.confidence, 1.0)
      } END) as knowledge_mastery_data,

@@ -1266,7 +1266,7 @@ class CrossDomainBackend:
             WITH u, viewed_kus, collect(DISTINCT CASE WHEN pku IS NOT NULL THEN {
                 uid: pku.uid, title: pku.title,
                 started_at: toString(p.started_at),
-                progress_score: coalesce(p.progress, p.progress_score)
+                progress_score: p.progress
             } END) AS progress_kus
 
             OPTIONAL MATCH (u)-[m:MASTERED]->(mku:Entity:Ku)

@@ -491,7 +491,7 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
     # ========================================================================
 
     async def mark_in_progress(
-        self, user_uid: UserUID, ku_uid: str, cap: int = 5
+        self, user_uid: UserUID, ku_uid: str, cap: int
     ) -> Result[list[KuStudyStartRow]]:
         """Start studying a published Ku under the learner's studying cap; one statement.
 

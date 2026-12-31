@@ -215,10 +215,11 @@ async def test_mark_studying_invalidates_warm_context_and_aligns_progress_proper
         assert services.user.peek_cached_context(user_uid) is warm.value
         assert ku_uid not in warm.value.in_progress_knowledge_uids
 
-        # Mark Studying through the real HTTP door.
+        # Mark Studying through the real HTTP door — immediate invalidation drops
+        # the warm cache before the POST returns (no debounce sleep required).
         resp = await client.post(f"/api/ku/{ku_uid}/mark-studying")
         assert resp.status_code == 200, resp.text
-        await _settled(services)
+        assert services.user.peek_cached_context(user_uid) is None
 
         refreshed = await services.user.get_rich_unified_context(user_uid)
         assert refreshed.is_ok, refreshed

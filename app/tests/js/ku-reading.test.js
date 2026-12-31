@@ -27,15 +27,17 @@ function mount({ understoodDisabled = false } = {}) {
   const host = document.createElement('div');
   host.innerHTML = `
     <div id="ku-detail-content" x-data="kuReading()" @keydown.window="onKey($event)">
-      <div id="ku-status-control">
+      <div id="ku-status-control" hx-sync="this:drop">
         <div role="radiogroup" aria-label="Your status with this idea">
           <button type="button" role="radio" aria-checked="false" data-ku-action="studying"
-                  hx-post="/api/ku/ku.test.one/mark-studying" hx-target="#ku-status-control" hx-swap="outerHTML">
+                  hx-post="/api/ku/ku.test.one/mark-studying" hx-target="#ku-status-control"
+                  hx-swap="outerHTML" hx-disabled-elt="#ku-status-control button:not([disabled])">
             Studying
           </button>
           <button type="button" role="radio" aria-checked="${understoodDisabled ? 'true' : 'false'}"
                   data-ku-action="understood" ${understoodDisabled ? 'disabled' : ''}
-                  hx-post="/api/ku/ku.test.one/mark-understood" hx-target="#ku-status-control" hx-swap="outerHTML">
+                  hx-post="/api/ku/ku.test.one/mark-understood" hx-target="#ku-status-control"
+                  hx-swap="outerHTML" hx-disabled-elt="#ku-status-control button:not([disabled])">
             Understood
           </button>
         </div>
@@ -94,6 +96,30 @@ describe('kuReading keyboard shortcuts and server-owned status', () => {
     expect(clicked).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
     expect(understoodBtn.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('drops `u` while a sibling request disables actionable buttons in flight', async () => {
+    const host = mount();
+    await settle();
+
+    const control = host.querySelector('#ku-status-control');
+    expect(control.getAttribute('hx-sync')).toBe('this:drop');
+
+    // Simulate HTMX applying hx-disabled-elt="#ku-status-control button:not([disabled])"
+    // while Studying is in flight.
+    const inFlight = control.querySelectorAll('#ku-status-control button:not([disabled])');
+    expect(inFlight).toHaveLength(2);
+    inFlight.forEach((b) => b.setAttribute('disabled', ''));
+
+    const understoodBtn = host.querySelector('[data-ku-action="understood"]');
+    const clicked = vi.fn();
+    understoodBtn.addEventListener('click', clicked);
+
+    const event = new KeyboardEvent('keydown', { key: 'u', bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+
+    expect(clicked).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
   });
 
   it.each(['#text-input', '#note-box', '#select-box', '#editable-box'])(
