@@ -151,23 +151,53 @@ async def test_an_uncheck_advances_the_base_to_the_restored_line(tmp_path: Path)
     )
 
 
-async def test_the_mutation_is_applied_to_the_base_not_copied_from_the_file(
+async def test_an_edited_line_differing_from_base_is_skipped_on_mark_done(
     tmp_path: Path,
 ) -> None:
-    """The file line carries a vault retitle the ingest has not reconciled
-    (its ingest failed this sync). The done write lands on the file; the base
-    takes the same mutation on ITS text — so the retitle stays a diff for the
-    next ingest instead of being absorbed as already seen."""
+    """When a 🆔 line on disk differs from ``edge.source_line``, inbound did not
+    accept that edit (refused, unparsable, or unread). Outbound leaves the line
+    untouched and advances nothing."""
     edited = f"- [ ] Ship the fix today 🆔 {VAULT_ID}"
-    stats, _bridge, user_entry = await _run(
+    stats, bridge, user_entry = await _run(
         _task(EntityStatus.COMPLETED), edited + "\n", edge=_edge(OPEN_LINE), tmp_path=tmp_path
     )
-    assert stats.tasks_marked_done == 1
-    [(_entry, [(_uid, _hash, _vid, new_base)])] = [
-        user_entry.advance_extracted_from_links.await_args.args
-    ]
-    assert new_base == DONE_LINE, new_base
-    assert "today" not in new_base
+    assert stats.tasks_marked_done == 0
+    bridge.write_task_updates.assert_not_awaited()
+    user_entry.advance_extracted_from_links.assert_not_awaited()
+
+
+async def test_an_edited_line_differing_from_base_is_skipped_on_mark_undone(
+    tmp_path: Path,
+) -> None:
+    """Reopen symmetry: ``mark_undone`` also skips a 🆔 line whose on-disk text
+    differs from ``edge.source_line``."""
+    edited = f"- [x] Ship the fix @context(tsak) 🆔 {VAULT_ID} ✅ {DONE.isoformat()}"
+    stats, bridge, user_entry = await _run(
+        _task(EntityStatus.ACTIVE), edited + "\n", edge=_edge(DONE_LINE), tmp_path=tmp_path
+    )
+    assert stats.tasks_marked_undone == 0
+    bridge.write_task_updates.assert_not_awaited()
+    user_entry.advance_extracted_from_links.assert_not_awaited()
+
+
+async def test_an_injection_applies_to_the_base_not_the_file_line(tmp_path: Path) -> None:
+    """A 🆔-less line whose checkbox flipped on disk after ingest still gets its
+    🆔 injected, and the base takes the injection on ITS text so the flip stays
+    a diff for the next ingest."""
+    seed = "- [ ] Ship the fix"
+    checked_on_disk = "- [x] Ship the fix"
+    stats, _bridge, user_entry = await _run(
+        _task(EntityStatus.DRAFT),
+        checked_on_disk + "\n",
+        edge=_edge(seed, vault_id=None),
+        tmp_path=tmp_path,
+    )
+    assert stats.ids_injected == 1
+    minted = user_entry.update_extracted_vault_id.await_args.args[2]
+    user_entry.advance_extracted_from_links.assert_awaited_once_with(
+        ENTRY_UID,
+        [(TASK_UID, normalize_vault_line_hash(seed), minted, f"{seed} 🆔 {minted}")],
+    )
 
 
 async def test_an_injection_advances_the_base_after_the_id_is_persisted(tmp_path: Path) -> None:
@@ -187,6 +217,50 @@ async def test_an_injection_advances_the_base_after_the_id_is_persisted(tmp_path
     user_entry.advance_extracted_from_links.assert_awaited_once_with(
         ENTRY_UID,
         [(TASK_UID, normalize_vault_line_hash(seed), minted, f"{seed} 🆔 {minted}")],
+    )
+
+
+async def test_id_recovery_advances_the_base_with_the_recovered_id(tmp_path: Path) -> None:
+    """When recovery adopts an already-injected 🆔 onto an edge whose base holds
+    the pre-injection text, the base takes the recovered 🆔 too (applied to the
+    base, never copied from the file) so subsequent outbound syncs recognize the
+    unchanged line."""
+    seed = "- [ ] Ship the fix"
+    stats, _bridge, user_entry = await _run(
+        _task(EntityStatus.DRAFT),
+        OPEN_LINE + "\n",
+        edge=_edge(seed, vault_id=None),
+        applied=(),
+        tmp_path=tmp_path,
+    )
+    assert stats.ids_injected == 0
+    assert stats.errors == []
+    user_entry.update_extracted_vault_id.assert_awaited_once_with(ENTRY_UID, TASK_UID, VAULT_ID)
+    user_entry.advance_extracted_from_links.assert_awaited_once_with(
+        ENTRY_UID,
+        [(TASK_UID, normalize_vault_line_hash(OPEN_LINE), VAULT_ID, OPEN_LINE)],
+    )
+
+
+async def test_id_recovery_applies_to_base_not_unreconciled_file_checkbox(
+    tmp_path: Path,
+) -> None:
+    """If the file line also carries an unchecked->checked flip during recovery,
+    the base takes only the recovered 🆔 on its stored text so the flip stays a
+    diff."""
+    seed = "- [ ] Ship the fix"
+    checked_on_disk = f"- [x] Ship the fix 🆔 {VAULT_ID}"
+    stats, _bridge, user_entry = await _run(
+        _task(EntityStatus.DRAFT),
+        checked_on_disk + "\n",
+        edge=_edge(seed, vault_id=None),
+        applied=(),
+        tmp_path=tmp_path,
+    )
+    assert stats.errors == []
+    user_entry.advance_extracted_from_links.assert_awaited_once_with(
+        ENTRY_UID,
+        [(TASK_UID, normalize_vault_line_hash(OPEN_LINE), VAULT_ID, OPEN_LINE)],
     )
 
 

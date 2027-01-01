@@ -1243,3 +1243,280 @@ class TestReconciliation:
         assert task.completion_date == date(2026, 9, 14)
         assert task.title == "Call mom", "the DSL line's text was written as the title"
         assert task.due_date == due_before, "the 📅 on a DSL line is literal text"
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+class TestRefusedAndUnparsableLinesLeftAlone:
+    """Outbound skips any 🆔 line whose inbound edit did not land, leaving sibling lines alone."""
+
+    async def test_case_a_refused_uncheck_stays_untouched_while_sibling_syncs(
+        self, rig: Rig
+    ) -> None:
+        """Unchecking a completed task while removing its only date triggers the keep-a-day
+        refusal. Outbound leaves the refused line unchecked on disk across repeated syncs
+        while still marking a healthy sibling completed in SKUEL, and resumes once fixed."""
+        rig.note.write_text(
+            FRONTMATTER + "- [ ] Pay rent 📅 2026-08-01\n- [ ] Water plants\n",
+            encoding="utf-8",
+        )
+        await rig.sync()
+        await rig.sync()
+        edges = await rig.edges()
+        assert len(edges) == 2
+        rent_uid, rent_id = next(
+            (uid, vid) for uid, vid, _, base in edges if (base or "").startswith("- [ ] Pay rent")
+        )
+        plants_uid, plants_id = next(
+            (uid, vid)
+            for uid, vid, _, base in edges
+            if (base or "").startswith("- [ ] Water plants")
+        )
+        assert rent_id and plants_id
+
+        # Complete Pay rent in SKUEL and let outbound write [x] ✅ and settle.
+        await complete_in_skuel(rig, rent_uid)
+        await rig.sync()
+        await rig.sync()
+        rent_done_line = _line_with(rig.note, rent_id)
+        plants_open_line = _line_with(rig.note, plants_id)
+        assert rent_done_line.startswith("- [x] Pay rent") and "✅" in rent_done_line
+
+        # Owner unchecks Pay rent AND removes its only date (refused by keep-a-day),
+        # while Water plants is completed in SKUEL.
+        await complete_in_skuel(rig, plants_uid)
+        refused_line = f"- [ ] Pay rent 🆔 {rent_id}"
+        rig.note.write_text(
+            FRONTMATTER + refused_line + "\n" + plants_open_line + "\n",
+            encoding="utf-8",
+        )
+
+        first = await rig.sync()
+        assert any(
+            rent_id in w and "needs a due date or a scheduled date" in w for w in first.warnings
+        ), first.warnings
+        assert _line_with(rig.note, rent_id) == refused_line, "outbound overwrote the refused line"
+        assert _line_with(rig.note, plants_id).startswith("- [x] Water plants")
+        assert "✅" in _line_with(rig.note, plants_id)
+        assert first.tasks_marked_done == 1
+        assert (await _task_of(rig, rent_uid)).status == EntityStatus.COMPLETED
+
+        # Second sync with no edits: refused line still untouched, refusal still warned.
+        second = await rig.sync()
+        assert any(rent_id in w for w in second.warnings), second.warnings
+        assert _line_with(rig.note, rent_id) == refused_line
+        assert second.tasks_marked_done == 0
+
+        # Owner restores the date: inbound accepts the reopen and outbound resumes cleanly.
+        fixed_line = f"- [ ] Pay rent 📅 2026-08-01 🆔 {rent_id}"
+        rig.note.write_text(
+            FRONTMATTER + fixed_line + "\n" + _line_with(rig.note, plants_id) + "\n",
+            encoding="utf-8",
+        )
+        third = await rig.sync()
+        assert not third.warnings, third.warnings
+        assert (await _task_of(rig, rent_uid)).status == EntityStatus.ACTIVE
+        assert _line_with(rig.note, rent_id) == fixed_line
+
+        # Normal outbound resumes on the fixed line.
+        await complete_in_skuel(rig, rent_uid)
+        fourth = await rig.sync()
+        assert fourth.tasks_marked_done == 1
+        assert _line_with(rig.note, rent_id).startswith("- [x] Pay rent 📅 2026-08-01")
+        assert "✅" in _line_with(rig.note, rent_id)
+
+    async def test_case_b_unparsable_dsl_line_stays_untouched_while_sibling_syncs(
+        self, rig: Rig
+    ) -> None:
+        """Unchecking a completed DSL task line while introducing a parse error
+        (``@context(tsak)``) keeps the line untouched by outbound across repeated syncs
+        while a healthy sibling still syncs, and resumes once the typo is fixed."""
+        rig.note.write_text(
+            FRONTMATTER + "- [ ] Pay rent @context(task)\n" + "- [ ] Water plants @context(task)\n",
+            encoding="utf-8",
+        )
+        await rig.sync()
+        await rig.sync()
+        edges = await rig.edges()
+        assert len(edges) == 2
+        rent_uid, rent_id = next(
+            (uid, vid) for uid, vid, _, base in edges if (base or "").startswith("- [ ] Pay rent")
+        )
+        plants_uid, plants_id = next(
+            (uid, vid)
+            for uid, vid, _, base in edges
+            if (base or "").startswith("- [ ] Water plants")
+        )
+        assert rent_id and plants_id
+
+        await complete_in_skuel(rig, rent_uid)
+        await rig.sync()
+        await rig.sync()
+        rent_done_line = _line_with(rig.note, rent_id)
+        plants_open_line = _line_with(rig.note, plants_id)
+        assert rent_done_line.startswith("- [x] Pay rent @context(task)") and "✅" in rent_done_line
+
+        # Owner unchecks Pay rent with a typo'd @context(tsak), while Water plants is done in SKUEL.
+        await complete_in_skuel(rig, plants_uid)
+        broken_line = f"- [ ] Pay rent @context(tsak) 🆔 {rent_id}"
+        rig.note.write_text(
+            FRONTMATTER + broken_line + "\n" + plants_open_line + "\n",
+            encoding="utf-8",
+        )
+
+        first = await rig.sync()
+        assert any("tsak" in w or "context" in w.lower() for w in first.warnings), first.warnings
+        assert _line_with(rig.note, rent_id) == broken_line, (
+            "outbound overwrote the unparsable line"
+        )
+        assert _line_with(rig.note, plants_id).startswith("- [x] Water plants @context(task)")
+        assert "✅" in _line_with(rig.note, plants_id)
+        assert first.tasks_marked_done == 1
+        assert (await _task_of(rig, rent_uid)).status == EntityStatus.COMPLETED
+
+        # Second sync with no edits: broken line still untouched (re-ingests because the
+        # sibling write marked the note pending).
+        second = await rig.sync()
+        assert _line_with(rig.note, rent_id) == broken_line
+        assert second.tasks_marked_done == 0
+
+        # Third sync with no edits: smart mode skips the unchanged note, and outbound
+        # still leaves the broken line untouched.
+        third_unchanged = await rig.sync()
+        assert third_unchanged.entries_ingested == 0
+        assert _line_with(rig.note, rent_id) == broken_line
+        assert third_unchanged.tasks_marked_done == 0
+
+        # Owner fixes @context(tsak) -> @context(task): inbound reopens the task cleanly.
+        fixed_line = f"- [ ] Pay rent @context(task) 🆔 {rent_id}"
+        rig.note.write_text(
+            FRONTMATTER + fixed_line + "\n" + _line_with(rig.note, plants_id) + "\n",
+            encoding="utf-8",
+        )
+        fourth = await rig.sync()
+        assert not fourth.warnings, fourth.warnings
+        assert (await _task_of(rig, rent_uid)).status == EntityStatus.ACTIVE
+        assert _line_with(rig.note, rent_id) == fixed_line
+
+    async def test_healthy_field_edit_and_skuel_completion_both_land_in_one_sync(
+        self, rig: Rig
+    ) -> None:
+        """A healthy vault-side field edit reconciles inbound, advances ``source_line``,
+        and still receives SKUEL's ``[x] ✅ date`` write-back in the same sync."""
+        task_uid, vault_id, line = await _seeded_note(rig, "- [ ] Pay rent 📅 2026-08-01\n")
+        await complete_in_skuel(rig, task_uid)
+        retitled = line.replace("Pay rent", "Pay August rent")
+        rig.note.write_text(FRONTMATTER + retitled + "\n", encoding="utf-8")
+
+        synced = await rig.sync()
+        assert not synced.warnings, synced.warnings
+        assert synced.tasks_marked_done == 1
+        task = await _task_of(rig, task_uid)
+        assert task.title == "Pay August rent"
+        assert task.status == EntityStatus.COMPLETED
+        on_disk = _line_with(rig.note, vault_id)
+        assert on_disk.startswith(f"- [x] Pay August rent 📅 2026-08-01 🆔 {vault_id} ✅ ")
+        [(_, _, _, base)] = await rig.edges()
+        assert base == on_disk
+
+    async def test_reopen_symmetry_leaves_refused_and_unparsable_lines_alone(
+        self, rig: Rig
+    ) -> None:
+        """If a task is reopened in SKUEL (outbound would run ``mark_undone``) AND the vault
+        line itself holds a refused or unparsable edit, outbound leaves that line alone too."""
+        rig.note.write_text(
+            FRONTMATTER + "- [ ] Pay rent 📅 2026-08-01\n" + "- [ ] Call mom @context(task)\n",
+            encoding="utf-8",
+        )
+        await rig.sync()
+        await rig.sync()
+        edges = await rig.edges()
+        assert len(edges) == 2
+        rent_uid, rent_id = next(
+            (uid, vid) for uid, vid, _, base in edges if (base or "").startswith("- [ ] Pay rent")
+        )
+        mom_uid, mom_id = next(
+            (uid, vid) for uid, vid, _, base in edges if (base or "").startswith("- [ ] Call mom")
+        )
+        assert rent_id and mom_id
+
+        # Complete both in SKUEL and settle [x] ✅ onto disk.
+        await complete_in_skuel(rig, rent_uid)
+        await complete_in_skuel(rig, mom_uid)
+        await rig.sync()
+        await rig.sync()
+        rent_done = _line_with(rig.note, rent_id)
+        mom_done = _line_with(rig.note, mom_id)
+        assert "✅" in rent_done and "✅" in mom_done
+
+        # Reopen both in SKUEL while the vault lines carry a refused edit (removing only date
+        # on a still-checked line) and an unparsable edit (@context(tsak) on a still-checked line).
+        await reopen_in_skuel(rig, rent_uid)
+        await reopen_in_skuel(rig, mom_uid)
+        rent_refused = rent_done.replace(" 📅 2026-08-01", "")
+        mom_broken = mom_done.replace("@context(task)", "@context(tsak)")
+        rig.note.write_text(
+            FRONTMATTER + rent_refused + "\n" + mom_broken + "\n",
+            encoding="utf-8",
+        )
+
+        synced = await rig.sync()
+        assert any(rent_id in w for w in synced.warnings), synced.warnings
+        assert any("tsak" in w or "context" in w.lower() for w in synced.warnings), synced.warnings
+        assert synced.tasks_marked_undone == 0
+        assert _line_with(rig.note, rent_id) == rent_refused, (
+            "outbound mark_undone overwrote the refused line"
+        )
+        assert _line_with(rig.note, mom_id) == mom_broken, (
+            "outbound mark_undone overwrote the unparsable line"
+        )
+
+    async def test_id_recovery_advances_base_so_subsequent_completion_syncs(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """If Sync 1 injects ``🆔`` into the file but ``update_extracted_vault_id``
+        fails, Sync 2 recovers the ``🆔`` onto the edge AND advances ``source_line``
+        so Sync 3 still marks a SKUEL-side completion on the unchanged note."""
+        from core.utils.result_simplified import Errors, Result
+
+        rig.note.write_text(FRONTMATTER + "- [ ] Pay rent\n", encoding="utf-8")
+
+        real_update = rig.reconciler._user_entry.update_extracted_vault_id
+        failed_once = False
+
+        async def fail_first(entry_uid: str, entity_uid: str, vault_id: str) -> Result[bool]:
+            nonlocal failed_once
+            if not failed_once:
+                failed_once = True
+                return Result.fail(Errors.database("update_extracted_vault_id", "transient"))
+            return await real_update(entry_uid, entity_uid, vault_id)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(rig.reconciler._user_entry, "update_extracted_vault_id", fail_first)
+            first = await rig.reconciler.sync(VaultKind.PERSONAL, OWNER)
+            assert first.is_ok and first.value.ids_injected == 1
+            assert any("update_extracted_vault_id failed" in e for e in first.value.errors)
+
+        [(task_uid, _)] = await rig.owned_tasks()
+        [(edge_uid, edge_vid, _, base_after_first)] = await rig.edges()
+        assert edge_uid == task_uid and edge_vid is None
+        assert base_after_first == "- [ ] Pay rent"
+        injected_line = next(
+            ln for ln in rig.note.read_text(encoding="utf-8").splitlines() if "Pay rent" in ln
+        )
+        assert "🆔 sk_" in injected_line
+
+        # Sync 2: recovers the 🆔 and advances source_line to match the injected line.
+        second = await rig.sync()
+        assert not second.warnings, second.warnings
+        [(_, recovered_id, _, base_after_recovery)] = await rig.edges()
+        assert recovered_id and recovered_id in injected_line
+        assert base_after_recovery == injected_line
+
+        # Sync 3 (note unchanged): completing in SKUEL still writes [x] ✅ to disk.
+        await complete_in_skuel(rig, task_uid)
+        third = await rig.sync()
+        assert third.entries_ingested == 0
+        assert third.tasks_marked_done == 1
+        assert _line_with(rig.note, recovered_id).startswith("- [x] Pay rent")
+        assert "✅" in _line_with(rig.note, recovered_id)
