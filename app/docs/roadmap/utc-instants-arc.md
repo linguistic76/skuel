@@ -1944,7 +1944,7 @@ with a date; — for none).
 | 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00`; opens with the census of what landed since 6b | A mixed column reads back all aware | — | merged #1956, 2027-01-01 |
 | 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `now_local`, `.timestamp()` on a naive value, `as_stored_clock` retired, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | merged #1957, 2027-01-01 |
 | 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values written as what they are | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | merged #1958, 2027-01-01 |
-| 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | PR open #PRNUM, 2027-01-01 |
+| 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | PR open #1959, 2027-01-01 |
 | close | § Verification on the laptop, then ADR-089 implemented and this document and the case file to `done/` (docs only) | § Verification | the walk-through | — |
 
 ## Verification (arc close)
