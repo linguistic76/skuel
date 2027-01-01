@@ -33,7 +33,7 @@ The universal ownership edge and the sharing model (ADR-038).
 | `USES_KU` | PathStep | Ku | **THE composition edge** — path step composes atomic Kus |
 | `TRAINS_KU` | PathStep | Ku | Path step trains atomic Ku |
 | `CONTAINS_KNOWLEDGE` | PathStep | Ku | Step covers knowledge (coexists with USES_KU) |
-| `HAS_EXERCISE` | PathStep | Exercise | Curriculum loop anchor (dual-written with `Exercise.path_step_uid`) |
+| `HAS_EXERCISE` | PathStep | Exercise | Curriculum loop anchor (written by the vault sync from the step's `exercise_uids`) |
 | `ORGANIZES` | Entity | Entity | MOC hierarchy (`order` prop — written by ingestion only: `organizes:` frontmatter and `moc: true` links) — MOC is emergent, not a label |
 | `CITES_RESOURCE` | PathStep / Ku | Resource | Curriculum cites reference material (`context` prop) |
 
@@ -283,5 +283,5 @@ WHERE r.confidence >= 0.8
 ### Timestamps
 ```cypher
 // Relationship with timestamp
-(user)-[:VIEWED {viewed_at: datetime()}]->(ku)
+(user)-[:VIEWED {first_viewed_at: datetime(), last_viewed_at: datetime(), view_count: 1}]->(ku)
 ```

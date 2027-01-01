@@ -201,7 +201,7 @@ Report approval masters **Kus**: `ReportMasteryService.propagate_mastery` marks 
 
 ## Note on MOC
 
-MOC (Map of Content) is NOT a separate domain or EntityType. Any Entity with outgoing `ORGANIZES` relationships IS an organizer — a PathStep, a Ku, or a vault-authored UserEntry knowledge map (`moc: true`). The operations live on `PsService.organization` (`PsOrganizationService`) over the `_OrganizesMixin` backend — behind the unauthenticated PathStep API every read and the create take a PathStep subject (`ps_core.get()`) and return shared-curriculum entities only (`SHARED_CURRICULUM_TYPES`), so a personal `moc: true` map is never read through it; cross-entity edges come from vault ingestion and are read owner-verified on `/gradebook/{uid}`. `KuService` has no organization slot.
+MOC (Map of Content) is NOT a separate domain or EntityType. Any Entity with outgoing `ORGANIZES` relationships IS an organizer — a PathStep, a Ku, or a vault-authored UserEntry knowledge map (`moc: true`). The operations live on `PsService.organization` (`PsOrganizationService`) over the `_OrganizesMixin` backend — behind the unauthenticated PathStep API every read takes a PathStep subject (`ps_core.get()`) and returns shared-curriculum entities only (`SHARED_CURRICULUM_TYPES`), so a personal `moc: true` map is never read through it; cross-entity edges come from vault ingestion and are read owner-verified on `/gradebook/{uid}`. `KuService` has no organization slot.
 
 See: `core/services/ps/ps_organization_service.py` and `docs/domains/moc.md`
 

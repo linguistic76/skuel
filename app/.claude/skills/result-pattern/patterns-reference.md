@@ -45,7 +45,7 @@ class TasksCoreService(BaseService[BackendOperations[Task], Task]):
             title=request.title,
             description=request.description,
             priority=request.priority,
-            created_by=user_uid,
+            user_uid=user_uid,
         )
 
         # 4. Persist
@@ -60,34 +60,29 @@ class TasksCoreService(BaseService[BackendOperations[Task], Task]):
         # Ownership check returns entity or NOT_FOUND
         return await self.verify_ownership(uid, user_uid)
 
-    async def update_task(
-        self, uid: str, updates: dict, user_uid: UserUID
-    ) -> Result[Task]:
-        """Update task with ownership check."""
-        # 1. Verify ownership
-        ownership = await self.verify_ownership(uid, user_uid)
-        if ownership.is_error:
-            return ownership
-
-        task = ownership.value
-
-        # 2. Apply updates
-        updated = task.with_updates(updates)
-
-        # 3. Persist
-        result = await self.backend.update(uid, updated.to_dict())
-        if result.is_error:
-            return result
-
-        return Result.ok(updated)
-
     async def delete_task(self, uid: str, user_uid: UserUID) -> Result[bool]:
         """Delete task with ownership check."""
         ownership = await self.verify_ownership(uid, user_uid)
         if ownership.is_error:
-            return ownership
+            return Result.fail(ownership)  # Result[Task] → Result[bool]
 
         return await self.backend.delete(uid)
+```
+
+An owner-checked update belongs to the facade (`core/services/tasks_service.py`), whose
+`update_task` also writes the edges the intent names; core writes node properties alone:
+
+```python
+class TasksService(BaseService["TasksOperations", Task, TaskUpdateIntent]):
+
+    async def update_for_user(
+        self, uid: str, updates: TaskUpdateIntent, user_uid: UserUID
+    ) -> Result[Task]:
+        """Update task with ownership check."""
+        ownership = await self.verify_ownership(uid, user_uid)
+        if ownership.is_error:
+            return ownership
+        return await self.update_task(uid, updates)
 ```
 
 ### Search Service Example
@@ -167,12 +162,12 @@ class TasksIntelligenceService:
         # 1. Get user's current tasks
         tasks_result = await self.tasks_service.get_user_tasks(user_uid)
         if tasks_result.is_error:
-            return tasks_result
+            return Result.fail(tasks_result)
 
         # 2. Get user context
         context_result = await self.context_service.build(user_uid)
         if context_result.is_error:
-            return context_result
+            return Result.fail(context_result)
 
         # 3. Call LLM for recommendations
         try:
@@ -180,7 +175,7 @@ class TasksIntelligenceService:
                 tasks=tasks_result.value,
                 context=context_result.value
             )
-        except Exception as e:
+        except LLM_EXCEPTIONS as e:  # core/utils/exception_types.py
             return Result.fail(
                 Errors.integration(
                     service="OpenAI",
@@ -305,7 +300,7 @@ async def bulk_delete_tasks(request: Request) -> Result[dict[str, int | list[str
 
 ---
 
-## Errors Factory - All Six Categories
+## Errors Factory by Category
 
 ### VALIDATION (400)
 
@@ -341,11 +336,22 @@ Result.fail(Errors.not_found(
     identifier="task-12345"
 ))
 
-# With additional context
+# With the internal diagnosis (details only, never sent to a client)
 Result.fail(Errors.not_found(
     resource="User",
     identifier=email,
-    lookup_method="email"
+    reason="looked up by email"
+))
+```
+
+### FORBIDDEN (403)
+
+```python
+# A signed-in caller without the permission. An entity that is not theirs is NOT_FOUND
+Result.fail(Errors.forbidden(
+    action="publish form",
+    reason="Only an admin may publish a form",
+    required_role="ADMIN"
 ))
 ```
 
@@ -366,14 +372,6 @@ Result.fail(Errors.business(
     message="Cannot complete task with incomplete dependencies",
     task_uid=uid,
     pending_dependencies=pending
-))
-
-# Permission violation
-Result.fail(Errors.business(
-    rule="curriculum_edit_permission",
-    message="Only TEACHER role can edit curriculum content",
-    required_role="TEACHER",
-    user_role=user.role.value
 ))
 
 # Capacity constraint

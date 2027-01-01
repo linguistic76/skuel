@@ -80,14 +80,12 @@ Step relationships (HAS_STEP) are written by the content-vault sync from a path 
 
 ```python
 # Backend (LpBackend, _LpStepMixin) — owns the Cypher and maps nodes to models
-steps = await backend.get_steps_raw(path_uid, depth=1)      # Result[list[PathStep]]
+await backend.get_steps_raw(path_uid)        # Result[list[PathStep]] — typed models, despite `_raw`
+await backend.get_path_with_steps(path_uid)  # Result[LearningPath | None], steps in metadata["steps"]
 
-# Service (LpCoreService) — delegates; despite the `_raw` suffix, the values are typed models
-async def get_steps(self, path_uid: str, depth: int = 1) -> Result[list[PathStep]]:
-    result = await self.backend.get_steps_raw(path_uid, depth)
-    if result.is_error:
-        return Result.fail(result)
-    return Result.ok(result.value)
+# Service (LpCoreService) — delegates
+await lp_service.core.get_learning_path(path_uid)  # Result[LearningPath | None]
+await lp_service.core.get_path_steps(path_uid)     # Result[list[PathStep]], in path order
 ```
 
 ---
@@ -134,7 +132,7 @@ learning_paths = LpService(
 )
 ```
 
-When adding a new LP feature that needs PS data, access it via `self.ps_service` (available on `LpCoreService`), not via direct Neo4j queries.
+When adding a new LP feature that needs PS data, access it via `self.ps_service` (on the `LpService` facade) or `self.ps_intelligence` (on `LpIntelligenceService`), not via direct Neo4j queries.
 
 ---
 

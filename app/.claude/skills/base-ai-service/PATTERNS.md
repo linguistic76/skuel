@@ -1,7 +1,7 @@
 # BaseAIService Patterns
 
-Each pattern is taken from a live service. The routes (Pattern 5) still carry the defects
-listed in [SKILL.md](SKILL.md) § Measured behavior; the service methods answer as described.
+Each pattern is taken from a live service. What the routes (Pattern 5) answer, request by
+request, is in [SKILL.md](SKILL.md) § Measured behavior.
 
 ---
 

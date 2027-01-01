@@ -58,7 +58,8 @@ if read.is_error:
 view = read.value  # all_items, filtered, connections_map, param_values
 ```
 
-The create/edit POSTs stay in the domain's `*_ui.py` — see Example 2.
+The create/edit pages and their POSTs are `create_activity_form_routes()`, in the same file — see
+Example 2.
 
 ---
 
@@ -592,14 +593,10 @@ def validate_task_form_data(form_data: dict) -> Result[None]:
 # ✅ DO THIS — the rule lives on the model; the route renders the failure
 parsed = await parse_form_body(request, TaskCreateRequest)
 if parsed.is_error:
+    error = parsed.expect_error()
     fill = FormFill(values=await posted_form_values(request, TaskCreateRequest))
-    content = Div(
-        PageHeader("New Task"),
-        render_error_banner(parsed.expect_error().display_message),
-        TaskCreateForm(fill),
-        cls="space-y-6",
-    )
-    return render_activity_sidebar_page(content, active="tasks", request=request)
+    block = render_activity_form_block(TaskCreateForm(fill), error.display_message)
+    return refuse_unavailable(block, error)
 ```
 
 A rule the user must be able to read goes on the model as a `Field` constraint or a validator,

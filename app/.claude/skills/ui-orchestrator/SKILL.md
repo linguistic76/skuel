@@ -220,18 +220,18 @@ grep -rn 'service_a\|service_b' app/adapters/inbound/{name}_ui.py
 
 ## Existing Orchestrators
 
-| Orchestrator | File | Services | Hub |
-|---|---|---|---|
-| `AdminOrchestrator` | `admin_orchestrator.py` | 3 | Admin Dashboard |
-| `UserEntryOrchestrator` | `user_entry_orchestrator.py` | 9 | UserEntry (Submissions + Journals / Timeline; owns `get_entry_report_view` + `get_entry` compositions) |
-| `ExploreOrchestrator` | `explore_orchestrator.py` | 5 | Explore & Knowledge |
-| `LibraryOrchestrator` | `library_orchestrator.py` | 6 | Library / Assets |
-| `TeacherOrchestrator` | `teacher_orchestrator.py` | 2 | Teaching & Review |
-| `ActivityReviewOrchestrator` | `activity_review_orchestrator.py` | 4 | Activity Review Admin Hub |
-| `PathwaysOrchestrator` | `pathways_orchestrator.py` | 2 | Pathways UI |
-| `LateralRelationshipsOrchestrator` | `lateral_relationships_orchestrator.py` | 7 | Lateral Relationships API |
-| `CalendarOptimizationOrchestrator` | `calendar_optimization_orchestrator.py` | 3 | Calendar Optimization API + cross-domain scheduling intelligence (busy times, slot suggestions, conflict detection, calendar density) |
-| `TodayOrchestrator` | `ui/today/orchestrator.py` (view-layer exception) | 7 | Today page |
+| Orchestrator | File | Hub |
+|---|---|---|
+| `AdminOrchestrator` | `admin_orchestrator.py` | Admin Dashboard |
+| `UserEntryOrchestrator` | `user_entry_orchestrator.py` | UserEntry (Submissions + Journals / Timeline; owns `get_entry_report_view` + `get_entry` compositions) |
+| `ExploreOrchestrator` | `explore_orchestrator.py` | Explore & Knowledge |
+| `LibraryOrchestrator` | `library_orchestrator.py` | Library / Assets |
+| `TeacherOrchestrator` | `teacher_orchestrator.py` | Teaching & Review |
+| `ActivityReviewOrchestrator` | `activity_review_orchestrator.py` | Activity Review Admin Hub |
+| `PathwaysOrchestrator` | `pathways_orchestrator.py` | Pathways UI |
+| `LateralRelationshipsOrchestrator` | `lateral_relationships_orchestrator.py` | Lateral Relationships API |
+| `CalendarOptimizationOrchestrator` | `calendar_optimization_orchestrator.py` | Calendar Optimization API + cross-domain scheduling intelligence (busy times, slot suggestions, conflict detection, calendar density) |
+| `TodayOrchestrator` | `ui/today/orchestrator.py` (view-layer exception) | Today page |
 
 ## Related Pattern: OOB Swaps for Shared-Data Hub Blocks
 

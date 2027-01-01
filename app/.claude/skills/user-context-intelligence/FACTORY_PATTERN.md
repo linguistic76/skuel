@@ -75,6 +75,7 @@ context_intelligence_factory = UserContextIntelligenceFactory(
     events=activity_services["events"],
     choices=activity_services["choices"],
     principles=activity_services["principles"],
+    ku=learning_services["atomic_ku_service"],
     ps=learning_services["ps"],
     lp=learning_services["learning_paths"].relationships,
     exercises=services.exercises,

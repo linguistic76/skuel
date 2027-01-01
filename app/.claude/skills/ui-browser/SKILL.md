@@ -133,8 +133,8 @@ factory's `/api/{domain}/delete?uid=`, the field doors `/api/{domain}/{uid}/{fie
 register `DELETE` or `PATCH` instead (`/api/user/pins/{uid}`, the lateral-relationship and
 hierarchy doors). Read the route's `methods=` before you pick `hx-post` or `hx-delete`: a verb
 the route doesn't register answers 405. A route registered without `methods=` also answers
-`GET`, so never register a new mutation that way (the CRUD factory's own `/update` and
-`/delete` doors still are: an open issue, not a pattern).
+`GET`, so never register a mutation that way (`scripts/audit_route_security.py`, part of
+`./dev quality`, looks for one).
 
 ### 4. Swap — Where to Put the Response
 
@@ -315,7 +315,7 @@ Named Alpine components live in a `/static/js/` bundle, never inline in a templa
 | `collapsible(initial)` | Expand/collapse | `expanded` |
 | `chartVis(url)` | Chart.js | `chart`, `loading`, `error` |
 | `collapsibleSidebar(key, defaultCollapsed)` | Sidebar collapse + localStorage | reads `Alpine.store(key)` |
-| `relationshipGraph(uid, type)` | Vis.js lateral relationships | `network`, `loading` |
+| `relationshipGraph(uid, type, depth, types)` | Vis.js lateral relationships | `network`, `loading` |
 | `exploreGraph(mode, uid, type)` | Explore sidebar Vis.js graph | `network`, `filter`, `expanded` |
 | `offlineIndicator` | PWA offline status banner | `isOffline` |
 | `toastManager()` | Toast notifications | queue, auto-dismiss |

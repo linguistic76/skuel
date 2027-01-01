@@ -12,8 +12,8 @@
 | **Access** | Owner only (multi-tenant) | All users (a `draft` `publication_state` is withheld from learner-facing reads) |
 | **Filtering** | Always by `user_uid` | No user filter |
 
-Exercise sits between the two: its CRUD routes are `ContentScope.USER_OWNED` with
-`require_role=UserRole.TEACHER`, and a CURRICULUM-scope exercise is vault-authored shared content.
+Exercise follows the curriculum column: vault-authored, owned by no user, no CRUD API. Its
+vault file names a teacher (`REVIEWED_BY`), who reviews the work and does not own the exercise.
 
 ## Sub-service Creation Patterns
 

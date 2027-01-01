@@ -199,7 +199,7 @@ All query builders support these operators:
 | `gte` | `due_date__gte=date` | `n.due_date >= $date` |
 | `lte` | `score__lte=8` | `n.score <= 8` |
 | `contains` | `title__contains='urgent'` | `n.title CONTAINS 'urgent'` |
-| `in` | `priority__in=['high', 'urgent']` | `n.priority IN ['high', 'urgent']` |
+| `in` | `priority__in=['medium', 'high']` | `n.priority IN ['medium', 'high']` |
 
 ## Intent-Based Traversal
 

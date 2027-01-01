@@ -1,6 +1,6 @@
 ---
 title: "ADR-080: AuraDB Three-Horizon Strategy & GDS Deferral"
-updated: 2026-12-05
+updated: 2027-01-01
 status: accepted
 category: decisions
 tags: [adr, decisions, neo4j, auradb, graph-data-science, infrastructure]
@@ -22,11 +22,13 @@ pathway is clear the day content density makes it pay off.
 **Related:** ADR-044 (Neo4j as a committed architectural choice — the graph is not swappable),
 ADR-043 (intelligence-tier toggle — GDS is a **Digital-layer** enhancer, next to embeddings/LLM),
 ADR-068 (OpenAI-now-BGE-later — the same "commit long-term, adopt the enhancement when justified"
-shape), ADR-067 (dependency/version policy — home of the `AURA-TEMPORARY` self-host knobs).
+shape), ADR-067 (dependency/version policy).
 Cross-refs: `docs/architecture/ANALOG_DIGITAL_ARCHITECTURE.md`,
 `docs/architecture/GRACEFUL_DEGRADATION_ARCHITECTURE.md`,
 `docs/deployment/AURADB_MIGRATION_GUIDE.md`, `docs/deployment/DO_MIGRATION_GUIDE.md`,
-`docs/patterns/NEO4J_SERVER_TUNING.md`.
+`docs/patterns/NEO4J_SERVER_TUNING.md`. The `AURA-TEMPORARY` self-host knobs are marked in the two
+compose files (`infrastructure/docker-compose.yml` and the app's `docker-compose.yml`) and described
+in `NEO4J_SERVER_TUNING.md` and `AURADB_MIGRATION_GUIDE.md` § 6.2.
 
 ---
 

@@ -54,14 +54,15 @@ if result.is_error:  # NOT .is_err (deprecated)
 
 ## ErrorContext & The Errors Factory
 
-### Six Error Categories
+### Error Categories
 
-SKUEL uses exactly 6 error categories (reduced from 37):
+`ErrorCategory` (`core/utils/result_simplified.py`):
 
 | Category | HTTP | When to Use | Example |
 |----------|------|-------------|---------|
 | `VALIDATION` | 400 | Bad input user can fix | Invalid email format |
-| `NOT_FOUND` | 404 | Resource doesn't exist | User "abc123" not found |
+| `FORBIDDEN` | 403 | The caller is signed in and may not do this. An entity that is not the caller's is `NOT_FOUND`, never this | A form only an admin may publish |
+| `NOT_FOUND` | 404 | Resource doesn't exist, or is not the caller's | User "abc123" not found |
 | `BUSINESS` | 422 | Domain rule violated | Duplicate journal title |
 | `DATABASE` | 503 | Storage operation failed | Neo4j connection timeout |
 | `INTEGRATION` | 502 | External service failed | OpenAI rate limit |
@@ -104,6 +105,13 @@ Errors.database(
     operation="create_user",
     message="Connection timeout after 30s",
     query="CREATE (u:User ...)"
+)
+
+# Forbidden - signed in, without the permission
+Errors.forbidden(
+    action="delete user",
+    reason="Only an admin may delete a user",
+    required_role="ADMIN"
 )
 
 # Integration - external services
@@ -235,6 +243,7 @@ async def batch_delete(self, uids: list[str]) -> Result[int]:
 from adapters.inbound.route_factories import verify_entity_ownership
 
 @rt("/api/transcriptions/delete", methods=["DELETE"])
+@csrf_protected
 @boundary_handler()
 async def delete_transcription(request, uid: str) -> Result[bool]:
     user_uid = require_authenticated_user(request)
@@ -249,12 +258,13 @@ async def delete_transcription(request, uid: str) -> Result[bool]:
 **In service internals**, use the service method directly:
 
 ```python
-async def update_for_user(self, uid: str, updates: dict,
+# on the facade, whose update_task writes the intent's properties and edges
+async def update_for_user(self, uid: str, updates: TaskUpdateIntent,
                           user_uid: UserUID) -> Result[Task]:
     ownership = await self.verify_ownership(uid, user_uid)
     if ownership.is_error:
         return ownership  # Returns 404
-    return await self.update(uid, updates)
+    return await self.update_task(uid, updates)
 ```
 
 ---
@@ -268,16 +278,18 @@ Routes use `@boundary_handler` to convert `Result[T]` to HTTP responses:
 ```python
 from adapters.inbound.boundary import boundary_handler
 
-@rt("/api/tasks")
+@rt("/api/tasks/create", methods=["POST"])  # a write names its unsafe method
+@csrf_protected
 @boundary_handler(success_status=201)  # POST creates → 201
-async def create_task(request):
-    result = await task_service.create(...)
-    return result  # Automatically converted to JSON response
+async def create_task(request: Request) -> Result[Task]:
+    ...
+    return await tasks_service.create_task(parsed.value, user_uid)  # converted to JSON
 
-@rt("/api/tasks/{uid}")
+@rt("/api/tasks/get")
 @boundary_handler()  # Default: 200
-async def get_task(request, uid: str):
-    return await task_service.get(uid)  # Result[Task] → response
+async def get_task(request: Request, uid: str) -> Result[Task]:
+    user_uid = require_authenticated_user(request)
+    return await tasks_service.get_for_user(uid, user_uid)  # Result[Task] → response
 ```
 
 ### require_found() — Fetch + Not-Found Guard
@@ -339,6 +351,7 @@ result = await parse_form_body(request, RequestRevisionRequest)
 |---------------|-------------|---------------|
 | Success | `success_status` (default 200) | JSON body |
 | `VALIDATION` | 400 Bad Request | Error JSON |
+| `FORBIDDEN` | 403 Forbidden | Error JSON |
 | `NOT_FOUND` | 404 Not Found | Error JSON |
 | `BUSINESS` | 422 Unprocessable Entity | Error JSON |
 | `DATABASE` | 503 Service Unavailable | Error JSON |
@@ -566,7 +579,7 @@ async def test_error_propagation():
 
 ```python
 async def test_success_case():
-    expected = Task(uid="task-1", title="Test")
+    expected = Task(uid="task-1", title="Test", user_uid="user-1")
     mock_backend.get.return_value = Result.ok(expected)
 
     result = await service.get_task("task-1")
@@ -595,7 +608,7 @@ async def test_success_case():
 ## Deep Dive Resources
 
 **Patterns:**
-- [ERROR_HANDLING.md](/docs/patterns/ERROR_HANDLING.md) - Complete error handling architecture (1015 lines)
+- [ERROR_HANDLING.md](/docs/patterns/ERROR_HANDLING.md) - Complete error handling architecture
 - [linter_rules.md](/docs/patterns/linter_rules.md) - SKUEL003 (use .is_error), SKUEL007 (use Errors factory)
 
 **ADRs:**

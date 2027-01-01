@@ -39,9 +39,9 @@ WHERE datetime(n.created_at) >= datetime($window_start)
 // $today parameter — today in the user's zone, never the server's UTC date()
 WHERE date(left(toString(n.due_date), 10)) < date($today)
 
-// genuinely-datetime field compared against a date: parse-then-extract
-// (date() ERRORS on a datetime string; date(datetime(...)) or left(...,10) both fix it)
-WHERE date(datetime(h.last_completed)) < date($today)
+// an instant compared against a day: against the day's bound in the user's zone,
+// built in Python by stored_day_bounds() — never the day of the instant's own digits
+WHERE datetime(h.last_completed) < datetime($today_start)
 ```
 
 **When to use**: Whenever the writer was the mapper (`.isoformat()`). `string >= datetime()` evaluates to `null` — rows silently drop.
@@ -106,7 +106,7 @@ CALL db.index.vector.queryNodes('entity_embedding_idx', 10, $embedding) YIELD no
 |---------|----------|
 | Unlabeled `MATCH ({uid: ...})` scans every node | Anchor on `:Entity`, or `build_uid_anchor` for mixed-label endpoints |
 | `string >= datetime()` → null, rows vanish | Coerce stored side: `datetime(n.field) >= datetime($w)` |
-| `date()` on a datetime string → error | `date(datetime(field))` |
+| `date()` on a datetime string → error | Compare the instant with `stored_day_bounds()` (PATTERNS.md § Pattern 10) |
 | Per-domain ownership edges (`HAS_TASK`-style) | There is one ownership edge: `(u:User)-[:OWNS]->(e)` (ADR-086) |
 | `:Curriculum` label in MATCH | No such label — use `:Ku`/`:PathStep`/`:LearningPath`/`:Exercise` or `:Entity` + `entity_type` |
 | Status literals like `'pending'`/`'on_track'` | Not `EntityStatus` values — bind `$statuses` from the enum (SKUEL014) |

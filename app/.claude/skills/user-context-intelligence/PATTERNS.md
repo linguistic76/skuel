@@ -14,5 +14,5 @@ The rules in one place:
    construct `UserContextIntelligence` directly, and do not build a second factory.
 3. Create an instance per request. The context cache is the reuse mechanism.
 4. Check each method's `Result` and propagate a failure with `Result.fail(result)`.
-   Every hub method returns one; method 8's is always ok (fail-soft: fewer candidates,
-   never an error), but it is read like the others.
+   Every hub method returns one. Method 8's answer gets shorter when a candidate source is
+   thin, and is an error when a calendar read fails.

@@ -67,7 +67,8 @@ The reference tables below cover `JournalService` and the AI workshop / batch pr
 | Follow-up (conversation continuation) | `run_follow_up(...) -> Result[JournalFollowUp]` (`…, mode, summon_canon=False, summon_vault=False, canon_book_uids=None, model=None`) | `follow_up_system_prompt()` — mode base + continuation directive. The **quote-on-demand** surface (ADR-076): each dial (FOUNDER-gated server-side) retrieves on `user_reply` and injects its `to_discussion_block()` (name + quote verbatim, faithfulness contract) — canon shelf and/or the user's vault-minus-private (canon P3). `canon_book_uids` carries the session's book scope forward. Returns `JournalFollowUp(text, sources)` with canon + vault sources concatenated; kind-aware clickable links in `FollowUpFragment` (Resource page / `/gradebook/{uid}`) | 4000 |
 | Suggested activities (panel) | `suggest_activities(content, user_uid)` | LLM bridge (`transform_with_context`) → `@context()` lines re-rendered to checkbox DSL via `suggestion.py` (bridge tags preserved verbatim) | — |
 
-FOUNDER stages run in sequence and are gated at the route layer (`journal_tier.is_founder()`).
+FOUNDER stages run in sequence and are gated at the route layer (`_require_ai_founder`: the
+per-user AI gate, then `journal_tier.is_founder()`).
 `run_compiled()` is the batch path: file upload (`instructions_only` mode) chains all three stages
 without interactive review, producing a single markdown document with all three sections.
 
@@ -137,8 +138,11 @@ instructions the same way. A follow-up's history is fitted first by `render_foll
    is a sync error, never a silent coercion (ADR-088; a feedback request is Submit, not Share,
    and stays allowed).
 
-6. **FULL tier only** — all AI journal endpoints require `INTELLIGENCE_TIER=full`. Routes
-   check this; under CORE they return an error fragment.
+6. **FULL tier and the per-user AI gate** — an AI journal endpoint requires
+   `INTELLIGENCE_TIER=full` and an account whose role resolves to an AI-enabled tier
+   (`_load_ai_gated_user`, fail-closed: a failed user lookup denies). Routes check both and
+   return an error fragment; a route that makes a paid call checks `llm_quota_allowed` last,
+   after validation.
 
 ---
 
@@ -155,12 +159,13 @@ async def journals_stage1(request: Request, raw_entry: str, title: str = "") -> 
     from ui.journals import ErrorFragment, Stage1Fragment
 
     user_uid = require_authenticated_user(request)
-    if not raw_entry or not raw_entry.strip():
-        return ErrorFragment("Please write something before proceeding.")
     if journal_service is None:
         return ErrorFragment("Journal AI features are not available (CORE tier).")
-    if not await _resolve_founder(user_uid):  # server-side tier gate, fail-closed
-        return ErrorFragment("Founder workflow is not available for your account.")
+    denial = await _require_ai_founder(user_uid)  # the per-user AI gate and FOUNDER, one lookup
+    if denial is not None:
+        return denial
+    if not raw_entry or not raw_entry.strip():
+        return ErrorFragment("Please write something before proceeding.")
     if not llm_quota_allowed(user_uid):  # after validation, right before the paid call
         return ErrorFragment(LLM_QUOTA_MESSAGE)
 

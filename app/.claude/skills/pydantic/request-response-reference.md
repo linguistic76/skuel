@@ -106,8 +106,7 @@ its model with a `from_form_params()` classmethod — see
 
 An API route returns `Result[Task]` — the frozen domain model — and `@boundary_handler`
 serializes it (`jsonable_content` in `adapters/inbound/boundary.py`, via Pydantic's
-`to_jsonable_python`), leaving out each entity's `embedding`, `embedding_model` and
-`embedding_updated_at`. There is no per-entity Pydantic response layer to convert through.
+`to_jsonable_python`). There is no per-entity Pydantic response layer to convert through.
 
 A Pydantic response model earns its place when the payload is not an entity — the search
 envelope below.
@@ -313,15 +312,20 @@ banner.
 # (create_request=TaskCreateRequest, create=tasks_service.create_task, ...)
 @rt(f"/{domain}/create", methods=["POST"])
 @csrf_protected
-async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
-    """Validate the form, create the entity, redirect to its detail page."""
+async def create_submit(request: Request) -> FtResponse | Redirect:
+    """Validate the form, create the entity, go to its detail page."""
     user_uid = require_authenticated_user(request)
 
-    async def refused(error: ErrorContext) -> HtmlDocument:
-        # UI route: the form again under a banner (served as 200), holding what was posted
+    async def refused(error: ErrorContext) -> FtResponse | Redirect:
+        # To htmx: the form again under a banner, holding what was posted, at the
+        # refusal's status. To a POST the browser sent itself: back to the form's page.
+        if not request.headers.get("HX-Request"):
+            return Redirect(f"/{domain}/create")
         values = await posted_form_values(request, forms.create_request)
         fill = FormFill(values=values, picked=await _picked(values, user_uid))
-        return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
+        return refuse_unavailable(
+            render_activity_form_block(forms.create_form(fill), error.display_message), error
+        )
 
     parsed = await parse_form_body(request, forms.create_request)
     if parsed.is_error:
@@ -331,7 +335,7 @@ async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
     if created.is_error:
         return await refused(created.expect_error())
 
-    return RedirectResponse(f"/{domain}/detail?uid={created.value.uid}", status_code=303)
+    return Redirect(f"/{domain}/detail?uid={created.value.uid}")
 ```
 
 ### Query Params to a Model

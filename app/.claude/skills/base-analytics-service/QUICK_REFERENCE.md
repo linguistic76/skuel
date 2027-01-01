@@ -200,7 +200,7 @@ a `user_uid` parameter.
 | `get_performance_analytics` | `GET /api/{domain}/analytics` | `period_days=30` | `USER_OWNED` |
 
 Wired with all three: `tasks`, `goals`, `habits`, `events`, `choices`, `principles`.
-Wired with context and insights: `path-steps`, `pathways`. Not wired: KU.
+Wired with context and insights: `ku`, `path-steps`, `pathways`.
 
 ---
 

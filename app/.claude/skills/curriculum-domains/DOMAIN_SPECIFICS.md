@@ -10,7 +10,7 @@
 
 | Sub-service | Purpose |
 |-------------|---------|
-| `PsCoreService` | CRUD operations + persistence (extends BaseService) |
+| `PsCoreService` | Step reads (extends BaseService) |
 | `PsSearchService` | Text search, filtering (extends BaseService) |
 | `PsGraphService` | Graph traversal, prerequisites, hub scores |
 | `PsSemanticService` | Semantic relationship management |
@@ -102,7 +102,7 @@ await ps_service.semantic.get_semantic_neighborhood(ps_uid)
 
 | Sub-service | Purpose |
 |-------------|---------|
-| `KuCoreService` | CRUD operations |
+| `KuCoreService` | Ku reads |
 | `KuSearchService` | Text search, filtering |
 | `UnifiedRelationshipService` | Graph relationship operations |
 | `KuIntelligenceService` | Usage summary, per-user substance, dual-track mastery, per-Ku insights |
@@ -122,8 +122,9 @@ await ku_service.get_ku(ku_uid)
 await ku_service.search.search(query)
 
 # Learning state is Ku-native (KuBackend) — Ku never depends on PsService
-await ku_service.mark_as_studying(user_uid, ku_uid)    # IN_PROGRESS (the route caps it at 5)
-await ku_service.mark_as_understood(user_uid, ku_uid)  # MASTERED
+await ku_service.mark_as_studying(user_uid, ku_uid)    # IN_PROGRESS
+await ku_service.mark_as_understood(user_uid, ku_uid)  # MASTERED; retires the IN_PROGRESS edge
+# Studying is capped (KU_STUDYING_CAP) inside the write; a Ku already mastered is refused
 # Both land on a PUBLISHED Ku only — any other uid is Errors.not_found("Ku"), alike
 
 # Find PathSteps that use this Ku
@@ -142,7 +143,7 @@ await ku_service.get_path_steps(ku_uid)
 
 | Sub-service | Purpose |
 |-------------|---------|
-| `LpCoreService` | CRUD + HAS_STEP management (extends BaseService, requires PsService) |
+| `LpCoreService` | Path and step reads (extends BaseService) |
 | `LpSearchService` | Text search, filtering (extends BaseService) |
 | `UnifiedRelationshipService` | Graph relationship operations (`LP_CONFIG`) |
 | `LpProgressService` | Mastery progress (event-driven) |
@@ -151,10 +152,10 @@ await ku_service.get_path_steps(ku_uid)
 
 **Factory:** `create_lp_sub_services()` — specialized (requires cross-domain `PsService` dependency). No `executor` parameter — all Cypher delegated to `LpBackend`.
 
-**Backend:** `LpBackend` (3 domain-specific mixins): `_lp_step_mixin` (step management + path CRUD), `_lp_progress_mixin` (KU mastery + search queries), `_lp_intelligence_mixin` (intelligence + adaptive learning).
+**Backend:** `LpBackend` (3 domain-specific mixins): `_lp_step_mixin` (path and step reads), `_lp_progress_mixin` (KU mastery + search queries), `_lp_intelligence_mixin` (intelligence + adaptive learning).
 
 **Unique Features:**
-- **Cross-domain dependency** — `LpCoreService` requires `PsService`.
+- **Cross-domain dependency** — `LpService` requires `PsService`; `LpIntelligenceService` reads its `intelligence`.
 - **Validation** — ensures prerequisite chains are valid.
 - **Adaptive sequencing** — personalizes step order based on user progress.
 - **Goal alignment** — `ALIGNED_WITH_GOAL` relationship.

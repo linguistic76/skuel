@@ -75,8 +75,8 @@ protocol self-type (`self: _HoldsRelationships`, whose `relationships` property 
 which a host on either base satisfies.
 
 The second type parameter is the domain's own model. The first is the backend protocol:
-the Activity services name their `*Operations` protocol; KU and PS use
-`BackendOperations[Ku]` / `BackendOperations[PathStep]`; LP uses `LpOperations`.
+the Activity services, KU and LP name their `*Operations` protocol; PS uses
+`BackendOperations[PathStep]`.
 
 ### Two that are not per-domain
 
@@ -92,9 +92,8 @@ wired, the embedding-coverage counts. A failure of either read fails the report.
 `embedding` is null; it is a graph read, not an embedding client.
 
 Two rules `KnowledgeHealthService` illustrates: a corpus gauge **excludes user-generated data**
-(learner-state edges), and it **matches knowledge
-nodes by `entity_type`, not by domain label** — an API-created path step is
-`:Entity {entity_type: 'path_step'}`, so a label-only match drops it.
+(learner-state edges), and it **matches knowledge nodes by `entity_type`, not by domain label**, so
+a node missing its domain label is still counted.
 
 ### Not subclasses
 
@@ -325,8 +324,7 @@ Goals reads `find_by_date_range(limit=QueryLimit.MAXIMUM)` and passes the rows t
 `warn_if_capped`. `tests/unit/services/test_whole_set_read.py` fails on a new call that takes a
 backend door's default page.
 
-Routes: eight domains have them (the six Activity domains, PS and LP). KU implements the
-methods and has no generated routes. See [PROTOCOL_INTEGRATION.md](PROTOCOL_INTEGRATION.md).
+The nine domains all have the generated routes. See [PROTOCOL_INTEGRATION.md](PROTOCOL_INTEGRATION.md).
 
 ---
 
@@ -513,7 +511,7 @@ from core.services.intelligence import (
 ### Skipping `super().__init__()`
 
 ```python
-# WRONG - no backend validation, no logger, no handler registration
+# WRONG - no backend validation, no logger, the other attributes never set
 def __init__(self, backend: HabitsOperations) -> None:
     self.backend = backend
 ```

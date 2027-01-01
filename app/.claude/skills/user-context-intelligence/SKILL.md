@@ -46,7 +46,7 @@ factory's `_required_services` dict and its `_HubServices` TypedDict.
 
 | # | Method | Mixin | Returns | Reads |
 |---|--------|-------|---------|-------|
-| 1 | `get_optimal_next_path_steps(max_steps=5, consider_goals=True, consider_capacity=True)` | Learning | `Result[list[PathStep]]` | `zpd_service`, `vector_search`, `ps`, `tasks`, context |
+| 1 | `get_optimal_next_path_steps(max_steps=5, consider_goals=True, consider_capacity=True)` | Learning | `Result[list[PathStep]]` | `zpd_service`, `vector_search`, `ps`, `ku`, `tasks`, context |
 | 2 | `get_learning_path_critical_path()` | Learning | `Result[list[str]]` | context only |
 | 3 | `get_knowledge_application_opportunities(ku_uid)` | Learning | `Result[dict[str, list[str]]]` | context only (the context's own link maps) |
 | 4 | `get_unblocking_priority_order()` | Learning | `Result[list[tuple[str, int]]]` | context only |
