@@ -13,7 +13,6 @@ __version__ = "2.0"
 import uuid
 from collections.abc import Callable
 from dataclasses import fields, is_dataclass
-from datetime import datetime
 from functools import cache
 from types import UnionType
 from typing import (
@@ -45,6 +44,7 @@ from core.models.principle.principle import Principle
 from core.models.principle.principle_request import PrincipleCreateRequest
 from core.models.task.task import Task
 from core.models.task.task_request import TaskCreateRequest
+from core.utils.timestamp_helpers import now_utc
 from core.utils.type_converters import PydanticModel
 from core.utils.uid_generator import UIDGenerator
 
@@ -135,13 +135,13 @@ class ConversionServiceV2:
         if is_dataclass(pure_class):
             field_names = {f.name for f in fields(pure_class)}
             if "created" in field_names and "created" not in schema_data:
-                schema_data["created"] = datetime.now()
+                schema_data["created"] = now_utc()
             if "updated" in field_names and "updated" not in schema_data:
-                schema_data["updated"] = datetime.now()
+                schema_data["updated"] = now_utc()
             if "created_at" in field_names and "created_at" not in schema_data:
-                schema_data["created_at"] = datetime.now()
+                schema_data["created_at"] = now_utc()
             if "updated_at" in field_names and "updated_at" not in schema_data:
-                schema_data["updated_at"] = datetime.now()
+                schema_data["updated_at"] = now_utc()
 
         # Add any extra fields
         schema_data.update(extra_fields)

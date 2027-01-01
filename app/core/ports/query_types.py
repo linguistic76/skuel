@@ -3750,7 +3750,10 @@ class ReinforcementCandidateResult(TypedDict):
 class UserMasteryResult(TypedDict, total=False):
     """Return shape for query_user_masteries() — MASTERED relationship
     properties plus the mastered node's ``sel_category`` (the field-based
-    SEL grouping; uids are opaque and carry no category)."""
+    SEL grouping; uids are opaque and carry no category).
+
+    The four stamps arrive as their writer stored them: a driver ``DateTime`` (modelled
+    as ``datetime``) from a Cypher ``datetime()``, or ISO text."""
 
     ku_uid: str
     sel_category: str | None
@@ -3763,13 +3766,13 @@ class UserMasteryResult(TypedDict, total=False):
     time_to_mastery_hours: float | None
     review_frequency_days: int | None
     mastery_evidence: list[str] | None
-    last_reviewed: str | None
-    last_practiced: str | None
+    last_reviewed: datetime | str | None
+    last_practiced: datetime | str | None
     learning_path_context: str | None
     difficulty_experienced: str | None
     preferred_learning_method: str | None
-    created_at: str | None
-    updated_at: str | None
+    created_at: datetime | str | None
+    updated_at: datetime | str | None
 
 
 class EnrollmentProgressGapRow(TypedDict):

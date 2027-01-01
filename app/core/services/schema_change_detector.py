@@ -13,7 +13,6 @@ import asyncio
 import contextlib
 import json
 from dataclasses import asdict
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +30,7 @@ from core.utils.decorators import with_error_handling
 from core.utils.exception_types import FILE_IO_EXCEPTIONS, JSON_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 _HISTORY_IO_EXCEPTIONS = (*FILE_IO_EXCEPTIONS, *JSON_EXCEPTIONS)
 _HISTORY_SAVE_EXCEPTIONS = (*_HISTORY_IO_EXCEPTIONS, TypeError)
@@ -427,7 +427,7 @@ class SchemaChangeDetector:
                 "migration_count": self._migration_history.migration_count,
                 "initial_fingerprint": asdict(self._migration_history.initial_fingerprint),
                 "current_fingerprint": asdict(self._migration_history.current_fingerprint),
-                "last_updated": datetime.now().isoformat(),
+                "last_updated": now_utc().isoformat(),
             }
 
             # Write history (async to avoid blocking)

@@ -33,7 +33,7 @@ from core.ports.query_types import (
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.neo4j_temporal import convert_neo4j_datetime, is_neo4j_datetime
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import today_in
+from core.utils.timestamp_helpers import as_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -41,14 +41,14 @@ if TYPE_CHECKING:
 
 
 def _stamp(value: object, name: str) -> datetime | None:
-    """A designation stamp as a ``datetime``: the writers' ISO text, or a driver ``DateTime``.
+    """A designation stamp as aware UTC: the writers' ISO text, or a driver ``DateTime``.
 
     ``None`` for an absent stamp; any other value is refused, naming the stamp.
     """
     if value is None:
         return None
     if isinstance(value, str):
-        return datetime.fromisoformat(value)
+        return as_utc(datetime.fromisoformat(value))
     if is_neo4j_datetime(value):
         return convert_neo4j_datetime(value)
     raise TypeError(f"{name} holds {type(value).__name__}, not a moment")

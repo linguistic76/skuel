@@ -15,7 +15,7 @@ Invoices support both:
 from __future__ import annotations
 
 from core.models.type_hints import UserUID
-from core.utils.timestamp_helpers import today_in
+from core.utils.timestamp_helpers import as_utc, now_utc, today_in
 from core.utils.zone_context import current_zone
 
 __version__ = "1.0"
@@ -196,11 +196,11 @@ class InvoiceDTO:
 
         created_at = data.get("created_at")
         if isinstance(created_at, str):
-            created_at = datetime.fromisoformat(created_at)
+            created_at = as_utc(datetime.fromisoformat(created_at))
 
         updated_at = data.get("updated_at")
         if isinstance(updated_at, str):
-            updated_at = datetime.fromisoformat(updated_at)
+            updated_at = as_utc(datetime.fromisoformat(updated_at))
 
         return cls(
             uid=data["uid"],
@@ -245,8 +245,8 @@ class InvoicePure:
     notes: str | None = None
 
     # Timestamps
-    created_at: datetime = field(default_factory=datetime.now)
-    updated_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
+    updated_at: datetime = field(default_factory=now_utc)
 
     def __post_init__(self) -> None:
         """Handle mutable defaults for frozen dataclass."""
@@ -305,7 +305,7 @@ class InvoicePure:
             due_date=self.due_date,
             notes=self.notes,
             created_at=self.created_at,
-            updated_at=datetime.now(),
+            updated_at=now_utc(),
         )
 
     @classmethod
@@ -319,7 +319,7 @@ class InvoicePure:
 
         status = InvoiceStatus(dto.status) if isinstance(dto.status, str) else dto.status
 
-        now = datetime.now()
+        now = now_utc()
         return cls(
             uid=dto.uid,
             user_uid=dto.user_uid,
@@ -380,7 +380,7 @@ def invoice_create_request_to_dto(
         items=items,
         status="draft",
         notes=request.notes,
-        created_at=datetime.now(),
+        created_at=now_utc(),
         updated_at=None,
     )
 
@@ -412,7 +412,7 @@ def invoice_update_request_to_dto(
     if request.status is not None:
         existing.status = request.status
 
-    existing.updated_at = datetime.now()
+    existing.updated_at = now_utc()
 
     return existing
 
@@ -507,7 +507,7 @@ def create_invoice(
         status=status,
         due_date=due_date,
         notes=notes,
-        created_at=datetime.now(),
+        created_at=now_utc(),
     )
 
 

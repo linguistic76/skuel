@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-28
+updated: 2027-01-01
 category: patterns
 related_skills: []
 related_docs:
@@ -647,11 +647,14 @@ class Task:
 # str → str (only text: a number there is refused)
 # float → float (an int or a float, read as stored; text or a bool is refused)
 # 'high' → Priority.HIGH (enum reconstruction)
+# a datetime field → aware UTC, from an offset-less string (read as UTC), an offset
+#   string or a native (`as_utc`, ADR-089)
 ```
 
 A stored value its field's type cannot read — `status: 'bogus'`, an unparseable date,
 a value of another kind in a plain field (`duration_minutes: '45'`, a number in a `str`
-field, a float in an `int` one, a number among a `tuple[str]`'s items), or a leaf's
+field, a float in an `int` one, a number among a `tuple[str]`'s items), a moment whose UTC
+reading lies outside the years a `datetime` holds (`9999-12-31T23:59:59-08:00`), or a leaf's
 `entity_type` naming another kind (a `:Task` holding `'goal'`) —
 raises `UnreadableStoredValueError` and the read fails; nothing reads it as the raw
 value or a default. So does a field the

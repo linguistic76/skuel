@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import as_utc
 from core.utils.uid_generator import UIDGenerator
 
 from .engagement import Engagement, EngagementEdgeState
@@ -191,14 +192,14 @@ def _record_to_engagement(record: dict[str, Any], student_uid: str, ps_uid: str)
 
 
 def _parse_dt(value: Any) -> datetime:
-    """Coerce a Neo4j datetime-or-iso-string to a python datetime."""
+    """A Neo4j datetime or an ISO string as an aware UTC datetime."""
     if isinstance(value, datetime):
-        return value
+        return as_utc(value)
     if isinstance(value, str):
-        return datetime.fromisoformat(value)
+        return as_utc(datetime.fromisoformat(value))
     # Neo4j Python driver returns its own DateTime type; .to_native() is the
     # documented way to get a stdlib datetime back.
-    return value.to_native()
+    return as_utc(value.to_native())
 
 
 def _parse_dt_optional(value: Any) -> datetime | None:

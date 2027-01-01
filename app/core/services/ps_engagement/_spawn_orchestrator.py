@@ -95,7 +95,7 @@ from core.models.user_owned_entity import UserOwnedEntity
 from core.ports import CrudOperations
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import as_stored_clock
+from core.utils.timestamp_helpers import as_utc
 from core.utils.uid_generator import UIDGenerator
 from core.utils.zone_context import current_zone
 
@@ -416,15 +416,15 @@ def _build(
     the same moment every offset resolves against — not when its template was
     authored; a copied authoring stamp would make a creation-day default (the
     Task creation rule) date the instance in the template's past. The anchor is
-    taken on the stored clock (``as_stored_clock``), the naive form the instance's
-    stamps take, and a date offset resolves to a day in the current zone — the
-    engaging user's, whose day the creation rule reads too.
+    taken as aware UTC (``as_utc``), the form the instance's stamps take, and a date
+    offset resolves to a day in the current zone — the engaging user's, whose day
+    the creation rule reads too.
     ``visibility`` is managed too: a template is curriculum and PUBLIC by its
     class default, while the instance is the student's own and takes the
     user-owned default, PRIVATE — a copied ``public`` would publish a student's
     task (ADR-088 §4).
     """
-    anchor = as_stored_clock(anchor)
+    anchor = as_utc(anchor)
     zone = current_zone()
     # boundary: spawn kwargs span all six domains — heterogeneous by construction
     kwargs: dict[str, Any] = {

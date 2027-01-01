@@ -188,9 +188,8 @@ def _sweep_sort_key(sort_field: str) -> Callable[[SearchHit], str | datetime]:
     Per-domain result sets arrive Cypher-sorted; the merged list re-sorts on
     the same field of each hit's model in Python. Titles compare
     case-insensitively; a stamp compares as the instant it names
-    (``instant_of``), a missing one earliest — the model gives a missing
-    ``created_at`` / ``updated_at`` the time it was read, so only another stamp
-    field can be missing.
+    (``instant_of``), a missing one earliest — a read refuses a node without its
+    ``created_at`` or ``updated_at``, so only another stamp field can be missing.
     """
     zone = current_zone()
 

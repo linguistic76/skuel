@@ -21,7 +21,7 @@ from typing import Any
 from core.constants import ConfidenceLevel
 from core.models.enums import RelationshipType
 from core.models.relationship_names import RelationshipName
-from core.utils.timestamp_helpers import as_utc
+from core.utils.timestamp_helpers import as_utc, now_utc
 
 
 class RelationshipNamespace(StrEnum):
@@ -371,7 +371,7 @@ class RelationshipMetadata:
 
     confidence: float = 1.0  # Confidence in this relationship (0-1)
     source: str | None = None  # Where this relationship came from
-    created_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
     valid_from: datetime | None = None  # When relationship becomes valid
     valid_until: datetime | None = None  # When relationship expires
     strength: float = 1.0  # Strength of relationship (0-1)

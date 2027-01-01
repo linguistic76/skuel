@@ -46,11 +46,10 @@ def _parse_stamp(value: Any) -> datetime | None:  # boundary: a stored stamp's s
     The insight writer stores ``created_at`` as a native (``datetime($created_at)``),
     and ``dismissed_at`` / ``actioned_at`` come from Cypher ``datetime()``, so a read
     hands back neo4j ``DateTime`` values; a serialized insight carries ISO strings.
-    Both become a ``datetime`` here — aware for a native or an offset string, naive
-    for an offset-less string — and ``as_utc`` reconciles the two wherever they meet.
+    Both become an aware UTC ``datetime`` here; an offset-less string is read as UTC.
     """
     if isinstance(value, str):
-        return datetime.fromisoformat(value)
+        return as_utc(datetime.fromisoformat(value))
     return convert_neo4j_datetime(value)
 
 
@@ -239,7 +238,7 @@ class PersistedInsight:
     confidence: float
     impact: InsightImpact
     entity_uid: EntityUID
-    created_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
 
     # Related entities grouped by type: {"goals": ["goal.1", "goal.2"], "tasks": ["task.1"]}
     related_entities: dict[str, list[str]] = field(default_factory=dict)
@@ -293,7 +292,7 @@ class PersistedInsight:
         Returns:
             PersistedInsight with expires_at set
         """
-        expires_at = datetime.now() + timedelta(days=days)
+        expires_at = now_utc() + timedelta(days=days)
         return cls(expires_at=expires_at, **kwargs)
 
     def is_expired(self) -> bool:
@@ -352,7 +351,7 @@ class PersistedInsight:
         Every stamp field goes through ``_parse_stamp``, so a native read from the
         graph arrives as a Python ``datetime`` like a serialized string does.
         """
-        created_at = _parse_stamp(data.get("created_at")) or datetime.now()
+        created_at = _parse_stamp(data.get("created_at")) or now_utc()
         expires_at = _parse_stamp(data.get("expires_at"))
         dismissed_at = _parse_stamp(data.get("dismissed_at"))
         actioned_at = _parse_stamp(data.get("actioned_at"))

@@ -30,7 +30,7 @@ from core.models.type_hints import UserUID
 from core.ports.query_types import EntityContentRow, RenameIdentityRow
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import parse_stamp
+from core.utils.timestamp_helpers import as_utc, parse_stamp
 
 if TYPE_CHECKING:
     from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
@@ -503,13 +503,13 @@ class IngestionBackend:
 
 
 def _moment(value: object, field_name: str) -> datetime | None:
-    """A stored ingestion stamp (an ISO string or a temporal) as a datetime; None if absent."""
+    """A stored ingestion stamp (an ISO string or a temporal) as aware UTC; None if absent."""
     if value is None:
         return None
     stamp = parse_stamp(value)
     if not isinstance(stamp, datetime):
         raise ValueError(f"IngestionHistory.{field_name} holds {value!r}, not a moment")
-    return stamp
+    return as_utc(stamp)
 
 
 def _history_entry(record: dict[str, Any]) -> IngestionHistoryEntry:  # boundary: {ih, errors}

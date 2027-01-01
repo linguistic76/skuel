@@ -280,7 +280,7 @@ class LearningRecommendation:
     presented_to_user: bool = False
     user_action: str | None = None  # "accepted", "dismissed", "deferred"
     success_outcome: bool | None = None
-    created_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
 
     def is_high_value_recommendation(self) -> bool:
         """Determine if this is a high-value recommendation."""
@@ -337,11 +337,11 @@ def create_mastery(
         time_to_mastery_hours=None,
         review_frequency_days=None,
         mastery_evidence=evidence or [],
-        last_reviewed=datetime.now(),
+        last_reviewed=now_utc(),
         last_practiced=None,
         learning_path_context=None,
         difficulty_experienced=None,
         preferred_learning_method=None,
-        created_at=datetime.now(),
-        updated_at=datetime.now(),
+        created_at=now_utc(),
+        updated_at=now_utc(),
     )

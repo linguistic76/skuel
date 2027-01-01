@@ -1,6 +1,6 @@
 ---
 title: Protocol LSP Compliance Pattern
-updated: 2026-12-20
+updated: 2027-01-01
 category: patterns
 related_skills:
 - python
@@ -112,7 +112,7 @@ class MocCoreService:
             updates["description"] = request.description
         # ... other fields
 
-        updates["updated_at"] = datetime.now()
+        updates["updated_at"] = now_utc()
 
         # INFRASTRUCTURE LAYER: Generic dict-based update
         result = await self.backend.update(uid, updates)
@@ -148,7 +148,7 @@ Backend accepting `BaseModel` violates separation of concerns.
 
 ```python
 async def update(self, uid: str, updates: dict[str, Any]) -> Result[T]:
-    updates["updated_at"] = datetime.now().isoformat()
+    updates["updated_at"] = now_utc().isoformat()
     query = f"""
     MATCH (n:{self.label} {{uid: $uid}})
     SET n += $updates  # Dict-based update

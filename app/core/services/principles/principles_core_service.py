@@ -14,7 +14,6 @@ Part of the PrinciplesService decomposition.
 """
 
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
 from core.events import publish_event
@@ -37,6 +36,7 @@ from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger(__name__)
 
@@ -301,7 +301,7 @@ class PrinciplesCoreService(
             expressions=expressions,
             priority=request.priority,
             tags=tuple(request.tags),
-            created_at=datetime.now(),
+            created_at=now_utc(),
         )
 
         # Persist and announce through the one primitive the entity door also reaches

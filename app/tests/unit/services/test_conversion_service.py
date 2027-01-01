@@ -82,7 +82,7 @@ class TestGenericEngineViaTask:
 
     def test_explicit_created_at_kwarg_not_overwritten_by_now(self) -> None:
         # extra_fields are applied AFTER timestamp stamping, so an explicit
-        # created_at wins over the datetime.now() default.
+        # created_at wins over the now_utc() default.
         task = ConversionServiceV2.task_create_to_pure(
             TaskCreateRequest(title="X"),
             uid="task:t1",

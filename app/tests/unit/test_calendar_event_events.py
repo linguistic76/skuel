@@ -5,7 +5,7 @@ is constructible and that its `event_type` discriminator string is stable —
 downstream subscribers route on these strings.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 from core.events.calendar_event_events import (
     CalendarEventCompleted,
@@ -28,6 +28,18 @@ class TestCalendarEventCreated:
             calendar_event_type="meeting",
         )
         assert evt.event_type == "calendar_event.created"
+
+    def test_an_event_not_told_when_it_happened_is_stamped_now_in_utc(self) -> None:
+        before = datetime.now(UTC)
+        evt = CalendarEventCreated(
+            event_uid="event_test_1",
+            user_uid="user_alice",
+            title="Sprint planning",
+            event_date=date(2026, 5, 15),
+            calendar_event_type="meeting",
+        )
+        assert before <= evt.occurred_at <= datetime.now(UTC)
+        assert evt.occurred_at.utcoffset() == timedelta(0)
         assert evt.event_uid == "event_test_1"
         assert evt.user_uid == "user_alice"
         assert evt.title == "Sprint planning"

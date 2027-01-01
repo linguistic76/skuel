@@ -1,6 +1,6 @@
 ---
 title: Context-First Relationship Pattern
-updated: 2026-12-25
+updated: 2027-01-01
 category: patterns
 related_skills:
 - neo4j-cypher-patterns
@@ -195,7 +195,7 @@ class ContextualEntity:
     learning_gaps: tuple[str, ...] = ()
 
     # Metadata
-    enriched_at: datetime = field(default_factory=datetime.now)
+    enriched_at: datetime = field(default_factory=now_utc)
 
     # Convenience methods
     def is_ready(self, threshold=PrerequisiteReadiness.SHARE_MET_WHEN_READY) -> bool: ...

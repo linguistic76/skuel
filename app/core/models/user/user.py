@@ -32,6 +32,7 @@ from core.models.user.learning_state import (
     TASK_DURATION_LEARNING_PROPERTIES,
     TEACHER_FEEDBACK_PROPERTIES,
 )
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_generator import UIDGenerator
 from core.utils.zone_context import zone_for
 
@@ -165,8 +166,8 @@ class User:
     # Note: follower_uids removed - use inverse query: MATCH (follower)-[:FOLLOWS]->(user)
 
     # Account metadata
-    created_at: datetime = field(default_factory=datetime.now)
-    updated_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
+    updated_at: datetime = field(default_factory=now_utc)
     last_active_at: datetime | None = None
     last_login_at: datetime | None = None
 

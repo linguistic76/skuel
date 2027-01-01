@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from core.utils.timestamp_helpers import as_utc, now_utc
+
 from .content_chunks import (
     DEFAULT_CHUNKING_PARAMS,
     ChunkingParams,
@@ -44,8 +46,8 @@ class CurriculumContent:
     # Metadata
     source_path: str | None = None  # Original file path if imported
     body_sha256: str | None = None  # Content hash for integrity
-    created_at: datetime = field(default_factory=datetime.now)
-    updated_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
+    updated_at: datetime = field(default_factory=now_utc)
 
     # Chunks - automatically created, not optional
     chunks: tuple[ContentChunk, ...] = ()  # Immutable tuple of chunks
@@ -236,9 +238,9 @@ class CurriculumContent:
 
         # Handle datetime conversion
         if isinstance(data.get("created_at"), str):
-            data["created_at"] = datetime.fromisoformat(data["created_at"])
+            data["created_at"] = as_utc(datetime.fromisoformat(data["created_at"]))
         if isinstance(data.get("updated_at"), str):
-            data["updated_at"] = datetime.fromisoformat(data["updated_at"])
+            data["updated_at"] = as_utc(datetime.fromisoformat(data["updated_at"]))
 
         # Handle chunks conversion
         if "chunks" in data and isinstance(data["chunks"], list):

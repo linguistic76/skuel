@@ -319,40 +319,45 @@ async def test_a_day_field_the_mapper_refuses_has_no_row(stored: object) -> None
 # ---------------------------------------------------------------------------
 
 _PLUS_SEVEN = timezone(timedelta(hours=7))
-_MINUS_EIGHT = timezone(timedelta(hours=-8))
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("stored", "expected"),
     [
-        pytest.param("2026-03-04T18:30:00", datetime(2026, 3, 4, 18, 30), id="naive"),
+        pytest.param("2026-03-04T18:30:00", datetime(2026, 3, 4, 18, 30, tzinfo=UTC), id="naive"),
         pytest.param(
-            "2026-03-04T18:30:00.123456", datetime(2026, 3, 4, 18, 30, 0, 123456), id="fraction"
+            "2026-03-04T18:30:00.123456",
+            datetime(2026, 3, 4, 18, 30, 0, 123456, tzinfo=UTC),
+            id="fraction",
         ),
-        pytest.param("2026-03-04 18:30:00", datetime(2026, 3, 4, 18, 30), id="space-separated"),
+        pytest.param(
+            "2026-03-04 18:30:00", datetime(2026, 3, 4, 18, 30, tzinfo=UTC), id="space-separated"
+        ),
         pytest.param("2026-03-04T18:30:00Z", datetime(2026, 3, 4, 18, 30, tzinfo=UTC), id="z"),
         pytest.param(
             "2026-03-04T18:30:00-08:00",
-            datetime(2026, 3, 4, 18, 30, tzinfo=_MINUS_EIGHT),
+            datetime(2026, 3, 5, 2, 30, tzinfo=UTC),
             id="offset",
         ),
         pytest.param(
-            Neo4jDateTime(2026, 3, 4, 18, 30, 0), datetime(2026, 3, 4, 18, 30), id="native-local"
+            Neo4jDateTime(2026, 3, 4, 18, 30, 0),
+            datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
+            id="native-local",
         ),
         pytest.param(
             Neo4jDateTime(2026, 3, 4, 18, 30, 0, tzinfo=_PLUS_SEVEN),
-            datetime(2026, 3, 4, 18, 30, tzinfo=_PLUS_SEVEN),
+            datetime(2026, 3, 4, 11, 30, tzinfo=UTC),
             id="native-zoned",
         ),
-        pytest.param("20260304", datetime(2026, 3, 4), id="compact-day-is-a-midnight"),
+        pytest.param("20260304", datetime(2026, 3, 4, tzinfo=UTC), id="compact-day-is-a-midnight"),
         pytest.param(None, None, id="absent"),
     ],
 )
 async def test_a_moment_field_reads_its_moment(stored: object, expected: datetime | None) -> None:
-    """The moment as stored: an offset it was stored with is still on it (the
-    builders put it on the stored clock), and a node that holds none has ``None`` —
-    never the read's own clock."""
+    """The instant the stored moment names, as aware UTC: an offset it was stored with is
+    applied, and one stored without an offset reads as UTC. A node that holds none has
+    ``None`` — never the read's own clock."""
     event = await _read(EventCompletionRow, completed_at=stored)
     goal = await _read(GoalAchievementRow, created_at=stored)
 

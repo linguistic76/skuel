@@ -20,7 +20,7 @@ So the two in-window goals here are seeded through the two real writers, not thr
 hand-written Cypher that merely resembles them:
 
   * ``goal.win-crud-string`` — last written by ``UniversalNeo4jBackend.update``, whose
-    ``_crud_mixin`` stamp is ``datetime.now().isoformat()``: an ISO **string**.
+    ``_crud_mixin`` stamp is ``now_utc().isoformat()``: an ISO **string**.
   * ``goal.win-bulk-temporal`` — last written by ``BulkUpsertBackend.upsert_nodes``, whose
     template sets ``n.updated_at = datetime()`` on ``ON MATCH``: a native **temporal**.
     ``Goal`` carries an ``EntityIngestionConfig``, so this is the shape of any goal whose
@@ -104,7 +104,7 @@ async def _seed(neo4j_driver) -> None:
         created = await backend.create(_goal(uid, title, updated_at))
         assert created.is_ok, f"seed create failed for {uid}: {created}"
 
-    # Shape 1: the CRUD write path stamps updated_at as datetime.now().isoformat().
+    # Shape 1: the CRUD write path stamps updated_at as now_utc().isoformat().
     touched = await backend.update(CRUD_STRING, {"description": "touched via CRUD"})
     assert touched.is_ok, f"seed update failed: {touched}"
 

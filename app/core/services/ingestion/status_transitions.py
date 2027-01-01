@@ -48,7 +48,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, tzinfo
 from types import MappingProxyType
 from typing import Any
 
@@ -71,7 +70,7 @@ from core.ingestion.ingestion_types import (
 )
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.services.completion_stamp import COMPLETION_FIELDS, completion_moment
-from core.utils.timestamp_helpers import as_stored_clock, as_utc, day_of, instant_of
+from core.utils.timestamp_helpers import as_utc, day_of, instant_of
 from core.utils.zone_context import current_zone
 
 __all__ = [
@@ -258,9 +257,10 @@ def build_completion_events(
     named and logged.
 
     A row whose day or moment lies at the calendar's edge (``completion_date:
-    9999-12-31``: the day has no end the calendar can hold; a stamp within its
-    offset of year 1 or year 9999) has no moment an event can carry. That entity's
-    uid is answered beside the events, once, and the rest of the batch is built.
+    9999-12-31``: the day has no end the calendar can hold; a moment within the
+    zone's offset of year 1 or year 9999) has no day or moment an event can carry.
+    That entity's uid is answered beside the events, once, and the rest of the batch
+    is built.
     """
     events: list[BaseEvent] = []
     beyond_the_calendar: list[str] = []
@@ -322,7 +322,7 @@ def _completion_event(uid: str, row: CompletionRow) -> BaseEvent:
             ),
             occurred_at=occurred_at,
         )
-    occurred_at = completion_moment(_on_stored_clock(row.completed_at, zone), zone)
+    occurred_at = completion_moment(instant_of(row.completed_at, zone), zone)
     return CalendarEventCompleted(
         event_uid=uid,
         user_uid=row.user_uid,
@@ -332,17 +332,6 @@ def _completion_event(uid: str, row: CompletionRow) -> BaseEvent:
         quality_score=None,
         occurred_at=occurred_at,
     )
-
-
-def _on_stored_clock(stamp: datetime | date | None, zone: tzinfo) -> datetime | None:
-    """A completion moment as the naive stored-clock datetime ``occurred_at`` takes.
-
-    A moment reads as the instant it names, whatever offset it was stored with; a
-    calendar day is its first instant in ``zone``, as ``completion_moment`` widens
-    one. ``None`` stays ``None``.
-    """
-    moment = instant_of(stamp, zone)
-    return as_stored_clock(moment) if moment is not None else None
 
 
 def _status_of(value: Any) -> str | None:  # boundary: parsed YAML value

@@ -6,7 +6,7 @@ Shared validation and conversion helpers for domain backend mixins and classes.
 
 Provides:
 - ``_validate_rel_name()`` — rejects relationship names with non-``[A-Z0-9_]`` characters
-- ``to_native_datetime()`` — Neo4j temporal → native datetime conversion
+- ``to_native_datetime()`` — Neo4j temporal → aware UTC ``datetime``
 - ``direction_clause()`` — THE single builder for direction arrow segments
 
 See: /docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md
@@ -18,6 +18,8 @@ from datetime import datetime
 from typing import cast
 
 from neo4j.time import DateTime as Neo4jDateTime
+
+from core.utils.timestamp_helpers import as_utc
 
 
 def _validate_rel_name(rel_name: str) -> None:
@@ -71,9 +73,9 @@ def direction_clause(
 
 
 def to_native_datetime(value: object) -> datetime | None:
-    """Convert a Neo4j temporal value to a native datetime (None passes through)."""
+    """Convert a Neo4j temporal value to an aware UTC datetime (None passes through)."""
     if isinstance(value, Neo4jDateTime):
-        return cast("datetime", value.to_native())
+        return as_utc(cast("datetime", value.to_native()))
     if isinstance(value, datetime):
-        return value
+        return as_utc(value)
     return None

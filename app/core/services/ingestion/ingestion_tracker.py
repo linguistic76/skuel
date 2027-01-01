@@ -69,6 +69,7 @@ from core.services.ingestion.vault_policy import (
 from core.utils.logging import get_logger
 from core.utils.path_display import display_path
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import as_utc
 from core.utils.uid_grammar import GENERATED_UID
 
 if TYPE_CHECKING:
@@ -584,7 +585,7 @@ class IngestionTracker:
             # Handle datetime - Neo4j returns neo4j.time.DateTime
             last_ingested = record["last_ingested_at"]
             if getattr(type(last_ingested), "__module__", "") == "neo4j.time":
-                last_ingested = last_ingested.to_native()
+                last_ingested = as_utc(last_ingested.to_native())
 
             metadata = FileIngestionMetadata(
                 file_path=record["file_path"],

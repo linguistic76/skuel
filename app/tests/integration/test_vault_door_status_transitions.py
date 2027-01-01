@@ -38,7 +38,7 @@ Requires: Docker running with Neo4j testcontainer.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +54,7 @@ from core.events import (
 )
 from core.models.enums.entity_enums import EntityType
 from core.services.completion_stamp import COMPLETION_FIELDS
+from core.utils.timestamp_helpers import as_utc
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 from tests.helpers.laptop_clock import laptop_wall
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
@@ -144,7 +145,7 @@ async def test_file_arriving_completed_publishes_once(
     assert event.task_uid == "task.vault-status-born"
     assert event.user_uid == OWNER_UID
     # The authored ✅ date, not the ingest moment
-    assert event.occurred_at == laptop_wall(2026, 3, 4, 0, 0)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4, 0, 0))
 
 
 @pytest.mark.asyncio
@@ -357,7 +358,7 @@ async def test_directory_door_publishes_a_goal_achievement(
 
     (event,) = bus.completions(GoalAchieved)
     assert event.goal_uid == "goal.vault-status-goal"
-    assert event.occurred_at == laptop_wall(2026, 3, 4, 0, 0)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4, 0, 0))
     assert event.actual_duration_days == 62
 
 
@@ -431,7 +432,7 @@ async def test_an_event_completed_on_an_authored_day_reports_that_day(
 
     assert await _prop(neo4j_driver, "event.vault-status-day", "completed_at") == "2026-03-04"
     (event,) = bus.completions(CalendarEventCompleted)
-    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4))
     assert event.completion_date == date(2026, 3, 4)
 
 
@@ -713,24 +714,34 @@ async def _complete_over(
     [
         pytest.param(
             "'2026-03-04T18:30:00-08:00'",
-            datetime(2026, 3, 5, 2, 30),
+            datetime(2026, 3, 5, 2, 30, tzinfo=UTC),
             date(2026, 3, 4),
             id="offset",
         ),
         pytest.param(
-            "'2026-03-04T18:30:00Z'", datetime(2026, 3, 4, 18, 30), date(2026, 3, 4), id="z"
+            "'2026-03-04T18:30:00Z'",
+            datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
+            date(2026, 3, 4),
+            id="z",
         ),
         pytest.param(
-            "'2026-03-04T18:30:00'", datetime(2026, 3, 4, 18, 30), date(2026, 3, 4), id="naive"
+            "'2026-03-04T18:30:00'",
+            datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
+            date(2026, 3, 4),
+            id="naive",
         ),
         pytest.param(
             "2026-03-04 02:00:00",
-            datetime(2026, 3, 4, 2, 0),
+            datetime(2026, 3, 4, 2, 0, tzinfo=UTC),
             date(2026, 3, 3),
             id="naive-before-the-zones-day",
         ),
-        pytest.param("'20260304'", datetime(2026, 3, 4, 0, 0), date(2026, 3, 3), id="compact-day"),
-        pytest.param("'2026-W10-3'", datetime(2026, 3, 4, 8, 0), date(2026, 3, 4), id="week-date"),
+        pytest.param(
+            "'20260304'", datetime(2026, 3, 4, 0, 0, tzinfo=UTC), date(2026, 3, 3), id="compact-day"
+        ),
+        pytest.param(
+            "'2026-W10-3'", datetime(2026, 3, 4, 8, 0, tzinfo=UTC), date(2026, 3, 4), id="week-date"
+        ),
     ],
 )
 async def test_an_authored_completion_moment_is_announced_on_the_stored_clock(
@@ -742,10 +753,10 @@ async def test_an_authored_completion_moment_is_announced_on_the_stored_clock(
     occurred_at: datetime,
     completion_date: date,
 ) -> None:
-    """``occurred_at`` is naive on the stored (UTC) clock whatever offset the file
-    wrote; the completion date is that moment's day in the owner's zone. A spelling
-    that names a day and no time is that day's start in the zone when it is ten
-    characters long, and the stored clock's midnight when it is the compact eight."""
+    """``occurred_at`` is aware UTC whatever offset the file wrote; the completion date
+    is that moment's day in the owner's zone. A spelling that names a day and no time is
+    that day's start in the zone when it is ten characters long, and midnight UTC when it
+    is the compact eight."""
     path = _write(
         tmp_path, "vault-read-moment", f"status: completed\ncompleted_at: {authored}\n", "event"
     )
@@ -754,7 +765,7 @@ async def test_an_authored_completion_moment_is_announced_on_the_stored_clock(
 
     (event,) = bus.completions(CalendarEventCompleted)
     assert event.occurred_at == occurred_at
-    assert event.occurred_at.tzinfo is None
+    assert event.occurred_at.utcoffset() == timedelta(0)
     assert event.completion_date == completion_date
 
 
@@ -768,14 +779,14 @@ async def test_a_stamp_of_a_days_length_that_names_no_day_is_no_stamp(
     path = _write(
         tmp_path, "vault-read-week-hour", "status: completed\ncompleted_at: 2026W10T10\n", "event"
     )
-    before = datetime.now()
+    before = datetime.now(UTC)
 
     with capture_logs() as logs:
         assert (await door.ingest_file(path)).is_ok
 
     assert await _prop(neo4j_driver, "event.vault-read-week-hour", "completed_at") == "2026W10T10"
     (event,) = bus.completions(CalendarEventCompleted)
-    assert before <= event.occurred_at <= datetime.now()
+    assert before <= event.occurred_at <= datetime.now(UTC)
     assert _errors(logs) == []
 
 
@@ -815,7 +826,7 @@ async def test_a_task_day_authored_as_a_moment_is_its_digits_day(
 
     assert await _prop(neo4j_driver, "task.vault-read-day", "completion_date") == "2026-03-04"
     (event,) = bus.completions(TaskCompleted)
-    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4))
     assert event.was_overdue is True
     assert event.completion_time_seconds == 0
 
@@ -869,7 +880,7 @@ async def test_a_goals_duration_counts_from_its_authored_creation_day(
     assert (await door.ingest_file(path)).is_ok
 
     (event,) = bus.completions(GoalAchieved)
-    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4))
     assert event.actual_duration_days == 62
 
 
@@ -882,14 +893,20 @@ async def test_a_goals_duration_counts_from_its_authored_creation_day(
             "event",
             "SET n.completed_at = datetime('2026-03-04T18:30:00-08:00')",
             "status: completed\n",
-            {"occurred_at": datetime(2026, 3, 5, 2, 30), "completion_date": date(2026, 3, 4)},
+            {
+                "occurred_at": datetime(2026, 3, 5, 2, 30, tzinfo=UTC),
+                "completion_date": date(2026, 3, 4),
+            },
             id="event-native-zoned-moment",
         ),
         pytest.param(
             "event",
             "SET n.completed_at = localdatetime('2026-03-04T18:30:00')",
             "status: completed\n",
-            {"occurred_at": datetime(2026, 3, 4, 18, 30), "completion_date": date(2026, 3, 4)},
+            {
+                "occurred_at": datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
+                "completion_date": date(2026, 3, 4),
+            },
             id="event-native-local-moment",
         ),
         pytest.param(
@@ -917,21 +934,21 @@ async def test_a_goals_duration_counts_from_its_authored_creation_day(
             "task",
             "SET n.completion_date = date('2026-03-04')",
             "status: completed\n",
-            {"occurred_at": datetime(2026, 3, 4, 8, 0), "was_overdue": False},
+            {"occurred_at": datetime(2026, 3, 4, 8, 0, tzinfo=UTC), "was_overdue": False},
             id="task-native-completion-date",
         ),
         pytest.param(
             "task",
             "SET n.completion_date = '20260304'",
             "status: completed\n",
-            {"occurred_at": datetime(2026, 3, 4, 8, 0)},
+            {"occurred_at": datetime(2026, 3, 4, 8, 0, tzinfo=UTC)},
             id="task-compact-completion-date",
         ),
         pytest.param(
             "task",
             "SET n.completion_date = '2026-03-01T24:00:00'",
             "status: completed\n",
-            {"occurred_at": datetime(2026, 3, 1, 8, 0)},
+            {"occurred_at": datetime(2026, 3, 1, 8, 0, tzinfo=UTC)},
             id="task-completion-date-midnight-ending-the-day",
         ),
         pytest.param(
@@ -940,14 +957,14 @@ async def test_a_goals_duration_counts_from_its_authored_creation_day(
             "task",
             "SET n.completion_date = '9999-12-30T24:00:00'",
             "status: completed\n",
-            {"occurred_at": datetime(9999, 12, 30, 7, 0)},
+            {"occurred_at": datetime(9999, 12, 30, 7, 0, tzinfo=UTC)},
             id="task-completion-date-midnight-ending-the-last-day-but-one",
         ),
         pytest.param(
             "task",
             "SET n.completion_date = '2026-02-01'",
             "status: completed\n",
-            {"occurred_at": datetime(2026, 2, 1, 8, 0)},
+            {"occurred_at": datetime(2026, 2, 1, 8, 0, tzinfo=UTC)},
             id="task-stamp-already-on-the-node",
         ),
         pytest.param(
@@ -1089,7 +1106,7 @@ async def test_a_value_refused_in_a_field_the_event_does_not_read_costs_nothing(
         )
 
     (event,) = bus.completions(TaskCompleted)
-    assert event.occurred_at == datetime(2026, 3, 4, 8, 0)
+    assert event.occurred_at == datetime(2026, 3, 4, 8, 0, tzinfo=UTC)
     assert _errors(logs) == []
 
 
@@ -1117,7 +1134,7 @@ async def test_the_event_carries_what_the_node_holds_at_read_time(
     assert (await door.ingest_file(path)).is_ok
 
     (event,) = bus.completions(TaskCompleted)
-    assert event.occurred_at == laptop_wall(2026, 3, 9)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 9))
     assert event.was_overdue is True
     assert event.completion_time_seconds == 7 * 60
 
@@ -1150,12 +1167,12 @@ async def test_a_task_reopened_before_the_read_is_still_announced_completed(
         "task.vault-read-uncompleted",
         "SET n.status = 'active' REMOVE n.completion_date",
     )
-    before = datetime.now()
+    before = datetime.now(UTC)
 
     assert (await door.ingest_file(path)).is_ok
 
     (event,) = bus.completions(TaskCompleted)
-    assert before <= event.occurred_at <= datetime.now()
+    assert before <= event.occurred_at <= datetime.now(UTC)
 
 
 @pytest.mark.asyncio
@@ -1442,7 +1459,7 @@ async def test_two_files_naming_one_event_announce_what_the_node_ends_up_holding
     assert (await door.ingest_directory(vault, ingestion_mode="incremental")).is_ok
 
     (event,) = bus.completions(CalendarEventCompleted)
-    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4))
     assert event.completion_date == date(2026, 3, 4)
     assert await _prop(neo4j_driver, "event.vault-read-two", "status") == "completed"
     assert await _prop(neo4j_driver, "event.vault-read-two", "created_at") is not None

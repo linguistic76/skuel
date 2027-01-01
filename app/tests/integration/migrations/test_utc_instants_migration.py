@@ -235,11 +235,18 @@ def _the_old_default_group_uid() -> Iterator[None]:
         yield
 
 
+def _naive_now() -> datetime:
+    return datetime.now()
+
+
 @contextmanager
 def _the_old_code() -> Iterator[None]:
-    """The code before the cutover: the stored clock is the host's (``None``)."""
+    """The code before the cutover: the stored clock is the host's (``None``), and a
+    writer's now is naive. The code of ``now_utc`` is swapped, not a name that holds
+    it, so a model's default factory stamps naive too."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(timestamp_helpers, "STORED_INSTANT_CLOCK", None)
+        patch.setattr(timestamp_helpers.now_utc, "__code__", _naive_now.__code__)
         yield
 
 
@@ -661,7 +668,10 @@ async def test_the_census_stops_on_what_no_rule_settles(
             ).is_ok
     elif case == "utc_clock_process":
         # A process on UTC (the pin, or a UTC host) writing now: digits ahead of the laptop's.
-        assert (await tasks.create(Task(uid="task.utc-process", title="x", user_uid=STUDENT))).is_ok
+        with _the_old_code():
+            assert (
+                await tasks.create(Task(uid="task.utc-process", title="x", user_uid=STUDENT))
+            ).is_ok
     elif case == "unknown_property":
         await graph.execute_query(
             "CREATE (:Entity:Task {uid: 'task.odd', odd_at: '2026-09-01T10:00:00.000001', created_at: datetime(), updated_at: datetime()})"

@@ -8,7 +8,6 @@ Handles validation and serialization at system boundaries.
 Uses shared validators from validation_rules.py for DRY compliance.
 """
 
-from datetime import datetime
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -24,6 +23,7 @@ from core.models.validation_rules import (
     validate_habit_target_days_by_pattern,
     validate_required_string,
 )
+from core.utils.timestamp_helpers import now_utc
 
 
 class HabitCreateRequest(BaseModel):
@@ -241,7 +241,7 @@ class HabitSkipRequest(BaseModel):
     Request to record skipping a habit.
     """
 
-    skipped_at: ClientDateTime | None = Field(default_factory=datetime.now)
+    skipped_at: ClientDateTime | None = Field(default_factory=now_utc)
     reason: str | None = Field(default=None, max_length=500, description="Reason for skipping")
     planned_skip: bool = Field(default=False, description="Was this planned/intentional?")
 

@@ -23,6 +23,7 @@ from datetime import datetime
 from core.models.enums.lifepath_enums import ThemeCategory
 from core.models.enums.principle_enums import AlignmentLevel
 from core.models.type_hints import UserUID
+from core.utils.timestamp_helpers import now_utc
 
 
 @dataclass(frozen=True)
@@ -109,7 +110,7 @@ class VisionCapture:
     user_uid: UserUID
     vision_statement: str
     themes: tuple[VisionTheme, ...] = field(default_factory=tuple)
-    captured_at: datetime = field(default_factory=datetime.now)
+    captured_at: datetime = field(default_factory=now_utc)
 
     llm_model: str | None = None
     processing_time_ms: int = 0
@@ -177,7 +178,7 @@ class WordActionAlignment:
     insights: tuple[str, ...] = field(default_factory=tuple)
     recommendations: tuple[str, ...] = field(default_factory=tuple)
 
-    calculated_at: datetime = field(default_factory=datetime.now)
+    calculated_at: datetime = field(default_factory=now_utc)
 
     @property
     def has_gap(self) -> bool:

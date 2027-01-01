@@ -72,12 +72,12 @@ def test_populate_activity_report_single() -> None:
     """One valid dict → all 4 fields populated correctly."""
     populator = UserContextPopulator()
     ctx = make_context()
-    period_end = datetime(2026, 3, 1, 12, 0, 0)
+    period_end = datetime(2026, 3, 1, 12, 0, 0, tzinfo=UTC)
 
     record = {
         "uid": "ku_report_abc123",
         "period": "7d",
-        "period_end": period_end,
+        "period_end": "2026-03-01T12:00:00",  # ISO text, as its writer stores it
         "content": "You have been over-committing on tasks this week.",
     }
 

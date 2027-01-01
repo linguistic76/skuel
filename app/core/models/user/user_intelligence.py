@@ -28,6 +28,7 @@ from core.models.pathways.mastery import (
 from core.models.pathways.mastery import LearningRecommendation as KnowledgeRecommendation
 from core.models.pathways.mastery import Mastery as KnowledgeMastery
 from core.models.type_hints import UserUID
+from core.utils.timestamp_helpers import now_utc
 
 # NOTE: SearchIntent and SearchQuery removed - deprecated search_archive dependency
 # Search intelligence now uses simple dict structures for flexibility
@@ -83,7 +84,7 @@ class UserLearningIntelligence:
 
     # Intelligence Evolution
     intelligence_sources: list[IntelligenceSource] = field(default_factory=list)
-    last_intelligence_update: datetime = field(default_factory=datetime.now)
+    last_intelligence_update: datetime = field(default_factory=now_utc)
     intelligence_confidence: float = 0.5  # How confident are we in our intelligence
 
     def get_dominant_learning_velocity(self) -> LearningVelocity:

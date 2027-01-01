@@ -17,6 +17,7 @@ from typing import Any
 
 from core.models.enums.transcription_enums import TranscriptionStatus
 from core.models.type_hints import UserUID
+from core.utils.timestamp_helpers import as_utc
 
 
 def _utcnow() -> datetime:
@@ -127,13 +128,13 @@ class Transcription:
         # Handle datetime fields
         created_at = data.get("created_at")
         if isinstance(created_at, str):
-            created_at = datetime.fromisoformat(created_at)
+            created_at = as_utc(datetime.fromisoformat(created_at))
         elif created_at is None:
             created_at = _utcnow()
 
         updated_at = data.get("updated_at")
         if isinstance(updated_at, str):
-            updated_at = datetime.fromisoformat(updated_at)
+            updated_at = as_utc(datetime.fromisoformat(updated_at))
         elif updated_at is None:
             updated_at = _utcnow()
 

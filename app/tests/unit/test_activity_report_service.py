@@ -19,7 +19,7 @@ from core.models.report.activity_report import ActivityReport
 from core.services.report.activity_report_service import ActivityReportService
 from core.services.user.unified_user_context import UserContext
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import today_in
+from core.utils.timestamp_helpers import as_utc, today_in
 from core.utils.zone_context import current_zone
 from tests.helpers.laptop_clock import laptop_wall
 from tests.helpers.production_backends import build_production_backends
@@ -796,7 +796,7 @@ class TestRowConversion:
         assert result.is_ok
         assert result.value.uid == "ar_2026-01"
         assert result.value.time_period == "2026-01"
-        assert result.value.data_cutoff == laptop_wall(2026, 1, 31, 23, 59, 59, 999999)
+        assert result.value.data_cutoff == as_utc(laptop_wall(2026, 1, 31, 23, 59, 59, 999999))
 
     @pytest.mark.asyncio
     async def test_get_history_decodes_every_row(self):

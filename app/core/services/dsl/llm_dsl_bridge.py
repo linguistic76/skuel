@@ -57,6 +57,7 @@ from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.text_truncation import truncate_to_budget
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from core.ports.llm_protocols import ChatCompletionPort
@@ -129,7 +130,7 @@ class DSLTransformResult:
     # Processing metadata
     model_used: str = ""
     tokens_used: int = 0
-    transform_started_at: datetime = field(default_factory=datetime.now)
+    transform_started_at: datetime = field(default_factory=now_utc)
     transform_completed_at: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -320,7 +321,7 @@ class LLMDSLBridgeService:
         transform_result.activity_lines = activity_lines
         transform_result.transformed_text = "\n".join(activity_lines)
         transform_result.activities_identified = len(activity_lines)
-        transform_result.transform_completed_at = datetime.now()
+        transform_result.transform_completed_at = now_utc()
 
         self.logger.info(
             f"Transformed journal text: {len(text)} chars → "

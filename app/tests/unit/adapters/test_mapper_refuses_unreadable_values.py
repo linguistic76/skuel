@@ -7,7 +7,8 @@ Each conversion kind is pinned, with the three shapes a lax reader hands back wi
 word (a non-string on an enum field, a non-temporal on a date field, an unmatched item in
 an enum collection). A plain field (text, a whole number, a number, true or false) and a
 collection's items read only a value of their kind, and one of it reads exactly as stored
-(an int in a float field stays an int). An enum string reads by ``read_enum_value``'s
+(an int in a float field stays an int). A moment is read as aware UTC, so one whose UTC
+reading lies outside the years a ``datetime`` holds is refused. An enum string reads by ``read_enum_value``'s
 rule: a value, a name, any casing, or an alias the enum's parser knows.
 """
 
@@ -18,6 +19,7 @@ from datetime import date, datetime, time
 from typing import Any
 
 import pytest
+from neo4j.time import DateTime as DriverDateTime
 
 from adapters.persistence.neo4j.neo4j_mapper import (
     UnreadableStoredValueError,
@@ -67,6 +69,18 @@ def _refusal(
         pytest.param("due_date", 20261114, id="date-holding-a-number"),
         pytest.param("created_at", "garbage", id="datetime-unparseable"),
         pytest.param("created_at", 3.5, id="datetime-holding-a-number"),
+        pytest.param("created_at", "9999-12-31T23:59:59-08:00", id="datetime-past-the-last-year"),
+        pytest.param("created_at", "0001-01-01T00:00:00+07:00", id="datetime-before-the-first"),
+        pytest.param(
+            "created_at",
+            datetime.fromisoformat("9999-12-31T23:59:59-08:00"),
+            id="python-datetime-past-the-last-year",
+        ),
+        pytest.param(
+            "created_at",
+            DriverDateTime.from_native(datetime.fromisoformat("9999-12-31T23:59:59-08:00")),
+            id="driver-datetime-past-the-last-year",
+        ),
         pytest.param("tags", "[not json", id="collection-unparseable-json"),
         pytest.param("metadata", "[1, 2]", id="dict-whose-json-is-a-list"),
         pytest.param("metadata", 42, id="dict-holding-a-number"),

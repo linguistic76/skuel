@@ -85,6 +85,7 @@ from core.services.dsl.specialized_domain_converters import (
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import ErrorCategory, Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 # ============================================================================
 # LINE PROVENANCE
@@ -385,7 +386,7 @@ class ActivityExtractionResult:
     # ...): the entity was created, but a written tag value was dropped. Same
     # warnings-not-errors contract as unrouted_lines.
     tag_warnings: list[str] = field(default_factory=list)
-    extraction_started_at: datetime = field(default_factory=datetime.now)
+    extraction_started_at: datetime = field(default_factory=now_utc)
     extraction_completed_at: datetime | None = None
 
     @property
@@ -1070,7 +1071,7 @@ class ActivityExtractorService:
             extraction.lifepath_items_created += created
             extraction.created_lifepath_uids.extend(uids)
 
-        extraction.extraction_completed_at = datetime.now()
+        extraction.extraction_completed_at = now_utc()
 
         self.logger.info(
             f"Extraction complete for {entry.uid}: "

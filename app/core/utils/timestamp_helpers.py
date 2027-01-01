@@ -109,7 +109,7 @@ def as_stored_clock(value: datetime) -> datetime:
     """An instant as a naive reading of the stored clock — the form a naive stamp takes.
 
     The inverse of :func:`as_utc` for a naive value: the writers store naive
-    values on the stored clock (a default factory, ``datetime.now()``) and
+    values on the stored clock (``datetime.now()``) and
     :func:`as_utc` reads them back in ``STORED_INSTANT_CLOCK``, so
     ``as_utc(as_stored_clock(x)) == as_utc(x)``. A calendar day widened to a
     moment — a period's bounds, a date-only completion — is compared with those

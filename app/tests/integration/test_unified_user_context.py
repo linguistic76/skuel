@@ -18,7 +18,7 @@ Coverage:
 - Cross-domain relationships
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -148,7 +148,7 @@ class TestCacheValidity:
         )
 
         # Manually set last_refresh to past
-        context.last_refresh = datetime.now() - timedelta(seconds=5)
+        context.last_refresh = datetime.now(UTC) - timedelta(seconds=5)
 
         assert context.is_cached_valid() is False
 
@@ -161,13 +161,13 @@ class TestCacheValidity:
         )
 
         # Set refresh time to 5 minutes ago
-        context.last_refresh = datetime.now() - timedelta(minutes=5)
+        context.last_refresh = datetime.now(UTC) - timedelta(minutes=5)
 
         # Should still be valid (within 10 minute window)
         assert context.is_cached_valid() is True
 
         # Set refresh time to 11 minutes ago
-        context.last_refresh = datetime.now() - timedelta(minutes=11)
+        context.last_refresh = datetime.now(UTC) - timedelta(minutes=11)
 
         # Should be invalid (outside 10 minute window)
         assert context.is_cached_valid() is False

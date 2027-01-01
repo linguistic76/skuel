@@ -71,6 +71,7 @@ from core.services.ingestion.status_transitions import (
     build_reopen_events,
     classify_ingest_status_transitions,
 )
+from core.utils.timestamp_helpers import as_utc
 from core.utils.zone_context import zone_scope
 from tests.helpers.laptop_clock import laptop_wall
 
@@ -550,14 +551,14 @@ def test_each_row_names_fields_of_its_domain_model() -> None:
 def test_task_occurred_at_is_the_authored_completion_date() -> None:
     event = _one_event("task.historic", _task_row(completion_date=date(2026, 3, 4)))
 
-    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4))
 
 
 def test_a_task_with_no_completion_date_occurred_now() -> None:
-    before = datetime.now()
+    before = datetime.now(UTC)
     event = _one_event("task.undated", _task_row())
 
-    assert before <= event.occurred_at <= datetime.now()
+    assert before <= event.occurred_at <= datetime.now(UTC)
     assert event.was_overdue is False
     assert event.completion_time_seconds is None
 
@@ -600,7 +601,7 @@ def test_goal_duration_spans_created_at_to_the_achievement() -> None:
     assert isinstance(event, GoalAchieved)
     assert event.goal_uid == "goal.spanning"
     assert event.actual_duration_days == 60
-    assert event.occurred_at == laptop_wall(2026, 3, 2)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 2))
 
 
 @pytest.mark.parametrize(
@@ -613,8 +614,8 @@ def test_goal_duration_spans_created_at_to_the_achievement() -> None:
     ids=["aware-utc", "aware-offset", "calendar-day"],
 )
 def test_goal_created_at_is_read_as_an_instant_in_every_shape(created_at: datetime | date) -> None:
-    """``occurred_at`` is naive and ``created_at`` may be aware or a day — the
-    subtraction has to normalize."""
+    """``occurred_at`` is aware UTC and ``created_at`` may hold another offset or a
+    day — the subtraction has to normalize."""
     event = _one_event("goal.shapes", _goal_row(date(2026, 3, 2), created_at))
 
     assert event.actual_duration_days == 60
@@ -627,7 +628,7 @@ def test_a_goal_created_on_a_calendar_day_counts_from_that_day_in_the_owners_zon
         event = _one_event("goal.east", _goal_row(date(2026, 3, 10), date(2026, 3, 4)))
 
     assert event.actual_duration_days == 6
-    assert event.occurred_at == datetime(2026, 3, 9, 17, 0)
+    assert event.occurred_at == datetime(2026, 3, 9, 17, 0, tzinfo=UTC)
 
 
 def test_goal_backdated_over_an_ingest_stamped_created_at_floors_at_zero() -> None:
@@ -645,11 +646,11 @@ def test_a_goal_with_no_achievement_day_is_measured_to_now() -> None:
     """The door stamps no achievement day; the event occurred when it was ingested,
     and the duration runs from the creation moment to then."""
     created = datetime.now(UTC) - timedelta(days=7, hours=1)
-    before = datetime.now()
+    before = datetime.now(UTC)
 
     event = _one_event("goal.unstamped", _goal_row(created_at=created))
 
-    assert before <= event.occurred_at <= datetime.now()
+    assert before <= event.occurred_at <= datetime.now(UTC)
     assert event.actual_duration_days == 7
 
 
@@ -668,7 +669,7 @@ def test_event_completion_date_falls_back_to_the_completion_moment() -> None:
     assert isinstance(event, CalendarEventCompleted)
     assert event.completion_date == date(2026, 3, 4)
     assert event.quality_score is None
-    assert event.occurred_at == datetime(2026, 3, 4, 18, 30)
+    assert event.occurred_at == datetime(2026, 3, 4, 18, 30, tzinfo=UTC)
 
 
 def test_event_completion_date_is_the_moments_day_in_the_owners_zone() -> None:
@@ -683,25 +684,29 @@ def test_event_completion_date_is_the_moments_day_in_the_owners_zone() -> None:
     [
         (
             datetime(2026, 3, 4, 18, 30, tzinfo=timezone(timedelta(hours=7))),
-            datetime(2026, 3, 4, 11, 30),
+            datetime(2026, 3, 4, 11, 30, tzinfo=UTC),
         ),
         (
             datetime(2026, 3, 4, 18, 30, tzinfo=timezone(timedelta(hours=-8))),
-            datetime(2026, 3, 5, 2, 30),
+            datetime(2026, 3, 5, 2, 30, tzinfo=UTC),
         ),
-        (datetime(2026, 3, 4, 18, 30, tzinfo=UTC), datetime(2026, 3, 4, 18, 30)),
+        (
+            datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
+            datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
+        ),
+        (datetime(2026, 3, 4, 18, 30), datetime(2026, 3, 4, 18, 30, tzinfo=UTC)),
     ],
-    ids=["plus-seven", "minus-eight", "utc"],
+    ids=["plus-seven", "minus-eight", "utc", "no-offset"],
 )
-def test_an_aware_completion_moment_is_its_instant_on_the_stored_clock(
+def test_a_completion_moment_is_its_instant_in_utc(
     completed_at: datetime, expected: datetime
 ) -> None:
-    """``occurred_at`` is naive on the stored clock for every event, so an offset the
-    stamp was stored with is applied and dropped, never handed on."""
+    """``occurred_at`` is aware UTC for every event, so an offset the stamp was stored
+    with is applied, never handed on, and a stamp stored without one reads as UTC."""
     event = _one_event("event.offset", _event_row(completed_at=completed_at))
 
     assert event.occurred_at == expected
-    assert event.occurred_at.tzinfo is None
+    assert event.occurred_at.utcoffset() == timedelta(0)
     assert event.completion_date == date(2026, 3, 4)
 
 
@@ -711,21 +716,21 @@ def test_an_event_completed_on_a_calendar_day_occurred_at_that_days_start_in_the
     zone — never the stored clock's midnight, which is the day before in Vancouver."""
     event = _one_event("event.day", _event_row(completed_at=date(2026, 3, 4)))
 
-    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4))
     assert event.completion_date == date(2026, 3, 4)
 
     with zone_scope(ZoneInfo("Asia/Bangkok")):
         east = _one_event("event.day", _event_row(completed_at=date(2026, 3, 4)))
 
-    assert east.occurred_at == datetime(2026, 3, 3, 17, 0)
+    assert east.occurred_at == datetime(2026, 3, 3, 17, 0, tzinfo=UTC)
     assert east.completion_date == date(2026, 3, 4)
 
 
 def test_an_event_with_no_completion_moment_occurred_now() -> None:
-    before = datetime.now()
+    before = datetime.now(UTC)
     event = _one_event("event.unstamped", _event_row())
 
-    assert before <= event.occurred_at <= datetime.now()
+    assert before <= event.occurred_at <= datetime.now(UTC)
 
 
 def test_event_prefers_its_authored_event_date() -> None:

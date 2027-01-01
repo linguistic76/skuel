@@ -11,7 +11,7 @@ no value for raises: the sampler learns it, or the field goes unexercised.
 import dataclasses
 import types
 import typing
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from enum import Enum
 from typing import Any
 
@@ -112,7 +112,7 @@ _PLAIN_VALUES: dict[type, object] = {
     int: 3,
     float: 0.25,
     bool: True,
-    datetime: datetime(2027, 1, 2, 3, 4, 5),
+    datetime: datetime(2027, 1, 2, 3, 4, 5, tzinfo=UTC),
     date: date(2027, 1, 2),
     time: time(9, 30),
 }

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, ClassVar
 
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_grammar import hashed_uid
 
 
@@ -51,8 +52,8 @@ class Group:
     owner_uid: str = ""
     is_active: bool = True
     max_members: int | None = None
-    created_at: datetime = field(default_factory=datetime.now)
-    updated_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
+    updated_at: datetime = field(default_factory=now_utc)
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def is_valid(self) -> bool:
@@ -97,7 +98,7 @@ def create_group(
         owner_uid=owner_uid,
         is_active=True,
         max_members=max_members,
-        created_at=datetime.now(),
-        updated_at=datetime.now(),
+        created_at=now_utc(),
+        updated_at=now_utc(),
         metadata={},
     )

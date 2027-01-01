@@ -65,7 +65,7 @@ UID = "choice_1"
 MARKER = "ZQXJ-the-note-nobody-else-reads"
 LIMIT = ChoiceReviewLimits.NOTE_MAX_LENGTH
 CAP = ChoiceReviewLimits.MAX_PER_CHOICE
-NOON = datetime(2026, 12, 24, 12, 0)
+NOON = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
 ODD_NOTES = [
     "two\nlines",
     'a "quoted" word and a back\\slash',
@@ -338,8 +338,8 @@ class TestStorage:
 
         assert isinstance(patch["reviews"], str)
         assert json.loads(patch["reviews"]) == [
-            {"reviewed_at": "2026-12-24T12:00:00", "note": "review 0"},
-            {"reviewed_at": "2026-12-24T12:01:00", "note": "review 1"},
+            {"reviewed_at": "2026-12-24T12:00:00+00:00", "note": "review 0"},
+            {"reviewed_at": "2026-12-24T12:01:00+00:00", "note": "review 1"},
         ]
 
     @pytest.mark.parametrize("note", ODD_NOTES)
