@@ -147,7 +147,9 @@ def render_checkin_results(
         for dim_value, label, result in results
     ]
     error_block = (
-        Div(*[P(e, cls="text-error text-sm") for e in errors], cls="mb-3") if errors else None
+        Div(*[P(e, cls="text-error text-sm") for e in errors], role="alert", cls="mb-3")
+        if errors
+        else None
     )
 
     return Div(

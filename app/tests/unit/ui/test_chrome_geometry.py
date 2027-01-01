@@ -12,8 +12,9 @@ Every number here is a class token, and the tokens are one fact each:
   padding, so any ``100vh - N`` floor is phantom scroll on a short page.
 - The bottom nav's ``4rem`` is a MINIMUM: it pads itself by
   ``env(safe-area-inset-bottom)``, and a fixed height would take that padding
-  out of the tabs. Main content and the offline banner clear the bar with the
-  same ``4rem + env()`` expression, so the three move together.
+  out of the tabs. Main content clears the bar with the same ``4rem + env()``
+  expression; the offline banner sits sticky below the ``h-14`` top navbar
+  (``sticky top-14 z-30``) so it never covers bottom form submit buttons.
 - A page header's actions wrap under the title when they do not fit beside
   it, so a wide action neither pushes the page past the viewport nor wraps
   its own label.
@@ -127,16 +128,21 @@ def _authed_page(**kwargs: object) -> str:
     return to_xml(BasePage(Div("body"), is_authenticated=True, **kwargs))  # type: ignore[arg-type]
 
 
-def test_main_and_the_offline_banner_clear_the_bar_by_the_same_expression() -> None:
+def test_main_clears_the_bottom_nav_and_offline_banner_sits_below_navbar() -> None:
     html = _authed_page()
     main = _opening_tag(html, r"<main[^>]*>")
     banner = _opening_tag(html, r"<div[^>]*x-data=\"offlineIndicator\"[^>]*>")
-    assert f"pb-[{BOTTOM_NAV_CLEARANCE}]" in _classes(main)
-    assert "sm:pb-0" in _classes(main)
-    assert f"bottom-[{BOTTOM_NAV_CLEARANCE}]" in _classes(banner)
-    assert "sm:bottom-0" in _classes(banner)
+    main_classes = _classes(main)
+    banner_classes = _classes(banner)
+    assert f"pb-[{BOTTOM_NAV_CLEARANCE}]" in main_classes
+    assert "sm:pb-0" in main_classes
     assert "pb-16" not in html
     assert "bottom-16" not in html
+    assert "sticky" in banner_classes
+    assert "top-14" in banner_classes
+    assert "z-30" in banner_classes
+    assert "fixed" not in banner_classes
+    assert not any(c.startswith("bottom-") or c.startswith("sm:bottom-") for c in banner_classes)
 
 
 def test_every_viewer_gets_the_bar_and_the_clearance() -> None:

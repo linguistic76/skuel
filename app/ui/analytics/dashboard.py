@@ -130,9 +130,15 @@ def render_analytics_result(report: AnalyticsSummary) -> FT:
                 Button(
                     "View as Markdown",
                     cls=ButtonT.ghost,
+                    size="field",
                     **{"@click": "showMarkdown = !showMarkdown"},  # fasthtml dynamic-attr splat
                 ),
-                ButtonLink("Download .md", href=report_download_href(report), cls=ButtonT.ghost),
+                ButtonLink(
+                    "Download .md",
+                    href=report_download_href(report),
+                    cls=ButtonT.ghost,
+                    size="field",
+                ),
                 cls="flex flex-wrap items-center gap-2",
             ),
             render_markdown_view(report.markdown_content),

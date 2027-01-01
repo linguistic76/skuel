@@ -101,7 +101,7 @@ _INLINE_ERROR_CATEGORIES = frozenset({ErrorCategory.VALIDATION, ErrorCategory.BU
 
 def _status_note(message: str, *, ok: bool) -> FT:
     tone = "text-success" if ok else "text-warning"
-    return P(message, cls=f"text-sm {tone}", role="status")
+    return P(message, cls=f"text-sm {tone}", role="status" if ok else "alert")
 
 
 def _progress_list_refresh() -> FT:

@@ -118,11 +118,11 @@ def create_teaching_api_routes(
         form = await request.form()
         upload = form.get("feedback_file")
         if upload is None or not isinstance(upload, starlette.datastructures.UploadFile):
-            return Div(P("No file uploaded.", cls="text-sm text-error"))
+            return Div(P("No file uploaded.", cls="text-sm text-error"), role="alert")
 
         raw = await upload.read()
         if not raw:
-            return Div(P("Uploaded file is empty.", cls="text-sm text-error"))
+            return Div(P("Uploaded file is empty.", cls="text-sm text-error"), role="alert")
 
         content = raw.decode("utf-8")
         file_path = _save_report_file(current_user.uid, uid, content)
@@ -139,10 +139,11 @@ def create_teaching_api_routes(
             # leaves no orphan on disk.
             pathlib.Path(file_path).unlink(missing_ok=True)
             error = result.expect_error()
-            return Div(P(error.display_message, cls="text-sm text-error"))
+            return Div(P(error.display_message, cls="text-sm text-error"), role="alert")
 
         return Div(
             P("Feedback submitted successfully.", cls="text-sm text-success font-medium"),
+            role="status",
             cls="p-3 bg-green-50 dark:bg-green-400/10 rounded-sm border border-green-200 dark:border-green-400/30",
         )
 
@@ -163,7 +164,7 @@ def create_teaching_api_routes(
         result = await parse_form_body(request, RequestRevisionRequest)
         if result.is_error:
             error = result.expect_error()
-            return Div(P(error.display_message, cls="text-sm text-error"))
+            return Div(P(error.display_message, cls="text-sm text-error"), role="alert")
         form_data = result.value
 
         raw_form = await request.form()
@@ -186,7 +187,7 @@ def create_teaching_api_routes(
             # (no exercise, another teacher's exercise, a status) says why.
             error = revision_result.expect_error()
             message = "Submission not found." if is_not_found(error) else error.display_message
-            return Div(P(message, cls="text-sm text-error"))
+            return Div(P(message, cls="text-sm text-error"), role="alert")
 
         re_uid = revision_result.value["revised_exercise_uid"]
         return Div(
@@ -197,6 +198,7 @@ def create_teaching_api_routes(
                 cls=(ButtonT.ghost, "mt-1"),
                 size="sm",
             ),
+            role="status",
             cls="p-3 bg-amber-50 dark:bg-amber-400/10 rounded-sm border border-amber-200 dark:border-amber-400/30",
         )
 
@@ -251,10 +253,11 @@ def create_teaching_api_routes(
         )
         if result.is_error:
             error = result.expect_error()
-            return Div(P(error.display_message, cls="text-sm text-error"))
+            return Div(P(error.display_message, cls="text-sm text-error"), role="alert")
 
         return Div(
             P("Submission approved.", cls="text-sm text-success font-medium"),
+            role="status",
             cls="p-3 bg-green-50 dark:bg-green-400/10 rounded-sm border border-green-200 dark:border-green-400/30",
         )
 
@@ -395,7 +398,9 @@ def create_teaching_api_routes(
         from fasthtml.common import Div, P
 
         if not user_entry_service:
-            return Div(P("Submission deletion not available.", cls="text-sm text-error"))
+            return Div(
+                P("Submission deletion not available.", cls="text-sm text-error"), role="alert"
+            )
 
         result = await user_entry_service.delete_entry_as_teacher(uid, current_user.uid)
         if result.is_error:
@@ -404,6 +409,7 @@ def create_teaching_api_routes(
                     f"Failed to delete: {result.expect_error().display_message}",
                     cls="text-sm text-error",
                 ),
+                role="alert",
             )
 
         return ""

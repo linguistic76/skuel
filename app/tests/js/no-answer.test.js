@@ -13,6 +13,7 @@ const SENTENCE =
   'The server did not answer, so this may not have been sent. ' +
   'Anything you typed is still here. Check your connection and try again.';
 
+let skuel;
 let toaster;
 let spoken;
 
@@ -43,7 +44,7 @@ function shown(selector) {
 }
 
 beforeAll(() => {
-  const skuel = loadSkuel();
+  skuel = loadSkuel();
   toaster = skuel.make('toastManager');
   toaster.init();
 });
@@ -163,14 +164,63 @@ describe('what the person sent gets no answer', () => {
 });
 
 describe('the refusal of an earlier send', () => {
-  it('goes, in the form and beside it, and nothing else does', () => {
+  it('goes, in the form and beside it (including stale Saved status), and nothing else does', () => {
     noAnswer(document.getElementById('sent'));
 
     expect(shown('#inside')).toBe(false);
     expect(shown('#beside')).toBe(false);
+    expect(shown('#status')).toBe(false);
     expect(shown('#elsewhere')).toBe(true);
-    expect(shown('#status')).toBe(true);
     expect(document.querySelector('[name=title]').value).toBe('What I typed');
+  });
+
+  it('goes when the target itself carries role="alert" or role="status" (outerHTML slot)', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <form id="note-form" hx-target="#note-save-status">
+        <textarea name="content">My draft</textarea>
+        <p id="note-save-status" role="alert">Could not save</p>
+        <button type="submit">Save</button>
+      </form>`;
+    const form = document.getElementById('note-form');
+
+    noAnswer(form);
+    expect(shown('#note-save-status')).toBe(false);
+
+    const slot = document.getElementById('note-save-status');
+    slot.setAttribute('role', 'status');
+    slot.style.display = '';
+    slot.textContent = 'Saved ✓';
+    noAnswer(form);
+    expect(shown('#note-save-status')).toBe(false);
+  });
+
+  it('goes when the refusal is nested inside a dedicated separate result slot', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <div class="card">
+        <form id="checkin-form" hx-target="#checkin-results">
+          <button type="submit">See My Perception Gap</button>
+        </form>
+      </div>
+      <div id="checkin-results">
+        <div>
+          <h3>Your Perception Gap</h3>
+          <div id="nested-alert" role="alert"><p>Could not assess</p></div>
+        </div>
+      </div>`;
+
+    noAnswer(document.getElementById('checkin-form'));
+    expect(shown('#nested-alert')).toBe(false);
+  });
+
+  it('never hides #live-region even when target is document.body', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <form id="body-form" hx-target="body"><button type="submit">Go</button></form>`;
+
+    noAnswer(document.getElementById('body-form'));
+    expect(shown('#live-region')).toBe(true);
   });
 
   it('goes when the button of the form is what sent', () => {
@@ -220,11 +270,17 @@ describe('no toast', () => {
     expect(spoken.mock.calls.flat()).not.toContain(SENTENCE);
   });
 
-  it('for a request htmx aborts', () => {
+  it('for a request htmx aborts, and clears aria-busy on the target', () => {
     const form = document.getElementById('sent');
+    const block = document.getElementById('block');
+    fire(form, 'htmx:beforeRequest');
+    expect(block.getAttribute('aria-busy')).toBe('true');
+
+    spoken.mockClear();
     fire(form, 'htmx:afterRequest');
     fire(form, 'htmx:sendAbort');
 
+    expect(block.getAttribute('aria-busy')).toBe('false');
     expect(toaster.toasts).toEqual([]);
     expect(spoken).not.toHaveBeenCalled();
   });
@@ -236,5 +292,136 @@ describe('no toast', () => {
 
     expect(toaster.toasts).toEqual([]);
     expect(spoken.mock.calls.flat()).not.toContain(SENTENCE);
+  });
+});
+
+describe('field aria-invalid / aria-describedby cleanup', () => {
+  it('clears aria-invalid and removes the hidden error id from aria-describedby on htmx:sendError', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <div id="account-card">
+        <form id="account-form" hx-target="#account-card">
+          <input id="account-display-name" name="display_name"
+                 aria-invalid="true"
+                 aria-describedby="display_name-help display_name-error" />
+          <div id="display_name-help">Shown to teachers</div>
+          <div id="display_name-error" role="alert">Enter a valid name</div>
+          <input id="only-err" name="email"
+                 aria-invalid="true"
+                 aria-describedby="email-error" />
+          <div id="email-error" role="alert">Email required</div>
+          <button type="submit">Save</button>
+        </form>
+      </div>`;
+
+    noAnswer(document.getElementById('account-form'));
+
+    const displayName = document.getElementById('account-display-name');
+    expect(shown('#display_name-error')).toBe(false);
+    expect(displayName.hasAttribute('aria-invalid')).toBe(false);
+    expect(displayName.getAttribute('aria-describedby')).toBe('display_name-help');
+
+    const email = document.getElementById('only-err');
+    expect(shown('#email-error')).toBe(false);
+    expect(email.hasAttribute('aria-invalid')).toBe(false);
+    expect(email.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('formValidator sets and clears aria-invalid and aria-describedby cleanly', () => {
+    document.body.innerHTML = `
+      <form id="validated-form">
+        <input id="title-input" name="title" required aria-describedby="title-help" />
+        <div id="title-help">Short title</div>
+        <div id="title-error" role="alert" style="display:none;"></div>
+        <button type="submit">Save</button>
+      </form>`;
+    const form = document.getElementById('validated-form');
+    const input = document.getElementById('title-input');
+    const validator = skuel.make('formValidator');
+    validator.$el = form;
+
+    const submitEvent = new Event('submit', { cancelable: true });
+    Object.defineProperty(submitEvent, 'target', { value: form });
+    validator.validate(submitEvent);
+
+    expect(submitEvent.defaultPrevented).toBe(true);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('title-help title-error');
+    expect(document.getElementById('title-error').style.display).toBe('block');
+
+    validator.clearError('title');
+
+    expect(document.getElementById('title-error').style.display).toBe('none');
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(input.getAttribute('aria-describedby')).toBe('title-help');
+  });
+});
+
+describe('focus restoration on htmx:sendError', () => {
+  it('returns focus to the submit button when disabling it while sending dropped focus to body', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <form id="disabled-form" hx-target="#disabled-form" hx-disabled-elt="find button[type=submit]">
+        <input name="title" value="Draft" />
+        <button id="submit-btn" type="submit">Create Task</button>
+      </form>`;
+    const form = document.getElementById('disabled-form');
+    const btn = document.getElementById('submit-btn');
+
+    btn.focus();
+    expect(document.activeElement).toBe(btn);
+
+    fire(form, 'htmx:beforeRequest');
+    // Simulate hx-disabled-elt disabling the button while in flight (blurs to body)
+    btn.blur();
+    btn.disabled = true;
+    expect(document.activeElement).toBe(document.body);
+
+    // Simulate htmx re-enabling the button right before firing htmx:sendError
+    btn.disabled = false;
+    noAnswer(form);
+
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('returns focus to a standalone hx-disabled-elt="this" button when focus fell to body', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <button id="action-btn" hx-post="/api/ku/ku.a/mark-studying" hx-disabled-elt="this">Studying</button>`;
+    const btn = document.getElementById('action-btn');
+
+    btn.focus();
+    fire(btn, 'htmx:beforeRequest');
+    btn.blur();
+    btn.disabled = true;
+    expect(document.activeElement).toBe(document.body);
+
+    btn.disabled = false;
+    noAnswer(btn);
+
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('does not steal focus if the user moved focus to another field while the request was in flight', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <form id="disabled-form" hx-target="#disabled-form">
+        <input id="other-field" name="notes" />
+        <button id="submit-btn" type="submit">Create Task</button>
+      </form>`;
+    const form = document.getElementById('disabled-form');
+    const btn = document.getElementById('submit-btn');
+    const other = document.getElementById('other-field');
+
+    btn.focus();
+    fire(form, 'htmx:beforeRequest');
+    btn.disabled = true;
+    other.focus();
+    expect(document.activeElement).toBe(other);
+
+    btn.disabled = false;
+    noAnswer(form);
+
+    expect(document.activeElement).toBe(other);
   });
 });

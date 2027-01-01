@@ -181,10 +181,14 @@ region:
 - **Errors are assertive:** 404 "Item not found", 403 "Permission denied", 400 "Invalid
   request", 5xx "Server error. Please try again later."
 - **No answer is said to everyone.** When what the person sent gets no answer, the live region
-  and an error toast say the same sentence, and the refusal of an earlier send
-  (`role="alert"` in the request's target: in the form, right beside it, or directly in a slot
-  of its own) is hidden. A panel that loads itself is only announced.
-- **`aria-busy`** is set on the request's target while it is in flight.
+  and an error toast say the same sentence, any refusal or status note of an earlier send
+  (`role="alert"` or `role="status"` in the request's target: on the target itself, in the
+  form, right beside it, or inside a dedicated result slot) is hidden along with stale
+  `aria-invalid` / `aria-describedby` on affected fields, and focus returns to the control
+  that sent if disabling it blurred focus to the page. A panel that loads itself is only
+  announced.
+- **`aria-busy`** is set on the request's target while it is in flight, and cleared on swap,
+  error, sendError, and sendAbort.
 - **Refusals don't read as success.** A rendered ownership refusal (`X-SKUEL-Refusal:
   rendered`) swaps in, but the success announcement is skipped because
   `event.detail.successful` is false. The banner itself is `role="alert"`

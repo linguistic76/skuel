@@ -41,7 +41,7 @@
       },
 
       // Persist through the pins API (same store as the library PinButton);
-      // revert the optimistic toggle if the server rejects it.
+      // revert the optimistic toggle and notify the reader if the request fails.
       _persistSave: function (uid, saving) {
         var self = this;
         var csrf = (window.SKUEL && window.SKUEL.csrf) ? window.SKUEL.csrf() : '';
@@ -56,10 +56,24 @@
               headers: { 'X-CSRF-Token': csrf },
             });
         req.then(function (resp) {
-          if (!resp.ok) { throw new Error('HTTP ' + resp.status); }
-        }).catch(function () {
+          if (!resp.ok) {
+            var err = new Error('HTTP ' + resp.status);
+            err.httpStatus = resp.status;
+            throw err;
+          }
+        }).catch(function (err) {
           if (saving) { self.saved.delete(uid); } else { self.saved.add(uid); }
           self.saved = new Set(self.saved);
+          var action = saving ? 'Could not save' : 'Could not remove saved item';
+          var message = (err && err.httpStatus)
+            ? action + ' — please try again.'
+            : action + ' — check your connection and try again.';
+          window.dispatchEvent(
+            new CustomEvent('toast', { detail: { message: message, type: 'error' } })
+          );
+          if (window.SKUEL && window.SKUEL.announce) {
+            window.SKUEL.announce(message, 'assertive');
+          }
         });
       },
 

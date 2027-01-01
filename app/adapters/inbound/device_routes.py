@@ -210,7 +210,7 @@ def _devices_list(devices: list[Device]) -> FT:
 
 def _devices_error(message: str) -> FT:
     """Error fragment for the devices list swap target."""
-    return Div(P(message, cls="text-error text-sm"), id="devices-list")
+    return Div(P(message, cls="text-error text-sm", role="alert"), id="devices-list")
 
 
 # ---------------------------------------------------------------------------
@@ -382,7 +382,7 @@ def create_device_routes(
         result = await user_service.create_device_pairing_code(user_uid)
         if result.is_error:
             return Div(
-                P("Failed to generate a pairing code.", cls="text-error text-sm"),
+                P("Failed to generate a pairing code.", cls="text-error text-sm", role="alert"),
                 _pairing_button("Try again"),
             )
         return _pairing_code_fragment(result.value)

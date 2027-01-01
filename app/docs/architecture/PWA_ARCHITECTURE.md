@@ -1,6 +1,6 @@
 ---
 title: PWA Architecture
-updated: 2026-12-29
+updated: 2027-01-01
 status: current
 category: architecture
 tags: [pwa, service-worker, offline, mobile]
@@ -178,7 +178,7 @@ When offline and a cached version exists, the cached version is served transpare
 
 ### Offline Status Indicator
 
-In addition to the service worker's `/offline.html` fallback for uncached navigation, SKUEL shows a fixed yellow banner at the bottom of every page when the browser is offline. This uses the `offlineIndicator` Alpine.js component (`static/js/skuel.js`) which listens to `online`/`offline` window events and reactively shows/hides the banner. The banner is rendered in `ui/layouts/base_page.py`.
+In addition to the service worker's `/offline.html` fallback for uncached navigation, SKUEL shows a sticky yellow banner directly below the top navbar (`sticky top-14 z-30`) on every page when the browser is offline, keeping bottom form buttons and chat composers unobstructed. This uses the `offlineIndicator` Alpine.js component (`static/js/skuel.js`) which listens to `online`/`offline` window events and reactively shows/hides the banner. The banner is rendered in `ui/layouts/base_page.py`.
 
 ### Cache Busting on Deploy
 
