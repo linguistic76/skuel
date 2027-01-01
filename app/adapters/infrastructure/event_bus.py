@@ -47,7 +47,7 @@ class InMemoryEventBus:
         event_bus.subscribe(TaskCompleted, handler_function)
 
         # Publish typed events
-        event = TaskCompleted(task_uid="...", user_uid="...", occurred_at=datetime.now())
+        event = TaskCompleted(task_uid="...", user_uid="...")
         await event_bus.publish_async(event)
     """
 

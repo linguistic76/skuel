@@ -122,8 +122,10 @@ class TestADefaultUserInTheVancouverEvening:
         assert patch == {"completion_date": date(2026, 9, 27)}
 
     def test_a_completion_date_widens_to_its_first_instant_in_the_zone(self) -> None:
-        # Midnight on the 27th in Vancouver is 07:00Z — on a UTC host clock, 07:00.
-        assert completion_moment(date(2026, 9, 27), VANCOUVER) == datetime(2026, 9, 27, 7, 0)
+        # Midnight on the 27th in Vancouver is 07:00Z.
+        assert completion_moment(date(2026, 9, 27), VANCOUVER) == datetime(
+            2026, 9, 27, 7, 0, tzinfo=UTC
+        )
 
 
 @pytest.mark.usefixtures("utc_host")

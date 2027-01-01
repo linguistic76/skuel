@@ -84,6 +84,7 @@ from core.services.user_entry.entry_sharing_service import publish_entry_shared
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
@@ -322,7 +323,7 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
             uid = EntityUID(request.uid)
         else:
             uid = UIDGenerator.generate_random_uid("ue")
-        now = datetime.now()
+        now = now_utc()
 
         # Propagate exercise.enrichment_mode into metadata so InstructionResolver
         # can select the right template during LLM_SUMMARY / TRANSCRIBE_AND_STRUCTURE
@@ -809,7 +810,7 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
             updates["metadata"] = request.metadata
         if not updates:
             return Result.fail(Errors.validation("No updatable fields provided", field="request"))
-        updates["updated_at"] = datetime.now()
+        updates["updated_at"] = now_utc()
         result = await self.backend.update(uid, updates)
         if result.is_ok and result.value.pipeline.grounds_knowledge() and not result.value.private:
             # Post-persist embedding refresh (ADR-074) — non-private entries on

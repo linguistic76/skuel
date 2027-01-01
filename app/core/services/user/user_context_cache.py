@@ -64,10 +64,10 @@ Future Considerations:
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
 
 from core.models.type_hints import UserUID
 from core.services.user.unified_user_context import RichUserContext
+from core.utils.timestamp_helpers import now_utc
 
 
 @dataclass
@@ -121,7 +121,7 @@ class UserContextCache:
             user_uid: User's unique identifier
             context: RichUserContext to cache
         """
-        context.last_refresh = datetime.now()
+        context.last_refresh = now_utc()
         self._cache[user_uid] = context
 
     def invalidate(self, user_uid: UserUID) -> None:

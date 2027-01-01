@@ -269,7 +269,7 @@ class TestHandleReportSubmitted:
             {"feedback_ema_hours": 24.0, "feedback_sample_count": 1}
         )
 
-        # A naive occurred_at holds UTC digits — what the pinned event clock writes.
+        # A naive occurred_at is read as UTC.
         event = _make_report_submitted(occurred_at=datetime.now(UTC).replace(tzinfo=None))
         await service_with_insights.handle_report_submitted(event)
 

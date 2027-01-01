@@ -64,7 +64,7 @@ from typing import TYPE_CHECKING, Any
 from core.constants import PrerequisiteReadiness
 from core.models.enums.principle_enums import PrincipleStrength
 from core.models.type_hints import EntityUID
-from core.utils.timestamp_helpers import today_in
+from core.utils.timestamp_helpers import now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -215,7 +215,7 @@ class ContextualEntity:
     learning_gaps: tuple[str, ...] = field(default_factory=tuple)
 
     # Metadata
-    enriched_at: datetime = field(default_factory=datetime.now)
+    enriched_at: datetime = field(default_factory=now_utc)
 
     def is_ready(self, threshold: float = PrerequisiteReadiness.SHARE_MET_WHEN_READY) -> bool:
         """Check if entity is ready for user engagement.
@@ -1295,7 +1295,7 @@ class ContextualDependencies:
     learning_path_suggestion: tuple[str, ...] = field(default_factory=tuple)
 
     # Metadata
-    analyzed_at: datetime = field(default_factory=datetime.now)
+    analyzed_at: datetime = field(default_factory=now_utc)
 
     def is_fully_ready(self) -> bool:
         """Check if all dependencies are met."""

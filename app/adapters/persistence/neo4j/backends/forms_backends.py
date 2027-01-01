@@ -400,11 +400,10 @@ class FormSubmissionBackend(UniversalNeo4jBackend["FormSubmission"]):
         classroom, the submission would land with no audience, and submit would
         report success on a response no teacher can open.
 
-        Both timestamps trace back to ``datetime.now().isoformat()`` but are
-        stored differently — ``joined_at`` as a Neo4j datetime (see
-        ``GroupBackend.add_member``) and ``created_at`` as an ISO string (the
-        mapper serialises every datetime field that way) — so the string is
-        converted before comparing.
+        Both timestamps are UTC instants but are stored differently —
+        ``joined_at`` as a Neo4j datetime (see ``GroupBackend.add_member``) and
+        ``created_at`` as an ISO string (the mapper serialises every datetime
+        field that way) — so the string is converted before comparing.
 
         Authorization holds by construction — the groups are reached through
         the owner's own ``MEMBER_OF`` edges, so this can only produce shares

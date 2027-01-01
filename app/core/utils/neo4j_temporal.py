@@ -22,6 +22,8 @@ Usage:
 from datetime import date, datetime, time
 from typing import Any
 
+from core.utils.timestamp_helpers import as_utc
+
 
 def _is_neo4j_temporal(value: Any) -> bool:
     """Check if a value is a Neo4j temporal type (no import needed)."""
@@ -97,35 +99,39 @@ def convert_neo4j_time(value: Any, default: time | None = None) -> time | None:
 
 def convert_neo4j_datetime(value: Any, default: datetime | None = None) -> datetime | None:
     """
-    Convert a Neo4j DateTime to Python datetime.
+    Convert a Neo4j DateTime to an aware UTC datetime.
+
+    A value without an offset is read as UTC (``as_utc``).
 
     Args:
         value: Value that may be a Neo4j DateTime, Python datetime, or None
         default: Default value if conversion fails
 
     Returns:
-        Python datetime or default value
+        Aware UTC datetime or default value
     """
     if value is None:
         return default
 
     # Already a Python datetime
     if isinstance(value, datetime):
-        return value
+        return as_utc(value)
 
     # Neo4j DateTime type — detected via module name.
-    # Preserve microsecond precision (nanosecond // 1000) and tzinfo so that
-    # the conversion matches neo4j.time.DateTime.to_native() exactly.
+    # Microsecond precision (nanosecond // 1000) and tzinfo are kept, so the
+    # instant is the one neo4j.time.DateTime.to_native() names.
     if _is_neo4j_temporal(value) and type(value).__name__ == "DateTime":
-        return datetime(
-            value.year,
-            value.month,
-            value.day,
-            value.hour,
-            value.minute,
-            value.second or 0,
-            getattr(value, "nanosecond", 0) // 1000,
-            getattr(value, "tzinfo", None),
+        return as_utc(
+            datetime(
+                value.year,
+                value.month,
+                value.day,
+                value.hour,
+                value.minute,
+                value.second or 0,
+                getattr(value, "nanosecond", 0) // 1000,
+                getattr(value, "tzinfo", None),
+            )
         )
 
     return default

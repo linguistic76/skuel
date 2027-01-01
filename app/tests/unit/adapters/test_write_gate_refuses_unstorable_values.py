@@ -70,6 +70,15 @@ def _refusal(
         pytest.param(Task, "status", 7, id="enum-holding-a-number"),
         pytest.param(Task, "due_date", "soon", id="date-unparseable"),
         pytest.param(Task, "created_at", "yesterday", id="datetime-unparseable"),
+        pytest.param(
+            Event, "completed_at", "9999-12-31T23:59:59-08:00", id="datetime-past-the-last-year"
+        ),
+        pytest.param(
+            Event,
+            "completed_at",
+            datetime.fromisoformat("0001-01-01T00:00:00+07:00"),
+            id="datetime-before-the-first-year",
+        ),
         pytest.param(Task, "tags", "work", id="collection-a-bare-string"),
         pytest.param(Task, "metadata", "hello", id="dict-not-json"),
         pytest.param(Task, "metadata", [1, 2], id="dict-holding-a-list"),
@@ -405,6 +414,35 @@ class TestTheVaultDoorRefusesTheFileNotTheBatch:
         assert refused == []
         assert len(items) == 1
         assert items[0][field_name] == "2026-06-17"
+
+    def test_a_moment_at_the_calendars_edge_refuses_its_own_file(self) -> None:
+        """Eight hours short of the last moment of 9999 in Vancouver is past it in UTC."""
+
+        def prepared(slug: str, completed_at: str) -> dict[str, Any]:  # boundary: a prepared file
+            frontmatter = (
+                f"type: event\ntitle: {slug}\nuid: event.{slug}\n"
+                f"status: completed\ncompleted_at: {completed_at}\n"
+            )
+            return prepare_entity_data(
+                EntityType.EVENT,
+                yaml.safe_load(frontmatter),
+                None,
+                Path(f"{slug}.md"),
+                INGESTION_TEST_OWNER,
+            )
+
+        items, refused = prepare_batch_items(
+            [
+                prepared("good", "2026-10-10T23:00:00-07:00"),
+                prepared("edge", '"9999-12-31T23:59:59-08:00"'),
+            ],
+            Event,
+        )
+
+        assert [item["uid"] for item in items] == ["event.good"]
+        assert [(refusal.uid, refusal.field) for refusal in refused] == [
+            ("event.edge", "completed_at")
+        ]
 
     def test_every_ingested_type_names_the_class_its_nodes_are_read_as(self) -> None:
         for entity_type in ENTITY_CONFIGS:

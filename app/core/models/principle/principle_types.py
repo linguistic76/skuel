@@ -23,6 +23,7 @@ from typing import TypedDict
 
 from core.models.enums.principle_enums import AlignmentLevel
 from core.models.type_hints import EntityUID
+from core.utils.timestamp_helpers import now_utc
 
 
 @dataclass(frozen=True)
@@ -145,7 +146,7 @@ class PrincipleAlignment:
     potential_improvements: tuple[str, ...] = ()  # How to strengthen
 
     # Tracking
-    assessed_date: datetime = field(default_factory=datetime.now)
+    assessed_date: datetime = field(default_factory=now_utc)
     assessor: str | None = None  # Who made the assessment
 
     def is_well_aligned(self) -> bool:
@@ -229,7 +230,7 @@ class PrincipleDecision:
     stakes: str = "moderate"  # "high", "moderate", "low"
 
     # Tracking
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime = field(default_factory=now_utc)
     decision_maker: str | None = None
     actual_choice: str | None = None  # What was actually chosen,
     outcome_assessment: str | None = None  # How it turned out

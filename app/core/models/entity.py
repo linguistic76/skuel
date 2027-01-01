@@ -147,8 +147,8 @@ class Entity:
     tags: tuple[str, ...] = ()
     # Stamped when the model is constructed for a create. A stored node holds both:
     # a read answers no "now" for a node that lacks one, it refuses the node.
-    created_at: datetime = field(default_factory=datetime.now, metadata=STAMPED_AT_CREATE_META)
-    updated_at: datetime = field(default_factory=datetime.now, metadata=STAMPED_AT_CREATE_META)
+    created_at: datetime = field(default_factory=now_utc, metadata=STAMPED_AT_CREATE_META)
+    updated_at: datetime = field(default_factory=now_utc, metadata=STAMPED_AT_CREATE_META)
     metadata: dict[str, Any] = field(default_factory=dict)
 
     # =========================================================================

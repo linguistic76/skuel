@@ -48,6 +48,7 @@ from core.utils.neo4j_temporal import (
     is_neo4j_datetime,
     is_neo4j_time,
 )
+from core.utils.timestamp_helpers import as_utc
 from core.utils.type_converters import read_enum_value
 
 T = TypeVar("T")
@@ -578,18 +579,20 @@ class Neo4jGenericMapper:
         elif target_type is datetime or (
             inspect.isclass(target_type) and issubclass(target_type, datetime)
         ):
-            if isinstance(value, str):
-                try:
-                    return datetime.fromisoformat(value)
-                except ValueError as e:
-                    raise ValueError(
-                        f"Field '{field_name}': Cannot parse '{value}' as datetime. "
-                        f"Expected ISO format (YYYY-MM-DDTHH:MM:SS)"
-                    ) from e
-            if is_neo4j_datetime(value):
-                return convert_neo4j_datetime(value)
-            if isinstance(value, datetime):
-                return value
+            try:
+                if isinstance(value, str):
+                    return as_utc(datetime.fromisoformat(value))
+                if is_neo4j_datetime(value):
+                    return convert_neo4j_datetime(value)
+                if isinstance(value, datetime):
+                    return as_utc(value)
+            except (ValueError, OverflowError) as e:
+                # OverflowError: a moment whose UTC reading lies outside the years a
+                # datetime holds (``9999-12-31T23:59:59-08:00``)
+                raise ValueError(
+                    f"Field '{field_name}': Cannot parse '{value}' as datetime. "
+                    f"Expected ISO format (YYYY-MM-DDTHH:MM:SS)"
+                ) from e
             raise ValueError(_not_a(value, "datetime"))
 
         # Handle time

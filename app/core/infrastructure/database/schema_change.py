@@ -16,6 +16,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from core.utils.timestamp_helpers import now_utc
+
 # Protocols
 from .schema import SchemaContext
 
@@ -83,7 +85,7 @@ class SchemaFingerprint:
     @classmethod
     def from_schema_context(cls, schema: SchemaContext) -> SchemaFingerprint:
         """Create fingerprint from a schema context"""
-        timestamp = datetime.now()
+        timestamp = now_utc()
 
         # Create sorted representations for consistent hashing
         labels = sorted(schema.node_labels)
@@ -194,7 +196,7 @@ class SchemaChange:
     affected_entity: str  # What was changed (index name, label, etc.)
     old_value: Any | None = None
     new_value: Any | None = None
-    detected_at: datetime = field(default_factory=datetime.now)
+    detected_at: datetime = field(default_factory=now_utc)
 
     # Context about what queries/optimizations are affected
     affected_templates: list[str] = field(default_factory=list)
@@ -211,7 +213,7 @@ class SchemaChangeReport:
     changes: list[SchemaChange]
     overall_impact: ChangeImpact
     recommendations: list[str] = field(default_factory=list)
-    generated_at: datetime = field(default_factory=datetime.now)
+    generated_at: datetime = field(default_factory=now_utc)
 
     @property
     def has_breaking_changes(self) -> bool:
@@ -264,7 +266,7 @@ class SchemaMigrationHistory:
 
     def get_recent_changes(self, hours: int = 24) -> list[SchemaChangeReport]:
         """Get schema changes within the last N hours"""
-        cutoff = datetime.now().timestamp() - (hours * 3600)
+        cutoff = now_utc().timestamp() - (hours * 3600)
         return [
             report for report in self.change_history if report.generated_at.timestamp() >= cutoff
         ]

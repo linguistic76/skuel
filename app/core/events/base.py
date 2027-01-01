@@ -48,7 +48,7 @@ Publishing and subscribing
 --------------------------
 ::
 
-    # occurred_at defaults to datetime.now(); pass it forward when publishing a derived
+    # occurred_at defaults to now (aware UTC); pass it forward when publishing a derived
     # event about the same occurrence, so it records when the thing happened
     await publish_event(
         self.event_bus, TaskCompleted(task_uid=uid, user_uid=user_uid), self.logger
@@ -68,6 +68,8 @@ from abc import ABC
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, ClassVar, Protocol
+
+from core.utils.timestamp_helpers import now_utc
 
 # ============================================================================
 # BASE EVENT PROTOCOL
@@ -125,7 +127,7 @@ class BaseEvent(ABC):
     # and ``asdict()`` are all unaffected.
     event_type: ClassVar[str]
 
-    occurred_at: datetime = field(default_factory=datetime.now, kw_only=True)
+    occurred_at: datetime = field(default_factory=now_utc, kw_only=True)
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         """Enforce what ``@abstractmethod`` used to guarantee.

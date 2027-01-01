@@ -85,7 +85,7 @@ from core.models.enums import (
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.user_enums import UserRole
 from core.models.type_hints import UserUID
-from core.utils.timestamp_helpers import today_in
+from core.utils.timestamp_helpers import now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -179,7 +179,7 @@ class UserContext:
 
     # Context metadata
     context_version: str = "3.0"  # A label the context dashboard returns
-    last_refresh: datetime = field(default_factory=datetime.now)
+    last_refresh: datetime = field(default_factory=now_utc)
     cache_ttl_seconds: int = 300  # 5 minutes, read by is_cached_valid
 
     # Rich-only derived fields. None at standard depth — populated only by
@@ -687,7 +687,7 @@ class UserContext:
         """Check if cached context is still valid"""
         if not self.last_refresh:
             return False
-        age = (datetime.now() - self.last_refresh).total_seconds()
+        age = (now_utc() - self.last_refresh).total_seconds()
         return age < self.cache_ttl_seconds
 
     @property

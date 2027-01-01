@@ -4,8 +4,8 @@ The Process Clock Pin — every naive clock read is UTC
 
 The UTC Instants arc's bridge (ADR-089, R1): until every writer stamps an aware
 UTC ``datetime``, the process clock itself is pinned to UTC, so a naive
-``datetime.now()`` — and every default factory built on it — is the UTC wall
-clock, and every naive writer writes UTC into the graph.
+``datetime.now()`` is the UTC wall clock, and a writer built on one writes UTC
+into the graph.
 
 - **The pin** is ``pin_process_clock_to_utc()``: ``TZ=UTC`` and ``time.tzset()``.
   Each entry point calls it before it reads a clock or imports what might —

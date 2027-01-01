@@ -1,6 +1,6 @@
 ---
 title: "Habit-Completion Persistence Bundle — Orphans, UID Collisions, Non-Atomic Day Uniqueness"
-updated: 2026-12-28
+updated: 2027-01-01
 status: "ruled — build waits on the trigger"
 registered: 2026-08-28
 trigger: "lived habit-completion use, or the next touch of the completion write path"
@@ -207,7 +207,7 @@ a consolidation
 hazard: the shared committed writer must carry the canonical `HabitCompleted` and
 `HabitStreakBroken` and the contextual side effects with it, or the merge silently disconnects
 goal progress and streak recovery from every completion. **With explicit completion-time
-semantics:** `BaseEvent.occurred_at` defaults to `datetime.now()`, and a subscriber reads it
+semantics:** `BaseEvent.occurred_at` defaults to now, and a subscriber reads it
 directly — `HabitEventHandlerService.handle_habit_completed` learns the completion hour from it — so a
 canonical event published as-is stamps a backfilled or future occurrence as completed *now* and
 trains scheduling on the request hour (and setting `occurred_at` to the date-only midnight trains

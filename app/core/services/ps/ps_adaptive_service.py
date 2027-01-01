@@ -16,7 +16,6 @@ See: /docs/architecture/CURRICULUM_GROUPING_PATTERNS.md
 """
 
 import contextlib
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.models.curriculum import Curriculum
@@ -44,6 +43,8 @@ from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTI
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import coerce_float
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import instant_of, now_utc
+from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
     from core.ports.curriculum_protocols import PsOperations
@@ -385,6 +386,7 @@ class PsAdaptiveService:
                 return {}
             records = query_result.value or []
 
+            zone = current_zone()
             masteries = {}
             for record in records:
                 ku_uid = record.get("ku_uid")
@@ -409,27 +411,10 @@ class PsAdaptiveService:
                     with contextlib.suppress(ValueError, KeyError):
                         preferred_method = ContentPreference(pref_method_str)
 
-                last_reviewed_str = record.get("last_reviewed")
-                last_reviewed = (
-                    datetime.fromisoformat(last_reviewed_str)
-                    if last_reviewed_str
-                    else datetime.now()
-                )
-
-                last_practiced_str = record.get("last_practiced")
-                last_practiced = (
-                    datetime.fromisoformat(last_practiced_str) if last_practiced_str else None
-                )
-
-                created_at_str = record.get("created_at")
-                created_at = (
-                    datetime.fromisoformat(created_at_str) if created_at_str else datetime.now()
-                )
-
-                updated_at_str = record.get("updated_at")
-                updated_at = (
-                    datetime.fromisoformat(updated_at_str) if updated_at_str else datetime.now()
-                )
+                last_reviewed = instant_of(record.get("last_reviewed"), zone) or now_utc()
+                last_practiced = instant_of(record.get("last_practiced"), zone)
+                created_at = instant_of(record.get("created_at"), zone) or now_utc()
+                updated_at = instant_of(record.get("updated_at"), zone) or now_utc()
 
                 sel_category_raw = record.get("sel_category")
                 sel_category = str(sel_category_raw) if sel_category_raw else None

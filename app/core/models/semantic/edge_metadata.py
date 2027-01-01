@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any
 
 from core.models.type_hints import UserUID
+from core.utils.timestamp_helpers import as_utc, now_utc
 
 
 @dataclass
@@ -104,7 +105,7 @@ class EdgeMetadata:
     # TEMPORAL PROPERTIES
     # =========================================================================
 
-    created_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
     """When this relationship was created."""
 
     last_traversed: datetime | None = None
@@ -251,7 +252,7 @@ class EdgeMetadata:
         Reconstruct EdgeMetadata from Neo4j edge properties.
 
         Handles missing properties gracefully with defaults.
-        Converts ISO datetime strings back to datetime objects.
+        Reads each ISO stamp back as an aware UTC datetime.
         """
         return cls(
             confidence=props.get("confidence", 1.0),
@@ -260,10 +261,10 @@ class EdgeMetadata:
             difficulty_gap=props.get("difficulty_gap"),
             typical_learning_order=props.get("typical_learning_order"),
             co_occurrence_count=props.get("co_occurrence_count", 0),
-            created_at=datetime.fromisoformat(props["created_at"])
+            created_at=as_utc(datetime.fromisoformat(props["created_at"]))
             if "created_at" in props
-            else datetime.now(),
-            last_traversed=datetime.fromisoformat(props["last_traversed"])
+            else now_utc(),
+            last_traversed=as_utc(datetime.fromisoformat(props["last_traversed"]))
             if props.get("last_traversed")
             else None,
             traversal_count=props.get("traversal_count", 0),
@@ -308,7 +309,7 @@ class EdgeMetadata:
             typical_learning_order=self.typical_learning_order,
             co_occurrence_count=self.co_occurrence_count,
             created_at=self.created_at,
-            last_traversed=datetime.now(),
+            last_traversed=now_utc(),
             traversal_count=self.traversal_count + 1,
             user_specific=self.user_specific,
             user_uid=self.user_uid,

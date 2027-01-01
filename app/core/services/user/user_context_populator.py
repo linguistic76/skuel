@@ -860,7 +860,9 @@ class UserContextPopulator:
             return
         context.latest_activity_report_uid = record["uid"]
         context.latest_activity_report_period = record.get("period")
-        context.latest_activity_report_generated_at = record.get("period_end")
+        context.latest_activity_report_generated_at = instant_of(
+            record.get("period_end"), current_zone()
+        )
         context.latest_activity_report_content = record.get("content")
         context.latest_activity_report_user_annotation = record.get("user_annotation")
 

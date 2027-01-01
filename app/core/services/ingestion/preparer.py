@@ -28,7 +28,7 @@ from core.models.templates.offset_helpers import (
 )
 from core.models.type_hints import TypeConverter, UserUID
 from core.utils.logging import get_logger
-from core.utils.timestamp_helpers import local_day_bounds
+from core.utils.timestamp_helpers import local_day_bounds, now_utc
 from core.utils.uid_grammar import authored_uid_problem, slugify
 from core.utils.zone_context import current_zone
 
@@ -496,7 +496,7 @@ def prepare_entity_data(
             if canonical is not None:
                 entity_data["created_at"] = canonical
 
-    entity_data["updated_at"] = datetime.now().isoformat()
+    entity_data["updated_at"] = now_utc().isoformat()
 
     return entity_data
 

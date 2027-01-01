@@ -60,7 +60,7 @@ from core.utils.exception_types import LLM_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.text_truncation import truncate_to_budget
-from core.utils.timestamp_helpers import today_in
+from core.utils.timestamp_helpers import now_utc, today_in
 
 if TYPE_CHECKING:
     from core.ports.infrastructure_protocols import EventBusOperations
@@ -936,7 +936,7 @@ class UserEntryProcessingService:
                 {
                     "processing_error": message,
                     "status": EntityStatus.FAILED.value,
-                    "updated_at": datetime.now(),
+                    "updated_at": now_utc(),
                 },
             )
         except Exception as update_exc:  # safety-net: failure-marking must not mask original error

@@ -27,6 +27,7 @@ from typing import Any
 from core.constants import LLMDefaults
 from core.models.enums import EntityType
 from core.utils.logging import get_logger
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_grammar import is_generated_uid
 from core.utils.vault_roots import personal_roots_overlap, roots_overlap
 from core.utils.zone_context import DEFAULT_TIMEZONE, configured_zone_name
@@ -894,7 +895,7 @@ class UnifiedConfig:
     dependencies: DependencyConfig = field(default_factory=DependencyConfig)
 
     # Metadata
-    created_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)
 
     @classmethod
     def from_environment(cls, env: Environment | None = None) -> UnifiedConfig:

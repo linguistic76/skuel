@@ -14,7 +14,6 @@ link holds one of the asked predicates.
 """
 
 from collections.abc import Sequence
-from datetime import datetime
 from typing import Any
 
 from core.infrastructure.relationships.semantic_relationships import (
@@ -30,6 +29,7 @@ from core.ports.base_protocols import BackendOperations
 from core.services.base_service import BaseService
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 
 class SemanticRelationshipLinker[T: DomainModelProtocol]:
@@ -137,7 +137,7 @@ class SemanticRelationshipLinker[T: DomainModelProtocol]:
             source=self.source_tag,
             strength=1.0,
             notes=notes,
-            created_at=datetime.now(),
+            created_at=now_utc(),
         )
         written = await self.backend.merge_semantic_edge(
             SemanticTriple(

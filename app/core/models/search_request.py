@@ -79,6 +79,7 @@ from core.models.search.filter_enums import BodyFoldStatus, SearchSortOrder
 from core.models.type_hints import UserUID
 from core.ports.query_types import CapacityWarnings, SearchCard, SearchHit
 from core.utils.logging import get_logger
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger("skuel.models.search_request")
 
@@ -905,7 +906,7 @@ class SearchResponse(BaseModel):
         default=None, description="Search execution time in milliseconds"
     )
 
-    timestamp: datetime = Field(default_factory=datetime.now, description="Response timestamp")
+    timestamp: datetime = Field(default_factory=now_utc, description="Response timestamp")
 
     # Capacity warnings for user-aware search — payload shapes in
     # core/ports/query_types.py; produced by SearchRouter._peek_capacity_warnings

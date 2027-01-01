@@ -5,7 +5,7 @@ Unit Tests for NotificationService
 Tests create, get_unread_count, get_notifications, mark_read, mark_all_read.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -139,7 +139,7 @@ async def test_get_notifications(service, mock_backend):
                 "source_type": "entry_report",
                 "read": True,
                 # datetime — what the driver hands back for datetime($now)
-                "created_at": datetime(2026, 2, 14, 10, 0, 0),
+                "created_at": datetime(2026, 2, 14, 10, 0, 0, tzinfo=UTC),
             },
         ]
     )
@@ -159,10 +159,10 @@ async def test_get_notifications(service, mock_backend):
     assert first.source_type is EntityType.ENTRY_REPORT
     # user_uid comes from the caller — the query already scoped the rows to them
     assert first.user_uid == "user_student"
-    assert first.created_at == datetime(2026, 2, 15, 10, 0, 0)
+    assert first.created_at == datetime(2026, 2, 15, 10, 0, 0, tzinfo=UTC)
 
     assert second.read is True
-    assert second.created_at == datetime(2026, 2, 14, 10, 0, 0)
+    assert second.created_at == datetime(2026, 2, 14, 10, 0, 0, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
@@ -188,7 +188,7 @@ async def test_get_notifications_unparseable_created_at_falls_back(service, mock
     assert not result.is_error
     assert len(result.value) == 1
     assert result.value[0].uid == "notif_bad"
-    assert isinstance(result.value[0].created_at, datetime)
+    assert datetime.now(UTC) - result.value[0].created_at < timedelta(minutes=5)
 
 
 @pytest.mark.asyncio

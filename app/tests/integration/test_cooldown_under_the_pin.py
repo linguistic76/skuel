@@ -1,11 +1,9 @@
 """A report written by a process started on the laptop's clock counts toward its cooldown.
 
 The activity-report cooldown compares ``datetime(created_at)`` with the server's
-``datetime()``, and the writer stamps ``created_at`` with a naive
-``datetime.now()``. On the laptop (America/Vancouver, UTC-7) that stamp read as
-UTC was seven hours old, so the cooldown never fired. Every entry point now pins
-its process clock to UTC first (``core/utils/process_clock.py``), so the stamp is
-UTC whatever zone the process was started in.
+``datetime()``, and the writer stamps ``created_at`` with the model's aware UTC
+now. A stamp of the laptop's own wall clock (America/Vancouver, UTC-7) read as UTC
+would be seven hours old, and the cooldown would never fire.
 
 The probe (``probes/cooldown_under_the_pin.py``) is its own process, started here
 under ``TZ=America/Vancouver`` against the shared testcontainer: it pins itself,
@@ -62,8 +60,9 @@ async def test_a_report_written_by_a_vancouver_started_process_is_in_cooldown(
         assert run.returncode == 0, run.stderr[-3000:]
         result = json.loads(run.stdout.strip().splitlines()[-1])
 
-        # Its stamp is the UTC wall clock, not the Vancouver one seven hours behind.
-        stamped = datetime.fromisoformat(result["created_at"]).replace(tzinfo=UTC)
+        # Its stamp is aware UTC, not the Vancouver wall clock seven hours behind.
+        stamped = datetime.fromisoformat(result["created_at"])
+        assert stamped.utcoffset() == timedelta(0), result
         assert abs(datetime.now(UTC) - stamped) < timedelta(minutes=5), result
         assert result["recent_count"] == 1, result
     finally:

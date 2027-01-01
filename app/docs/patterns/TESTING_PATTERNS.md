@@ -1,6 +1,6 @@
 ---
 title: Testing Patterns
-updated: 2026-12-22
+updated: 2027-01-01
 category: patterns
 related_skills:
 - pytest
@@ -58,8 +58,6 @@ async def test_some_feature(tasks_backend, ensure_test_users):
         title="Test Task",
         status=EntityStatus.DRAFT,
         priority=Priority.MEDIUM,
-        created_at=datetime.now(),
-        updated_at=datetime.now(),
     )
     create_result = await tasks_backend.create(task)
     assert create_result.is_ok, "Setup failed"

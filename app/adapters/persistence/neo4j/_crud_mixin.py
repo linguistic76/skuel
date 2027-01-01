@@ -51,6 +51,7 @@ from core.models.update_contracts import (
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     import builtins
@@ -564,7 +565,7 @@ class _CrudMixin[T: DomainModelProtocol]:
             return Result.fail(Errors.validation("No updates provided", field="updates"))
 
         # Add updated_at timestamp
-        updates["updated_at"] = datetime.now().isoformat()
+        updates["updated_at"] = now_utc().isoformat()
 
         # Prevent overwriting default_filter properties (e.g., entity_type)
         for k in self.default_filters:
@@ -821,7 +822,7 @@ class _CrudMixin[T: DomainModelProtocol]:
         cannot drift on how a guard is evaluated or a patch is stored.
         """
         updates = dict(updates)
-        updates["updated_at"] = datetime.now().isoformat()
+        updates["updated_at"] = now_utc().isoformat()
 
         # Prevent overwriting default_filter properties (e.g. entity_type) — mirrors update().
         for k in self.default_filters:

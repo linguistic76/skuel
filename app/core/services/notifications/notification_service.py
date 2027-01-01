@@ -26,6 +26,7 @@ from core.utils.logging import get_logger
 from core.utils.neo4j_props import coerce_int
 from core.utils.neo4j_temporal import convert_neo4j_datetime
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import as_utc, now_utc
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
@@ -65,7 +66,7 @@ class NotificationService:
             Result containing the notification UID
         """
         uid = UIDGenerator.generate_random_uid("notif")
-        now = datetime.now().isoformat()
+        now = now_utc().isoformat()
 
         result = await self.backend.create_notification(
             {
@@ -181,18 +182,18 @@ class NotificationService:
         )
 
     def _coerce_created_at(self, row: NotificationRow) -> datetime:
-        """Normalise a row's ``created_at`` to a Python datetime."""
+        """Normalise a row's ``created_at`` to an aware UTC datetime."""
         raw = row.get("created_at")
         if isinstance(raw, str):
             try:
-                return datetime.fromisoformat(raw)
+                return as_utc(datetime.fromisoformat(raw))
             except ValueError:
                 logger.warning(f"Unparseable created_at on notification {row['uid']}: {raw!r}")
-                return datetime.now()
+                return now_utc()
         converted = convert_neo4j_datetime(raw)
         if converted is None:
             logger.warning(f"Missing created_at on notification {row['uid']}")
-            return datetime.now()
+            return now_utc()
         return converted
 
     async def mark_read(self, notification_uid: str, user_uid: UserUID) -> Result[bool]:

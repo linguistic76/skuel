@@ -86,8 +86,8 @@ class TestNativeStampsBecomeDatetimes:
 
 class TestRecencyAcrossStampShapes:
     def test_a_naive_and_an_aware_stamp_of_one_moment_score_alike(self) -> None:
-        """A pinned process stamps a naive ``datetime.now()`` in UTC digits, which the
-        stored clock reads as UTC: the two shapes of one moment are one age."""
+        """An offset-less stored stamp holds UTC digits and is read as UTC: the two
+        shapes of one moment are one age."""
         naive_hour_ago = datetime.now() - timedelta(hours=1)
         aware_hour_ago = datetime.now(UTC) - timedelta(hours=1)
         naive_score = PersistedInsight.from_dict(
@@ -120,9 +120,8 @@ class TestExpiryAcrossStampShapes:
         assert insight.is_expired() is True
         assert insight.is_active() is False
 
-    def test_a_naive_expiry_is_read_on_the_stored_clock(self) -> None:
-        """``with_default_expiry`` stamps a naive ``datetime.now()`` — UTC digits in a
-        pinned process, which the stored clock reads as UTC: a day ahead, not expired."""
+    def test_a_default_expiry_a_day_ahead_is_not_expired(self) -> None:
+        """``with_default_expiry`` stamps an aware UTC moment ``days`` from now."""
         insight = PersistedInsight.with_default_expiry(
             days=1,
             uid="insight.x",
@@ -135,4 +134,6 @@ class TestExpiryAcrossStampShapes:
             impact=InsightImpact.LOW,
             entity_uid="habit.x",
         )
+        assert insight.expires_at is not None
+        assert insight.expires_at.utcoffset() == timedelta(0)
         assert insight.is_expired() is False

@@ -17,6 +17,7 @@ from datetime import datetime
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.notification_enums import NotificationType
 from core.models.type_hints import UserUID
+from core.utils.timestamp_helpers import now_utc
 
 
 @dataclass(frozen=True)
@@ -37,4 +38,4 @@ class Notification:
     source_uid: str  # The entity UID that triggered this notification
     source_type: EntityType  # Kind of entity source_uid points at
     read: bool = False
-    created_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=now_utc)

@@ -57,7 +57,7 @@ from core.utils.zone_context import current_zone_var
 from tests.helpers.forced_zone import forced_zone
 from tests.helpers.stored_node import STAMPS
 
-ANCHOR = datetime(2026, 5, 9, 12, 0, 0)
+ANCHOR = datetime(2026, 5, 9, 12, 0, 0, tzinfo=UTC)
 STUDENT = "user_alice"
 PS = "ps_test"
 
@@ -155,16 +155,16 @@ class TestTaskBuilder:
         assert task.due_date == ANCHOR.date()
         assert task.scheduled_date is None
 
-    def test_an_aware_anchor_is_stamped_on_the_stored_clock(self) -> None:
-        """The gateway mints the engagement as aware UTC; the instance's stamps are
-        the naive form the stored clock takes (``as_stored_clock``) — the same
-        instant — and a date offset resolves against that same instant, so an
-        offset day and the creation day cannot disagree across a midnight."""
+    def test_the_instance_is_stamped_with_the_anchors_instant_in_utc(self) -> None:
+        """The gateway mints the engagement as aware UTC and the instance's stamps are
+        that same instant, a date offset resolving against it too, so an offset day
+        and the creation day cannot disagree across a midnight."""
         aware = datetime(2026, 5, 9, 12, 0, 0, tzinfo=UTC)
         tt = TaskTemplate(uid="ttpl_aware", title="t", due_offset=RelativeOffset(days=7))
         with forced_zone("America/Vancouver"):  # the process zone plays no part
             task = _build(TASK_SPEC, tt, STUDENT, PS, aware, {"ttpl_aware": "task_uid"})
-        assert task.created_at == datetime(2026, 5, 9, 12, 0, 0)
+        assert task.created_at == aware
+        assert task.created_at.utcoffset() == timedelta(0)
         assert task.due_date == date(2026, 5, 16)
 
         undated = TaskTemplate(uid="ttpl_aware_undated", title="u")
@@ -348,7 +348,7 @@ class TestChoiceBuilder:
         )
         choice = _build(CHOICE_SPEC, ct, STUDENT, PS, ANCHOR, {"ctpl_pick": "choice_uid"})
         assert isinstance(choice.decision_deadline, datetime)
-        assert choice.decision_deadline == datetime(2026, 5, 12, 16, 0, 0)
+        assert choice.decision_deadline == datetime(2026, 5, 12, 16, 0, 0, tzinfo=UTC)
         assert choice.source_path_step_uid == PS
 
 

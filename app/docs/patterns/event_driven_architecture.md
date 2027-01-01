@@ -1,6 +1,6 @@
 ---
 title: Event-Driven Architecture
-updated: 2026-11-23
+updated: 2027-01-01
 category: patterns
 related_skills:
 - python
@@ -100,7 +100,7 @@ event_bus.subscribe(TaskCompleted, user_service.handle_task_completed)
 
 ## Auto-Timestamping
 
-`BaseEvent.occurred_at` uses `field(default_factory=datetime.now, kw_only=True)` — every event is automatically timestamped at construction. Do NOT pass `occurred_at=datetime.now()` manually for an event about something happening now.
+`BaseEvent.occurred_at` uses `field(default_factory=now_utc, kw_only=True)` (`core/utils/timestamp_helpers.py`) — every event is automatically timestamped at construction, as aware UTC. Do NOT pass `occurred_at=now_utc()` manually for an event about something happening now.
 
 **Derived events carry the source timestamp forward.** When a handler publishes an event about the *same* occurrence it just consumed, pass the triggering event's `occurred_at` — `PsPracticeService` does this for `KnowledgePracticed`, and `LearningRecommendationEngine` for `LearningRecommendationGenerated`. Letting it default there records handler-execution time, which is wrong under delayed processing and on backfill. `occurred_at` means *when the thing happened*, not when you published.
 

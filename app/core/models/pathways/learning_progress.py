@@ -54,8 +54,8 @@ class CurriculumProgress:
     total_steps: int = 0
 
     # Journey Tracking
-    started_at: datetime = field(default_factory=datetime.now)
-    last_activity: datetime = field(default_factory=datetime.now)
+    started_at: datetime = field(default_factory=now_utc)
+    last_activity: datetime = field(default_factory=now_utc)
     estimated_completion_date: datetime | None = None
 
     # Completion and level are DERIVED from the counts — one source of truth, so a

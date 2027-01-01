@@ -27,7 +27,7 @@ which is exactly where the gap lived.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -45,6 +45,7 @@ from core.services.events.events_core_service import EventsCoreService
 from core.services.goals.goals_core_service import GoalsCoreService
 from core.services.tasks.tasks_core_service import TasksCoreService
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import as_utc
 from tests.helpers.laptop_clock import laptop_wall
 
 # An authored day widens to its first instant in the owner's zone (the laptop's,
@@ -141,7 +142,7 @@ class TestTaskCreatedCompleted:
 
         await service.create_task(activity_to_task_request(parsed).value, USER)
 
-        assert bus.of(TaskCompleted)[0].occurred_at == laptop_wall(2026, 3, 4)
+        assert bus.of(TaskCompleted)[0].occurred_at == as_utc(laptop_wall(2026, 3, 4))
 
     async def test_the_created_event_is_announced_first(self) -> None:
         """``TaskCreated`` is what invalidates the user context — it must not be
@@ -206,13 +207,13 @@ class TestTaskCreatedCompleted:
 
     async def test_a_dateless_completed_create_falls_back_to_now(self) -> None:
         service, bus = _tasks()
-        before = datetime.now()
+        before = datetime.now(UTC)
 
         await service.create(
             Task(uid="task_nodate", user_uid=USER, title="no stamp", status=EntityStatus.COMPLETED)
         )
 
-        assert before <= bus.of(TaskCompleted)[0].occurred_at <= datetime.now()
+        assert before <= bus.of(TaskCompleted)[0].occurred_at <= datetime.now(UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -238,7 +239,7 @@ class TestGoalCreatedCompleted:
         achieved = bus.of(GoalAchieved)
         assert len(achieved) == 1
         assert achieved[0].goal_uid == "goal_born"
-        assert achieved[0].occurred_at == laptop_wall(2026, 3, 4)
+        assert achieved[0].occurred_at == as_utc(laptop_wall(2026, 3, 4))
 
     async def test_the_created_event_is_announced_first(self) -> None:
         service, bus = _goals()
@@ -290,7 +291,7 @@ class TestCalendarEventCreatedCompleted:
         assert completed[0].event_uid == "event_born"
         assert completed[0].completion_date == date(2026, 3, 4)
         assert completed[0].quality_score is None
-        assert completed[0].occurred_at == datetime(2026, 3, 4, 17, 30)
+        assert completed[0].occurred_at == datetime(2026, 3, 4, 17, 30, tzinfo=UTC)
 
     async def test_the_created_event_is_announced_first(self) -> None:
         service, bus = _events()

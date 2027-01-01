@@ -33,6 +33,7 @@ from core.services.ps.ps_prerequisite_gate import step_not_found
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import ErrorContext, Errors, Result
+from core.utils.timestamp_helpers import as_utc
 
 if TYPE_CHECKING:
     from core.ports import PsOperations
@@ -293,19 +294,19 @@ class PsMasteryService:
         # Parse datetime fields
         first_viewed = None
         if record["first_viewed_at"]:
-            first_viewed = record["first_viewed_at"].to_native()
+            first_viewed = as_utc(record["first_viewed_at"].to_native())
 
         last_viewed = None
         if record["last_viewed_at"]:
-            last_viewed = record["last_viewed_at"].to_native()
+            last_viewed = as_utc(record["last_viewed_at"].to_native())
 
         started = None
         if record["started_at"]:
-            started = record["started_at"].to_native()
+            started = as_utc(record["started_at"].to_native())
 
         mastered = None
         if record["mastered_at"]:
-            mastered = record["mastered_at"].to_native()
+            mastered = as_utc(record["mastered_at"].to_native())
 
         progress = UserKuProgress(
             ku_uid=ku_uid,
