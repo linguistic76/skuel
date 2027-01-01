@@ -1648,6 +1648,10 @@ async def ingest_directory(
     # against the row it still has — a stamped file is skipped before phase 2
     # runs, so a stamped-but-unretracted drop would never retry.
     uid_to_file = {uid: file_str for file_str, (_, uid) in file_entity_map.items() if uid}
+    uid_to_files: dict[str, list[str]] = {}
+    for path_str, (_, uid) in file_entity_map.items():
+        if uid:
+            uid_to_files.setdefault(uid, []).append(path_str)
     prior_authored_edges: dict[str, list[str]] = {}
     prior_lookup_failed = False
     if tracker is not None and relationship_passes:
@@ -1713,11 +1717,12 @@ async def ingest_directory(
         stay unstamped, so the next sync re-processes them rather than skipping them
         as unchanged."""
         for entity in pass_entities:
-            file_str = uid_to_file.get(str(entity.get("uid", "")))
+            uid = str(entity.get("uid", ""))
+            file_str = uid_to_file.get(uid)
             if file_str is not None:
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
-                failed_batch_files.add(file_str)
+            failed_batch_files.update(uid_to_files.get(uid, ()))
 
     for entity_type, entities, rel_config in relationship_passes:
         config = ENTITY_CONFIGS.get(entity_type)
@@ -1783,7 +1788,7 @@ async def ingest_directory(
             if prior_lookup_failed:
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
-                failed_batch_files.add(file_str)
+                failed_batch_files.update(uid_to_files.get(str(entity.get("uid", "")), ()))
                 continue
             fingerprint = authored_edge_fingerprint(entity, rel_config)
             # A target whose file this sync refused and whose node is not stored drew

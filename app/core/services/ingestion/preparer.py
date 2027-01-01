@@ -62,9 +62,9 @@ def _pop_mapping_section(
     entity_data: dict[str, Any],  # boundary: prepared frontmatter dict
     section: str,
 ) -> dict[object, object]:
-    """Pop an optional mapping section (connections, contains, recommends); refuse non-mappings."""
+    """Pop an optional mapping section (connections, contains, recommends); refuse non-empty non-mappings."""
     raw = entity_data.pop(section, None)
-    if raw is None:
+    if not raw:
         return {}
     if not isinstance(raw, dict):
         raise ValueError(f"'{section}' must be a mapping (key: value), not {yaml_value_kind(raw)}")

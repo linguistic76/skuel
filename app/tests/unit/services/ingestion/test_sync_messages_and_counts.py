@@ -40,7 +40,11 @@ from core.services.ingestion.batch import (
     parse_file_sync,
 )
 from core.services.ingestion.preparer import prepare_entity_data
-from core.services.ingestion.types import IncrementalStats, IngestionStats
+from core.services.ingestion.types import (
+    DeletionReconciliation,
+    IncrementalStats,
+    IngestionStats,
+)
 from core.services.ingestion.user_entry_ingestion import build_user_entry_request
 from core.services.ingestion.validator import validate_edge_data, validate_file
 from core.services.vault.vault_reconciler import _CONTENT_FAULT_STAGES, _merge_ingest_stats
@@ -82,7 +86,7 @@ class TestSingularAndPluralUidFields:
         bad_plural: object,
         expected_kind: str,
     ) -> None:
-        data: dict[str, Any] = {
+        data: dict[str, Any] = {  # boundary: heterogeneous YAML frontmatter fixture
             "title": "Step",
             singular_field: "ku.a",
             plural_field: bad_plural,
@@ -170,7 +174,6 @@ class TestNonMappingRelationshipSections:
         ("bad_value", "expected_kind"),
         [
             pytest.param(["ku.a"], "a list", id="list"),
-            pytest.param([], "a list", id="empty-list"),
             pytest.param("ku.a", "text", id="str"),
             pytest.param(5, "a number", id="int"),
             pytest.param(True, "a boolean", id="bool"),
@@ -179,7 +182,10 @@ class TestNonMappingRelationshipSections:
     def test_non_mapping_section_raises_plain_value_error(
         self, section: str, bad_value: object, expected_kind: str
     ) -> None:
-        data: dict[str, Any] = {"title": "Step", section: bad_value}
+        data: dict[str, Any] = {  # boundary: heterogeneous YAML frontmatter fixture
+            "title": "Step",
+            section: bad_value,
+        }
         with pytest.raises(ValueError) as exc:
             prepare_entity_data(EntityType.PATH_STEP, data, None, _PS_MD, INGESTION_TEST_OWNER)
         msg = str(exc.value)
@@ -189,7 +195,7 @@ class TestNonMappingRelationshipSections:
         assert "has no attribute" not in msg
 
     @pytest.mark.parametrize("section", ["connections", "contains", "recommends"])
-    @pytest.mark.parametrize("empty_value", [None, {}])
+    @pytest.mark.parametrize("empty_value", [None, {}, []])
     def test_empty_or_null_section_still_skipped(self, section: str, empty_value: object) -> None:
         prepared = prepare_entity_data(
             EntityType.PATH_STEP,
@@ -199,6 +205,20 @@ class TestNonMappingRelationshipSections:
             INGESTION_TEST_OWNER,
         )
         assert section not in prepared
+
+    @pytest.mark.parametrize("section", ["connections", "contains", "recommends"])
+    def test_user_entry_with_empty_list_section_remains_accepted(
+        self, tmp_path: Path, section: str
+    ) -> None:
+        file_path = tmp_path / "note.md"
+        file_path.write_text(
+            f"---\ntype: user_entry\npipeline: knowledge\ntitle: Note\n{section}: []\n---\nBody.\n",
+            encoding="utf-8",
+        )
+        etype, edata, error = parse_file_sync(file_path, INGESTION_TEST_OWNER)
+        assert etype is EntityType.USER_ENTRY
+        assert edata is not None
+        assert error is None
 
     def test_parse_file_sync_classifies_non_mapping_connections_as_content_fault(
         self, tmp_path: Path
@@ -237,7 +257,7 @@ class TestEdgeNonStringAndUnhashableFields:
     def test_validate_edge_data_refuses_non_string_without_type_error(
         self, field: str, bad_value: object, expected_kind: str
     ) -> None:
-        data: dict[str, Any] = {
+        data: dict[str, Any] = {  # boundary: heterogeneous YAML edge fixture
             "from": "ku.a",
             "to": "ku.b",
             "relationship": "REQUIRES_KNOWLEDGE",
@@ -460,7 +480,7 @@ def _make_fake_tracker(
     files_to_process: list[Path],
     *,
     stamp_result: Result[None],
-    reconcile_result: Result[Any] | None = None,
+    reconcile_result: Result[DeletionReconciliation] | None = None,
 ) -> MagicMock:
     tracker = MagicMock()
     tracker.ensure_constraints = AsyncMock(return_value=Result.ok(None))
@@ -511,7 +531,9 @@ class TestNonNegativeFilesIngestedCounts:
             stamp_result=Result.fail(Errors.database("update_ingestion_metadata", "db down")),
         )
 
-        async def _ingest_pending(_path: Path) -> Result[dict[str, Any]]:
+        async def _ingest_pending(
+            _path: Path,
+        ) -> Result[dict[str, object]]:
             return Result.ok(
                 {
                     "uid": "ue_0123456789abcdef",
@@ -554,7 +576,9 @@ class TestNonNegativeFilesIngestedCounts:
             stamp_result=Result.fail(Errors.database("update_ingestion_metadata", "db down")),
         )
 
-        async def _ingest_extract_fail(_path: Path) -> Result[dict[str, Any]]:
+        async def _ingest_extract_fail(
+            _path: Path,
+        ) -> Result[dict[str, object]]:
             return Result.ok(
                 {
                     "uid": "ue_0123456789abcdef",
@@ -736,3 +760,56 @@ class TestNonNegativeFilesIngestedCounts:
         assert merged.files_failed == 0
         assert merged.errors == []
         assert "'connections'" in merged.ignored[0]
+
+    async def test_duplicate_uid_files_both_count_un_ingested_when_relationships_fail(
+        self, tmp_path: Path
+    ) -> None:
+        first = tmp_path / "first.md"
+        second = tmp_path / "second.md"
+        content = (
+            "---\n"
+            "type: task\n"
+            "uid: task.dup.shared\n"
+            "title: Shared\n"
+            f"user_uid: {INGESTION_TEST_OWNER}\n"
+            "connections:\n"
+            "  applies_knowledge:\n"
+            "    - ku.target\n"
+            "---\n"
+            "Body.\n"
+        )
+        first.write_text(content, encoding="utf-8")
+        second.write_text(content, encoding="utf-8")
+        tracker = _make_fake_tracker([first, second], stamp_result=Result.ok(None))
+        bulk = MagicMock()
+        bulk.upsert_nodes = AsyncMock(
+            return_value=Result.ok(
+                IngestionResult(
+                    total_processed=2,
+                    nodes_created=1,
+                    nodes_updated=1,
+                    relationships_created=0,
+                    errors=[],
+                )
+            )
+        )
+        bulk.create_relationships = AsyncMock(
+            return_value=Result.fail(Errors.database("create_relationships", "db down"))
+        )
+
+        with patch("core.services.ingestion.batch.IngestionTracker", return_value=tracker):
+            res = await ingest_directory(
+                directory=tmp_path,
+                default_user_uid=INGESTION_TEST_OWNER,
+                bulk_backend=bulk,
+                write_backend=MagicMock(),
+                ingestion_backend=MagicMock(),
+                ingestion_mode="incremental",
+                validate_targets=False,
+            )
+
+        assert res.is_ok
+        stats = res.value
+        assert isinstance(stats, IncrementalStats)
+        assert stats.files_ingested == 0
+        assert stats.files_failed == 1
