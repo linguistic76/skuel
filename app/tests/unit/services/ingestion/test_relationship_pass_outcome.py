@@ -227,6 +227,8 @@ async def test_a_failed_stamp_names_each_file_to_be_read_again(tmp_path: Path) -
         _Heard(),
     )
 
+    assert isinstance(stats, IncrementalStats)
+    assert stats.files_ingested == 0
     assert stats.errors is not None
     tracking_errors = [error for error in stats.errors if error.get("stage") == "tracking"]
     assert len(tracking_errors) == 1

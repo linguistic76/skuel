@@ -41,6 +41,36 @@ logger = get_logger("skuel.ingestion.preparer")
 _TARGET_TEXT_LENGTH = 80
 
 
+def yaml_value_kind(value: object) -> str:
+    """Plain-English kind name for a YAML-parsed value in authoring refusals."""
+    if value is None:
+        return "an empty value"
+    if isinstance(value, bool):
+        return "a boolean"
+    if isinstance(value, int | float):
+        return "a number"
+    if isinstance(value, str):
+        return "text"
+    if isinstance(value, list):
+        return "a list"
+    if isinstance(value, dict):
+        return "a mapping"
+    return f"a {type(value).__name__}"
+
+
+def _pop_mapping_section(
+    entity_data: dict[str, Any],  # boundary: prepared frontmatter dict
+    section: str,
+) -> dict[object, object]:
+    """Pop an optional mapping section (connections, contains, recommends); refuse non-empty non-mappings."""
+    raw = entity_data.pop(section, None)
+    if not raw:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"'{section}' must be a mapping (key: value), not {yaml_value_kind(raw)}")
+    return raw
+
+
 def _link_targets_as_text(
     entity_data: dict[str, Any],
     relationship_config: dict[str, RelationshipConfig] | None,
@@ -221,22 +251,31 @@ def _canonical_created_at(value: object) -> str | None:
     scope, ``SKUEL_TIMEZONE`` for the content vault — and a bare day is that
     day's first instant there. Anything else yields ``None``: the value is kept as
     authored, and the write refuses its file with the read's own reason.
+
+    Raises:
+        ValueError: when a parsed date or datetime overflows UTC calendar bounds.
     """
     zone = current_zone()
-    if isinstance(value, datetime):
-        parsed = value
-    elif isinstance(value, date):
-        parsed, _ = local_day_bounds(value, zone)
-    elif isinstance(value, str):
-        try:
-            parsed = datetime.fromisoformat(value)
-        except ValueError:
+    try:
+        if isinstance(value, datetime):
+            parsed = value
+        elif isinstance(value, date):
+            parsed, _ = local_day_bounds(value, zone)
+        elif isinstance(value, str):
+            try:
+                parsed = datetime.fromisoformat(value)
+            except ValueError:
+                return None
+        else:
             return None
-    else:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=zone)
-    return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=zone)
+        return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    except OverflowError as e:
+        shown = value.isoformat() if isinstance(value, date) else str(value)
+        raise ValueError(
+            f"'created_at' value '{shown}' is out of range — use a valid calendar date"
+        ) from e
 
 
 def prepare_entity_data(
@@ -340,8 +379,20 @@ def prepare_entity_data(
     # Singular → plural consolidation
     for singular_field, plural_field in config.uid_singular_to_plural_fields:
         single_uid = entity_data.pop(singular_field, None)
-        if single_uid and single_uid not in entity_data.get(plural_field, []):
-            entity_data.setdefault(plural_field, []).insert(0, single_uid)
+        if not single_uid:
+            continue
+        if plural_field in entity_data:
+            existing = entity_data[plural_field]
+            if not isinstance(existing, list):
+                raise ValueError(
+                    f"'{plural_field}' must be a list of UIDs when combined with "
+                    f"'{singular_field}', not {yaml_value_kind(existing)} — "
+                    f"write a YAML list or remove '{plural_field}'"
+                )
+            if single_uid not in existing:
+                entity_data[plural_field] = [single_uid, *existing]
+        else:
+            entity_data[plural_field] = [single_uid]
 
     name_field = config.primary_name_field
     alt_field = "name" if name_field == "title" else "title"
@@ -395,25 +446,22 @@ def prepare_entity_data(
     # ``no``, ``0`` and ``{}`` under a link key are carried on: the check of targets
     # warns of them.
     link_keys = config.relationship_config or {}
-    connections = entity_data.pop("connections", {})
-    if connections:
-        for key, value in connections.items():
-            field_name = f"connections.{key}"
-            if value or (field_name in link_keys and value not in (None, [], "")):
-                entity_data[field_name] = value
+    connections = _pop_mapping_section(entity_data, "connections")
+    for rel_key, rel_value in connections.items():
+        field_name = f"connections.{rel_key}"
+        if rel_value or (field_name in link_keys and rel_value not in (None, [], "")):
+            entity_data[field_name] = rel_value
 
     # Flatten contains/recommends for organizing KUs
-    contains = entity_data.pop("contains", {})
-    if contains:
-        for key, value in contains.items():
-            if value:
-                entity_data[f"contains.{key}"] = value
+    contains = _pop_mapping_section(entity_data, "contains")
+    for rel_key, rel_value in contains.items():
+        if rel_value:
+            entity_data[f"contains.{rel_key}"] = rel_value
 
-    recommends = entity_data.pop("recommends", {})
-    if recommends:
-        for key, value in recommends.items():
-            if value:
-                entity_data[f"recommends.{key}"] = value
+    recommends = _pop_mapping_section(entity_data, "recommends")
+    for rel_key, rel_value in recommends.items():
+        if rel_value:
+            entity_data[f"recommends.{rel_key}"] = rel_value
 
     # After the connections flatten, so that dotted rel-config keys are populated. The
     # ValueError of a colon-spelled target classifies as ignored-with-reason
@@ -513,4 +561,5 @@ __all__ = [
     "generate_uid",
     "prepare_edge_data",
     "prepare_entity_data",
+    "yaml_value_kind",
 ]

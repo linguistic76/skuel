@@ -1143,6 +1143,8 @@ async def ingest_directory(
     # re-ingested next sync — stamped as a pending tracker row.
     retry_uids: dict[str, str] = {}
     errors: list[dict[str, str]] = []
+    processed_file_strs = {str(fp) for fp in files_to_process}
+    failed_batch_files: set[str] = set()
     # Each uid that a file refused before any write names (by the parse stage, or for its
     # exercise's teacher), with that file's paths: a file or a map linking to it stays
     # pending, as beside ``held_by_refusal``. The deletion plan is not given these: it
@@ -1623,6 +1625,7 @@ async def ingest_directory(
             for paths in source_paths.values():
                 for source_path in paths:
                     file_entity_map.pop(source_path, None)
+                    failed_batch_files.add(source_path)
             batch_error = IngestionError(
                 file=f"<batch:{entity_type.value}>",
                 error=str(result.expect_error()),
@@ -1645,6 +1648,10 @@ async def ingest_directory(
     # against the row it still has — a stamped file is skipped before phase 2
     # runs, so a stamped-but-unretracted drop would never retry.
     uid_to_file = {uid: file_str for file_str, (_, uid) in file_entity_map.items() if uid}
+    uid_to_files: dict[str, list[str]] = {}
+    for path_str, (_, uid) in file_entity_map.items():
+        if uid:
+            uid_to_files.setdefault(uid, []).append(path_str)
     prior_authored_edges: dict[str, list[str]] = {}
     prior_lookup_failed = False
     if tracker is not None and relationship_passes:
@@ -1710,10 +1717,12 @@ async def ingest_directory(
         stay unstamped, so the next sync re-processes them rather than skipping them
         as unchanged."""
         for entity in pass_entities:
-            file_str = uid_to_file.get(str(entity.get("uid", "")))
+            uid = str(entity.get("uid", ""))
+            file_str = uid_to_file.get(uid)
             if file_str is not None:
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
+            failed_batch_files.update(uid_to_files.get(uid, ()))
 
     for entity_type, entities, rel_config in relationship_passes:
         config = ENTITY_CONFIGS.get(entity_type)
@@ -1779,6 +1788,7 @@ async def ingest_directory(
             if prior_lookup_failed:
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
+                failed_batch_files.update(uid_to_files.get(str(entity.get("uid", "")), ()))
                 continue
             fingerprint = authored_edge_fingerprint(entity, rel_config)
             # A target whose file this sync refused and whose node is not stored drew
@@ -2061,12 +2071,22 @@ async def ingest_directory(
 
     duration = (datetime.now() - start_time).total_seconds()
 
+    # Count distinct processed files that did not fail: an operation-level error
+    # (e.g. metadata stamp or deletion reconciliation) or multiple error entries
+    # for one file must never drive the ingested count negative.
+    failed_processed_files = failed_batch_files | {
+        file_str
+        for error in errors
+        if isinstance(file_str := error.get("file"), str) and file_str in processed_file_strs
+    }
+    ingested_count = max(0, len(files_to_process) - len(failed_processed_files))
+
     # Return appropriate stats type based on ingestion mode
     if ingestion_mode == "full":
         return Result.ok(
             IngestionStats(
                 total_files=len(all_files),
-                successful=len(files_to_process) - len(errors),
+                successful=ingested_count,
                 failed=len(errors),
                 nodes_created=total_nodes_created,
                 nodes_updated=total_nodes_updated,
@@ -2084,7 +2104,7 @@ async def ingest_directory(
                 total_files=len(all_files),
                 files_checked=len(all_files),
                 files_skipped=files_skipped,
-                files_ingested=len(files_to_process) - len(errors),
+                files_ingested=ingested_count,
                 files_failed=len(errors),
                 nodes_created=total_nodes_created,
                 nodes_updated=total_nodes_updated,

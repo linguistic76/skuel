@@ -284,6 +284,17 @@ def _period_key(entry_kind: object, data: dict[str, Any]) -> str | None:
     return text
 
 
+def _format_non_string_metadata_key(key: object) -> str:
+    """Plain-English label for a non-string YAML key inside ``metadata:``."""
+    if isinstance(key, date):
+        return f"'{key.isoformat()}'"
+    if key is None:
+        return "an empty key (null)"
+    if isinstance(key, bool):
+        return f"'{str(key).lower()}'"
+    return repr(key)
+
+
 def own_entry_uid(
     data: dict[str, Any],  # boundary: raw YAML frontmatter
     user_uid: UserUID,
@@ -377,6 +388,21 @@ def build_user_entry_request(
             Errors.validation(
                 f"metadata must be a mapping, got {type(metadata).__name__}",
                 field="metadata",
+            )
+        )
+    bad_keys = [key for key in metadata if not isinstance(key, str)]
+    if bad_keys:
+        shown_keys = [_format_non_string_metadata_key(key) for key in bad_keys[:5]]
+        extra = f" (+{len(bad_keys) - 5} more)" if len(bad_keys) > 5 else ""
+        message = (
+            f"'metadata' keys must be text, got {', '.join(shown_keys)}{extra} — "
+            "put quotes around date, number, or boolean keys (e.g. '\"2026-08-01\": ...')"
+        )
+        return Result.fail(
+            Errors.validation(
+                message,
+                field="metadata",
+                user_message=message,
             )
         )
 
