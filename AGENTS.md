@@ -119,11 +119,16 @@ invariants — keep comments focused on real, high-priority risks.
   reject + why). A clean Codex verdict's comment carries its own consideration line; a
   requested reviewer's findings, and one asked that did not read the head, still go in a
   note.
-- **The stopping rule (2026-12-13).** Once the PR's goal holds and is tested, a finding
-  earns a push only if it is a security issue or a regression the PR itself caused.
-  Everything else is answered in the note and filed for later. Don't push after the last
-  review except for those. When a round is all wording or repeats, merge on the
-  considered verdict (`app/docs/development/PR_WORKFLOW.md` § When to stop).
+- **The stopping rule (2026-12-13, refined 2027-01-01).** Once the PR's goal holds and
+  is tested: after **Round 1**, one bundled push is allowed for security issues,
+  regressions, and genuine defects in the lines this PR changed; after **Round 2 (hard
+  stop)**, push **only** for a security issue, data loss, or a clear user-facing
+  regression. Every finding on the merging head is answered in the consideration note;
+  only deferred findings that clear the filing bar (user-reachable, data loss, security,
+  or CI/dev reliability) are also filed in the backlog, and the merge report ends with
+  **Filed in to-do:** and **Deferred, not filed (PR comment only):** bullets. When a round
+  is all wording or repeats, merge on the considered verdict
+  (`app/docs/development/PR_WORKFLOW.md` § When to stop).
 - **Kody** (`kody-ai`) reviews on request, as CodeRabbit does. Auto-review is OFF
   (app.kodus.io "enable automatic code review" toggle off); it reviews only on
   **`@kody start-review`**, and when a PR opens it posts a "Code Review Skipped" check.

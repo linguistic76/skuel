@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-30
+updated: 2027-01-01
 ---
 
 # PR-Based Development Workflow
@@ -97,15 +97,26 @@ The stopping rule:
 1. **Test the goal before the first review.** For a change to state or concurrency,
    write out every state × moment case and test each one, so the first round reads a
    finished change.
-2. **Once the goal holds and is tested, a finding earns a push only if it is a security
-   issue or a regression this PR caused.** Everything else is answered in the
-   [consideration note](#the-consideration-note) and filed for later, not fixed on the
-   branch: wording, a bug that predates the PR, extra hardening, a better design.
-3. **Don't push after the last review except for (2).** Every push needs another review,
+2. **Round 1 vs. Round 2 push boundary (refined 2027-01-01):**
+   - **After Round 1:** one bundled push is allowed for security issues, regressions, and
+     genuine defects in the lines this PR changed. No trickle pushes.
+   - **After Round 2 (hard stop):** push **only** for a security issue, data loss, or a
+     clear user-facing regression. Everything else — wording, pre-existing bugs, minor
+     edge cases, extra hardening, or style polish — stops here and merges on the
+     considered verdict.
+3. **Don't push after the last review except under (2).** Every push needs another review,
    so a fix that does not qualify starts the loop again.
 4. **End the loop on a round that is all wording, or only repeats findings already
    answered.** Merge on the considered verdict.
-5. **Report how significant the findings were, not how many were fixed.**
+5. **Audit trail vs. backlog, and merge-report transparency.** Every finding on the
+   merging head is answered in the [consideration note](#the-consideration-note) (the PR
+   audit trail). Deferred findings are filed in the backlog only when they clear the
+   filing bar (user-reachable defect, data loss, security hole, or CI/dev reliability);
+   everything below the bar stays in the PR comment only. Report how significant the
+   findings were rather than how many were fixed, and when anything was deferred end the
+   merge report with two short bullets — **Filed in to-do:** and **Deferred, not filed
+   (PR comment only):** (one line each + why) — so the founder has a quick sanity check
+   without opening closed PR threads.
 
 The gates do not change: the label still needs a review of the final head, and there is
 still no `--admin` and no hand-applied label.

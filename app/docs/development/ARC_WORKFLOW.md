@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-30
+updated: 2027-01-01
 ---
 
 # Working Through an Arc
@@ -138,8 +138,11 @@ order; the first "yes" decides.
 
 A reviewer's finding goes through the same order, and the stopping rule applies
 ([PR_WORKFLOW.md § When to stop](PR_WORKFLOW.md#when-to-stop-review-in-proportion-standing-2026-12-13)):
-once the row's goal holds and is tested, a finding earns a push only if it is a security issue or a
-regression the PR caused.
+once the row's goal holds and is tested, Round 1 allows one bundled push for security issues,
+regressions, and genuine defects in the lines this PR changed, and Round 2 is a hard stop except
+for a security issue, data loss, or a clear user-facing regression. Answer every finding in the
+consideration note, file only deferred items that clear the filing bar, and end the merge report
+with **Filed in to-do:** and **Deferred, not filed (PR comment only):** bullets.
 
 **An entry** says what, where (`file:line`), what was measured and what was only inferred, which
 question it stopped at, and a suggestion (fix, design first, delete, leave). **One writer:** by
