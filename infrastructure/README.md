@@ -546,6 +546,9 @@ docker system df
 docker system prune -a  # Remove unused containers, images, networks
 ```
 
+This leaves the volumes of the containers it removes. For test containers, use the command in
+[TESTING.md § Orphaned Neo4j Testcontainers](../app/TESTING.md#orphaned-neo4j-testcontainers-after-a-killed-run).
+
 ## Upgrading Neo4j
 
 **Version policy (ADR-067 § 3a):** the integration containers and this sandbox run the **latest

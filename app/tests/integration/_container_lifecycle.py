@@ -1,9 +1,9 @@
 """
 How this suite starts a Neo4j testcontainer: sized for the test graphs, and reaped.
 
-Two guarantees, one builder. Every integration Neo4j container
+Three guarantees, one builder. Every integration Neo4j container
 (``conftest``'s shared one, its per-module scratch one, the app fixture's own,
-the APOC-lockdown suite's) goes through ``bounded_neo4j_container``, so both hold
+the APOC-lockdown suite's) goes through ``bounded_neo4j_container``, so all hold
 by construction:
 
 1. **The JVM is sized for the graphs it will hold, not for the host.** Left
@@ -25,6 +25,16 @@ by construction:
    (testcontainers-python#1114). ``ensure_reaper_registered`` does the
    handshake the library skips — read the ``ACK`` — and re-registers when it
    is missing. Delete it when that issue closes upstream.
+
+3. **Docker removes the container when it ends, volumes included.** The Neo4j
+   image declares ``/data`` and ``/logs`` as volumes, so each container has two
+   anonymous ones. Ryuk cannot reap after the machine or the daemon stops
+   mid-run: it stops too, and a later session's Ryuk filters on its own session
+   id. ``auto_remove`` (``docker run --rm``) is the daemon's own record of the
+   duty: it removes the container and its anonymous volumes when the main
+   process ends, and at the daemon's next start when it was down for that. The
+   price is a failed boot whose logs go with the container
+   (``TESTING.md`` § Orphaned Neo4j Testcontainers).
 """
 
 import contextlib
@@ -60,13 +70,15 @@ _reaper_registered = False
 
 
 def bounded_neo4j_container() -> Neo4jContainer:
-    """The pinned image, auth off, JVM sized for the test graphs, reaper registered.
+    """The pinned image, auth off, JVM sized for the test graphs, reaped and auto-removed.
 
     Not started — callers add their own env (APOC profile, plugins) and call
-    ``start()`` themselves.
+    ``start()`` themselves. ``with_kwargs`` replaces what is set here, so a caller
+    that needs it passes ``auto_remove=True`` again.
     """
     ensure_reaper_registered()
     container = Neo4jContainer(NEO4J_IMAGE)
+    container.with_kwargs(auto_remove=True)
     container.with_env("NEO4J_dbms_security_auth__enabled", "false")
     for key, value in NEO4J_TESTCONTAINER_MEMORY.items():
         container.with_env(key, value)
