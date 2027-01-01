@@ -90,7 +90,7 @@ __all__ = [
 
 def _completion_moment_now(_zone: tzinfo) -> datetime:
     """The moment a datetime domain is completed — an instant, whatever the user's zone."""
-    return datetime.now()
+    return now_utc()
 
 
 # Per-domain canonical completion field + stamp value factory, called with the

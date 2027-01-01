@@ -17,7 +17,6 @@ Completion is not here: the one completion door is ``TasksCoreService.update_tas
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.models.type_hints import UserUID
@@ -35,6 +34,7 @@ from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import now_utc
 
 
 class TasksProgressService(BaseService["TasksOperations", Task]):
@@ -228,7 +228,7 @@ class TasksProgressService(BaseService["TasksOperations", Task]):
             Result indicating success
         """
         # Create relationship: (Task)-[:ASSIGNED_TO]->(User)
-        properties: dict[str, Any] = {"assigned_at": datetime.now().isoformat()}
+        properties: dict[str, Any] = {"assigned_at": now_utc().isoformat()}
         if assigned_by:
             properties["assigned_by"] = assigned_by
         if priority_override:

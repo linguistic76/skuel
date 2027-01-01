@@ -3,9 +3,8 @@
 Covers month_grid_bounds — the single source of the month view's full
 visible range (Monday-start grid, lead-in/tail cells included) — as_utc,
 the one form two instants are compared in, the readers built on it (instant_of,
-instant_key, span_days), as_stored_clock (its inverse for a naive value), and
-the zone helpers (now_in, wall_clock_in, today_in, day_of,
-hour_of, local_day_bounds, stored_day_bounds, from_wall_clock, to_wall_clock), each of which
+instant_key, span_days), the zone helpers (now_in, wall_clock_in, today_in,
+day_of, hour_of, local_day_bounds, from_wall_clock, to_wall_clock), each of which
 takes its zone, and the type rule (is_instant_field). The as_utc
 and zone tests force the process zone: CI runs UTC, where a naive value reads
 the same as UTC by accident, and a helper that read the host's zone instead of
@@ -27,7 +26,6 @@ from core.utils.timestamp_helpers import (
     EARLIEST_INSTANT,
     LATEST_INSTANT,
     age_of,
-    as_stored_clock,
     as_utc,
     day_named,
     day_of,
@@ -42,7 +40,6 @@ from core.utils.timestamp_helpers import (
     now_utc,
     shown_in,
     span_days,
-    stored_day_bounds,
     to_wall_clock,
     today_in,
     wall_clock_in,
@@ -203,34 +200,6 @@ class TestNowAndTodayIn:
         assert vancouver.tzinfo is None and bangkok.tzinfo is None
 
 
-class TestAsStoredClock:
-    """An instant as the naive reading of the stored clock — the inverse of as_utc."""
-
-    def test_an_instant_reads_in_the_host_zone(self, stored_clock_host) -> None:
-        with forced_zone("America/Vancouver"):
-            assert as_stored_clock(_FROZEN) == datetime(2026, 9, 27, 19, 0)
-        with forced_zone("UTC"):
-            assert as_stored_clock(_FROZEN) == datetime(2026, 9, 28, 2, 0)
-
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
-    def test_it_round_trips_through_as_utc(self, host: str) -> None:
-        with forced_zone(host):
-            naive = as_stored_clock(_FROZEN)
-            assert naive.tzinfo is None
-            assert as_utc(naive) == _FROZEN
-
-    def test_a_day_widened_on_the_laptop_is_its_midnight(self, stored_clock_host) -> None:
-        # The laptop's case: host and zone agree, so a day's first instant reads
-        # as its own midnight — the digits a naive stamp of that day carried.
-        start, end = local_day_bounds(date(2026, 9, 27), VANCOUVER)
-        with forced_zone("America/Vancouver"):
-            assert as_stored_clock(start) == datetime(2026, 9, 27, 0, 0)
-            assert as_stored_clock(end) == datetime(2026, 9, 28, 0, 0)
-        # Under a UTC host (the pinned app) the same day starts at 07:00.
-        with forced_zone("UTC"):
-            assert as_stored_clock(start) == datetime(2026, 9, 27, 7, 0)
-
-
 class TestDayOf:
     """The calendar day an instant falls on in a zone."""
 
@@ -312,6 +281,35 @@ class TestLocalDayBounds:
         assert day_of(start - timedelta(microseconds=1), zone) == day - timedelta(days=1)
         assert day_of(end, zone) == day + timedelta(days=1)
 
+    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
+    def test_the_bounds_are_aware_utc_whatever_the_host(self, host: str) -> None:
+        with forced_zone(host):
+            start, end = local_day_bounds(date(2026, 9, 27), VANCOUVER)
+        assert (start.isoformat(), end.isoformat()) == (
+            "2026-09-27T07:00:00+00:00",
+            "2026-09-28T07:00:00+00:00",
+        )
+
+    @pytest.mark.parametrize("zone", [VANCOUVER, BANGKOK])
+    def test_a_run_of_days_is_its_first_days_start_and_its_last_days_end(
+        self, zone: ZoneInfo
+    ) -> None:
+        # Across the autumn change in Vancouver, so each end takes its own day's offset.
+        first, last = date(2025, 10, 31), date(2025, 11, 3)
+        assert local_day_bounds(first, zone, last_day=last) == (
+            local_day_bounds(first, zone)[0],
+            local_day_bounds(last, zone)[1],
+        )
+
+    def test_an_instant_is_inside_exactly_its_zones_day(self) -> None:
+        """20:00 on the 27th in Vancouver is 03:00Z on the 28th: inside the 27th's
+        bounds and outside the 28th's."""
+        stamp = datetime(2026, 9, 28, 3, 0, tzinfo=UTC)
+        first = local_day_bounds(date(2026, 9, 27), VANCOUVER)
+        second = local_day_bounds(date(2026, 9, 28), VANCOUVER)
+        assert first[0] <= stamp < first[1]
+        assert not second[0] <= stamp < second[1]
+
 
 class TestTheStoredClockIsUtc:
     """On the UTC stored clock a naive stored stamp is UTC, whatever zone the process runs in."""
@@ -325,18 +323,6 @@ class TestTheStoredClockIsUtc:
         bangkok_evening = datetime(2026, 9, 27, 20, 0, tzinfo=timezone(timedelta(hours=7)))
         with forced_zone("America/Vancouver"):
             assert as_utc(bangkok_evening) == datetime(2026, 9, 27, 13, 0, tzinfo=UTC)
-
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
-    def test_as_stored_clock_is_the_utc_digits(self, host: str) -> None:
-        with forced_zone(host):
-            naive = as_stored_clock(_FROZEN)
-            assert naive == datetime(2026, 9, 28, 2, 0)
-            assert as_utc(naive) == _FROZEN
-
-    def test_a_day_widened_is_its_first_instant_in_utc_digits(self) -> None:
-        start, _ = local_day_bounds(date(2026, 9, 27), VANCOUVER)
-        with forced_zone("America/Vancouver"):
-            assert as_stored_clock(start) == datetime(2026, 9, 27, 7, 0)
 
     @pytest.mark.parametrize("host", ["America/Vancouver", "Asia/Bangkok"])
     def test_day_of_reads_a_naive_value_as_utc(self, host: str) -> None:
@@ -433,64 +419,21 @@ class TestHourOf:
             assert hour_of(datetime(2026, 9, 28, 2, 0), VANCOUVER) == 19
 
 
-class TestStoredDayBounds:
-    """A span of local days as the half-open instants a stored stamp is compared with."""
-
-    def test_on_the_laptop_a_day_is_its_midnights(self, stored_clock_host) -> None:
-        with forced_zone("America/Vancouver"):
-            start, end = stored_day_bounds(date(2026, 9, 27), date(2026, 9, 27), VANCOUVER)
-        assert (start, end) == (datetime(2026, 9, 27), datetime(2026, 9, 28))
-
-    def test_a_bangkok_day_on_the_laptops_clock(self, stored_clock_host) -> None:
-        with forced_zone("America/Vancouver"):
-            start, end = stored_day_bounds(date(2026, 9, 27), date(2026, 9, 28), BANGKOK)
-        # Bangkok's midnights are 10:00 the previous day on a Vancouver clock.
-        assert (start, end) == (datetime(2026, 9, 26, 10, 0), datetime(2026, 9, 28, 10, 0))
-
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
-    def test_on_the_utc_clock_the_bounds_are_utc_digits(self, host: str) -> None:
-        with forced_zone(host):
-            start, end = stored_day_bounds(date(2026, 9, 27), date(2026, 9, 27), VANCOUVER)
-        assert (start, end) == (datetime(2026, 9, 27, 7, 0), datetime(2026, 9, 28, 7, 0))
-
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver"])
-    def test_a_stamp_is_inside_exactly_on_its_zones_day(self, host: str) -> None:
-        """20:00 on the 27th in Vancouver is 03:00Z on the 28th: inside the 27th's
-        bounds whatever the host, and outside the 28th's."""
-        moment = datetime(2026, 9, 28, 3, 0, tzinfo=UTC)
-        with forced_zone(host):
-            stamp = as_stored_clock(moment)
-            first = stored_day_bounds(date(2026, 9, 27), date(2026, 9, 27), VANCOUVER)
-            second = stored_day_bounds(date(2026, 9, 28), date(2026, 9, 28), VANCOUVER)
-        assert first[0] <= stamp < first[1]
-        assert not second[0] <= stamp < second[1]
-
-
 class TestFromWallClock:
     """A client's offset-less datetime is a wall clock in the user's zone."""
 
-    def test_on_the_laptop_a_default_users_wall_clock_is_unchanged(self, stored_clock_host) -> None:
-        with forced_zone("America/Vancouver"):
-            assert from_wall_clock(datetime(2026, 9, 27, 17, 0), VANCOUVER) == datetime(
-                2026, 9, 27, 17, 0
-            )
-
-    def test_a_bangkok_wall_clock_on_the_laptops_clock(self, stored_clock_host) -> None:
-        with forced_zone("America/Vancouver"):
-            assert from_wall_clock(datetime(2026, 9, 27, 17, 0), BANGKOK) == datetime(
-                2026, 9, 27, 3, 0
-            )
-
-    def test_an_aware_value_keeps_its_instant(self) -> None:
-        aware = datetime(2026, 9, 27, 17, 0, tzinfo=BANGKOK)
-        assert from_wall_clock(aware, VANCOUVER) is aware
-
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver"])
-    def test_on_the_utc_clock_the_stored_form_is_utc(self, host: str) -> None:
+    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
+    def test_an_offset_less_value_is_read_in_the_zone_and_answered_in_utc(self, host: str) -> None:
+        wall = datetime(2026, 9, 27, 17, 0)
         with forced_zone(host):
-            assert from_wall_clock(datetime(2026, 9, 27, 17, 0), BANGKOK) == datetime(
-                2026, 9, 27, 10, 0
-            )
+            bangkok, vancouver = from_wall_clock(wall, BANGKOK), from_wall_clock(wall, VANCOUVER)
+        # isoformat, not ==: an aware value equals its instant in every zone.
+        assert bangkok.isoformat() == "2026-09-27T10:00:00+00:00"
+        assert vancouver.isoformat() == "2026-09-28T00:00:00+00:00"
+
+    def test_an_aware_value_is_its_instant_in_utc(self) -> None:
+        aware = datetime.fromisoformat("2026-09-27T17:00:00+07:00")
+        assert from_wall_clock(aware, VANCOUVER).isoformat() == "2026-09-27T10:00:00+00:00"
 
     @pytest.mark.parametrize("host", ["UTC", "America/Vancouver"])
     def test_it_is_shown_in_the_inverse(self, host: str) -> None:

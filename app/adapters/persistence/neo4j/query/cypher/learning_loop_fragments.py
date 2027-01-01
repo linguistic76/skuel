@@ -24,8 +24,8 @@ Timestamp shapes differ by writer: ``UserEntry.created_at`` is an ISO string
 (the mapper's ``isoformat()``), ``EntryReport.created_at`` a native
 ``datetime($now)``. A raw ``<`` between them is NULL — a never-matching
 predicate — so the entry side is parsed with ``datetime()`` (which accepts a
-string or a temporal alike). Both writers stamp naive local time, so the two
-sides read as the same clock.
+string or a temporal alike). Both writers stamp aware UTC, and a stamp stored
+without an offset is read in the server's default zone, UTC.
 """
 
 from __future__ import annotations

@@ -15,7 +15,6 @@ Review queue management (ReviewRequest nodes) lives in ReviewQueueService.
 See: /docs/architecture/REPORT_ARCHITECTURE.md
 """
 
-from datetime import datetime
 from itertools import islice
 from typing import TYPE_CHECKING, Any
 
@@ -130,7 +129,7 @@ class ActivityReportService:
             Result[dict] — snapshot data with per-domain activity summaries
         """
         subject_uid = context.user_uid
-        now = datetime.now()
+        now = now_utc()
         try:
             period = resolve_report_period(time_period, now, current_zone())
         except UnknownReportPeriodError as e:
@@ -387,7 +386,7 @@ class ActivityReportService:
         Returns:
             Result[ActivityReport] — the created report entity
         """
-        now = datetime.now()
+        now = now_utc()
         try:
             period = resolve_report_period(time_period, now, current_zone())
         except UnknownReportPeriodError as e:
@@ -586,7 +585,7 @@ class ActivityReportService:
                     field="user_revision",
                 )
             )
-        now = datetime.now().isoformat()
+        now = now_utc().isoformat()
         result = await self.backend.annotate(
             uid=uid,
             user_uid=user_uid,

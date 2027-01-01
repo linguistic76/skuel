@@ -171,7 +171,7 @@ class IngestionHistoryEntry:
 # - a property the node does not hold reads as the field's default (a goal with
 #   no status as DRAFT, a missing ``created_at`` as now); a row holds ``None``;
 # - a moment field holding a calendar day (``completed_at: 2026-03-04``, stored
-#   as authored) reads as that day's midnight on the stored clock; a row holds
+#   as authored) reads as that day's midnight in UTC; a row holds
 #   the day, and the event widens it in the owner's zone (text of a day's length
 #   that names no day is no stamp: ``None``);
 # - a day field holding a moment's text reads as that moment's day; a row holds

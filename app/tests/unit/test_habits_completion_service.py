@@ -13,7 +13,7 @@ Date: 2025-10-14
 """
 
 from dataclasses import replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
@@ -26,9 +26,13 @@ from core.models.enums.entity_enums import EntityStatus as HabitStatus
 from core.models.enums.entity_enums import EntityType
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit import Habit as Habit
-from core.services.habits.habits_completion_service import HabitsCompletionService
+from core.services.habits.habits_completion_service import (
+    HabitsCompletionService,
+    habit_completion_uid,
+)
 from core.utils.result_simplified import ErrorCategory, Errors, Result
 from core.utils.zone_context import zone_scope
+from tests.helpers.forced_zone import forced_zone
 
 
 @pytest.fixture
@@ -138,6 +142,24 @@ class TestServiceInitialization:
         assert completion_service is not None
         assert completion_service.habits_backend is not None
         assert completion_service.completions_backend is not None
+
+
+class TestCompletionUid:
+    """A completion's uid is stored, and a second record of the same completion finds it."""
+
+    AT = datetime(2026, 9, 28, 3, 0, 15, 250_000, tzinfo=UTC)
+    #: The uid the completion made at ``AT`` is stored under.
+    UID = "hc_5cf5f3edd3d05bfc"
+
+    @pytest.mark.parametrize("host", ["UTC", "Asia/Bangkok", "America/Vancouver"])
+    @pytest.mark.parametrize(
+        "at",
+        [AT.replace(tzinfo=None), AT, AT.astimezone(timezone(timedelta(hours=7)))],
+        ids=["no offset", "aware UTC", "+07:00"],
+    )
+    def test_one_instant_has_one_uid_however_it_is_written(self, at: datetime, host: str) -> None:
+        with forced_zone(host):
+            assert habit_completion_uid("user_a", "habit.walk", at) == self.UID
 
 
 class TestRecordCompletion:
@@ -383,8 +405,8 @@ class TestCompletionQueries:
         self, completion_service, mock_completions_backend, sample_completion, zone_name
     ):
         """One backend read names every habit, bounded by the first instant of the
-        first day and the first instant after the last day in the current zone, on
-        the stored clock; a page that is not full is the whole answer."""
+        first day and the first instant after the last day in the current zone, in
+        aware UTC; a page that is not full is the whole answer."""
         zone = ZoneInfo(zone_name)
         first, last = date(2027, 1, 6), date(2027, 1, 8)
         mock_completions_backend.find_by.return_value = Result.ok([sample_completion])
@@ -395,8 +417,7 @@ class TestCompletionQueries:
             )
 
         def stored(day: date) -> str:
-            local_midnight = datetime.combine(day, time.min, tzinfo=zone)
-            return local_midnight.astimezone(UTC).replace(tzinfo=None).isoformat()
+            return datetime.combine(day, time.min, tzinfo=zone).astimezone(UTC).isoformat()
 
         assert result.is_ok
         assert result.value == [sample_completion]
@@ -484,10 +505,10 @@ class TestCompletionQueries:
         ],
     )
     @pytest.mark.asyncio
-    async def test_completions_for_days_the_stored_clock_cannot_bound_fail(
+    async def test_completions_for_days_with_no_bounds_in_utc_fail(
         self, completion_service, mock_completions_backend, zone_name, day
     ):
-        """A day whose bounds fall off the stored clock fails the read, as a result
+        """A day whose bounds fall off the calendar in UTC fails the read, as a result
         and not as an exception, and reaches no backend."""
         with zone_scope(ZoneInfo(zone_name)):
             result = await completion_service.get_completions_for_habits(
@@ -507,7 +528,7 @@ class TestCompletionQueries:
         ],
     )
     @pytest.mark.asyncio
-    async def test_completions_for_the_edge_days_the_stored_clock_bounds_are_read(
+    async def test_completions_for_the_edge_days_utc_bounds_are_read(
         self, completion_service, mock_completions_backend, zone_name, day
     ):
         mock_completions_backend.find_by.return_value = Result.ok([])

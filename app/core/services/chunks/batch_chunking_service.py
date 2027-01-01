@@ -21,7 +21,6 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.models.ps_content.content_chunks import CHUNKING_ALGORITHM_VERSION
@@ -33,6 +32,7 @@ from core.services.ingestion.config import (
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from core.ports import EventBusOperations
@@ -239,7 +239,7 @@ class BatchChunkingService:
                 parent_uid=parent_uid,
                 chunk_uids=tuple(c.chunk_id for c in chunks),
                 chunk_texts=tuple(c.context_window for c in chunks),
-                requested_at=datetime.now(),
+                requested_at=now_utc(),
                 parent_label=parent_label,
             ),
             logger,

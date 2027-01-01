@@ -23,7 +23,7 @@ Rules for additions
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from core.constants import CrossDomainImpactScore
@@ -53,7 +53,7 @@ from core.services.cross_domain.cross_domain_types import (
 )
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import day_named, today_in
+from core.utils.timestamp_helpers import day_named, now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -163,9 +163,7 @@ class CrossDomainQueryService:
         if not principle_uids:
             return Result.ok({})
 
-        # The host clock: the clock HabitCompletion.completed_at is stamped in, so the
-        # cutoff and the stored stamps read through datetime() the same way.
-        cutoff = datetime.now() - timedelta(days=_EMBODIMENT_WINDOW_DAYS)
+        cutoff = now_utc() - timedelta(days=_EMBODIMENT_WINDOW_DAYS)
         result = await self.backend.get_embodiment_rates_7d(
             principle_uids=[str(uid) for uid in principle_uids],
             user_uid=str(user_uid),

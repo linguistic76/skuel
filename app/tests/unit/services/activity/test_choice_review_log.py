@@ -51,6 +51,7 @@ from core.services.choices.choices_core_service import ChoicesCoreService
 from core.services.ingestion.validator import validate_entity_data, validate_file
 from core.services.ingestion.vault_policy import APP_WRITTEN_FIELDS, app_written_field_refusal
 from core.utils.result_simplified import ErrorCategory
+from core.utils.timestamp_helpers import now_utc
 from core.utils.zone_context import zone_scope
 from tests.helpers.status_guarded_backend import StatusGuardedWriteRecorder, guarded_backend
 from ui.activities.choices_views import (
@@ -231,15 +232,15 @@ class TestAddReview:
 
         assert [review.note for review in recorder.last_updates["reviews"]] == ["the first look"]
 
-    async def test_the_review_is_dated_now_on_the_process_clock(self) -> None:
+    async def test_the_review_is_dated_now_in_aware_utc(self) -> None:
         service, recorder, _bus = _service(_choice())
-        before = datetime.now()
+        before = now_utc()
 
         assert (await service.add_review(UID, "now")).is_ok
 
         stamped = recorder.last_updates["reviews"][-1].reviewed_at
-        assert stamped.tzinfo is None, "as decided_at is stamped: the process clock, held on UTC"
-        assert before <= stamped <= datetime.now()
+        assert stamped.utcoffset() == timedelta(0)
+        assert before <= stamped <= now_utc()
 
     @pytest.mark.parametrize(
         "current",

@@ -27,7 +27,6 @@ Everything else is inherited from BackendOperations or handled via events.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -48,6 +47,7 @@ from core.services.entity_timestamp_mixin import EntityTimestampMixin
 from core.services.transcription.stored_audio import read_stored_audio
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
@@ -128,8 +128,8 @@ class TranscriptionService(EntityTimestampMixin):
             original_filename=request.original_filename,
             status=TranscriptionStatus.PENDING,
             user_uid=user_uid,
-            created_at=datetime.now(),
-            updated_at=datetime.now(),
+            created_at=now_utc(),
+            updated_at=now_utc(),
         )
 
         # Persist
@@ -276,7 +276,7 @@ class TranscriptionService(EntityTimestampMixin):
         transcription = replace(
             transcription,
             status=TranscriptionStatus.PROCESSING,
-            updated_at=datetime.now(),
+            updated_at=now_utc(),
         )
         await self.backend.update(uid, {"status": "processing", **self.update_properties()})
 
@@ -309,7 +309,7 @@ class TranscriptionService(EntityTimestampMixin):
             confidence_score=deepgram_result.confidence_score,
             duration_seconds=deepgram_result.duration_seconds,
             word_count=deepgram_result.word_count,
-            updated_at=datetime.now(),
+            updated_at=now_utc(),
         )
 
         update_result = await self.backend.update(

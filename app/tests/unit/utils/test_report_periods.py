@@ -9,7 +9,7 @@ an unknown token raises rather than becoming some default window.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -30,11 +30,10 @@ from core.utils.timestamp_helpers import day_of
 from tests.helpers.forced_zone import forced_zone
 from tests.helpers.laptop_clock import laptop_wall
 
-NOW = datetime(2026, 9, 12, 10, 30, 0)
+NOW = datetime(2026, 9, 12, 10, 30, 0, tzinfo=UTC)
 
 # The laptop's case: a report user on the default zone. A calendar period's bounds
-# are its midnights in that zone, held on the stored (UTC) clock — the digits a
-# naive stamp carries. The other zones are below.
+# are its midnights in that zone, as instants in UTC. The other zones are below.
 ZONE = ZoneInfo("America/Vancouver")
 
 
@@ -89,7 +88,7 @@ def test_data_cutoff_is_now_while_the_period_is_open_and_its_end_once_closed() -
     assert september.is_partial_at(september.data_cutoff(NOW))
     assert not september.is_closed(NOW)
 
-    october_first = datetime(2026, 10, 1, 8, 0, 0)
+    october_first = datetime(2026, 10, 1, 8, 0, 0, tzinfo=UTC)
     assert september.data_cutoff(october_first) == september.end
     assert september.is_closed(october_first)
     assert not september.is_partial_at(september.data_cutoff(october_first))
@@ -99,7 +98,7 @@ def test_a_report_counted_before_the_end_stays_partial_even_after_the_period_clo
     """The staleness rule's premise: partiality is a fact about the CUTOFF the
     report was counted at, not about when it is looked at."""
     september = resolve_report_period("2026-09", NOW, ZONE)
-    counted_on_the_11th = datetime(2026, 9, 11, 9, 0, 0)
+    counted_on_the_11th = datetime(2026, 9, 11, 9, 0, 0, tzinfo=UTC)
     assert september.is_partial_at(counted_on_the_11th)
 
 
@@ -186,23 +185,22 @@ def test_key_builders_and_parsers_round_trip() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_a_week_starts_at_the_users_midnight_read_on_the_stored_clock() -> None:
-    # Monday 2026-09-07 00:00 in Bangkok (UTC+7) is Sunday 17:00Z — the digits a
-    # naive stamp carries on the stored (UTC) clock.
+def test_a_week_starts_at_the_users_midnight_in_utc() -> None:
+    # Monday 2026-09-07 00:00 in Bangkok (UTC+7) is Sunday 17:00Z.
     bangkok = resolve_report_period("2026-W37", NOW, ZoneInfo("Asia/Bangkok"))
-    assert bangkok.start == datetime(2026, 9, 6, 17, 0, 0)
+    assert bangkok.start == datetime(2026, 9, 6, 17, 0, 0, tzinfo=UTC)
     # Sunday 2026-09-13 ends at 24:00 Bangkok — Sunday 17:00Z.
-    assert bangkok.end == datetime(2026, 9, 13, 16, 59, 59, 999999)
+    assert bangkok.end == datetime(2026, 9, 13, 16, 59, 59, 999999, tzinfo=UTC)
 
 
 def test_whatever_the_host_zone_a_vancouver_week_starts_at_its_midnight_in_utc() -> None:
-    # Monday 00:00 in Vancouver is 07:00Z; a process moved off the pin reads the
-    # same bound, since the stored clock is UTC, not the host's.
+    # Monday 00:00 in Vancouver is 07:00Z, whatever zone the process runs in.
     for host in ("UTC", "Asia/Bangkok"):
         with forced_zone(host):
             period = resolve_report_period("2026-W37", NOW, ZONE)
-        assert period.start == datetime(2026, 9, 7, 7, 0, 0)
-        assert period.end == datetime(2026, 9, 14, 6, 59, 59, 999999)
+        assert period.start == datetime(2026, 9, 7, 7, 0, 0, tzinfo=UTC)
+        assert period.end == datetime(2026, 9, 14, 6, 59, 59, 999999, tzinfo=UTC)
+        assert period.start.utcoffset() == period.end.utcoffset() == timedelta(0)
 
 
 def test_the_preceding_period_comes_from_the_token_not_the_host_clock_day() -> None:
@@ -216,14 +214,14 @@ def test_the_preceding_period_comes_from_the_token_not_the_host_clock_day() -> N
 def test_a_trailing_window_is_the_same_in_every_zone() -> None:
     for zone in (ZONE, ZoneInfo("Asia/Bangkok"), ZoneInfo("UTC")):
         period = resolve_report_period("7d", NOW, zone)
-        assert (period.start, period.end) == (datetime(2026, 9, 5, 10, 30, 0), NOW)
+        assert (period.start, period.end) == (datetime(2026, 9, 5, 10, 30, 0, tzinfo=UTC), NOW)
 
 
 def test_the_day_counted_through_is_the_users_on_a_host_in_another_zone() -> None:
     # 02:00Z on October 1st: a UTC host has turned the month, Vancouver has not —
     # its September is still open, counted through the 30th.
     with forced_zone("UTC"):
-        now = datetime(2026, 10, 1, 2, 0)
+        now = datetime(2026, 10, 1, 2, 0, tzinfo=UTC)
         september = resolve_report_period("2026-09", NOW, ZONE)
         assert not september.is_closed(now)
         assert september.calendar_day(now) == date(2026, 9, 30)

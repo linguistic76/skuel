@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from adapters.persistence.neo4j._backend_helpers import direction_clause
 from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import Neo4jValue, UserUID
-from core.utils.timestamp_helpers import stored_day_bounds, today_in
+from core.utils.timestamp_helpers import local_day_bounds, now_utc, today_in
 from core.utils.zone_context import current_zone
 
 from ._helpers import validate_identifier, validate_label
@@ -109,7 +109,7 @@ def build_simple_prerequisite_chain(
     ORDER BY depth {order}
     """
 
-    check_date = as_of_date or datetime.now()
+    check_date = as_of_date or now_utc()
 
     return cypher.strip(), {
         "uid": node_uid,
@@ -430,8 +430,8 @@ def build_user_activity_query(
         # Multiple fields OR together: a null field evaluates to null (falsy in OR),
         # so an item matches when ANY populated field lands in the range. The group
         # is parenthesized so the OR never leaks into the surrounding AND chain.
-        # An instant field is compared with the range's bounds on the stored clock
-        # instead, so it lands on the current zone's day, not its digits' day.
+        # An instant field is compared with the instants the range spans instead, so
+        # it lands on the current zone's day, not its digits' day.
         field_ranges = [
             f"(datetime(n.{field}) >= datetime($start_bound)"
             f" AND datetime(n.{field}) < datetime($end_bound))"
@@ -464,7 +464,7 @@ def build_user_activity_query(
         params["start_date"] = start_date.isoformat()
         params["end_date"] = end_date.isoformat()
         if instant_fields.intersection(date_fields):
-            start_bound, end_bound = stored_day_bounds(start_date, end_date, current_zone())
+            start_bound, end_bound = local_day_bounds(start_date, current_zone(), last_day=end_date)
             params["start_bound"] = start_bound.isoformat()
             params["end_bound"] = end_bound.isoformat()
 
@@ -529,8 +529,8 @@ def build_due_soon_query(
     today = today_in(zone)
     end_date = today + timedelta(days=days_ahead)
 
-    # An instant field is compared with the days' bounds on the stored clock; a
-    # calendar field by date(left(toString(...), 10)), which coerces ISO
+    # An instant field is compared with the instants the days span; a calendar
+    # field by date(left(toString(...), 10)), which coerces ISO
     # date/datetime strings — see build_user_activity_query
     if instant_field:
         where_clauses = [
@@ -570,7 +570,7 @@ def build_due_soon_query(
         "limit": limit,
     }
     if instant_field:
-        start_bound, end_bound = stored_day_bounds(today, end_date, zone)
+        start_bound, end_bound = local_day_bounds(today, zone, last_day=end_date)
         params["start_bound"] = start_bound.isoformat()
         params["end_bound"] = end_bound.isoformat()
 
@@ -627,8 +627,8 @@ def build_overdue_query(
     zone = current_zone()
     today = today_in(zone)
 
-    # An instant field is compared with today's first instant on the stored clock;
-    # a calendar field by date(left(toString(...), 10)), which coerces ISO
+    # An instant field is compared with today's first instant; a calendar field by
+    # date(left(toString(...), 10)), which coerces ISO
     # date/datetime strings — see build_user_activity_query
     if instant_field:
         where_clauses = [f"datetime(n.{date_field}) < datetime($start_bound)"]
@@ -661,7 +661,7 @@ def build_overdue_query(
         "limit": limit,
     }
     if instant_field:
-        params["start_bound"] = stored_day_bounds(today, today, zone)[0].isoformat()
+        params["start_bound"] = local_day_bounds(today, zone)[0].isoformat()
 
     if exclude_statuses:
         params["exclude_statuses"] = exclude_statuses  # type: ignore[assignment]  # list[str] is subtype at runtime; Neo4jValue uses list[str | int | float]

@@ -1,12 +1,11 @@
-"""A moment on the laptop's wall clock, in the form a naive writer stores it.
+"""A moment on the laptop's wall clock, as the instant a writer stamps for it.
 
-The process is pinned to UTC and the stored corpus holds UTC digits, so a stamp
-written at 09:00 on the laptop's wall clock (America/Vancouver) is stored as the
-naive UTC digits of that moment — 16:00 in summer. A test that means "a stamp
+Every stored instant is aware UTC, so a stamp written at 09:00 on the laptop's
+wall clock (America/Vancouver) is 16:00Z in summer. A test that means "a stamp
 written at this wall-clock time on the laptop" builds it here, rather than
 hand-writing digits that would read seven or eight hours off.
 
-    completed_at = laptop_wall(2026, 7, 21, 8, 30)  # 08:30 in Vancouver, stored naive
+    completed_at = laptop_wall(2026, 7, 21, 8, 30)  # 08:30 in Vancouver, 15:30Z
 
 See: /docs/roadmap/utc-instants-arc.md § The bridge
 """
@@ -16,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from core.utils.timestamp_helpers import as_stored_clock
+from core.utils.timestamp_helpers import as_utc
 
 #: The laptop's zone — the app default, ``DEFAULT_TIMEZONE``.
 LAPTOP = ZoneInfo("America/Vancouver")
@@ -31,6 +30,5 @@ def laptop_wall(
     second: int = 0,
     microsecond: int = 0,
 ) -> datetime:
-    """The stored form (naive, on the stored clock) of a moment on the laptop's wall clock."""
-    wall = datetime(year, month, day, hour, minute, second, microsecond, tzinfo=LAPTOP)
-    return as_stored_clock(wall)
+    """The instant (aware UTC) a moment on the laptop's wall clock names."""
+    return as_utc(datetime(year, month, day, hour, minute, second, microsecond, tzinfo=LAPTOP))

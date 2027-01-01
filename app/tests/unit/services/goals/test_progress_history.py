@@ -10,7 +10,7 @@ entry rides the transition patch and a repeat appends nothing.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -268,7 +268,7 @@ async def test_a_status_change_that_reopens_nothing_appends_nothing() -> None:
 @pytest.mark.usefixtures("laptop_zone")
 async def test_manual_update_dates_its_entry_and_stamp_at_the_supplied_date() -> None:
     """A September correction entered in October is a September event — dated at
-    the first instant of the user's September 5th, stored on the stored clock."""
+    the first instant of the user's September 5th."""
     goal = _goal()
     backend, recorder = guarded_backend(goal, goal)
     service = _progress_service(backend)
@@ -294,9 +294,9 @@ async def test_manual_update_dates_its_entry_and_stamp_at_the_supplied_date() ->
     ("supplied", "stored"),
     [
         # An offset-less time is the user's wall clock (Vancouver, PDT).
-        ("2026-09-05T18:30:00", datetime(2026, 9, 6, 1, 30)),
-        # An aware one names its instant, stored on the stored clock.
-        ("2026-09-05T18:30:00+07:00", datetime(2026, 9, 5, 11, 30)),
+        ("2026-09-05T18:30:00", datetime(2026, 9, 6, 1, 30, tzinfo=UTC)),
+        # An aware one names its instant, stored in UTC.
+        ("2026-09-05T18:30:00+07:00", datetime(2026, 9, 5, 11, 30, tzinfo=UTC)),
     ],
 )
 async def test_a_supplied_moment_is_the_instant_it_names(supplied: str, stored: datetime) -> None:
@@ -308,6 +308,7 @@ async def test_a_supplied_moment_is_the_instant_it_names(supplied: str, stored: 
 
     assert result.is_ok
     assert recorder.last_updates["last_progress_update"] == stored
+    assert recorder.last_updates["progress_history"][-1]["date"] == stored.isoformat()
 
 
 @pytest.mark.asyncio

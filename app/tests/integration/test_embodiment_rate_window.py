@@ -6,16 +6,15 @@ read. Bound raw, a naive ``datetime`` arrives as a LOCAL DATETIME, and
 ``datetime(hc.completed_at) >= <LOCAL DATETIME>`` is null in Neo4j — a zoned value
 never compares with a local one — so no completion would count.
 
-Completions are recorded through the real writer (``record_completion``), whose
-stamp is the host clock's naive ``datetime.now()`` stored as an offset-less string;
-the cutoff is on that clock too. The two window-edge tests force a zone west and a
-zone east of UTC, where a cutoff on any other clock would move the edge by the
+Completions are recorded through the real writer (``record_completion``), in aware UTC;
+the cutoff is aware UTC too. The two window-edge tests force a zone west and a zone
+east of UTC, where a cutoff read off the host's own clock would move the edge by the
 zone's offset and flip one of them.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 import pytest_asyncio
@@ -26,6 +25,7 @@ from core.models.principle.principle import Principle
 from core.models.relationship_names import RelationshipName
 from core.services.cross_domain.cross_domain_query_service import CrossDomainQueryService
 from core.services.habits.habits_completion_service import HabitsCompletionService
+from core.utils.timestamp_helpers import now_utc
 from tests.helpers.forced_zone import forced_zone
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
@@ -81,7 +81,7 @@ class TestEmbodimentWindow:
         completions, queries = seeded
         recorded = await completions.record_completion(HABIT, USER)
         assert recorded.is_ok, recorded
-        # The premise: the real writer stores an offset-less string.
+        # The premise: the real writer stores ISO text.
         assert {t.split(" ")[0] for t in await _completed_at_types(neo4j_driver)} == {"STRING"}
 
         rates = await queries.get_embodiment_rates_7d([PRINCIPLE], USER)
@@ -89,16 +89,16 @@ class TestEmbodimentWindow:
         assert rates.is_ok, rates
         assert rates.value == {PRINCIPLE: pytest.approx(1 / 7)}
 
-    async def test_inside_the_edge_counts_west_of_utc(self, seeded) -> None:
+    async def test_inside_the_edge_counts_east_of_utc(self, seeded) -> None:
         """Four hours inside the week counts.
 
-        Under America/Vancouver (UTC-7, or UTC-8 in winter) a cutoff on UTC would sit
-        that many hours later than the host-clock stamps and drop this completion.
+        Under Asia/Bangkok (UTC+7) the host clock's digits read as UTC would put the
+        cutoff seven hours later and drop this completion.
         """
         completions, queries = seeded
-        with forced_zone("America/Vancouver"):
+        with forced_zone("Asia/Bangkok"):
             recorded = await completions.record_completion(
-                HABIT, USER, completed_at=datetime.now() - timedelta(days=6, hours=20)
+                HABIT, USER, completed_at=now_utc() - timedelta(days=6, hours=20)
             )
             assert recorded.is_ok, recorded
             rates = await queries.get_embodiment_rates_7d([PRINCIPLE], USER)
@@ -106,16 +106,16 @@ class TestEmbodimentWindow:
         assert rates.is_ok, rates
         assert rates.value == {PRINCIPLE: pytest.approx(1 / 7)}
 
-    async def test_outside_the_edge_does_not_count_east_of_utc(self, seeded) -> None:
+    async def test_outside_the_edge_does_not_count_west_of_utc(self, seeded) -> None:
         """Four hours outside the week does not count.
 
-        Under Asia/Bangkok (UTC+7) a cutoff on UTC would sit seven hours earlier than
-        the host-clock stamps and admit this completion.
+        Under America/Vancouver (UTC-7, or UTC-8 in winter) the host clock's digits read
+        as UTC would put the cutoff that many hours earlier and admit this completion.
         """
         completions, queries = seeded
-        with forced_zone("Asia/Bangkok"):
+        with forced_zone("America/Vancouver"):
             recorded = await completions.record_completion(
-                HABIT, USER, completed_at=datetime.now() - timedelta(days=7, hours=4)
+                HABIT, USER, completed_at=now_utc() - timedelta(days=7, hours=4)
             )
             assert recorded.is_ok, recorded
             rates = await queries.get_embodiment_rates_7d([PRINCIPLE], USER)

@@ -23,8 +23,8 @@ entity, not what one is about, and is refused.
 
 A ``datetime`` a client supplies is typed ``ClientDateTime``: an offset-less
 value (a ``datetime-local`` field, a JSON string without an offset) is a wall
-clock in the current zone, and the field holds the stored form of the instant
-it names (``from_wall_clock``). Every request model's ``datetime`` field is one
+clock in the current zone, and the field holds the instant it names, aware UTC
+(``from_wall_clock``). Every request model's ``datetime`` field is one
 (``tests/unit/models/test_client_datetime_fields.py``).
 """
 
@@ -39,14 +39,21 @@ from core.utils.zone_context import current_zone
 
 
 def _read_client_datetime(value: datetime) -> datetime:
-    """A client's datetime as the stored form of its instant — an offset-less one
-    read on the current zone's clock (the request's; the vault owner's in a sync)."""
-    return from_wall_clock(value, current_zone())
+    """A client's datetime as its instant, aware UTC — an offset-less one read on
+    the current zone's clock (the request's; the vault owner's in a sync).
+
+    A value within its offset of the calendar's edge names no moment in UTC, and is
+    refused as the field's own error.
+    """
+    try:
+        return from_wall_clock(value, current_zone())
+    except OverflowError as e:
+        raise ValueError("the date is out of range") from e
 
 
 #: A ``datetime`` a client supplies. An offset-less value names a moment on the
-#: user's clock, not the server's, so it is read in the current zone and held in
-#: the stored form; an aware value names its own instant and is kept as it came.
+#: user's clock, not the server's, so it is read in the current zone; an aware value
+#: names its own instant. Either is held as aware UTC, the form instants are stored in.
 ClientDateTime = Annotated[datetime, AfterValidator(_read_client_datetime)]
 
 

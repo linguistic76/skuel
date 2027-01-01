@@ -18,7 +18,7 @@ Responsibilities:
 
 import dataclasses
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date
 from typing import TYPE_CHECKING, Any, Final
 
 from core.models.relationship_names import RelationshipName
@@ -185,7 +185,7 @@ def _with_reopen_progress_reset(
     # and the history entry the report's goals_progressed counter reads — under
     # the same prior condition, so a status change that reopens nothing (a pause
     # of an active goal) records nothing.
-    now = datetime.now()
+    now = now_utc()
     # boundary: pre-serialization patch — the history entries are JSON-serialized at
     # the write (``to_neo4j_patch``), so this patch carries a nested list the
     # ``Neo4jProperties`` alias does not name, as every progress writer's does.
@@ -268,7 +268,7 @@ def _with_completion_progress(
 
     base = dict(changes)
     figure = base.pop("progress_percentage")
-    stamp = base.pop("last_progress_update", datetime.now())
+    stamp = base.pop("last_progress_update", now_utc())
     statuses, patch = guard.patch_if_prior_not_in or (_COMPLETED_ONLY, {})
     transition: Neo4jProperties = {
         **patch,
@@ -864,7 +864,7 @@ class GoalsCoreService(
         # completion always is: its figure and stamp move onto the transition
         # condition below (``_with_completion_progress``), gated by the prior status.
         if carries_progress and _progress_moves(old_goal, changes):
-            now = datetime.now()
+            now = now_utc()
             changes["last_progress_update"] = now
             changes["progress_history"] = with_progress_entry(
                 old_goal, changes["progress_percentage"], now
@@ -1117,7 +1117,7 @@ class GoalsCoreService(
                 metadata={
                     **goal.metadata,
                     "archive_reason": reason,
-                    "archived_at": datetime.now().isoformat(),
+                    "archived_at": now_utc().isoformat(),
                 },
             )
 

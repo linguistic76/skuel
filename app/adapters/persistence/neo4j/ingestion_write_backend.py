@@ -560,7 +560,7 @@ def _post_write_row[R: PostWriteRow](
 
     - a moment field that holds a calendar day (a date-only string, the form the
       vault door stores an authored day in) is that day, where the model reads its
-      midnight on the stored clock; text of a day's length that names no day
+      midnight in UTC; text of a day's length that names no day
       (``2026W10T10``) is no stamp, as ``parse_stamp`` reads it;
     - a day field that holds longer text is the day its first ten characters name,
       or no day when they name none, where the model reads the moment and takes its

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit_update_intent import HabitUpdateIntent
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import day_of, from_wall_clock, today_in
+from core.utils.timestamp_helpers import as_utc, day_of, from_wall_clock, now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -30,6 +30,22 @@ if TYPE_CHECKING:
     )
     from core.services.habits.habits_completion_service import HabitsCompletionService
     from core.services.habits.habits_core_service import HabitsCoreService
+
+
+def _instant_named(text: str) -> datetime:
+    """The instant a completion's date names, aware UTC.
+
+    Raises:
+        ValueError: The text names neither a day nor a time.
+        OverflowError: The instant is off the calendar in UTC.
+    """
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        # Not a day alone: the text names an instant, or nothing (it raises).
+        return as_utc(datetime.fromisoformat(text))
+    # The day's midnight on the user's wall clock.
+    return from_wall_clock(datetime.combine(day, time.min), current_zone())
 
 
 class _CompletionMixin:
@@ -60,7 +76,8 @@ class _CompletionMixin:
         stamped at. A day with no time (``"2027-01-06"``) is that day's first
         instant in the user's zone, so the completion falls on the day that was
         named wherever the user is. A string that carries a time is the instant
-        it names, as written. No date is now.
+        it names, and one without an offset is read in UTC. No date is now. A value
+        within its offset of the calendar's edge names no moment in UTC and is refused.
 
         Args:
             request: TrackHabitRequest containing habit_uid, completion_date, value, notes
@@ -70,16 +87,14 @@ class _CompletionMixin:
         """
         if request.completion_date:
             try:
-                day = date.fromisoformat(request.completion_date)
-            except ValueError:
-                # Not a day alone: the string names an instant, or nothing (it raises).
-                completed_at = datetime.fromisoformat(request.completion_date)
-            else:
-                # The day's midnight on the user's wall clock, as a naive stamp is stored.
-                completed_at = from_wall_clock(datetime.combine(day, time.min), current_zone())
+                completed_at = _instant_named(request.completion_date)
+            except OverflowError:
+                return Result.fail(
+                    Errors.validation("The date is out of range", field="completion_date")
+                )
         else:
             # Explicit default at boundary - caller decides "now"
-            completed_at = datetime.now()
+            completed_at = now_utc()
 
         # Get habit to find user_uid
         habit_result = await self.core.get_habit(request.habit_uid)

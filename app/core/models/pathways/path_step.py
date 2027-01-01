@@ -203,7 +203,7 @@ class PathStep(Curriculum, entity_type=EntityType.PATH_STEP):
 
         score = self._calculate_substance_with_decay()
         object.__setattr__(self, "_cached_substance_score", score)
-        object.__setattr__(self, "_substance_cache_timestamp", datetime.now())
+        object.__setattr__(self, "_substance_cache_timestamp", now_utc())
         return score
 
     def _calculate_substance_with_decay(self) -> float:

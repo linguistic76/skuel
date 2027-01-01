@@ -16,7 +16,7 @@ instant, so a list that mixes them compares and sorts.
   no moment in UTC. A read of a node that holds one is refused, and so is a write that
   would store one, naming the field.
 
-See: /docs/decisions/ADR-089-utc-instants-and-user-timezone.md,
+See: /docs/decisions/ADR-089-instants-utc-days-in-a-zone.md,
 /docs/roadmap/utc-instants-arc.md
 """
 

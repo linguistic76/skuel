@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import date, datetime
+from datetime import date
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
@@ -64,7 +64,7 @@ from core.ports.query_types import (
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import stored_day_bounds, today_in
+from core.utils.timestamp_helpers import local_day_bounds, now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -294,8 +294,7 @@ class HabitsBackend(_HierarchyMixin[Habit], UniversalNeo4jBackend[Habit]):
         first, then by streak length and recency. A streak is at risk when the
         habit was last completed before ``$today_start`` — the first instant of
         today in the current zone (the request's, or the context user's under
-        ``zone_scope``), read on the stored clock — never the database server's
-        UTC ``date()``.
+        ``zone_scope``), never the database server's UTC ``date()``.
 
         Args:
             user_uid: Owner of the habits.
@@ -316,8 +315,7 @@ class HabitsBackend(_HierarchyMixin[Habit], UniversalNeo4jBackend[Habit]):
         LIMIT $fetch_limit
         """
         zone = current_zone()
-        today = today_in(zone)
-        today_start, _ = stored_day_bounds(today, today, zone)
+        today_start, _ = local_day_bounds(today_in(zone), zone)
         result = await self.execute_query(
             query,
             {
@@ -654,7 +652,7 @@ class HabitsBackend(_HierarchyMixin[Habit], UniversalNeo4jBackend[Habit]):
         days over the span it measures). ``window_start`` and
         ``window_end`` are inclusive ISO ``YYYY-MM-DD`` dates
         (``adherence_window_days``), turned into the same ``[start, end)``
-        stored-clock bounds and compared through the same predicate
+        instants and compared through the same predicate
         (``habit_fragments``), so a future-stamped completion is outside the
         window and a stamp's storage type cannot change the answer.
 
@@ -664,8 +662,10 @@ class HabitsBackend(_HierarchyMixin[Habit], UniversalNeo4jBackend[Habit]):
         Every requested habit that has an owner gets an entry, empty included; a
         uid that matches no owned habit is absent.
         """
-        start_bound, end_bound = stored_day_bounds(
-            date.fromisoformat(window_start), date.fromisoformat(window_end), current_zone()
+        start_bound, end_bound = local_day_bounds(
+            date.fromisoformat(window_start),
+            current_zone(),
+            last_day=date.fromisoformat(window_end),
         )
         stamps = build_habit_window_completion_stamps(
             "owner", "habit", start_param="start_bound", end_param="end_bound"
@@ -936,7 +936,7 @@ class GoalsBackend(_HierarchyMixin[Goal], UniversalNeo4jBackend[Goal]):
         never counts toward this goal. The stamps are the same list expression
         :meth:`HabitsBackend.get_habit_window_completions` projects
         (``build_habit_window_completion_stamps``) over the same ``[start, end)``
-        stored-clock bounds, read under the owner's ``OWNS`` edge (ADR-086): one
+        instants, read under the owner's ``OWNS`` edge (ADR-086): one
         definition of "a completion in the window" for the habit's own rate and
         for its share of the goal's figure. ``window_start`` / ``window_end`` are
         inclusive ISO ``YYYY-MM-DD`` dates (``adherence_window_days``).
@@ -944,8 +944,10 @@ class GoalsBackend(_HierarchyMixin[Goal], UniversalNeo4jBackend[Goal]):
         One row per supporting habit, however many edges join it; a goal with no
         supporting habit — or no goal — reads an empty list.
         """
-        start_bound, end_bound = stored_day_bounds(
-            date.fromisoformat(window_start), date.fromisoformat(window_end), current_zone()
+        start_bound, end_bound = local_day_bounds(
+            date.fromisoformat(window_start),
+            current_zone(),
+            last_day=date.fromisoformat(window_end),
         )
         stamps = build_habit_window_completion_stamps(
             "owner", "habit", start_param="start_bound", end_param="end_bound"
@@ -1807,7 +1809,7 @@ class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
                 "actor_uid": actor_uid,
                 "role": role,
                 "status": status,
-                "now": datetime.now().isoformat(),
+                "now": now_utc().isoformat(),
             },
         )
         if result.is_error:
@@ -1943,8 +1945,7 @@ class ChoicesBackend(_HierarchyMixin[Choice], UniversalNeo4jBackend[Choice]):
         RETURN c
         ORDER BY datetime(c.decision_deadline) ASC
         """
-        last_day = date.fromisoformat(end_date[:10])
-        _, end_bound = stored_day_bounds(last_day, last_day, current_zone())
+        _, end_bound = local_day_bounds(date.fromisoformat(end_date[:10]), current_zone())
         result = await self.execute_query(
             query, {"user_uid": user_uid, "end_bound": end_bound.isoformat()}
         )

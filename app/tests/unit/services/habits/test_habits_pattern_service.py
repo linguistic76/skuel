@@ -23,7 +23,7 @@ from core.models.enums.scheduling_enums import RecurrencePattern
 from core.models.habit.habit import Habit
 from core.services.habits.habits_pattern_service import HabitsPatternService
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
+from core.utils.timestamp_helpers import local_day_bounds, today_in
 from core.utils.zone_context import current_zone
 
 USER_UID = "user_test"
@@ -36,9 +36,9 @@ def _habit(**kwargs) -> Habit:
         "title": "Morning Reading",
         "user_uid": USER_UID,
         # Older than the adherence window, so the rate is measured over all of it.
-        "created_at": as_stored_clock(
-            local_day_bounds(today_in(current_zone()) - timedelta(days=90), current_zone())[0]
-        ),
+        "created_at": local_day_bounds(
+            today_in(current_zone()) - timedelta(days=90), current_zone()
+        )[0],
         "current_streak": 5,
         "best_streak": 10,
         "total_completions": 40,
@@ -80,9 +80,7 @@ class _WindowCompletionsBackend:
         zone = current_zone()
         today = today_in(zone)
         stamps = [
-            as_stored_clock(
-                local_day_bounds(today - timedelta(days=n), zone)[0] + timedelta(hours=9)
-            ).isoformat()
+            (local_day_bounds(today - timedelta(days=n), zone)[0] + timedelta(hours=9)).isoformat()
             for n in self._days_ago
         ]
         return Result.ok({uid: stamps for uid in habit_uids})
@@ -224,7 +222,7 @@ async def test_goal_system_pattern_needs_a_rate() -> None:
     adherence, and there is none to make it on. A weekly habit created today has had
     nothing due (``expected_completions`` rounds a partial period down to 0)."""
     young = _habit(
-        created_at=as_stored_clock(local_day_bounds(today_in(current_zone()), current_zone())[0]),
+        created_at=local_day_bounds(today_in(current_zone()), current_zone())[0],
         recurrence_pattern=RecurrencePattern.WEEKLY,
     )
     service = _service(

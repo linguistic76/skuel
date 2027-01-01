@@ -33,7 +33,7 @@ from core.models.enums import (
 )
 from core.models.pathways.path_step import PathStep
 from core.services.user.unified_user_context import RichUserContext, UserContext
-from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
+from core.utils.timestamp_helpers import local_day_bounds, today_in
 from core.utils.zone_context import current_zone
 from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.stored_node import STAMPS
@@ -607,7 +607,7 @@ class TestUserContextBuilder:
                 streak=15,
             )
             # Its streak, as completion records: the last 15 days at noon in the
-            # current zone, on the stored clock — 15 of the window's 30 days.
+            # current zone — 15 of the window's 30 days.
             zone = current_zone()
             await session.run(
                 """
@@ -621,7 +621,7 @@ class TestUserContextBuilder:
                 user_uid=test_user_uid,
                 habit_uid="habit.builder-1",
                 stamps=[
-                    as_stored_clock(
+                    (
                         local_day_bounds(today_in(zone) - timedelta(days=n), zone)[0]
                         + timedelta(hours=12)
                     ).isoformat()

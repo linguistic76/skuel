@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -789,7 +788,7 @@ class UserEntryProcessingService:
         updates: dict[str, Any] = {
             "metadata": {**(entry.metadata or {}), "activity_extraction": summary},
             "status": EntityStatus.COMPLETED.value,
-            "processing_completed_at": datetime.now(),
+            "processing_completed_at": now_utc(),
         }
         if bridge_error is not None:
             updates["processing_error"] = f"DSL bridge degraded to parser-only: {bridge_error}"

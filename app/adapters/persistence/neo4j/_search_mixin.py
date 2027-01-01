@@ -42,7 +42,7 @@ from core.models.type_hints import EntityUID, FilterParams
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import day_named, is_instant_field, stored_day_bounds
+from core.utils.timestamp_helpers import day_named, is_instant_field, local_day_bounds
 from core.utils.validation_helpers import validate_field_name
 from core.utils.zone_context import current_zone
 
@@ -155,9 +155,9 @@ class _SearchMixin[T: DomainModelProtocol]:
 
         The range is a span of calendar days, and the stored value is compared by
         the day it falls on. An instant field (a ``datetime`` on the model —
-        ADR-089 §3) is compared with the days' bounds in the current zone, read on
-        the stored clock (``stored_day_bounds``), so its day is the user's; a
-        calendar field is compared by its own ``YYYY-MM-DD``. Rows are ordered by
+        ADR-089 §3) is compared with the days' bounds in the current zone
+        (``local_day_bounds``), so its day is the user's; a calendar field is
+        compared by its own ``YYYY-MM-DD``. Rows are ordered by
         the instant the value parses to (``datetime(toString(...))``), so ISO
         strings (with or without an offset) and native temporals land in one
         chronological sequence rather than type bands or wall-clock string order.
@@ -177,9 +177,9 @@ class _SearchMixin[T: DomainModelProtocol]:
         # Inject default_filters for Ku-type discrimination
         self._inject_default_filters(where_clauses, params)
 
-        # Build date range conditions. An instant is compared with the days' bounds
-        # on the stored clock (datetime() on both sides reads an offset-less value
-        # in the server's default zone, so the two agree). A calendar value is
+        # Build date range conditions. An instant is compared with the days' bounds,
+        # datetime() on both sides (it reads a stored value that carries no offset in
+        # the server's default zone, UTC). A calendar value is
         # compared by its YYYY-MM-DD prefix — left(toString(...), 10) — so a
         # datetime-string value doesn't make date() throw (#766).
         if is_instant_field(self.entity_class, date_field):
@@ -187,11 +187,11 @@ class _SearchMixin[T: DomainModelProtocol]:
             if start_date:
                 first = _range_day(start_date)
                 where_clauses.append(f"datetime(n.{date_field}) >= datetime($start_bound)")
-                params["start_bound"] = stored_day_bounds(first, first, zone)[0].isoformat()
+                params["start_bound"] = local_day_bounds(first, zone)[0].isoformat()
             if end_date:
                 last = _range_day(end_date)
                 where_clauses.append(f"datetime(n.{date_field}) < datetime($end_bound)")
-                params["end_bound"] = stored_day_bounds(last, last, zone)[1].isoformat()
+                params["end_bound"] = local_day_bounds(last, zone)[1].isoformat()
         else:
             if start_date:
                 where_clauses.append(

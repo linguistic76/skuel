@@ -15,7 +15,7 @@ The predicate reads ``completed_at`` through ``datetime()`` and compares it with
 bounds that cross the driver as ISO strings read the same way, so both operands
 are one temporal type whatever the writer stored (an ISO string on every live
 row today). The bounds are ``[start, end)`` — the window's first instant and the
-first instant after its last day, on the stored clock
+first instant after its last day
 (``core.models.habit.adherence.adherence_window_bounds``) — so a completion
 stamped in the future is outside the window until its day arrives.
 """

@@ -172,7 +172,7 @@ class TestSeededStorageShapesReallyDiffer:
         return neo4j_driver
 
     async def test_crud_path_stores_updated_at_as_an_iso_string(self, seeded) -> None:
-        """``_crud_mixin.update`` writes ``datetime.now().isoformat()``."""
+        """``_crud_mixin.update`` writes the stamp as ISO text."""
         value = await _read_raw_updated_at(seeded, CRUD_STRING)
 
         assert isinstance(value, str), (

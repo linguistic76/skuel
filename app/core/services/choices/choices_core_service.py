@@ -8,7 +8,6 @@ Handles basic CRUD operations for choices.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.constants import ChoiceReviewLimits
@@ -47,6 +46,7 @@ from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import ErrorContext, Errors, Result
 from core.utils.sort_functions import make_attribute_sort_key
+from core.utils.timestamp_helpers import now_utc
 from core.utils.type_converters import get_enum_value
 from core.utils.uid_generator import UIDGenerator
 from core.utils.zone_context import current_zone
@@ -711,7 +711,7 @@ class ChoicesCoreService(
             "selected_option_uid": selected_option_uid,
             "decision_rationale": decision_rationale,
             "decision_confidence": confidence,
-            "decided_at": datetime.now().isoformat(),
+            "decided_at": now_utc().isoformat(),
             "status": EntityStatus.ACTIVE.value,
         }
         # The prior a decision can land on is undecided (DRAFT, or an ARCHIVED choice
@@ -1110,7 +1110,7 @@ class ChoicesCoreService(
                         value=len(choice.reviews),
                     )
                 )
-            review = ChoiceReview(reviewed_at=datetime.now(), note=note)
+            review = ChoiceReview(reviewed_at=now_utc(), note=note)
             return Result.ok(PlannedWrite(updates={"reviews": [*choice.reviews, review]}))
 
         rewrite = await self._rewrite_choice(choice_uid, append)

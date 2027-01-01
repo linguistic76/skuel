@@ -30,7 +30,6 @@ See: core/ports/ingestion_protocols.py (BulkUpsertOperations),
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -49,6 +48,7 @@ from core.models.relationship_names import RelationshipName
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -480,7 +480,7 @@ class BulkUpsertBackend:
                         # OWNS edge ON CREATE timestamp — iso string to match
                         # the CRUD path's edge property format (writer decides
                         # storage type; existing OWNS edges store iso strings).
-                        "owns_timestamp": datetime.now().isoformat(),
+                        "owns_timestamp": now_utc().isoformat(),
                         # The value a node this call creates holds until the
                         # statement removes it (``_CREATE_MARKER``).
                         "create_marker": uuid4().hex,

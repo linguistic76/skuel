@@ -27,7 +27,7 @@ from core.services.cross_domain import (
     TasksForKnowledge,
 )
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
+from core.utils.timestamp_helpers import local_day_bounds, today_in
 from core.utils.zone_context import current_zone
 
 
@@ -247,7 +247,7 @@ def _habit_record(
 
     def stamp(days_ago: int) -> str:
         start, _ = local_day_bounds(today - timedelta(days=days_ago), zone)
-        return as_stored_clock(start + timedelta(hours=9)).isoformat()
+        return (start + timedelta(hours=9)).isoformat()
 
     return {
         "habit_uid": uid,

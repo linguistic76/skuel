@@ -3,7 +3,7 @@
 A request model's ``datetime`` field is a client door: an offset-less value
 (a ``datetime-local`` field, a JSON string without an offset) names a moment on
 the user's clock, and ``ClientDateTime`` reads it in the current zone and holds
-the stored form of the instant. This test finds every Pydantic model in
+the instant, aware UTC. This test finds every Pydantic model in
 ``core/models`` with a ``datetime`` field and requires each field to be either a
 ``ClientDateTime`` or a named response field — so a new request field cannot
 read a client's wall clock as the server's without failing here.
@@ -13,17 +13,16 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import get_args
 from zoneinfo import ZoneInfo
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 import core.models
 from core.models.choice.choice_request import ChoiceCreateRequest
 from core.models.request_base import ClientDateTime
-from core.utils.timestamp_helpers import as_stored_clock
 from core.utils.zone_context import current_zone_var
 from tests.helpers.laptop_clock import laptop_wall
 
@@ -90,8 +89,8 @@ def test_every_named_response_field_still_exists():
 
 @pytest.mark.usefixtures("laptop_zone")
 def test_a_bangkok_users_deadline_is_read_on_the_bangkok_clock():
-    """17:00 typed by a Bangkok user is 10:00Z, held on the stored (UTC) clock; the
-    same 17:00 typed by a user on the default zone is 17:00 in Vancouver."""
+    """17:00 typed by a Bangkok user is 10:00Z; the same 17:00 typed by a user on the
+    default zone is 17:00 in Vancouver."""
     token = current_zone_var.set(ZoneInfo("Asia/Bangkok"))
     try:
         request = ChoiceCreateRequest(
@@ -99,10 +98,7 @@ def test_a_bangkok_users_deadline_is_read_on_the_bangkok_clock():
         )
     finally:
         current_zone_var.reset(token)
-    assert request.decision_deadline == datetime(2026, 9, 27, 10, 0)
-    assert request.decision_deadline == as_stored_clock(
-        datetime(2026, 9, 27, 17, 0, tzinfo=ZoneInfo("Asia/Bangkok"))
-    )
+    assert request.decision_deadline == datetime(2026, 9, 27, 10, 0, tzinfo=UTC)
 
     default = ChoiceCreateRequest(
         title="t", description="d", decision_deadline=datetime(2026, 9, 27, 17, 0)
@@ -111,9 +107,16 @@ def test_a_bangkok_users_deadline_is_read_on_the_bangkok_clock():
 
 
 def test_an_offset_bearing_value_keeps_its_instant():
+    """An API client's ``+07:00`` names the same moment, held in UTC."""
     request = ChoiceCreateRequest(
         title="t", description="d", decision_deadline="2026-09-27T17:00:00+07:00"
     )
-    assert request.decision_deadline == datetime(
-        2026, 9, 27, 17, 0, tzinfo=ZoneInfo("Asia/Bangkok")
-    )
+    assert request.decision_deadline == datetime(2026, 9, 27, 10, 0, tzinfo=UTC)
+    assert request.decision_deadline.utcoffset() == timedelta(0)
+
+
+@pytest.mark.parametrize("value", ["9999-12-31T23:59:59-08:00", "9999-12-31T23:59:59"])
+@pytest.mark.usefixtures("laptop_zone")
+def test_a_value_past_the_calendars_edge_in_utc_is_refused_as_a_field_error(value: str):
+    with pytest.raises(ValidationError, match="the date is out of range"):
+        ChoiceCreateRequest(title="t", description="d", decision_deadline=value)

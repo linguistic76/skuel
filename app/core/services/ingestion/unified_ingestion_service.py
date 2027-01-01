@@ -85,6 +85,7 @@ from core.utils.decorators import with_error_handling
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 from .authored_edges import (
     already_named_targets,
@@ -594,8 +595,6 @@ class UnifiedIngestionService:
 
         # Request async embedding generation for the persisted chunks
         if self.event_bus and self.embeddings_enabled and content.chunks:
-            from datetime import datetime
-
             from core.events import ChunkEmbeddingRequested, publish_event
             from core.models.enums.neo_labels import NeoLabel
 
@@ -606,7 +605,7 @@ class UnifiedIngestionService:
                     parent_uid=uid,
                     chunk_uids=tuple(c.chunk_id for c in content.chunks),
                     chunk_texts=tuple(c.context_window for c in content.chunks),
-                    requested_at=datetime.now(),
+                    requested_at=now_utc(),
                     parent_label=parent_label.value if parent_label else None,
                 ),
                 self.logger,

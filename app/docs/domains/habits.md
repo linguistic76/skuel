@@ -1,7 +1,7 @@
 ---
 title: Habits Domain
 created: 2025-12-04
-updated: 2026-12-22
+updated: 2027-01-01
 status: current
 category: domains
 tags:
@@ -387,12 +387,12 @@ habit = result.value
 ### Record Completion
 
 ```python
-from datetime import datetime
+from core.utils.timestamp_helpers import now_utc
 
 result = await habits_service.completions.record_completion(
     habit_uid=habit.uid,
     user_uid=user_uid,          # required — the completion is recorded against the owner
-    completed_at=datetime.now(),
+    completed_at=now_utc(),
     notes="Finished chapter 5 of Atomic Habits",
 )
 ```

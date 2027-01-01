@@ -25,7 +25,6 @@ Part of the 4-service Analytics architecture:
 Implementation Date: October 24, 2025
 """
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums import SubstanceBand
@@ -44,6 +43,7 @@ from core.services.knowledge.user_substance import (
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from core.ports.cross_domain_protocols import CrossDomainBackendOperations
@@ -330,7 +330,7 @@ class AnalyticsLifePathService:
                     "gaps": gaps,
                     "recommendations": recommendations,
                     "user_uid": user_uid,
-                    "calculated_at": datetime.now().isoformat(),
+                    "calculated_at": now_utc().isoformat(),
                 }
             )
 

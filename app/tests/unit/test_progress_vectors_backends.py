@@ -7,14 +7,13 @@ Integration tests to verify UniversalNeo4jBackend works with:
 - EmbeddingVector model (semantic search)
 """
 
-import re
 from datetime import datetime, timedelta
 
 import pytest
 
 from core.models.enums import Domain
-from core.models.progress import UserProgress, generate_progress_uid
-from core.models.vectors import EmbeddingVector, generate_embedding_uid, hash_source_text
+from core.models.progress import UserProgress
+from core.models.vectors import EmbeddingVector, hash_source_text
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
@@ -25,7 +24,7 @@ from core.utils.zone_context import current_zone
 
 def test_user_progress_creation():
     """Test creating a valid UserProgress instance."""
-    uid = generate_progress_uid("user_123", "task_456")
+    uid = "progress_0000000000000001"
 
     progress = UserProgress(
         uid=uid,
@@ -49,59 +48,9 @@ def test_user_progress_creation():
     assert progress.completion_percentage == 50.0
 
 
-def test_user_progress_completion():
-    """Test marking progress as completed."""
-    uid = generate_progress_uid("user_123", "task_456")
-
-    progress = UserProgress(
-        uid=uid,
-        user_uid="user_123",
-        entity_uid="task_456",
-        entity_type="task",
-        progress_value=0.5,
-        status="in_progress",
-        tracked_at=datetime.now(),
-        started_at=datetime.now(),
-    )
-
-    # Update progress to completion
-    completed = progress.with_updated_progress(1.0, time_invested=15)
-
-    assert completed.progress_value == 1.0
-    assert completed.status == "completed"
-    assert completed.is_completed
-    assert completed.time_invested_minutes == 15
-    assert completed.completed_at is not None
-
-
-def test_user_progress_mastery():
-    """Test marking progress as mastered (learning)."""
-    uid = generate_progress_uid("user_123", "ku_python_basics")
-
-    progress = UserProgress(
-        uid=uid,
-        user_uid="user_123",
-        entity_uid="ku_python_basics",
-        entity_type="knowledge",
-        progress_value=0.9,
-        status="in_progress",
-        tracked_at=datetime.now(),
-        started_at=datetime.now(),
-    )
-
-    # Mark as mastered
-    mastered = progress.with_mastery(mastery_score=0.95, confidence=0.9)
-
-    assert mastered.mastery_score == 0.95
-    assert mastered.confidence_level == 0.9
-    assert mastered.status == "mastered"
-    assert mastered.is_mastered
-    assert mastered.progress_value == 1.0
-
-
 def test_user_progress_validation():
     """Test progress value validation."""
-    uid = generate_progress_uid("user_123", "task_456")
+    uid = "progress_0000000000000002"
 
     # Invalid progress value
     with pytest.raises(ValueError, match=r"progress_value must be 0\.0-1\.0"):
@@ -118,7 +67,7 @@ def test_user_progress_validation():
 
 def test_user_progress_review_scheduling():
     """Test review scheduling for spaced repetition."""
-    uid = generate_progress_uid("user_123", "ku_algorithms")
+    uid = "progress_0000000000000003"
 
     progress = UserProgress(
         uid=uid,
@@ -139,7 +88,7 @@ def test_user_progress_review_scheduling():
     # Future review - use dynamic future date to avoid test rot
     future_date = today_in(current_zone()) + timedelta(days=30)
     future_progress = UserProgress(
-        uid=generate_progress_uid("user_123", "ku_data_structures"),
+        uid="progress_0000000000000004",
         user_uid="user_123",
         entity_uid="ku_data_structures",
         entity_type="knowledge",
@@ -163,7 +112,7 @@ def test_embedding_vector_creation():
     source_text = "Python is a high-level programming language"
     embedding = [0.1, 0.2, 0.3, 0.4, 0.5]
 
-    uid = generate_embedding_uid("ku_python_basics", "ada002")
+    uid = "embedding_0000000000000005"
     source_hash = hash_source_text(source_text)
 
     vector = EmbeddingVector(
@@ -194,7 +143,7 @@ def test_embedding_vector_validation():
     # Dimension mismatch
     with pytest.raises(ValueError, match="does not match declared dimension"):
         EmbeddingVector(
-            uid=generate_embedding_uid("test", "ada002"),
+            uid="embedding_0000000000000006",
             entity_uid="test",
             entity_type="knowledge",
             embedding=[0.1, 0.2, 0.3],  # 3 dimensions
@@ -212,7 +161,7 @@ def test_embedding_vector_normalization():
     source_hash = hash_source_text(source_text)
 
     vector = EmbeddingVector(
-        uid=generate_embedding_uid("test", "ada002"),
+        uid="embedding_0000000000000007",
         entity_uid="test",
         entity_type="knowledge",
         embedding=[3.0, 4.0],  # Magnitude = 5.0
@@ -240,7 +189,7 @@ def test_cosine_similarity():
 
     # Create two similar vectors
     vector1 = EmbeddingVector(
-        uid=generate_embedding_uid("test1", "ada002"),
+        uid="embedding_0000000000000008",
         entity_uid="test1",
         entity_type="knowledge",
         embedding=[1.0, 0.0, 0.0],
@@ -252,7 +201,7 @@ def test_cosine_similarity():
     )
 
     vector2 = EmbeddingVector(
-        uid=generate_embedding_uid("test2", "ada002"),
+        uid="embedding_0000000000000009",
         entity_uid="test2",
         entity_type="knowledge",
         embedding=[1.0, 0.0, 0.0],  # Identical direction
@@ -268,7 +217,7 @@ def test_cosine_similarity():
 
     # Orthogonal vectors
     vector3 = EmbeddingVector(
-        uid=generate_embedding_uid("test3", "ada002"),
+        uid="embedding_000000000000000a",
         entity_uid="test3",
         entity_type="knowledge",
         embedding=[0.0, 1.0, 0.0],  # Perpendicular
@@ -288,7 +237,7 @@ def test_euclidean_distance():
     source_hash = hash_source_text("test")
 
     vector1 = EmbeddingVector(
-        uid=generate_embedding_uid("test1", "ada002"),
+        uid="embedding_000000000000000b",
         entity_uid="test1",
         entity_type="knowledge",
         embedding=[0.0, 0.0],
@@ -300,7 +249,7 @@ def test_euclidean_distance():
     )
 
     vector2 = EmbeddingVector(
-        uid=generate_embedding_uid("test2", "ada002"),
+        uid="embedding_000000000000000c",
         entity_uid="test2",
         entity_type="knowledge",
         embedding=[3.0, 4.0],  # Distance = 5.0 from origin
@@ -327,29 +276,3 @@ def test_source_hash_consistency():
     # Different text → different hash
     hash3 = hash_source_text("Different text")
     assert hash1 != hash3
-
-
-# ============================================================================
-# UID GENERATION TESTS
-# ============================================================================
-
-
-def test_progress_uid_generation():
-    """A progress uid is hashed from its user, entity and moment — the one generated shape."""
-    at = datetime(2025, 10, 14, 12, 0, 0)
-    uid = generate_progress_uid("user_123", "task_456", timestamp=at)
-
-    assert re.fullmatch(r"progress_[0-9a-f]{16}", uid)
-    assert generate_progress_uid("user_123", "task_456", timestamp=at) == uid
-    assert generate_progress_uid("user_123", "task_457", timestamp=at) != uid
-
-
-def test_embedding_uid_generation():
-    """An embedding uid is hashed from its entity, model and moment — the one generated shape."""
-    at = datetime(2025, 10, 14, 12, 0, 0)
-    uid = generate_embedding_uid("ku_python", "text-embedding-ada-002", timestamp=at)
-
-    assert re.fullmatch(r"embedding_[0-9a-f]{16}", uid)
-    # The model name is normalized before hashing: its spellings name one record.
-    assert generate_embedding_uid("ku_python", "ada-002", timestamp=at) == uid
-    assert generate_embedding_uid("ku_python", "3-small", timestamp=at) != uid

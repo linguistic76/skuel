@@ -52,6 +52,7 @@ import pytest
 import pytest_asyncio
 
 from core.constants import HabitConsistencyWindow
+from core.utils.timestamp_helpers import now_utc
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.run_clock import RUN_TODAY
 from tests.helpers.seed_uids import seed_user_uid
@@ -78,7 +79,7 @@ def _at(day: date, hour: int = 9) -> str:
 
 
 def _moment(day: date, hour: int = 9) -> datetime:
-    """The instant ``_at`` stores, as the read returns it — the stored clock is UTC."""
+    """The instant ``_at`` stores, as the read returns it, aware UTC."""
     return datetime.combine(day, time(hour=hour), tzinfo=UTC)
 
 
@@ -278,9 +279,8 @@ class TestHabitConsistencyWindow:
         assert row["completions_in_window"] == 1
         assert row["first_completed_at"] == _moment(TODAY)
 
-    # The writer stamps the host clock and the window counts a stamp by its stored
-    # digits' day (the day of an instant reads through the zone from PR 3); the
-    # window's own days are the zone's. The laptop's case keeps the two one clock.
+    # The window's days are the zone's, and a stamp is counted on the day its instant
+    # falls on there.
     @pytest.mark.usefixtures("laptop_zone")
     async def test_a_completion_written_by_the_real_writer_is_counted(self, neo4j_driver, backend):
         """The fixture's shape is the writer's shape — proven, not assumed.
@@ -297,7 +297,7 @@ class TestHabitConsistencyWindow:
         from core.models.habit.completion import HabitCompletion
 
         completions_backend = build_production_backends(neo4j_driver)["habit_completions_backend"]
-        now = datetime.now()
+        now = now_utc()
         created = await completions_backend.create(
             HabitCompletion(
                 uid="hc.real-writer",

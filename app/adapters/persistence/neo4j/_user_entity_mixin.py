@@ -21,7 +21,6 @@ Requires on concrete class:
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
@@ -31,6 +30,7 @@ from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 from core.utils.validation_helpers import validate_field_name
 
 if TYPE_CHECKING:
@@ -399,7 +399,7 @@ class _UserEntityMixin[T: DomainModelProtocol]:
             {
                 "user_uid": user_uid,
                 "entity_uid": entity_uid,
-                "now": datetime.now().isoformat(),
+                "now": now_utc().isoformat(),
             },
         )
 

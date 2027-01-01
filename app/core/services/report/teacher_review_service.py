@@ -18,7 +18,6 @@ See: /docs/decisions/ADR-040-teacher-exercise-workflow.md
 See: /docs/architecture/LEARNING_LOOP_ARCHITECTURE.md
 """
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 
 from core.events import publish_event
@@ -54,6 +53,7 @@ from core.ports.user_entry_protocols import UserEntryOperations
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import coerce_int
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
@@ -245,7 +245,7 @@ class TeacherReviewService:
             return Result.fail(current)
 
         report_entity_uid = UIDGenerator.generate_random_uid("er")
-        now = datetime.now().isoformat()
+        now = now_utc().isoformat()
 
         allowed_from = [status.value for status in REVIEWABLE_ENTRY_STATUSES]
         result = await self.report_backend.create_report_node(
@@ -357,7 +357,7 @@ class TeacherReviewService:
 
         report_entity_uid = UIDGenerator.generate_random_uid("er")
         re_uid = UIDGenerator.generate_random_uid("re")
-        now = datetime.now().isoformat()
+        now = now_utc().isoformat()
 
         # Parse feedback points into domain objects for embedding text
         parsed_points: list[FeedbackPoint] = []
@@ -504,7 +504,7 @@ class TeacherReviewService:
         if current.is_error:
             return Result.fail(current)
 
-        now = datetime.now().isoformat()
+        now = now_utc().isoformat()
         allowed_from = [EntityStatus.REVISION_REQUESTED.value]
         result = await self.user_entry_backend.approve_and_get_linked_kus(
             report_uid, now, EntityStatus.COMPLETED, allowed_from, teacher_uid

@@ -57,7 +57,7 @@ from core.services.embeddings.retrievability import (
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import stored_day_bounds
+from core.utils.timestamp_helpers import local_day_bounds
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -781,7 +781,7 @@ class PsBackend(
         """
         knowledge_clause, params = build_knowledge_read_clause("ps", apply_publication_gate=False)
         limit_clause = "LIMIT $limit" if limit is not None else ""
-        start_bound, end_bound = stored_day_bounds(start_date, end_date, current_zone())
+        start_bound, end_bound = local_day_bounds(start_date, current_zone(), last_day=end_date)
         query = f"""
         MATCH (u:User {{uid: $user_uid}})-[r:{_ENGAGEMENT_EDGES}]->(ps:Entity:{NeoLabel.PATH_STEP})
         WHERE {knowledge_clause}
