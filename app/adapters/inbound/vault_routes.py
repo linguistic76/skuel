@@ -39,6 +39,7 @@ from adapters.inbound.auth import (
 from adapters.inbound.boundary import boundary_handler
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
+from adapters.inbound.form_helpers import validation_error_to_context
 from core.models.type_hints import UserUID
 from core.models.vault_request import ContentVaultSyncRequest
 from core.services.vault.vault_descriptor import VaultKind
@@ -342,9 +343,13 @@ def create_vault_routes(
         try:
             raw = await request.body()
             payload = json.loads(raw) if raw else {}
+        except ValueError:
+            return Result.fail(Errors.validation("Invalid JSON body", field="body"))
+
+        try:
             body = ContentVaultSyncRequest.model_validate(payload)
-        except (json.JSONDecodeError, ValidationError) as e:
-            return Result.fail(Errors.validation(f"Invalid request body: {e}", field="body"))
+        except ValidationError as e:
+            return Result.fail(validation_error_to_context(e))
 
         result = await vault_reconciler.sync(
             VaultKind.CONTENT, UserUID(current_user.uid), force=body.force

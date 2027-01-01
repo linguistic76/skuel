@@ -25,9 +25,9 @@ from adapters.inbound.auth import make_service_getter, require_admin
 from adapters.inbound.boundary import boundary_handler
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
-from adapters.inbound.form_helpers import read_json_body
+from adapters.inbound.form_helpers import parse_json_body
 from core.utils.logging import get_logger
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from core.ports import IngestionOperations
@@ -84,21 +84,12 @@ def create_ingestion_api_routes(
                 Result wrapping RegenerationStats as a dict (counts + per-parent
                 errors + duration). Per-parent failures do not fail the batch.
             """
-            from pydantic import ValidationError
-
             from core.models.chunks_request import RegenerateChunksRequest
 
-            try:
-                payload = await read_json_body(request)
-                body = RegenerateChunksRequest.model_validate(payload)
-            except ValidationError as e:
-                return Result.fail(
-                    Errors.validation(
-                        f"Invalid request body: {e.errors()}",
-                        "body",
-                        None,
-                    )
-                )
+            parsed = await parse_json_body(request, RegenerateChunksRequest)
+            if parsed.is_error:
+                return Result.fail(parsed)
+            body = parsed.value
 
             result = await batch_chunking_service.regenerate_chunks(
                 parent_uids=body.parent_uids,

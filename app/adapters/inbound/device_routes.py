@@ -50,6 +50,7 @@ from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.boundary import boundary_handler
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import FastHTMLApp, Request, RouteDecorator
+from adapters.inbound.form_helpers import validation_error_to_context
 from adapters.inbound.rate_limit import allow_key, rate_limited_ip
 from core.auth.device_signature import verify_agent_signature
 from core.models.auth.device import Device, PairingCodeIssued
@@ -442,9 +443,13 @@ def create_device_routes(
         try:
             raw = await request.body()
             payload = json.loads(raw) if raw else {}
+        except ValueError:
+            return Result.fail(Errors.validation("Invalid JSON body", field="body"))
+
+        try:
             body = DeviceEnrollRequest.model_validate(payload)
-        except (json.JSONDecodeError, ValidationError) as e:
-            return Result.fail(Errors.validation(f"Invalid request body: {e}", field="body"))
+        except ValidationError as e:
+            return Result.fail(validation_error_to_context(e))
 
         result = await user_service.enroll_device(body.code, body.device_pubkey, body.device_name)
         if result.is_error:

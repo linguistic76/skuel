@@ -1,6 +1,6 @@
 ---
 title: API Validation Patterns
-updated: '2026-12-29'
+updated: '2027-01-01'
 category: patterns
 related_skills:
 - pydantic
@@ -424,9 +424,10 @@ fragment under its banner and no envelope at all, at the same **400** — see th
 form-body row in [When to Use Each Pattern](#when-to-use-each-pattern) below.
 The answer's shape is the consumer's, not the helper's.
 
-Pydantic composes its per-field detail into the single `message` string; the
-envelope keys are whatever `ErrorContext.to_client_dict()` emits, never
-Pydantic's own `detail` array.
+`format_validation_error()` formats Pydantic's per-field errors into the single
+plain-English `message` string (omitting model class names, raw input values,
+type codes, and documentation URLs); the envelope keys are whatever
+`ErrorContext.to_client_dict()` emits, never Pydantic's own `detail` array.
 
 **Request:** `title` is abbreviated below — the placeholder stands for that
 many literal `x` characters, one over `max_length`. Both blocks come from the
@@ -443,8 +444,8 @@ same run.
 ```json
 {
   "category": "validation",
-  "code": "VALIDATION_FIELD_BODY",
-  "message": "2 validation errors for TaskUpdateRequest\ntitle\n  String should have at most 200 characters [type=string_too_long, input_value='xxxxxxxxxxxxxxxxxxxxxxxx...xxxxxxxxxxxxxxxxxxxxxxx', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long\nactual_minutes\n  Input should be greater than or equal to 0 [type=greater_than_equal, input_value=-1, input_type=int]\n    For further information visit https://errors.pydantic.dev/2.14/v/greater_than_equal",
+  "code": "VALIDATION_FIELD_TITLE",
+  "message": "Title must be at most 200 characters; Actual minutes must be at least 0",
   "severity": "low",
   "timestamp": "2026-01-15T10:30:00+00:00"
 }

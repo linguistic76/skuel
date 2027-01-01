@@ -251,7 +251,7 @@ class TestEveryFieldIsReadOrRefused:
         service = _UserService()
         response = await _post(service, {**_FORM, field: value})
         assert response.status_code == 400
-        assert field.encode() in response.body
+        assert field.replace("_", " ").encode() in response.body.lower()
         assert service.updates == []
 
     @pytest.mark.parametrize("field", ["learning_level", "theme", "weekly_task_goal", "timezone"])

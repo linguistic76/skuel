@@ -164,7 +164,7 @@ class TestCrudDoorBodies:
         )
 
         assert response.status_code == 400
-        assert "max_members" in response.json()["message"]
+        assert "max members" in response.json()["message"].lower()
         harness.services.groups.create.assert_not_awaited()
 
 
