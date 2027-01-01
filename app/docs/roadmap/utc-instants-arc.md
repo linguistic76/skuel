@@ -1500,6 +1500,8 @@ suite passes.
   `test_habits_offered_when_due_and_not_done`, `test_schedule_free_minutes_are_what_the_events_leave`.
   And two seed an insight's expiry as a naive hour ago, which is hours ahead on a clock east of UTC:
   `test_insights_page_truthful_reads`, `test_insight_native_stamps`. The rest of the tier passes.
+  With the default zone on Bangkok (`SKUEL_TIMEZONE`) four tests of `test_habit_consistency_window`
+  fail, because their rows are seeded at 23:00 UTC, which is the next day there.
 - **For 8b.** What is left: timers and cache ages (`metrics_cache`, `search_router`,
   `embedding_worker`, `ingestion/batch.py`, `ingestion/validator.py`, `schema_service`,
   `system_service`), and stamps an answer carries (`_path_analysis_mixin`, `analytics_api`,
@@ -1867,7 +1869,7 @@ with a date; — for none).
 | 6b | Every Cypher ordering, comparison, `min` / `max` of an instant in `adapters/persistence/` coerces with `datetime()`; the dynamic builders by the type rule | A mixed-shape integration test per live site; the grep finding no raw ordering of an instant | — | merged #1450, 2026-09-28 |
 | D | The docs the remaining rows are built from: the 23 skills the cross-reference check called stale, each read against what changed in its docs; ADR-080's pointer to the `AURA-TEMPORARY` knobs; this document (the orchestrator, row 8's split, the field as the unit of change, figures of 2027-01-01) (docs only) | `./dev health-xref` names no stale skill and no missing link; the unit tier and `./dev quality` pass | — | merged #1955, 2027-01-01 |
 | 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00`; opens with the census of what landed since 6b | A mixed column reads back all aware | — | merged #1956, 2027-01-01 |
-| 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `now_local`, `.timestamp()` on a naive value, `as_stored_clock` retired, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | — |
+| 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `now_local`, `.timestamp()` on a naive value, `as_stored_clock` retired, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | PR open #1957, 2027-01-01 |
 | 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values exempted with a reason | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | — |
 | 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | — |
 | close | § Verification on the laptop, then ADR-089 implemented and this document and the case file to `done/` (docs only) | § Verification | the walk-through | — |
