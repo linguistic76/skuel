@@ -8,6 +8,7 @@ from UserContext.
 
 import pytest
 
+from core.services.user.domain_health import DomainStatus
 from core.services.user.unified_user_context import RichUserContext, UserContext
 from ui.activities.domain_stats_config import (
     DOMAIN_STATS_CONFIG,
@@ -131,8 +132,32 @@ def test_events_active(mock_context: UserContext) -> None:
 
 
 def test_events_status_args(mock_context: UserContext) -> None:
-    """Test events status args extraction (first arg always 0)."""
-    assert events_status_args(mock_context) == (0, 1)  # 0 missed today, 1 missed total
+    """Test events status args extraction (missed count in the 7-day window)."""
+    assert events_status_args(mock_context) == (1,)
+
+
+@pytest.mark.parametrize(
+    ("missed_count", "expected_status"),
+    [
+        (0, "healthy"),
+        (1, "warning"),
+        (2, "warning"),
+        (3, "critical"),
+        (7, "critical"),
+    ],
+)
+def test_events_status_dot_thresholds(
+    mock_context: UserContext, missed_count: int, expected_status: str
+) -> None:
+    """Events dot is green at 0 missed, amber at 1-2 missed, and red above 2 missed."""
+    mock_context.missed_event_uids = {f"event_{i}" for i in range(missed_count)}
+    config = DOMAIN_STATS_CONFIG["events"]
+
+    args = config.status_args_fn(mock_context)
+
+    assert args == (missed_count,)
+    assert config.status_fn(*args) == expected_status
+    assert DomainStatus.calculate_events_status(missed_count) == expected_status
 
 
 def test_events_config() -> None:

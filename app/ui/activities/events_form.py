@@ -20,8 +20,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from fasthtml.common import Option
+
+from core.models.enums.scheduling_enums import RecurrencePattern
 from core.models.event.event import Event
 from core.models.event.event_request import EventCreateRequest, EventUpdateRequest
+from ui.forms import Select
 from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
 
 if TYPE_CHECKING:
@@ -134,6 +138,38 @@ def _pickers(fill: FormFill) -> dict[str, FT]:
     }
 
 
+def _recurrence_select(selected: object = None) -> FT:
+    """Recurrence dropdown without duplicate blank and ``none`` choices.
+
+    The empty option submits ``""`` (parsed as ``None``); repeating choices come
+    from ``RecurrencePattern`` excluding ``NONE``.
+    """
+    normalized = selected.value if isinstance(selected, RecurrencePattern) else selected
+    is_one_time = not normalized or str(normalized) == RecurrencePattern.NONE.value
+    options = [
+        Option("Does not repeat", value="", selected=is_one_time),
+        *(
+            Option(
+                str(member.value),
+                value=member.value,
+                selected=(not is_one_time and str(member.value) == str(normalized)),
+            )
+            for member in RecurrencePattern
+            if member is not RecurrencePattern.NONE
+        ),
+    ]
+    return Select(
+        *options,
+        cls="",
+        full_width=True,
+        help_text=None,
+        error_text=None,
+        compact=False,
+        name="recurrence_pattern",
+        **{"@input": "clearError('recurrence_pattern')"},
+    )
+
+
 def EventCreateForm(fill: FormFill = NO_FILL) -> Any:
     """Render the Event create form with EntityPicker for cross-domain UIDs; ``fill``
     carries what a refused submit posted."""
@@ -145,7 +181,10 @@ def EventCreateForm(fill: FormFill = NO_FILL) -> Any:
         sections=_CREATE_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
-        custom_widgets=_pickers(fill),
+        custom_widgets={
+            **_pickers(fill),
+            "recurrence_pattern": _recurrence_select((fill.values or {}).get("recurrence_pattern")),
+        },
         values=fill.values,
     )
 

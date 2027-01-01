@@ -35,6 +35,12 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
 
     from core.models.event.calendar_models import CalendarItem
+    from core.models.habit.habit import Habit
+    from core.models.task.task import Task
+    from core.ports.query_types import RichEntityItem
+
+_DEFAULT_TASK_DURATION_MINUTES = 30
+_DEFAULT_HABIT_DURATION_MINUTES = 15
 
 # The slots in which focused work and learning fit best. ``TimeOfDay`` is the
 # one vocabulary of habitual time; these name the slots, never the hours.
@@ -71,6 +77,19 @@ def _priority_first(scored_task: tuple[float, str]) -> float:
     """Sort key over ``(priority, uid)``: the highest priority first; a stable sort
     keeps tasks of one priority in the order the context lists them."""
     return -scored_task[0]
+
+
+def _entity_durations(
+    items: Iterable[RichEntityItem[Task]] | Iterable[RichEntityItem[Habit]],
+) -> dict[str, int]:
+    """Positive stored ``duration_minutes`` by uid from ``entities_rich`` items."""
+    durations: dict[str, int] = {}
+    for item in items:
+        entity = item["entity"]
+        duration = entity.duration_minutes
+        if duration is not None and not isinstance(duration, bool) and duration > 0:
+            durations[entity.uid] = duration
+    return durations
 
 
 class ScheduleIntelligenceMixin(IntelligenceMixinBase):
@@ -266,10 +285,17 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
     ) -> list[ScheduleAwareRecommendation]:
         """Get schedule-aware task recommendations."""
         blocked_task_uids = self.context.get_blocked_tasks()
+        durations = _entity_durations(self.context.entities_rich.get("tasks", []))
+        priorities = self.context.task_priorities
         recommendations = []
 
-        # Prioritize overdue tasks
-        for task_uid in self.context.overdue_task_uids[:3]:
+        # Prioritize overdue tasks, highest priority first, then take three.
+        overdue = [
+            (priorities.get(task_uid, 0.5), task_uid) for task_uid in self.context.overdue_task_uids
+        ]
+        overdue.sort(key=_priority_first)
+        for _, task_uid in overdue[:3]:
+            duration = durations.get(task_uid, _DEFAULT_TASK_DURATION_MINUTES)
             score = self._calculate_schedule_score(
                 entity_type="task",
                 priority=1.0,  # Overdue = highest priority
@@ -286,8 +312,8 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
                     title=titles.get(task_uid, task_uid),
                     rationale="This task is overdue and needs attention",
                     suggested_time_slot="now",
-                    estimated_duration_minutes=30,
-                    fits_available_time=available_minutes >= 30,
+                    estimated_duration_minutes=duration,
+                    fits_available_time=available_minutes >= duration,
                     schedule_fit_score=score["schedule_fit"],
                     energy_match_score=score["energy_match"],
                     priority_score=score["priority"],
@@ -301,7 +327,6 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
         # holds a finished task too), highest priority first, then three of them.
         open_task_uids = set(self.context.active_task_uids)
         overdue_task_uids = set(self.context.overdue_task_uids)
-        priorities = self.context.task_priorities
         due_today = [
             (priorities.get(task_uid, 0.5), task_uid)
             for task_uid in self.context.today_task_uids
@@ -309,6 +334,7 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
         ]
         due_today.sort(key=_priority_first)
         for priority, task_uid in due_today[:3]:
+            duration = durations.get(task_uid, _DEFAULT_TASK_DURATION_MINUTES)
             score = self._calculate_schedule_score(
                 entity_type="task",
                 priority=priority,
@@ -325,8 +351,8 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
                     title=titles.get(task_uid, task_uid),
                     rationale="Scheduled for today",
                     suggested_time_slot=current_time_slot.value,
-                    estimated_duration_minutes=30,
-                    fits_available_time=available_minutes >= 30,
+                    estimated_duration_minutes=duration,
+                    fits_available_time=available_minutes >= duration,
                     schedule_fit_score=score["schedule_fit"],
                     energy_match_score=score["energy_match"],
                     priority_score=score["priority"],
@@ -347,10 +373,13 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
     ) -> list[ScheduleAwareRecommendation]:
         """Get schedule-aware habit recommendations, of the habits ``pending`` today."""
         at_risk_habits = self.context.get_habits_needing_reinforcement()
+        at_risk_set = set(at_risk_habits)
+        durations = _entity_durations(self.context.entities_rich.get("habits", []))
         recommendations = []
 
         # Prioritize at-risk habits (streak protection)
         for habit_uid in [uid for uid in at_risk_habits if uid in pending][:3]:
+            duration = durations.get(habit_uid, _DEFAULT_HABIT_DURATION_MINUTES)
             streak = self.context.habit_streaks.get(habit_uid, 0)
             # Higher streak = higher priority to maintain
             priority = min(1.0, 0.5 + (streak * 0.05))
@@ -371,8 +400,8 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
                     title=titles.get(habit_uid, habit_uid),
                     rationale=f"Protect your {streak}-day streak!",
                     suggested_time_slot="now",
-                    estimated_duration_minutes=15,
-                    fits_available_time=available_minutes >= 15,
+                    estimated_duration_minutes=duration,
+                    fits_available_time=available_minutes >= duration,
                     schedule_fit_score=score["schedule_fit"],
                     energy_match_score=score["energy_match"],
                     priority_score=score["priority"],
@@ -381,36 +410,38 @@ class ScheduleIntelligenceMixin(IntelligenceMixinBase):
                 )
             )
 
-        # Add daily habits
-        for habit_uid in [uid for uid in self.context.daily_habits if uid in pending][:3]:
-            if habit_uid not in at_risk_habits:
-                streak = self.context.habit_streaks.get(habit_uid, 0)
-                priority = min(1.0, 0.3 + (streak * 0.03))
+        # Add daily habits (excluding at-risk habits before slicing to three)
+        for habit_uid in [
+            uid for uid in self.context.daily_habits if uid in pending and uid not in at_risk_set
+        ][:3]:
+            duration = durations.get(habit_uid, _DEFAULT_HABIT_DURATION_MINUTES)
+            streak = self.context.habit_streaks.get(habit_uid, 0)
+            priority = min(1.0, 0.3 + (streak * 0.03))
 
-                score = self._calculate_schedule_score(
+            score = self._calculate_schedule_score(
+                entity_type="habit",
+                priority=priority,
+                energy_required="low",
+                current_energy=current_energy,
+                time_slot=current_time_slot,
+                respect_energy=respect_energy,
+            )
+            recommendations.append(
+                ScheduleAwareRecommendation(
+                    uid=habit_uid,
                     entity_type="habit",
-                    priority=priority,
-                    energy_required="low",
-                    current_energy=current_energy,
-                    time_slot=current_time_slot,
-                    respect_energy=respect_energy,
+                    recommendation_type="habit",
+                    title=titles.get(habit_uid, habit_uid),
+                    rationale=f"Maintain your {streak}-day streak",
+                    suggested_time_slot=current_time_slot.value,
+                    estimated_duration_minutes=duration,
+                    fits_available_time=available_minutes >= duration,
+                    schedule_fit_score=score["schedule_fit"],
+                    energy_match_score=score["energy_match"],
+                    priority_score=score["priority"],
+                    overall_score=score["overall"],
                 )
-                recommendations.append(
-                    ScheduleAwareRecommendation(
-                        uid=habit_uid,
-                        entity_type="habit",
-                        recommendation_type="habit",
-                        title=titles.get(habit_uid, habit_uid),
-                        rationale=f"Maintain your {streak}-day streak",
-                        suggested_time_slot=current_time_slot.value,
-                        estimated_duration_minutes=15,
-                        fits_available_time=available_minutes >= 15,
-                        schedule_fit_score=score["schedule_fit"],
-                        energy_match_score=score["energy_match"],
-                        priority_score=score["priority"],
-                        overall_score=score["overall"],
-                    )
-                )
+            )
 
         return recommendations
 

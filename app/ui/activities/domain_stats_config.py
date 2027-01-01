@@ -86,9 +86,9 @@ def events_active(ctx: UserContext) -> int:
     return len(ctx.today_event_uids)
 
 
-def events_status_args(ctx: UserContext) -> tuple[int, int]:
-    """Extract status args for events (missed_today=0, missed_week)."""
-    return (0, len(ctx.missed_event_uids))
+def events_status_args(ctx: UserContext) -> tuple[int]:
+    """Extract status args for events (missed_count in the 7-day window)."""
+    return (len(ctx.missed_event_uids),)
 
 
 # Goals domain extractors

@@ -302,3 +302,27 @@ class TestFacetBranchInjection:
 
         assert "You are studying with" not in text
         assert "--- Workload & Capacity ---" in text
+
+    def test_zero_minute_day_does_not_report_full_capacity_available(self):
+        context = _context(available_minutes_daily=0, current_workload_score=0.0)
+
+        text = ResponseGenerator().build_llm_context(context)
+
+        assert "Capacity Available: 0% (no daily minutes set)" in text
+        assert "Capacity Available: 100%" not in text
+
+    def test_positive_day_reports_remaining_capacity_percentage(self):
+        context = _context(available_minutes_daily=60, current_workload_score=0.25)
+
+        text = ResponseGenerator().build_llm_context(context)
+
+        assert "Capacity Available: 75%" in text
+
+    def test_zero_minute_day_skips_add_challenge_action(self):
+        from core.models.query_types import QueryIntent
+
+        context = _context(available_minutes_daily=0, current_workload_score=0.0)
+
+        actions = ResponseGenerator().generate_actions(context, QueryIntent.SPECIFIC, {})
+
+        assert all(action["action"] != "add_challenge" for action in actions)

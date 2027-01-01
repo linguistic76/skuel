@@ -92,8 +92,11 @@ class ResponseGenerator:
 
         context_parts.append("\n--- Workload & Capacity ---")
         context_parts.append(f"Current Workload: {user_context.current_workload_score:.0%}")
-        capacity_available = 100 - (user_context.current_workload_score * 100)
-        context_parts.append(f"Capacity Available: {capacity_available:.0f}%")
+        if user_context.available_minutes_daily <= 0:
+            context_parts.append("Capacity Available: 0% (no daily minutes set)")
+        else:
+            capacity_available = max(0.0, 100 - (user_context.current_workload_score * 100))
+            context_parts.append(f"Capacity Available: {capacity_available:.0f}%")
 
         if user_context.is_blocked or user_context.is_overwhelmed:
             context_parts.append("\n--- Alerts ---")
@@ -420,7 +423,7 @@ class ResponseGenerator:
             )
 
         # Capacity-based actions
-        if user_context.current_workload_score < 0.5:
+        if user_context.available_minutes_daily > 0 and user_context.current_workload_score < 0.5:
             actions.append(
                 {
                     "priority": "low",

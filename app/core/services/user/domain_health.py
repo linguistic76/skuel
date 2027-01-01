@@ -49,14 +49,15 @@ class DomainStatus:
         return "healthy"
 
     @staticmethod
-    def calculate_events_status(
-        missed_today: int,
-        missed_week: int,
-    ) -> str:
-        """Calculate events domain health status."""
-        if missed_today > 0:
+    def calculate_events_status(missed_count: int) -> str:
+        """Calculate events domain health status from missed events in the 7-day window.
+
+        More than 2 missed events is critical (red), 1-2 is warning (amber), and 0 is
+        healthy (green).
+        """
+        if missed_count > 2:
             return "critical"
-        elif missed_week > 0:
+        if missed_count > 0:
             return "warning"
         return "healthy"
 
