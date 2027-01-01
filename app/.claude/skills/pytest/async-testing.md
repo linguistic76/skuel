@@ -18,6 +18,7 @@ markers = [
     "integration: Integration tests",
     "slow: Slow running tests",
     "asyncio: Async tests",
+    # ... and the ones the tier's own checks read (SKILL.md § Markers and Config)
 ]
 ```
 
@@ -257,11 +258,11 @@ async def test_cross_domain_flow(services, clean_neo4j):
     goal_result = await services.goals.create(goal_data)
     assert goal_result.is_ok
 
-    # Create task linked to goal
-    task_result = await services.tasks.create({
-        "title": "Task",
-        "goal_uid": goal_result.value.uid,
-    })
+    # Create task linked to goal — the request door writes the edge
+    task_result = await services.tasks.create_task(
+        TaskCreateRequest(title="Task", contributes_to_goal_uids=[goal_result.value.uid]),
+        user_uid,
+    )
     assert task_result.is_ok
 
     # Verify the edge from the tasks side (GoalsService has no get_tasks)

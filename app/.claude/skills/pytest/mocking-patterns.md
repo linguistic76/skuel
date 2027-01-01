@@ -129,13 +129,11 @@ from tests.fixtures.llm_doubles import scripted_llm, failing_llm, embeddings_dou
 
 llm = scripted_llm("a canned insight")        # a REAL LLMService over a ScriptedChatCaller
 llm = failing_llm("rate limited")             # every call answers a provider failure
-emb = embeddings_double()                     # MagicMock(spec=[the public names]); create_embedding scripted
+emb = embeddings_double()                     # MagicMock(spec=[the public names]); create_embedding answers a failure
 emb = embeddings_double(create_embedding=AsyncMock(return_value=Result.ok([0.1] * 1024)))
 ```
 
 Use these instead of replacing a helper on the service under test: a replaced helper hides a mismatch between the helper and the service it is wired to (that is exactly how the AI tier's `_generate_insight` returned a dataclass typed `Result[str]` for months). `LLMService()` with no arguments is the MOCK provider — a real return type, no network.
-
-⚠ `MagicMock(spec=<class>)` evaluates the class's annotations under Python 3.14 and fails on a `TYPE_CHECKING`-only name — pass `spec=[names]` (a list of the public names), as `embeddings_double` does.
 
 ## Result[T] Return Values
 

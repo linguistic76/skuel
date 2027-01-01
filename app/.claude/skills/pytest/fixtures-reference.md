@@ -15,7 +15,7 @@ SKUEL fixtures follow the protocol-based architecture: services depend on protoc
 | `module` | Per test file | Expensive setup shared across a file (`scratch_neo4j_container`) |
 | `session` | Entire test run | TestContainers, app bootstrap |
 
-Under pytest-xdist (the unit tier's default, `./dev test-unit`) a session is one *worker's* session: a `session` fixture is built once per worker, and a `module` fixture stays on one worker because `--dist loadfile` never splits a file. That is why the integration tier — whose session fixtures are three containers and an app boot — runs serially.
+Under pytest-xdist (the unit tier's default, `./dev test-unit`) a session is one *worker's* session: a `session` fixture is built once per worker, and a `module` fixture stays on one worker because `--dist loadfile` never splits a file. That is why the integration tier — whose session fixtures are Neo4j containers and an app boot — runs serially.
 
 ## Root conftest.py (`/tests/conftest.py`)
 
@@ -43,7 +43,7 @@ A module that reads `get_settings()` is stubbed where it looks the name up: `mon
 
 ### Containers and drivers
 
-Every Neo4j container in the tier is built by `bounded_neo4j_container()` (`tests/integration/_container_lifecycle.py`): the image tag read from `infrastructure/docker-compose.yml` (`tests/integration/_neo4j_pin.py` — one authored site, nothing to bump in tests), auth off, the JVM sized for the test graphs (a code-side ceiling, never derived from the host — TESTING.md § Parallel Execution has the numbers), and Ryuk's `ACK` read before the container starts so a killed session is still reaped (TESTING.md § Troubleshooting).
+Every Neo4j container in the tier is built by `bounded_neo4j_container()` (`tests/integration/_container_lifecycle.py`): the image tag read from `infrastructure/docker-compose.yml` (`tests/integration/_neo4j_pin.py` — one authored site, nothing to bump in tests), auth off, the JVM sized for the test graphs (a code-side ceiling, never derived from the host — TESTING.md § Parallel Execution has the numbers), Ryuk's `ACK` read before the container starts so a killed session is still reaped, and `auto_remove=True` so Docker removes the container and its volumes when Neo4j ends, Ryuk or none. A Neo4j that fails to boot therefore takes its logs with it, and the test reports `No such container`; TESTING.md § Troubleshooting says how to read them.
 
 Every driver is built by `open_async_driver` (`adapters/persistence/neo4j/graph_driver.py`) — the one construction site, held by `tests/unit/test_graph_driver_construction_sites.py`.
 

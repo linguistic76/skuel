@@ -322,8 +322,8 @@ MATCH (lp:Entity {entity_type: 'learning_path'})
       (ku:Entity {uid: $ku_uid})
 RETURN DISTINCT lp.uid AS lp_uid
 
-// LpBackend.get_ku_mastery_progress() — collect both routes, then test mastery
-// with a predicate. A mandatory MATCH on MASTERED would return zero rows for a
+// The count inside LpBackend.record_enrollment_progress() — collect both routes,
+// then test mastery with a predicate. A mandatory MATCH on MASTERED would return zero rows for a
 // user who has mastered nothing, which the service reads as "path has no Kus".
 MATCH (lp:Entity {uid: $lp_uid})
 OPTIONAL MATCH (lp)-[:REQUIRES_KNOWLEDGE]->(direct_ku:Entity)
@@ -342,9 +342,11 @@ WITH user, ...,
      collect(CASE WHEN ku IS NOT NULL THEN {
          uid: ku.uid,
          score: coalesce(
-             mastered.mastery_score,
-             CASE WHEN type(mastered) = 'MASTERED' THEN 1.0 ELSE 0.5 END
+             mastered.mastery_score,  // on MASTERED
+             mastered.progress,       // on IN_PROGRESS
+             CASE WHEN type(mastered) = 'MASTERED' THEN 1.0 ELSE 0.1 END
          ),
+         edge: type(mastered),        // which state the row is: the edge, never the score
          mastered_at: mastered.mastered_at,
      } END) AS knowledge_mastery_data
 ```
@@ -496,55 +498,34 @@ deserialize_json_fields(insight_data, "related_entities", "recommended_actions",
 
 ---
 
-## Pattern 9: Ownership Queries — OWNS Relationship vs `user_uid` Property
+## Pattern 9: Owner vs Teacher — `OWNS` / `user_uid` vs `REVIEWED_BY`
 
-**Problem:** Finding who owns a shared/curriculum entity when writing Cypher. Not all
-entity types have a `user_uid` node property — only `UserOwnedEntity` subtypes do.
+**Problem:** Finding the person behind an entity when writing Cypher. Owner and teacher are
+two edges with two meanings (ADR-091 S1).
 
-**The distinction:**
+| Entity hierarchy | `user_uid` property | `OWNS` edge | The person to read |
+|-----------------|---------------------|-------------|--------------------|
+| `UserOwnedEntity` (Task, Goal, UserEntry, EntryReport, RevisedExercise, ...) | Stored; equal to the `OWNS` owner | Yes | The owner: `WHERE n.user_uid = $uid` or `(:User)-[:OWNS]->(n)` |
+| `Exercise` | None | None — no user owns curriculum | The teacher: `(exercise)-[:REVIEWED_BY]->(teacher:User)`, written by the vault sync from the file's `teacher:` |
+| The rest of the curriculum (Ku, PathStep, LearningPath) | None | None | Nobody |
 
-| Entity hierarchy | `user_uid` property in Neo4j | How to find owner in Cypher |
-|-----------------|----------------------------|-----------------------------|
-| `UserOwnedEntity` (Task, Goal, Habit, Event, Choice, Principle, Submission, EntryReport, RevisedExercise, ...) | ✅ Present — stored as node property | `WHERE n.user_uid = $uid` OR `(User)-[:OWNS]->(n)` |
-| `Curriculum` (Exercise, PathStep, LearningPath) | ❌ Missing — the Python model has no `user_uid` attribute | `(User)-[:OWNS]->(n)` only |
-| `Entity` base (Ku, Resource) | ❌ Missing | `(User)-[:OWNS]->(n)` only |
+Gate with `isinstance(e, UserOwnedEntity)` before reading `user_uid` in Python: a bare `Entity` has no such attribute.
 
-**Key rule:** `Exercise` extends `Curriculum(Entity)`, not `UserOwnedEntity`.
-A bare `Entity` has no `user_uid` attribute — only `UserOwnedEntity` carries the field; gate with `isinstance(e, UserOwnedEntity)` before reading it.
-Neo4j nodes for curriculum entities carry no `user_uid` property.
-**Teacher identity for exercises is ONLY available via the OWNS relationship.**
-
-**Wrong (silently returns NULL for Exercise):**
+**Wrong (no row, whatever the exercise):**
 ```cypher
-MATCH (exercise:Entity {uid: $exercise_uid})
-RETURN exercise.user_uid as teacher_uid  -- always NULL for Exercise
+MATCH (teacher:User)-[:OWNS]->(exercise:Entity:Exercise {uid: $exercise_uid})
+RETURN teacher.uid AS teacher_uid
 ```
 
 **Correct:**
 ```cypher
-MATCH (exercise:Entity {uid: $exercise_uid})
-OPTIONAL MATCH (teacher:User)-[:OWNS]->(exercise)
-RETURN teacher.uid as teacher_uid  -- works for all entity types
+MATCH (exercise:Entity:Exercise {uid: $exercise_uid})
+OPTIONAL MATCH (exercise)-[:REVIEWED_BY]->(teacher:User)
+RETURN teacher.uid AS teacher_uid  // NULL when the file names no teacher
 ```
 
-**COALESCE for hybrid queries** (supports both curriculum and user-owned types in one query):
-```cypher
-// UserEntryBackend.get_exercise_context() — works for Exercise AND RevisedExercise
-MATCH (exercise:Entity {uid: $exercise_uid})
-WHERE exercise.entity_type IN ['exercise', 'revised_exercise']
-OPTIONAL MATCH (teacher:User)-[:OWNS]->(exercise)
-RETURN COALESCE(teacher.uid, exercise.user_uid) as teacher_uid
-// Exercise: OWNS relationship → teacher.uid ✓
-// RevisedExercise: both OWNS + stored user_uid agree ✓
-// YAML-ingested exercise, no owner: both NULL → auto-share skipped ✓
-```
-
-**When `teacher_uid` can be NULL:** Exercises ingested via YAML with no authenticated
-teacher context have no OWNS relationship and no `user_uid`. The service layer must
-guard against `None` before calling downstream methods that require a teacher UID.
-
-**Real-world usage:** `UserEntryBackend.get_exercise_context()`,
-`ExerciseBackend.get_exercises_with_submission_counts()` (`MATCH (user)-[:OWNS]->(exercise)`),
+**Real-world usage:** `SharingBackend.query_exercise_teacher()`,
+`ExerciseBackend.get_exercises_with_submission_counts()` (`(exercise)-[:REVIEWED_BY]->(user)`),
 `TeacherReviewService.get_review_queue()` (every feedback request to the teacher,
 `feedback_requests_subquery`: `(teacher)-[:OWNS]->(g:Group {is_active: true})<-[:SUBMITTED_TO_GROUP]-(entry)`
 UNION `(entry)-[:SUBMITTED_TO_TEACHER]->(teacher)`, one row per entry; the per-entry predicate is
@@ -561,7 +542,7 @@ ADR-040). Access is relationship-gated in the query and role-gated at the route.
 
 | Write path | Stored type | A direct `field OP date()/datetime()` is… |
 |---|---|---|
-| The mapper's `.isoformat()` (domain entities: `due_date`, `event_date`, `created_at`, `next_due_at`, `last_completed`, …) | **STRING** | **broken** (string vs temporal → null) |
+| The mapper's `.isoformat()` (domain entities: `due_date`, `event_date`, `created_at`, `last_completed`, …) | **STRING** | **broken** (string vs temporal → null) |
 | Cypher `SET n.x = datetime()` / `datetime($param)` (sessions, tokens, insight `created_at` / `expires_at`, `updated_at`, `achieved_at`, `mastered_at`) | **native ZONED DATETIME** | fine |
 
 Before "fixing" a comparison, **grep the write path**: `.isoformat()` → string (coerce); `= datetime(` / `datetime($` → native (leave). Some columns are **mixed** (e.g. `created_at`: mostly strings + a few native datetimes from legacy writes) — coercion handles both.
@@ -570,7 +551,7 @@ Before "fixing" a comparison, **grep the write path**: `.isoformat()` → string
 ```cypher
 // datetime-typed field (has a time component): use datetime()
 WHERE datetime(n.created_at) >= datetime($window_start)
-WHERE datetime(s.next_due_at) <= datetime()
+WHERE datetime(i.expires_at) > datetime()
 
 // date field (due_date, event_date, ...): take the YYYY-MM-DD prefix. A bare
 // date(n.due_date) works for a clean date-only string but THROWS if a writer
@@ -599,7 +580,7 @@ CASE WHEN datetime(h.last_completed) < datetime($today_start) THEN 0 ELSE 1 END
 
 **Verify against real Neo4j** — `string >= datetime()` returning `null` cannot be caught by a mocked backend; a unit test with stubbed rows passes while production returns empty. Seed both a string and a native value, assert the row is matched, and prove the test fails before the coercion (`datetime(string) >= datetime($w) → true`, `string >= datetime($w) → null`).
 
-**Guards:** `tests/integration/test_date_range_string_coercion.py`, `test_created_at_window_coercion.py`, `test_timestamp_field_coercion_residual.py` (date fields, the mixed `created_at` column, and `next_due_at` / `last_generated_at` / `expires_at` / `completed_at` / `last_completed`).
+**Guards:** `tests/integration/test_date_range_string_coercion.py`, `test_created_at_window_coercion.py`, `test_timestamp_field_coercion_residual.py` (date fields, the mixed `created_at` column, and `expires_at` / `completed_at` / `last_completed`).
 
 ### 10b: The same trap through `find_by` — where you never write Cypher at all
 

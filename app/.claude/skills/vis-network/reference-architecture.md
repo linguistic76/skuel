@@ -113,9 +113,15 @@ The graph route:
 @rt(f"/api/{self.domain}/{{uid}}/lateral/graph", methods=["GET"])
 @boundary_handler()
 async def get_graph(
-    request: Request, uid: str, depth: int = 2, types: str | None = None
+    request: Request, uid: str, types: str | None = None
 ) -> Result[RelationshipGraphData]:
     user_uid = require_authenticated_user(request)
+    depth_read = parse_int_param_strict(   # missing → 2; below 1 or unreadable → 400; above 3 → 3
+        request.query_params.get("depth"), "depth", GraphDepth.DIRECT,
+        default=GraphDepth.NEIGHBORHOOD, cap=GraphDepth.DEFAULT,
+    )
+    if depth_read.is_error:
+        return Result.fail(depth_read)
     relationship_types = None
     if types:   # comma-separated RelationshipName values, e.g. REQUIRES_KNOWLEDGE,ENABLES_KNOWLEDGE
         try:
@@ -123,7 +129,7 @@ async def get_graph(
         except ValueError as e:
             return Result.fail(Errors.validation(f"Invalid relationship type: {e!s}"))
     result = await self.lateral_service.get_relationship_graph(
-        EntityUID(uid), depth, relationship_types,
+        EntityUID(uid), depth_read.value, relationship_types,
         user_uid=user_uid, domain_service=self.domain_service,
     )
     if result.is_error:
@@ -134,16 +140,17 @@ async def get_graph(
 ```
 
 `lateral_routes.py` adds domain-specific routes beside the factory's: `stacks` (Habits),
-`conflicts` (Events/Choices/Principles), `enables` / `enabled-by` (Ku). Those writers emit no
-`HX-Trigger`.
+`conflicts` (Events/Choices/Principles), and the two Ku reads `enables` / `enabled-by`. The
+`stacks` and `conflicts` writers emit no `HX-Trigger`.
 
 ### Layer 4: Presentation (`relationshipGraph` in `skuel.js`)
 
 ```javascript
-Alpine.data('relationshipGraph', function(entity_uid, entity_type, initial_depth) {
+Alpine.data('relationshipGraph', function(entity_uid, entity_type, initial_depth, types) {
     return {
         entity_uid: entity_uid, entity_type: entity_type,
         depth: initial_depth || 2,
+        types: types || null,   // comma-separated; null draws the lateral types
         network: null, loading: false, error: null,
 
         init: function() { this.loadGraph(this.depth); },   // Alpine calls this — no x-init
@@ -151,7 +158,8 @@ Alpine.data('relationshipGraph', function(entity_uid, entity_type, initial_depth
         loadGraph: async function(depth) {
             // SKUEL.getJson rejects on non-2xx; the error becomes a user message
             var data = await window.SKUEL.getJson(
-                '/api/' + this.entity_type + '/' + this.entity_uid + '/lateral/graph?depth=' + depth
+                '/api/' + this.entity_type + '/' + this.entity_uid + '/lateral/graph?depth=' + depth +
+                    (this.types ? '&types=' + encodeURIComponent(this.types) : '')
             );
             this.renderNetwork(data);
         },
@@ -167,15 +175,19 @@ Alpine.data('relationshipGraph', function(entity_uid, entity_type, initial_depth
                 function(node) { return node.url || null; });
         },
 
-        changeDepth: function(newDepth) { this.depth = parseInt(newDepth); this.loadGraph(this.depth); }
+        changeDepth: function(newDepth) { this.depth = parseInt(newDepth); this.loadGraph(this.depth); },
+
+        destroy: function() {   // Alpine calls this when the x-data element leaves the page
+            if (this.network) { this.network.destroy(); this.network = null; }
+        }
     };
 });
 ```
 
 (Abridged: the live `loadGraph` wraps the fetch in `try/catch/finally` for `loading` and `error`.)
 
-- The component defines **no `destroy()`**, so when HTMX removes its element, nothing tears
-  the network down. `renderNetwork` destroys the previous instance only when it re-renders.
+- The network is destroyed in two places: `renderNetwork` destroys the previous instance
+  before it draws again, and `destroy()` runs when HTMX removes the element.
 - `relationshipGraph` hands `vis.Network` plain arrays, so a change means a full re-render.
   (`exploreGraph` keeps its nodes in a `vis.DataSet`, `_visNodes`, and re-colors them in
   place when a filter tab changes.)

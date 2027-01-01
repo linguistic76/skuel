@@ -28,15 +28,15 @@ PathStep is THE curriculum content entity — it composes atomic Kus into cohere
 |--------|---------|-------------|
 | KU | `KuBackend` (protocol: `KuOperations`) | ORGANIZES graph, usage summary, alias search, substance, learning state (studying / understood), mastery |
 | PS | `PsBackend` (5 mixins, protocol: `PsOperations`) | ORGANIZES, learning state (VIEWED/IN_PROGRESS/MASTERED/BOOKMARKED), semantic, knowledge context, adaptive |
-| LP | `LpBackend` (3 mixins, protocol: `LpOperations`) | Path CRUD, HAS_STEP management, intelligence queries, graph context, mastery progress, search queries |
-| Exercise | `ExerciseBackend` | Curriculum links, OWNS, student queries (group sharing via UnifiedSharingService, ADR-053) |
+| LP | `LpBackend` (3 mixins, protocol: `LpOperations`) | Path and step reads, intelligence queries, graph context, mastery progress, search queries |
+| Exercise | `ExerciseBackend` | Curriculum links, required knowledge, student queries (group sharing via UnifiedSharingService, ADR-053) |
 
 `KuBackend`, `PsBackend`, `LpBackend` live in `adapters/persistence/neo4j/backends/curriculum_backends.py`; `ExerciseBackend` lives in `backends/exercise_backends.py` alongside `RevisedExerciseBackend` and `EntryReportBackend`. Services call typed backend methods — no inline Cypher in service layer.
 
 ### PS Sub-services (`core/services/ps/`)
 | Service | Purpose |
 |---------|---------|
-| `ps_core_service.py` | CRUD operations + persistence |
+| `ps_core_service.py` | Step reads |
 | `ps_search_service.py` | Text search, filtering |
 | `ps_graph_service.py` | Graph traversal, prerequisites |
 | `ps_semantic_service.py` | Semantic relationship management |
@@ -60,7 +60,7 @@ PathStep is THE curriculum content entity — it composes atomic Kus into cohere
 ### LP Sub-services (`core/services/lp/`)
 | Service | Purpose |
 |---------|---------|
-| `lp_core_service.py` | CRUD + HAS_STEP management |
+| `lp_core_service.py` | Path and step reads |
 | `lp_search_service.py` | Search/filter |
 | `lp_progress_service.py` | Mastery progress |
 | `lp_intelligence_service.py` | Adaptive step, path validation |

@@ -15,7 +15,7 @@ related_skills:
 
 # SKUEL UI Error Handling
 
-*Last updated: 2026-12-26*
+*Last updated: 2027-01-01*
 
 **When to use this skill:** When building UI routes, handling `Result[T]` at boundaries, implementing error banners, creating form validation, or understanding how SKUEL propagates errors from services to UI.
 
@@ -110,7 +110,7 @@ to every item, or to its default order — so a hand-edited URL never errors.
 Other routes parse query parameters with the shared readers in
 `adapters/inbound/route_factories/route_helpers.py`
 (`parse_int_param_strict`, `parse_bool_param_strict`, `parse_date_param_strict`,
-`parse_pagination_params`; missing is the default, malformed a 400 — an HTML route answers
+`parse_enum_param_strict`, `parse_pagination_params`; missing is the default, malformed a 400 — an HTML route answers
 `refuse_malformed(error)`, a bare 400 HTMX does not swap) — see
 `/docs/patterns/API_VALIDATION_PATTERNS.md`.
 
@@ -162,10 +162,13 @@ validation layer. Shared body readers live in `adapters/inbound/form_helpers.py`
 ```python
 # adapters/inbound/activity_ui_factory.py — the create POST of all six Activity Domains
 # (`forms` is the domain's ActivityFormConfig: create_request=TaskCreateRequest, ...)
-async def refused(error: ErrorContext) -> HtmlDocument:
+async def refused(error: ErrorContext) -> FtResponse | Redirect:
+    if not request.headers.get("HX-Request"):
+        return Redirect(f"/{domain}/create")  # scripting off: a 303, never a page
     values = await posted_form_values(request, forms.create_request)
     fill = FormFill(values=values, picked=await _picked(values, user_uid))
-    return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
+    block = render_activity_form_block(forms.create_form(fill), error.display_message)
+    return refuse_unavailable(block, error)
 
 parsed = await parse_form_body(request, forms.create_request)
 if parsed.is_error:
@@ -190,13 +193,15 @@ NOT cover the empty string an unselected `<select>` posts — the key exists, so
 ignored and `""` reaches the enum:
 
 ```python
-from adapters.inbound.form_helpers import safe_form_string
+from adapters.inbound.route_factories.route_helpers import parse_enum_param_strict
 
-# ❌ WRONG — empty string passes through, crashes Pydantic
+# ❌ WRONG — an empty string passes through, and any word reaches the enum
 domain = form_data.get("domain", "personal")
 
-# ✅ CORRECT — safe_form_string strips whitespace, `or` provides fallback for empty
-domain = safe_form_string(form_data.get("domain")) or "personal"
+# ✅ CORRECT — blank is None (no choice made); any other word is a validation error
+domain = parse_enum_param_strict(form_data.get("domain"), "domain", Domain)
+if domain.is_error:
+    return refuse_malformed(domain.expect_error())
 ```
 
 Prefer binding the whole form to a request model (§5), which makes both problems Pydantic's.
@@ -297,14 +302,14 @@ lives on the request model, so it is tested there — the route only renders the
 ## Related Documentation
 
 ### Core Files
-- `/adapters/inbound/tasks_ui.py` - Reference implementation (the `ActivityUIConfig` + the `parse_form_body` create/edit routes)
-- `/adapters/inbound/goals_ui.py` - `render_error_banner()` for full-page not-found on create/edit
+- `/adapters/inbound/tasks_ui.py` - Reference implementation (the `ActivityUIConfig` + `ActivityFormConfig` pair; the routes themselves are the factory's)
+- `/adapters/inbound/goals_ui.py` - One fragment of its own: a refused read answers its slot through `refuse` + `render_slot_error`
 - `/adapters/inbound/teaching_ui.py` - Non-activity domain, sidebar pages
 - `/adapters/inbound/learning_loop_routes.py` - HTMX fragments with `render_inline_error()` preserving target IDs
 - `/adapters/inbound/user_entry_ui.py` - HTMX fragments: journal loading, download (its sign-in check before the safety net), file-not-found, submission history (unified submissions + journals surface, ADR-054)
 - `/adapters/inbound/status_pages.py` - The status handlers: what a raised 404 / 405 / 401 / 403 is answered
-- `/adapters/inbound/exercises_ui.py` - `render_error_banner()` for dashboard; edit/view refuse a foreign or missing uid through `refuse` (`render_inline_error()` body at 404, in the page shell for a navigation)
-- `/adapters/inbound/habits_ui.py` - `render_inline_error()` for completion, patterns, goal analytics
+- `/adapters/inbound/exercises_ui.py` - The detail fragment refuses a missing uid through `refuse` (the banner in the fragment's slot, at 404)
+- `/adapters/inbound/habits_ui.py` - `render_error_banner()` in the pattern-insights slot, through `refuse`
 - `/adapters/inbound/admin_dashboard_ui.py` - `render_error_banner()` for user-not-found, warning severity for partial failures
 - `/adapters/inbound/insights_ui.py` - Error state with load-more pagination
 - `/ui/analytics/life_summary.py` - `EmptyState` for no weekly data (delegated from `analytics_ui.py`)
@@ -312,6 +317,7 @@ lives on the request model, so it is tested there — the route only renders the
 - `/ui/lifepath/vision.py` - `EmptyState` with CTA for no matching Learning Paths (delegated from `lifepath_ui.py`)
 
 ### Factory-Centralized Activity Error Handling (`/adapters/inbound/activity_ui_factory.py`)
+- `create_activity_form_routes()` owns the create / edit pages and their POSTs: a refused form is the form's block again, at the refusal's status.
 - `create_activity_ui_routes()` owns fetch + Result propagation + the not-found path for all 6 Activity domains — generated fragments render `render_error_banner()`; routes never hand-roll these states.
 - Calendar query params parse via `parse_date_param_strict()` from `route_factories`; the item-details modal answers a `date` that does not read with `refuse_malformed`.
 - (The former `ui_helpers.py` shared-helper module was deleted 2026-08 with zero consumers.)
@@ -346,15 +352,12 @@ lives on the request model, so it is tested there — the route only renders the
 - ✅ Teaching (`teaching_ui.py`) — 10 error sites, fixed `.is_ok` → `.is_error` bug (SKUEL003)
 - ✅ Learning Loop (`learning_loop_routes.py`) — `render_inline_error()` for HTMX fragments preserving target IDs (absorbed the former `study_ui.py` when Study was decomposed into entity-typed routes)
 - ✅ UserEntry (`user_entry_ui.py`) — `render_inline_error()` for journal loading, download auth, file-not-found, submission history (unified submissions + journals surface, ADR-054)
-- ✅ Exercises (`exercises_ui.py`) — `render_error_banner()` for dashboard; edit/view not-found is `refuse` → `render_inline_error()` at 404
-- ✅ Habits (`habits_ui.py`) — `render_inline_error()` for completion, pattern analysis, goal system/velocity/impact
-- ✅ Goals (`goals_ui.py`) — `render_error_banner()` for full-page not-found
+- ✅ Exercises (`exercises_ui.py`) — the detail fragment's not-found is `refuse` → `render_error_banner()` at 404
 - ✅ KU (`ku_ui.py`) — the two learning-state POSTs return the shared server-rendered `#ku-status-control` fragment (`refuse_unavailable` / `refuse_not_found` with an inline `role="alert"` on business refusals and missing Kus; non-swapping 5xx with `X-Toast-Message` on operational failures so the displayed state stays intact)
 - ✅ Admin (`admin_dashboard_ui.py`) — `render_error_banner()` for user-not-found; warning banners for stats, system status
 - ✅ Insights (`insights_ui.py`) — error banner on insights/stats load failure, load-more endpoint
 - ✅ Finance (`finance_ui.py`) — typed context methods with Result[TypedDict]
 - ✅ Calendar (`calendar_ui.py`) — grid fragments swap in `error_response()` (`ui/calendar/components.py`) on a failed view read; the reschedule POST re-renders `reschedule_form(..., error=message)` with the posted values — the VALIDATION reason verbatim, a plain retry line for anything else — because HTMX swaps 200s, not bare 4xx bodies
-- ✅ Activities (`activities_ui.py`) — `render_inline_error()` for preview card loading
 - ✅ Analytics (`ui/analytics/`) — `EmptyState` for no Life Path, no domain activity, no weekly data (delegated from `analytics_ui.py`)
 - ✅ Form Submissions (`form_submissions_ui.py`) — `render_error_banner()` + `EmptyState` for empty data
 - ✅ LifePath (`ui/lifepath/`) — `EmptyState` with CTA for no matching Learning Paths (delegated from `lifepath_ui.py`)

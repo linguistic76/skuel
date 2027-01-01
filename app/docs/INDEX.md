@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-12-29
+updated: 2027-01-01
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -445,7 +445,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 | [Field-Name Guarding in Cypher — Which Guarantee, and Where](roadmap/field-name-guarding-in-cypher.md) | The three guarantees an interpolated property name can take (syntactic / model-derived / enum-typed) and why they are not interchangeable; the measurement that `ORDER BY` on a non-returned property is a paginated disclosure oracle bounded by `WHERE`; the four backend sites ruled to stay unguarded and the `**kwargs` seam that would reopen them |
 | [Sharing HTTP Door — Operations on Existing Shares](roadmap/sharing-http-door.md) | `UnifiedSharingService`'s revoke / access-list / visibility half has no door — the per-method PLANNED / deleted ruling (2026-09-21), why the door operates on the edges audience-at-submit wrote and never a second share form, and why `set_visibility` waits on the PUBLIC reader |
 | [Form-Submission Recipient Read](roadmap/form-submission-recipient-read.md) | A FormSubmission shared with a person is listed on their Shared page and opens as not-found — `get_submission` is owner-only; deferred by the Submit & Share arc until its PR 5 audience read exists to reuse |
-| **[UTC Instants Arc — Rulings & Contract](roadmap/utc-instants-arc.md)** | **ACTIVE (ruled 2026-09-27): the multi-PR arc — run from a Claude Code cloud session, with the AuraDB steps on the laptop — that makes every instant UTC and every calendar concept ask the user's zone — founder rulings R1–R8, the verified census (four stored cohorts, the zone history, the live defects), the migration contract, and the PR ledger** |
+| **[UTC Instants Arc — Rulings & Contract](roadmap/utc-instants-arc.md)** | **ACTIVE (ruled 2026-09-27): the multi-PR arc that makes every instant UTC and every calendar concept ask the user's zone — founder rulings R1–R8, the verified census (four stored cohorts, the zone history, the live defects), the migration contract, and the PR ledger** |
 | [The PathStep's `GUIDED_BY_PRINCIPLE` (O2)](roadmap/done/pathstep-guided-by-principle.md) | Closed 2026-11-24: retired with the PathStep's six instance channels — a step names Activities at the template grain only (ADR-091 § S2) |
 | **[Dependency Catch-up — Ledger](roadmap/dependency-catch-up.md)** | **ACTIVE (ruled 2026-12-18): the arc that brings SKUEL's dependencies up to date under the amended ADR-067 — the lock is the pin, a range names the major, a major arrives as its own PR; one row per PR, what row 1 carries forward, and what Renovate's next run must show** |
 | [Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs](roadmap/activity-links-follow-ons.md) | What the Activity Links arc left outside itself by ruling R8: the link/unlink page controls (the arc after), creating the five links nothing writes, the same-type pairs pass |

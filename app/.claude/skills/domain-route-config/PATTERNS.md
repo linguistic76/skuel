@@ -77,7 +77,7 @@ def create_habits_routes(rt: RouteDecorator, services: Services | None) -> None:
 |-----|-----|
 | Consistent across all Activity Domains | Factories must match canonical signature |
 | Service extraction is declarative | No custom logic between API and UI registration |
-| Soft-fail if primary service is missing | Related services that don't exist return `None` silently |
+| Soft-fail if primary service is missing | A related service that doesn't exist is a logged warning and a `None`, not an error |
 
 ### When it breaks down
 
@@ -165,6 +165,11 @@ INSIGHTS_CONFIG = DomainRouteConfig(
     api_factory=create_insights_api_routes,
     ui_factory=create_insights_ui_routes,
     api_related_services={},
+    ui_related_services={
+        "user_service": "user",
+        "context_intelligence": "context_intelligence",
+        "ku_service": "ku",
+    },
 )
 
 def create_insights_routes(rt: RouteDecorator, services: Services | None) -> None:

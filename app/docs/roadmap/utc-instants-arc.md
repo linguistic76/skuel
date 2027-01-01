@@ -1,7 +1,7 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
-updated: 2026-12-22
-status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud; from PR 3, one local session per row; PR 4 deployed 2026-09-28; PR 5 merged 2026-09-28; PR 6 split, 6a and 6b merged 2026-09-28"
+updated: 2027-01-01
+status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud, 3a–6b one local session per row; PR 4 deployed and PRs 5, 6a and 6b merged 2026-09-28; from 2027-01-01 one orchestrator session runs the remaining rows: 7, 8a, 8b, 9, the close"
 registered: 2026-09-27
 ruled: 2026-09-27
 ---
@@ -10,8 +10,11 @@ ruled: 2026-09-27
 
 **Status:** ACTIVE — ruled 2026-09-27 (founder rulings R1–R8). Every PR runs in a **fresh
 context**: PRs 1–2b from the cloud ([§ Running the arc in the cloud](#running-the-arc-in-the-cloud)),
-and from PR 3 one local session per row ([§ Running the arc locally](#running-the-arc-locally-from-pr-3)). This document is the single source of truth for the arc, and the **Status** column of
-the [PR contract table](#pr-plan-contract) is its progress ledger.
+PRs 3a–6b in one local session per row, and from 2027-01-01 the remaining rows (7, 8a, 8b, 9, the
+close) under one orchestrator session, a fresh builder per row
+([§ Running the arc locally](#running-the-arc-locally-from-pr-3)). This document is the single
+source of truth for the arc, and the **Status** column of the
+[PR contract table](#pr-plan-contract) is its progress ledger.
 **Decision record:** [ADR-089 — Instants Are UTC; Days Belong to a Zone](../decisions/ADR-089-instants-utc-days-in-a-zone.md).
 **Closes:** [Naive-Local Timestamps Read as UTC](naive-local-timestamps-read-as-utc.md) (the case
 file that registered the defect; it moves to `done/` with this document).
@@ -1003,8 +1006,8 @@ list, sort and window; forced `TZ=America/Vancouver` unit tests on the touched d
     - `UserContext.is_cached_valid`;
     - the schema-change history.
   - Parse-boundary fallbacks to a naive now, for PR 7: `ps_adaptive_service`'s masteries,
-    `notification_service._coerce_created_at`, `PersistedInsight.from_dict`, `completion_dto`,
-    `edge_metadata`.
+    `notification_service._coerce_created_at`, `PersistedInsight.from_dict`, `completion_dto`
+    (deleted 2026-12-17 with the non-entity DTOs), `edge_metadata`.
   - Hand-built Cypher parameters, for PR 8:
     - the embodiment cutoff;
     - `cross_domain_analytics_service`'s `start_date`;
@@ -1298,11 +1301,25 @@ other row owns these sites. So the row splits into two sub-rows, each on its own
 
 ### PR 7 — Writers stamp aware UTC: models and the parse boundary
 
-Scope: the entity and model default factories (`default_factory=datetime.now`: 33 on
-2026-12-20; 47 when the arc was ruled, 7 of them on DTOs, which are gone — ADR-092) use
+Scope: the entity and model default factories (`default_factory=datetime.now`: 33, in 23 files, on
+2027-01-01; 47 when the arc was ruled, 7 of them on DTOs, which are gone — ADR-092) use
 `now_utc`; the parse boundary (`from_neo4j_node`, `convert_neo4j_datetime`,
 `to_native_datetime`) returns aware UTC for every `datetime` field; the mapper writes an aware stamp
 as a `+00:00` string (R5: still a string).
+
+**The unit of change is a field (2027-01-01).** Once a field's stamp is aware, a naive
+`datetime.now() - field` raises `TypeError`, and the line between this row's default factories and
+PR 8's services and timers cuts through such pairs. `UserContext.last_refresh` is one: this row's
+default factory, stamped again by `user_context_cache.py`, and subtracted from a naive now in
+`UserContext.is_cached_valid`, which "Left by PR 5" lists as a PR 8 timer. So a field's factory, its
+other writers and every value it is compared with or subtracted from move in one PR. Where two rows
+name a field, the row that takes it says so here: `BaseEvent.occurred_at` is a default factory and a
+§ PR 8 item.
+
+**The row opens with a census of what landed since PR 6b** (`62d4049b5`, 2026-09-28): raw Cypher
+orderings and comparisons of an instant, and Python readers that compare a stamp without `as_utc` or
+`instant_of`. From this row on, one column holds stamps with an offset beside stamps without one: a
+raw Cypher ordering sorts them as text, and a Python ordering of the two raises.
 
 **Done ahead of the row (2026-12-22, #1902): the one request parse boundary registered here**
 (by #1488's Codex round 3). `_CompletionMixin.track_habit` reads its request's `completion_date`,
@@ -1356,9 +1373,44 @@ elapsed time matters); any `datetime.combine` and `datetime.min`/`max` left with
 `occurred_at` into `datetime($occurred_at)`, are not in this scope: they were deleted with the
 nodes on 2026-10-22, and the habit analytics they kept are now read from `HabitCompletion.completed_at`.)
 
+**The row runs as two (2027-01-01), 8a then 8b.** If PR 7's census shows that the two are one
+reviewable PR, they run as one, and the table says so.
+
+- **8a — stored instants.** The writers whose value reaches the graph: the service and backend
+  stamps, the `_STAMP_SPECS` clocks, `now_local()` through `EntityTimestampMixin`, hand-built Cypher
+  parameters, scripts that write. Each writer keeps its storage shape (R5). The unit is the field, as
+  in § PR 7.
+- **8b — the rest.** Duration timers to `time.monotonic()`, caches, `generated_at`, `strptime`, and
+  `datetime.combine` / `min` / `max` without a zone. It ends at the acceptance below.
+
+**A calendar wall-clock value is not an instant.** A day plus a local time stays without an offset
+(§ Standing conventions), so 8b reads each site below before it changes one:
+
+- Ruff has no rule for `datetime.combine`: those sites are found by an AST walk, not by `DTZ`. Of 30
+  calls on 2027-01-01, 27 build a wall clock, one is made an instant where it is built
+  (`_CompletionMixin.track_habit`, through `from_wall_clock`), and two pass a zone
+  (`timestamp_helpers`).
+- `DTZ` does hit seven calendar values in `core/`: the DSL's `@when` and an Obsidian line's due date
+  (`DTZ001`), and a time of day read with `strptime(…).time()` (`DTZ007`).
+
+A `DTZ` hit on a calendar value is exempted with its reason, never given a zone to quiet the rule.
+
+**Measured 2027-01-01** (`uv run ruff check --select DTZ <tree>`):
+
+| Tree | Hits | By rule |
+|---|---|---|
+| `core` | 157 | 150 `DTZ005`, 4 `DTZ001`, 3 `DTZ007` |
+| `adapters` | 18 | 18 `DTZ005` |
+| `ui` | 0 | — |
+| `services_bootstrap` | 0 | — |
+| `scripts` | 7 | 4 `DTZ005`, 2 `DTZ001`, 1 `DTZ006` |
+
+The 33 uncalled `datetime.now` factories of § PR 7 are not among them: `DTZ005` flags a call.
+
 **Acceptance:** `uv run ruff check --select DTZ core adapters ui` and the AST check for uncalled
 `datetime.now` / `date.today` references read 0 (exempting the zone-reading lines in
-`timestamp_helpers`); the forced-zone integration suite passes.
+`timestamp_helpers`, and a calendar value with its reason beside it); the forced-zone integration
+suite passes.
 
 ### PR 9 — The pin comes out, the guards go in
 
@@ -1371,8 +1423,20 @@ uncalled-reference check in the lint; a forced-zone guard (America/Vancouver and
 the cooldown, a share's relative time, today and overdue, and a day-of-instant read. Rewrite Pattern
 10 and Key Rules #17/#18 (the naive-local invariant is gone) and the CLAUDE.md lines that state it.
 
+**Before it merges (2027-01-01).** The development laptop has been on `Asia/Bangkok` (UTC+7) since
+2026-11-06. A naive writer that rows 7 to 8b missed would put digits seven hours ahead into the
+graph on the first run without the pin. So the PR shows two things:
+
+- The unit tier and then the integration tier, each whole, under `TZ=Asia/Bangkok` and under
+  `TZ=America/Vancouver`, in a process that really runs in that zone: `tests/conftest.py` and
+  `./dev` both set `TZ=UTC` while the pin stands.
+- A throwaway instrument (not a new standing check) that reads, after each integration test, the
+  instants the test wrote, and fails on one that is not within minutes of UTC now and was not
+  seeded. It is first proved to fire, by making one writer naive.
+
 **Acceptance:** `uv run ruff check --select DTZ core adapters ui` and the uncalled-reference check read
-0 with no exemption beyond the zone-reading lines; the forced-zone guards pass.
+0 with no exemption beyond the zone-reading lines and the calendar values 8b exempted; the
+forced-zone guards pass; the two runs above are in the PR.
 
 ### Close — the walk-through (laptop)
 
@@ -1446,6 +1510,13 @@ and as the runbook for any future cloud run. Everything else in this document bi
 as it bound the cloud: the per-PR sections, § Standing conventions, the fixed branch names
 (`claude/utc-arc-pr-<row>`, so a row's open PR stays findable), the ledger.
 
+**From 2027-01-01 (Mike): one orchestrator session runs the remaining rows**, as
+[Working Through an Arc](../development/ARC_WORKFLOW.md) § Orchestrator mode in detail describes:
+a fresh builder per row, which stops before the merge; the orchestrator verifies and merges. What
+this section says of a local session holds for a builder, with two differences: the live graph is
+read-only for it, and its questions go to the orchestrator. The close still waits on Mike. The
+kickoff at the end of this section stays as the record of how rows 3a to 6b ran.
+
 **What a local session may do itself.** It runs on the laptop, with Mike's `.env`, the graph and a
 browser, so it can do a PR's **(laptop)** items where they are safe, and asks Mike for the rest:
 
@@ -1462,9 +1533,8 @@ browser, so it can do a PR's **(laptop)** items where they are safe, and asks Mi
 
 **Stops become questions.** What the runner's stop conditions guarded is now asked of Mike in the
 session, in prose: a ruling, a design decision this document does not settle, anything destructive,
-Codex silence after the summon and two `--resume` waits, red CI the session cannot fix. PR 4 stops
-before merging, titled `[awaiting sitting]`; the sitting is its own local session (§ PR 4 hand-off
-and the sitting).
+a final head no reviewer has read, red CI the session cannot fix. PR 4 stops before merging, titled
+`[awaiting sitting]`; the sitting is its own local session (§ PR 4 hand-off and the sitting).
 
 **The kickoff** (Mike pastes it into a fresh session, filling in the row and any results):
 
@@ -1558,8 +1628,8 @@ and the open PRs and continues.
 - A subagent returns **BLOCKED**, or a `BLOCKED:` comment is unanswered.
 - PR 2a has merged and its preference clear is not yet reported; PR 4 is prepared; the next row is
   the close.
-- Codex has not answered after a summon and two `--resume` waits (exit 3), or
-  `request_codex_review.sh` fails operationally twice.
+- No reviewer has read a PR's final head: Codex gave no verdict, and neither CodeRabbit nor Kody,
+  asked in its place, read it (`PR_WORKFLOW.md` § When Codex has no verdict to give).
 - CI is red and the subagent could not fix it within its PR.
 - The repository and a report disagree.
 - A PR would change a founder ruling (R1–R8), or this document beyond its own row, the Status and
@@ -1659,10 +1729,10 @@ and `./dev test-js` run (PRs 2a and 3 change pages, and CI checks the committed 
 > Laptop cells; record the results you were given), then run the Codex loop to a considered clean
 > verdict. Merge when CI and the Codex gate are green, with `gh pr merge <N> --squash
 > --delete-branch` — never `--admin`, never `--auto` — except PR 4, which you never merge: title it
-> `[awaiting sitting]` and return. If Codex has not answered after the summon and two `--resume`
-> waits, return BLOCKED. If a question only Mike can answer comes up — a design decision this
-> document does not settle, a ruling, anything destructive — do not guess: push what you have, post
-> a PR comment beginning `BLOCKED:` with the question, the options and your recommendation, leave the
+> `[awaiting sitting]` and return. If Codex has no verdict to give, ask CodeRabbit or Kody for a
+> review of the final head; if no reviewer has read it, return BLOCKED. If a question only Mike can
+> answer comes up — a design decision this document does not settle, a ruling, anything destructive —
+> do not guess: push what you have, post a PR comment beginning `BLOCKED:` with the question, the options and your recommendation, leave the
 > PR unmerged, and return BLOCKED. Otherwise return a short report: PR number, merge commit, what
 > changed, the laptop checks, and anything the next PR should know — and if that changes how the
 > next PR should proceed, edit this document in your PR.
@@ -1676,9 +1746,11 @@ then 2b2 (§ PR 2b). PR 3 requires PR 2b — both sub-rows —
 PR 4 requires PR 2b and PR 3, both sub-rows of each — the pin turns
 every host-local day it finds into the UTC day — and is merged and deployed in one laptop sitting
 before 2026-11-01 (R4), after every pending laptop check has passed and with nothing else merging
-meanwhile. PRs 5 and 6 require PR 4 deployed; PR 6 runs as two sub-rows, 6a then 6b (§ PR 6). PR 7 requires PRs 5 and 6, both sub-rows (readers accept aware values before writers produce them).
-PR 8 requires PR 7; PR 9 requires PR 8; the close requires PR 9. The **Laptop** column lists each
-row's laptop steps and their state (pending / done with a date; — for none).
+meanwhile. PRs 5 and 6 require PR 4 deployed; PR 6 runs as two sub-rows, 6a then 6b (§ PR 6). PR 7 requires PRs 5 and 6, both sub-rows (readers accept aware values before writers produce them),
+and runs after row D, which opens the stretch the orchestrator runs (§ Running the arc locally).
+PR 8 requires PR 7 and runs as two sub-rows, 8a then 8b (§ PR 8); PR 9 requires both; the close
+requires PR 9. The **Laptop** column lists each row's laptop steps and their state (pending / done
+with a date; — for none).
 
 | PR | Scope | Acceptance (live case) | Laptop | Status |
 |----|-------|------------------------|--------|--------|
@@ -1696,9 +1768,11 @@ row's laptop steps and their state (pending / done with a date; — for none).
 | 5 | Readers compare aware values in `core/`, sentinels included; the normalizers collapse onto `as_utc` | Mixed naive/aware sorts and windows; forced-Vancouver unit tests | — | merged #1448, 2026-09-28 |
 | 6a | Readers compare aware values in `adapters/`, `ui/`, `scripts/` — the Python side; `day_named` | As PR 5; each fix red on `origin/main` | — | merged #1449, 2026-09-28 |
 | 6b | Every Cypher ordering, comparison, `min` / `max` of an instant in `adapters/persistence/` coerces with `datetime()`; the dynamic builders by the type rule | A mixed-shape integration test per live site; the grep finding no raw ordering of an instant | — | merged #1450, 2026-09-28 |
-| 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00` | A mixed column reads back all aware | — | — |
-| 8 | Writers aware: services, backends, `_STAMP_SPECS` clocks, `occurred_at`, `now_local`, Cypher parameters, timers | `ruff --select DTZ` and the uncalled-reference check read 0 | — | — |
-| 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0; forced-zone guards pass | — | — |
+| D | The docs the remaining rows are built from: the 23 skills the cross-reference check called stale, each read against what changed in its docs; ADR-080's pointer to the `AURA-TEMPORARY` knobs; this document (the orchestrator, row 8's split, the field as the unit of change, figures of 2027-01-01) (docs only) | `./dev health-xref` names no stale skill and no missing link; the unit tier and `./dev quality` pass | — | open |
+| 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00`; opens with the census of what landed since 6b | A mixed column reads back all aware | — | — |
+| 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `occurred_at` (unless row 7 took it), `now_local`, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | — |
+| 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values exempted with a reason | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | — |
+| 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | — |
 | close | § Verification on the laptop, then ADR-089 implemented and this document and the case file to `done/` (docs only) | § Verification | the walk-through | — |
 
 ## Verification (arc close)

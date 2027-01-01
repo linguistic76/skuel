@@ -221,7 +221,7 @@ from ui.patterns.csrf import csrf_hidden_input
 
 @rt(f"/{domain}/create", methods=["POST"])
 @csrf_protected
-async def create_submit(request: Request) -> HtmlDocument | RedirectResponse: ...
+async def create_submit(request: Request) -> FtResponse | Redirect: ...
 
 # Hand-built forms need the hidden field (FormGenerator adds it automatically)
 Form(csrf_hidden_input(), ..., method="POST", action="/login/submit")
@@ -288,7 +288,7 @@ When adding a new route, verify:
 5. **CSRF** — an explicit unsafe method (`methods=["POST"]` / `["DELETE"]` / `["PATCH"]`) plus `@csrf_protected` on every state change
 6. **No PII in logs** — Never log user passwords, tokens, or session IDs. Secret-bearing model fields are `SecretStr` / `field(repr=False)` so a whole-object log line cannot disclose one (see Secret-Bearing Fields Are Unprintable) — but a `ValidationError` still carries the raw input.
 7. **Input validation** — Pydantic models for POST bodies (`parse_body` / `parse_json_body` / `parse_form_body`), helper functions for query params
-   A form door a signed-in learner posts to answers no POST with a page (see Session Security): a fragment for htmx's swap on a refusal, `Redirect(...)` on a write
+   A form door a signed-in learner posts to answers no POST with a page (see Session Configuration): a fragment for htmx's swap on a refusal, `Redirect(...)` on a write
 8. **Decorator order** — `@rt > @csrf_protected > @require_admin > @boundary_handler > async def` (`admin_api.py`)
 9. **The guard outside the safety net** — a route that wraps `require_authenticated_user` in `except Exception` swallows the 401: the visitor gets the catch-all's answer instead of the sign-in. Call the guard before the `try`
 

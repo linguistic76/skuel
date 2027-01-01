@@ -17,7 +17,7 @@ uv run pytest tests/unit/test_foo.py -k "create" -x --tb=short
 ./dev coverage-summary                         # the gap picture from coverage.json: per-package rates, zero-coverage files, large low-coverage files
 ```
 
-**When to use**: coverage is never collected by default (`addopts` carries only `--strict-markers --strict-config -v`; pass rate is the metric) — `--cov` on any of the pytest `./dev test*` arms (`test`, `test-unit`, `test-integration`, `test-quick`) is the one path that collects it; `test-js` forwards to vitest, which has no `--cov`. CI runs both tiers: `unit_tests` (`uv run pytest tests/unit/ -n logical --maxprocesses 8 --dist loadfile -x --tb=short -q` — the runner's parallel shape) and `integration_tests` (`tests/integration/` on the runner's Docker daemon, `INTELLIGENCE_TIER=core`, serial), each path-gated on Python changes. Only the unit tier is parallel: the integration tier's session fixtures (two testcontainers + an app boot) would be built once per xdist worker.
+**When to use**: coverage is never collected by default (`addopts` carries only `--strict-markers --strict-config -v`; pass rate is the metric) — `--cov` on any of the pytest `./dev test*` arms (`test`, `test-unit`, `test-integration`, `test-quick`) is the one path that collects it; `test-js` forwards to vitest, which has no `--cov`. CI runs both tiers: `unit_tests` (`uv run pytest tests/unit/ -n logical --maxprocesses 8 --dist loadfile -x --tb=short -q` — the runner's parallel shape) and `integration_tests` (`tests/integration/` on the runner's Docker daemon, `INTELLIGENCE_TIER=core`, serial), each path-gated on Python changes. Only the unit tier is parallel: the integration tier's session fixtures (Neo4j testcontainers + an app boot) would be built once per xdist worker.
 
 ---
 
@@ -98,14 +98,14 @@ The root conftest also runs `load_dotenv()` — the `.env` values the developer 
 
 | Fixture | Provides |
 |---------|----------|
-| `neo4j_container` / `neo4j_uri` / `neo4j_driver` (session) | Testcontainers Neo4j via `bounded_neo4j_container()` (`tests/integration/_container_lifecycle.py`) — the tag read from `infrastructure/docker-compose.yml` (`tests/integration/_neo4j_pin.py`), the JVM capped for the test graphs, Ryuk's `ACK` read so a killed session is reaped — + the async driver (`open_async_driver`, then `require_migration_records` stamps the empty graph with every migration record). `scratch_neo4j_container` (module) for a test that empties or reads the whole graph; `connection_settings` for a test that opens a `Neo4jConnection` |
+| `neo4j_container` / `neo4j_uri` / `neo4j_driver` (session) | Testcontainers Neo4j via `bounded_neo4j_container()` (`tests/integration/_container_lifecycle.py`) — the tag read from `infrastructure/docker-compose.yml` (`tests/integration/_neo4j_pin.py`), the JVM capped for the test graphs, Ryuk's `ACK` read so a killed session is reaped, `auto_remove=True` so Docker removes the container and its volumes when Neo4j ends (one that fails to boot takes its logs with it: TESTING.md § Troubleshooting) — + the async driver (`open_async_driver`, then `require_migration_records` stamps the empty graph with every migration record). `scratch_neo4j_container` (module) for a test that empties or reads the whole graph; `connection_settings` for a test that opens a `Neo4jConnection` |
 | `skuel_app_container` / `skuel_app` (session) | The whole app bootstrapped via `scripts/dev/bootstrap.py` **against a testcontainer of its own** (same pinned image, no APOC): the fixture overrides `NEO4J_URI` / `NEO4J_USERNAME` / `NEO4J_PASSWORD` with that container before settings are built, and refuses to yield an app whose driver reports any other kernel (`.env` names the production AuraDB instance — `tests/integration/test_skuel_app_fixture.py` is the permanent guard). Private, not shared, because the app's boot syncs uniqueness constraints on `:User` that the shared graph's accumulated users violate. Seed app-fixture data through `skuel_app.state.services.neo4j_driver`, never `neo4j_driver`. At the CORE tier it needs no API key and holds no provider client; `--live-ai` composes it at FULL, which demands `OPENAI_API_KEY` (`EnvironmentValidator.REQUIRED_VARS`). A test that takes it carries `NEEDS_THE_APP` (the live Askesis tests `NEEDS_LIVE_AI`) from `tests/integration/_app_boot.py`, never a `skipif` of its own: one read of the credential store after collection, at FULL only, skips them when the key is not configured (`NEEDS_LIVE_AI` also skips at CORE) and ends the run (exit 2) when the store cannot be read; a test whose fixtures reach `skuel_app` without a mark ends the run, named |
 | `clean_neo4j` | Per-test wipe of everything but `:User` and `:MigrationRecord` nodes (before and after) + creates the `entity_embedding_idx` vector index |
-| `ensure_test_users` (session) | MERGEs the shared test-user UIDs (`user_test_*`, `user_mike`, …) plus the resolved ingestion fallback owner. **Required by any test that creates or ingests an owned entity** — the `:OWNS` write doors refuse an owner with no `:User` node (ADR-086) |
+| `ensure_test_users` (session) | MERGEs the shared test users, each uid `seed_user_uid(name)`, plus the resolved ingestion fallback owner. **Required by any test that creates or ingests an owned entity** — the `:OWNS` write doors refuse an owner with no `:User` node (ADR-086) |
 | `production_backends` | Every backend `create_all_backends` builds, over `neo4j_driver` (`build_production_backends(driver)` for any other driver, `tests/helpers/production_backends.py`). Never construct one of those backends by hand — `tests/unit/test_production_backend_census.py` fails it |
 | `{tasks,goals,habits,events,choices,principles}_backend` / `_service`, `ku_backend` | The domain's entry of `production_backends` (`TasksBackend`, …) + the CORE sub-service per domain |
 | `services` | `TestServices` — the domain facades (`tasks`, `goals`, `events`, `choices`, `principles`, `lp`, `ps`, `users` + aliases) over real backends; Activity backends wrapped so `create()` accepts a dict |
-| `event_bus` | Real `InMemoryEventBus`; `create_relationship` / `count_relationships` — raw edge helpers; `user_uid` — a plain string (there is no `test_user_uid`) |
+| `event_bus` | Real `InMemoryEventBus`; `create_relationship` / `count_relationships` — raw edge helpers; `user_uid` — `seed_user_uid("test_async_embeddings")` (there is no `test_user_uid`) |
 | `laptop_zone` (root conftest, opt-in) | A Vancouver user on a UTC-pinned process; `forced_zone(zone)` (`tests/helpers/forced_zone.py`) for one block of the unpinned behaviour |
 | `held_run_clock` (root conftest, opt-in, module scope) | Stands the process clock on `RUN_INSTANT` for a module that takes its day from `tests/helpers/run_clock.py`, so a run crossing midnight stays on one day |
 
@@ -122,11 +122,11 @@ backend = create_mock_backend({"get": Result.ok(task)})   # AsyncMock CRUD with 
 service = create_tasks_service_for_testing(backend=backend)
 ```
 
-`MagicMock(spec=[names])`, never `spec=<class>` (3.14 evaluates the class's annotations). A `TestClient` against a `@csrf_protected` route sets the cookie AND sends the `X-CSRF-Token` header — `tests/unit/adapters/test_ai_routes_http.py`.
+A `TestClient` against a `@csrf_protected` route sets the cookie AND sends the `X-CSRF-Token` header — `tests/unit/adapters/test_ai_routes_http.py`.
 
 ### Config — `pyproject.toml [tool.pytest.ini_options]`
 
-`asyncio_mode = "auto"` · `--strict-markers --strict-config` · markers: `integration`, `slow`, `asyncio` (undeclared markers ERROR under strict; a declared marker nobody selects is deleted) · `timeout = 120` + `timeout_func_only = true` (pytest-timeout: a per-test-body hang detector, fixture setup uncharged; `@pytest.mark.timeout(N)` with a reason for a test that needs more — the plugin registers that marker itself).
+`asyncio_mode = "auto"` · `--strict-markers --strict-config` · markers: `integration`, `slow`, `asyncio`, and the ones the tier's own checks read (SKILL.md § Markers and Config) (undeclared markers ERROR under strict; a declared marker nobody selects is deleted) · `timeout = 120` + `timeout_func_only = true` (pytest-timeout: a per-test-body hang detector, fixture setup uncharged; `@pytest.mark.timeout(N)` with a reason for a test that needs more — the plugin registers that marker itself).
 
 ---
 
@@ -143,7 +143,7 @@ service = create_tasks_service_for_testing(backend=backend)
 | New `@pytest.mark.foo` errors | `--strict-markers` — declare it in `pyproject.toml` markers list |
 | Mocking domain models (`mock_task.is_overdue.return_value`) | Construct the real frozen dataclass; mock only the backend |
 | Event assertions on real bus | Mock bus: `event_bus.publish_async.assert_called_once()` + check event type |
-| Test data leaks between integration tests | Depend on `clean_neo4j` (preserves `:User` nodes only) |
+| Test data leaks between integration tests | Depend on `clean_neo4j` (keeps `:User` and `:MigrationRecord` nodes only) |
 | `Failed: Timeout (>120.0s) from pytest-timeout` | The test body hung (pytest-timeout) — find the wait that never returns; only a test that provably needs longer gets `@pytest.mark.timeout(N)` |
 | A unit test passes alone, fails under `./dev test-unit` | Parallel unsafety — a fixed path, port, or module state another worker also touches; fix the test (`tmp_path`, per-test state), never a serial marker |
 | A "today" test goes red in CI between 00:00 and 07:00Z | The host day ≠ the Vancouver day; probe with `time_machine.travel(ts, tick=…)` at 03:00Z (no `faketime` on the laptop) and build days with `today_in(current_zone())` |

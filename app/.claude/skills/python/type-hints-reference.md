@@ -212,7 +212,7 @@ type ResultList[T] = Result[list[T]]
 from core.models.type_hints import Neo4jProperties, FilterParams, Neo4jValue, Metadata
 
 # Neo4j node property dicts — use instead of dict[str, Any]
-type Neo4jValue = str | int | float | bool | list[str | int | float] | None | datetime
+type Neo4jValue = str | int | float | bool | list[str | int | float] | date | datetime | None
 type Neo4jProperties = dict[str, Neo4jValue]
 
 # Search/filter parameters — use instead of dict[str, Any]
@@ -293,7 +293,7 @@ from core.ports.query_types import (
     # UserContext field types
     RichEntityItem, RichKnowledgeUnitItem, RichLearningPathItem,
     RichPathStepItem, CrossDomainInsightsData,
-    UnsubmittedExerciseItem, FacetInteractionItem,
+    UnsubmittedExerciseItem,
 )
 
 # Protocol methods use these as return types instead of dict[str, Any]
@@ -509,7 +509,7 @@ tasks: list[Task] = get_tasks()
 
 ## MyPy Configuration
 
-SKUEL uses per-module strictness overrides (not global strict mode). As of March 2026, `./dev quality` enforces **0 MyPy errors**. Key config in `pyproject.toml`:
+SKUEL uses per-module strictness overrides (not global strict mode). `./dev quality` enforces **0 MyPy errors**. Key config in `pyproject.toml`:
 
 ```toml
 [tool.mypy]
@@ -517,11 +517,11 @@ strict = false  # Per-module overrides instead
 warn_unused_configs = true
 no_implicit_optional = true
 # No global disable_error_code — arg-type is enforced on all first-party trees
-# (core, services_bootstrap, adapters, ui) as of 2026-05-31. tests/examples/scripts
-# scope-disable [method-assign, type-var, misc, arg-type] (framework-mock noise).
+# (core, services_bootstrap, adapters, ui). tests.* and scripts.* each disable the
+# few codes that framework mocks trip.
 ```
 
-No error codes are globally disabled (the `arg-type` sweep completed 2026-05-31, deleting the last global disable). The `assignment` code is enabled — it catches trailing-comma tuple bugs (e.g., `x = value,` silently creating a tuple) and type mismatches on variable reassignment.
+No error codes are globally disabled. The `assignment` code is enabled — it catches trailing-comma tuple bugs (e.g., `x = value,` silently creating a tuple) and type mismatches on variable reassignment.
 
 ### Per-Module Strictness
 
@@ -532,7 +532,7 @@ No error codes are globally disabled (the `arg-type` sweep completed 2026-05-31,
 When values come from `Neo4jProperties` (`dict.get()`), narrow with casts before arithmetic:
 
 ```python
-# Neo4j dict.get() returns str | int | float | bool | list | datetime | None
+# Neo4j dict.get() returns str | int | float | bool | list | date | datetime | None
 total = int(progress_data.get("total_lessons", 0))
 ema = float(state.get("feedback_ema_hours") or 0.0)
 ```

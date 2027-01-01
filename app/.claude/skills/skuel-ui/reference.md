@@ -38,7 +38,7 @@ Is it one-off UI for a single route?
 
 **Canonical example:** `ui/teaching/forms.py` — holds `render_review_actions()` (the one action rule) over `render_feedback_submission_form()`, `render_revision_request_form()` and `render_waiting_actions()`, plus `render_submission_metadata()`. `ui/teaching/detail.py`'s `render_review_body()` composes them; the review routes build no form themselves.
 
-**Adopted domains (Phase 1):** `ui/lifepath/` (vision form, alignment dashboard), `ui/askesis/` (welcome, chat, settings — dissolved `AskesisUI` class), `ui/activity_review/` (snapshot + feedback forms), `ui/analytics/` (dashboard, 7 domain metrics renderers — dissolved `AnalyticsUIComponents` class), `ui/ingestion/` (ingestion dashboard cards + JS), `ui/system/` (landing page; the 404, 403 and 405 pages the status handlers draw for a page navigation), `ui/exercises/` (editor, cards, detail), `ui/explore/` (cards, filters).
+**Adopted domains (Phase 1):** `ui/lifepath/` (vision form, alignment dashboard), `ui/askesis/` (welcome, chat, settings — dissolved `AskesisUI` class), `ui/activity_review/` (snapshot + feedback forms), `ui/analytics/` (dashboard, 7 domain metrics renderers — dissolved `AnalyticsUIComponents` class), `ui/ingestion/` (ingestion dashboard cards + JS), `ui/system/` (landing page; the 404, 403 and 405 pages the status handlers draw for a page navigation), `ui/exercises/` (detail, inline form), `ui/explore/` (cards, graph, the Ku / PathStep reading pages).
 
 ### Component API Design
 
@@ -128,7 +128,7 @@ CardGenerator.from_dataclass(
 CardGenerator.from_dataclass(
     {"title": goal.title, "description": goal.description or ""},
     display_fields=["description"],
-    header_badges=[StatusBadge("in_progress"), PriorityBadge("high")],
+    header_badges=[StatusBadge("active"), PriorityBadge("high")],
     show_labels=False,
     metadata=["Due: Dec 15", "Project: Q4"],
     actions=Div(ButtonLink("View", href="/tasks/123", cls=ButtonT.ghost)),
@@ -149,7 +149,7 @@ CardGenerator.from_dataclass(
 # StatusBadge — delegates to EntityStatus.get_badge_class() for all 14 statuses
 from ui.feedback import StatusBadge
 StatusBadge("active")       # EntityStatus-driven green badge
-StatusBadge("in_progress")  # EntityStatus-driven yellow badge
+StatusBadge("submitted")    # EntityStatus-driven yellow badge; a word that is no status renders neutral
 
 # Single stat with semantic color (Card-wrapped label/value)
 StatCard(label="Completion Rate", value="85%", color="success")
@@ -174,14 +174,12 @@ Progress(value=88, variant=ProgressT.success)  # success/warning/error/primary/.
 - **Never hand-roll** stat grids with raw `Div()` + grid + Tailwind — always use `StatsGrid()`/`StatItem()`.
 - Use `StatItem` frozen dataclass (not dicts) for type-safe data passing: `label`, `value`, `change`, `trend`, `color` (a `StatColor` token: `primary`, `success`, `info`, `warning`, `error`, `muted-foreground`; a palette name is refused).
 - `StatsGrid(stats, cols=4)` — responsive grid container. `StatCard()` for individual cards outside a grid.
-- Adopted across ~16 files (insights, pathways, analytics, finance, admin, profile).
 
 ### SectionHeader Usage Rules
 
 - **Never use raw `H2()`** for section headers outside cards — always use `SectionHeader()`.
 - `SectionHeader(title)` — wraps in `Div(H2(...), cls="mb-6")`. Pass `action=` for a right-aligned link/button. Pass `cls=` for extra classes (e.g., `cls="mt-8"`).
 - **Card-internal titles** (`H2` inside `Card()`) are a different semantic role — those stay as raw `H2()`.
-- Adopted across ~7 files (groups, insights, exercises, analytics, admin, ingestion, curriculum adaptive).
 
 ### AlpineModal Usage Rules
 
@@ -214,8 +212,9 @@ def GoalCard(goal: Goal, show_actions: bool = True) -> FT:
 # Activity *_ui.py files builds one config, and create_activity_ui_routes() generates the
 # page shell, content fragment, list fragment, detail shell and detail content from it.
 config = ActivityUIConfig(
-    domain_name="tasks",
-    ...,                                  # service callables, filter config, labels
+    entity_type=EntityType.TASK,          # every name: /tasks, "Tasks", the filter bar
+    list_view=TASK_LIST_VIEW,             # groups, facets and sort orders
+    ...,                                  # service callables
     list_component=TaskList,              # (entities, connections_map) -> FT
     detail_component=TaskDetailView,      # (entity, connections) -> FT
     get_owned=tasks_service.verify_ownership,
@@ -503,32 +502,33 @@ Use `FormGenerator` for all standard forms. It introspects Pydantic request mode
 from ui.patterns.form_generator import FormGenerator
 
 # Basic — all fields from model
-FormGenerator.from_model(TaskCreateRequest, action="/api/tasks")
+FormGenerator.from_model(TaskCreateRequest, action="/tasks/create")
 
-# With sections (use for Activity Domain create forms)
+# With sections. The Activity create / edit forms go through render_activity_form
+# (ui/patterns/activity_form_helper.py), which adds the action and the htmx attributes
 FormGenerator.from_model(
     GoalCreateRequest,
-    action="/api/goals",
+    action="/goals/create",
     sections={
         "Basic Information": ["title", "description", "why_important"],
         "Classification": ["goal_type", "domain", "priority"],
         "Timeline": ["start_date", "target_date"],
     },
     help_texts={"why_important": "What makes this goal meaningful?"},
-    form_attrs={"hx_post": "/api/goals", "hx_target": "#goals-container"},
+    form_attrs={"hx_post": "/goals/create", "hx_target": "#activity-form", "hx_swap": "outerHTML"},
 )
 
 # Edit form from existing entity
 FormGenerator.from_instance(
     TaskUpdateRequest, existing_task,
-    action=f"/tasks/edit-save?uid={task.uid}",
+    action=f"/tasks/edit?uid={existing_task.uid}",
     submit_label="Save Changes",
 )
 
 # Fragment mode — embed in article content (no <form> tag, no submit button)
 exercise_fields = FormGenerator.from_model(
-    UserEntryRequest,
-    include_fields=["response", "confidence_level"],
+    UserEntryCreateRequest,
+    include_fields=["title", "content"],
     as_fragment=True,
 )
 ```
@@ -570,33 +570,42 @@ def create_task_form() -> FT:
         ),
         Button("Create Task", cls=(ButtonT.primary, "w-full mt-4"), type="submit"),
         method="post",
-        action="/tasks/create",   # answers a 303 to the new task, or the page with a banner
+        action="/tasks/create",
+        hx_post="/tasks/create",      # htmx sends it; method and action stay for scripting off
+        hx_target="#activity-form",   # the block that holds the form and its banner
+        hx_swap="outerHTML",
+        hx_disabled_elt="find button[type=submit]",
         cls="space-y-4",
     )
 ```
 
-`Priority` has three levels (`high`, `medium`, `low`). A plain `method="post"` form gets its
-CSRF token from `skuel.js`, which adds the hidden `csrf_token` input on submit.
+`Priority` has three levels (`high`, `medium`, `low`). The form needs no CSRF field of its own:
+`skuel.js` adds the token to an htmx request and to a plain submit.
 
 ### Handling the Submit (the live pattern)
 
 From `create_activity_form_routes` (`adapters/inbound/activity_ui_factory.py`), which serves
 the create / edit pages of all six Activity Domains from each domain's `ActivityFormConfig`:
-the model validates, and the route renders the model's message over a form that still holds
-what was posted (`FormFill`).
+the model validates, and the route answers the form's block again under the model's message,
+still holding what was posted (`FormFill`). No branch answers the POST with a page.
 
 ```python
+from fasthtml.common import FtResponse, Redirect
+
 @rt(f"/{domain}/create", methods=["POST"])
 @csrf_protected
-async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
-    """Validate the form, create the entity, redirect to its detail page."""
+async def create_submit(request: Request) -> FtResponse | Redirect:
+    """Validate the form, create the entity, go to its detail page."""
     user_uid = require_authenticated_user(request)
 
-    async def refused(error: ErrorContext) -> HtmlDocument:
-        # UI route: the form again under a banner (served as 200), holding what was posted
+    async def refused(error: ErrorContext) -> FtResponse | Redirect:
+        if not request.headers.get("HX-Request"):
+            return Redirect(f"/{domain}/create")
         values = await posted_form_values(request, forms.create_request)
         fill = FormFill(values=values, picked=await _picked(values, user_uid))
-        return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
+        return refuse_unavailable(
+            render_activity_form_block(forms.create_form(fill), error.display_message), error
+        )
 
     parsed = await parse_form_body(request, forms.create_request)
     if parsed.is_error:
@@ -606,7 +615,7 @@ async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
     if created.is_error:
         return await refused(created.expect_error())
 
-    return RedirectResponse(f"/{domain}/detail?uid={created.value.uid}", status_code=303)
+    return Redirect(f"/{domain}/detail?uid={created.value.uid}")  # HX-Redirect to htmx, else a 303
 ```
 
 ### Modal Forms — AlpineModal

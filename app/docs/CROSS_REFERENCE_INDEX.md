@@ -327,6 +327,7 @@ For each skill, this section shows all related documentation (architecture docs,
 - [SERVICE_DOCSTRING_STYLE.md](patterns/SERVICE_DOCSTRING_STYLE.md)
 - [LINTER_GUIDE.md](guides/LINTER_GUIDE.md)
 - [UV_GUIDE.md](guides/UV_GUIDE.md)
+- [UPDATING_SOFTWARE.md](guides/UPDATING_SOFTWARE.md)
 
 **ADRs:**
 - [ADR-035](decisions/ADR-035-tier-selection-guidelines.md)

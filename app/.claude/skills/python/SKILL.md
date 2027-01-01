@@ -277,9 +277,12 @@ When a default depends on another field, declare it `None` and fill it in `__pos
     def __post_init__(self) -> None:
         if self.status is None:
             object.__setattr__(self, "status", self.entity_type.default_status())
-        # Deep immutability: wrap the mutable dict in a read-only proxy
-        if isinstance(self.metadata, dict):
-            object.__setattr__(self, "metadata", MappingProxyType(self.metadata))
+        # Own every nested list and dict, so a caller's later edit cannot reach the entity
+        for field_name in plain_data_fields(type(self)):
+            copied = copy_plain_data(getattr(self, field_name))
+            if field_name == "metadata" and isinstance(copied, dict):
+                copied = MappingProxyType(copied)  # a read-only view
+            object.__setattr__(self, field_name, copied)
 ```
 
 Subclasses call `super().__post_init__()` to chain initialization through the hierarchy.

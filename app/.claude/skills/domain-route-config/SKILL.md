@@ -187,6 +187,7 @@ TASKS_CONFIG = create_activity_domain_route_config(
     api_related_services={
         "connection_fetch_backend": "connection_fetch_backend",  # the card re-render's page links
         "goals_service": "goals",
+        "grounding_service": "task_grounding",
     },
     ui_related_services={
         "connection_fetch_backend": "connection_fetch_backend",
@@ -304,6 +305,11 @@ INSIGHTS_CONFIG = DomainRouteConfig(
     api_factory=create_insights_api_routes,
     ui_factory=create_insights_ui_routes,
     api_related_services={},
+    ui_related_services={
+        "user_service": "user",
+        "context_intelligence": "context_intelligence",
+        "ku_service": "ku",
+    },
 )
 
 
@@ -376,7 +382,11 @@ PS_CONFIG = DomainRouteConfig(
     domain_name="path-steps",
     primary_service_attr="ps",
     api_factory=create_path_steps_api_routes,
-    api_related_services={"user_service": "user"},  # Services.user
+    ui_factory=create_path_steps_ui_routes,
+    ui_related_services={
+        "ps_engagement_service": "ps_engagement",
+        "tasks_service": "tasks",
+    },
     intelligence=IntelligenceRouteConfig(scope=ContentScope.SHARED),
 )
 ```
@@ -417,7 +427,7 @@ def create_{domain}_ui_routes(
 ```
 
 **Key requirements:**
-1. Positional order: `app`, `rt`, `primary_service` — always in this order
+1. Positional order: `rt`, then the primary service
 2. Optional related services default to `None` (they may not be bootstrapped yet); always-present infrastructure (e.g. `connection_fetch_backend`) can be a required param with no default
 3. **Return nothing:** sub-factories (`DomainRouteConfig.api_factory`/`ui_factory` are `Callable[..., None]`), `register_domain_routes()`, and the top-level `create_{domain}_routes` all return `None` — `@rt()` registers the handler when applied, so there is no route list to hand up.
 4. Related services are explicit **named** kwargs injected via `api_related_services` / `ui_related_services` — `register_domain_routes()` passes `primary_service` + those kwargs, never a whole `services` container. A `services: Any = None` or `user_service: Any = None` parameter still found on some factories is vestigial (commented "kept for DomainRouteConfig signature compat"); don't copy it. (A whole-`services` container is the separate Orchestrator/Manual hub convention — see Anti-Pattern #1.)
@@ -446,7 +456,7 @@ DomainRouteConfig's purpose is to own service extraction. Factories that do thei
 ```python
 # BAD — "goals" is the container attr, not "goals_service"
 api_related_services={
-    "goals_service": "goals_service",  # ← services.goals_service doesn't exist → None silently
+    "goals_service": "goals_service",  # ← services.goals_service doesn't exist → warning, then None
 }
 
 # GOOD — match the actual attribute name on services
@@ -455,7 +465,7 @@ api_related_services={
 }
 ```
 
-This fails silently: `getattr` returns `None`, which is passed as the kwarg. The factory won't crash if the param has a default, but it will behave as if the service doesn't exist.
+`register_domain_routes()` logs a warning naming the attribute and passes `None` as the kwarg. Registration goes on, and the routes behave as if the service doesn't exist.
 
 ### 3. Collecting the handlers a factory already registered
 
@@ -497,7 +507,7 @@ Don't refactor `register_domain_routes()` without preserving both null guards (a
 | `adapters/inbound/route_factories/domain_route_factory.py` | The dataclasses + `register_domain_routes()` + `create_activity_domain_route_config()` — source of truth |
 | `adapters/inbound/route_factories/__init__.py` | Export surface: `DomainRouteConfig`, `register_domain_routes` |
 | `adapters/inbound/tasks_routes.py` | Exemplar: Activity Domain (Pattern 0) |
-| `adapters/inbound/ku_routes.py` | Exemplar: Standard pattern with `ui_related_services` (UserRelationshipService for pins) |
+| `adapters/inbound/ku_routes.py` | Exemplar: UI-only factory plus `intelligence=` (Ku's JSON routes register inside the UI factory) |
 | `adapters/inbound/calendar_routes.py` | Exemplar: UI-only pattern |
 | `adapters/inbound/insights_routes.py` | Exemplar: Multi-factory pattern |
 | `docs/patterns/DOMAIN_ROUTE_CONFIG_PATTERN.md` | Canonical pattern documentation |

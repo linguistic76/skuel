@@ -230,5 +230,5 @@ Errors.not_found(resource="Task", identifier=task_uid)
 | Dependencies | `graph_intel`, `relationships` | `llm`, `embeddings` |
 | AI attributes | Refused by `__setattr__` | Optional on the base; required by each subclass constructor |
 | Facade slot | `.intelligence` | `.ai` — `None` at CORE tier |
-| Dependency guards | Class attribute, decorator, or inline check | Inline check inside each helper |
+| Dependency guards | The base's type, a decorator, or an inline check | Inline check inside each helper |
 | Logger prefix | `skuel.analytics.*` | `skuel.ai.*` |

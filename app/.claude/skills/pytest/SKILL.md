@@ -28,7 +28,7 @@ tests/
 │   └── faceted_capture.py
 ├── integration/                # Real Neo4j via testcontainers — serial by ruling
 │   ├── conftest.py             # the shared container, the app's own container, skuel_app, backends, services
-│   ├── _container_lifecycle.py # bounded_neo4j_container(): pinned image, JVM sized, Ryuk ACK
+│   ├── _container_lifecycle.py # bounded_neo4j_container(): pinned image, JVM sized, Ryuk ACK, auto_remove
 │   ├── _neo4j_pin.py           # reads the image tag from infrastructure/docker-compose.yml
 │   ├── _app_boot.py            # NEEDS_THE_APP / NEEDS_LIVE_AI: the one credential read, after collection
 │   ├── routes/ relationships/ cross_domain/ user_entry/ migrations/ golden/ probes/ e2e/
@@ -50,7 +50,7 @@ tests/
 |---------|---------|
 | `./dev test-unit` | Unit tier, parallel (`-n logical --maxprocesses 8 --dist loadfile`: one xdist worker per logical CPU, at most **eight** — the cap is measured, past it the longest module is the floor and a laptop swaps); `./dev test-unit -n 1` one worker, `-n 0` in-process serial; flags forward (`-k`, `-x`, `--tb=short`) |
 | `uv run pytest tests/unit/` | The same tier, serial (bare pytest adds no `-n`; the runner does) |
-| `./dev test-integration` / `uv run pytest tests/integration/` | Integration tier (needs local Docker) — **serial by ruling**: its session fixtures are three testcontainers + an app boot, and xdist would build a set per worker |
+| `./dev test-integration` / `uv run pytest tests/integration/` | Integration tier (needs local Docker) — **serial by ruling**: its session fixtures are Neo4j testcontainers + an app boot, and xdist would build a set per worker |
 | `./dev test` | Both tiers in ONE session, serial (the composed-session guard; its CI twin is the weekly `composed-test-run.yml`) |
 | `./dev test-quick` | Integration tier + the auth / error-handling unit files |
 | `… --live-ai` | The test app at the FULL tier, and the live Askesis tests run: **paid provider calls** — read TESTING.md § The Test App's Tier first. Without it every run is at CORE, whatever `.env` says |
@@ -116,7 +116,7 @@ The service-level `Result.fail(VALIDATION)` is for rules the model cannot see (a
 
 ## Markers and Config
 
-`pyproject.toml [tool.pytest.ini_options]` — `asyncio_mode = "auto"` · `--strict-markers --strict-config -v` · markers `integration`, `slow`, `asyncio` (undeclared markers ERROR under strict; a declared marker nobody selects is deleted) · `asyncio_default_fixture_loop_scope = "session"`, `asyncio_default_test_loop_scope = "session"` · `timeout = 120`, `timeout_func_only = true` · `filterwarnings` escalates FastHTML's "has no type annotation and is not a recognised special name" to an error (a handler parameter FastHTML cannot bind fails the first test that registers its route).
+`pyproject.toml [tool.pytest.ini_options]` — `asyncio_mode = "auto"` · `--strict-markers --strict-config -v` · markers `integration`, `slow`, `asyncio` and the ones the tier's own checks read (`reads_real_settings`, `outside_uid_grammar`, `stores_unreadable_value`, `stores_undeclared_key`, `needs_the_app`, `needs_live_ai`) (undeclared markers ERROR under strict; a declared marker nobody selects is deleted) · `asyncio_default_fixture_loop_scope = "session"`, `asyncio_default_test_loop_scope = "session"` · `timeout = 120`, `timeout_func_only = true` · `filterwarnings` escalates FastHTML's "has no type annotation and is not a recognised special name" to an error (a handler parameter FastHTML cannot bind fails the first test that registers its route).
 
 | Marker | Purpose |
 |--------|---------|
@@ -317,7 +317,7 @@ Mutating routes are `@csrf_protected`. Two ways to satisfy it:
 
 ### Doubles that keep the real shape
 
-- `MagicMock(spec=[names])`, **never** `spec=<class>` — under Python 3.14 `spec=<class>` evaluates the class's annotations and fails on a `TYPE_CHECKING`-only name. `embeddings_double()` (`tests/fixtures/llm_doubles.py`) is the shared `EmbeddingsService` stand-in built that way.
+- `embeddings_double()` (`tests/fixtures/llm_doubles.py`) is the shared `EmbeddingsService` stand-in: a `MagicMock` limited to the real class's public names, so a call to a name the class lacks raises.
 - `scripted_llm(text)` / `failing_llm(reason)` return a **real** `LLMService` over a `ScriptedChatCaller`, so the service sees a real `LLMResponse`; `LLMService()` with no arguments is the MOCK provider (real return type, no network). Use these instead of replacing a helper on the service under test — replacing the helper is how two mismatched helpers went unnoticed.
 
 ## Pure Helper Unit Tests

@@ -76,7 +76,7 @@ All factories live in `core/utils/result_simplified.py` (there is NO `errors_sim
 |---------|---------------------|-----------------|
 | `Errors.validation` | `(message, field=None, value=None, user_message=None)` | VALIDATION → 400 |
 | `Errors.forbidden` | `(action, reason=None, required_role=None)` | FORBIDDEN → 403 |
-| `Errors.not_found` | `(resource, identifier=None)` | NOT_FOUND → 404 |
+| `Errors.not_found` | `(resource, identifier=None, *, reason=None)` | NOT_FOUND → 404 |
 | `Errors.business` | `(rule, message, **details)` | BUSINESS → 422 |
 | `Errors.integration` | `(service, message, status_code=None, **details)` | INTEGRATION → 502 |
 | `Errors.database` | `(operation, message, query=None, **details)` | DATABASE → 503 |

@@ -126,10 +126,14 @@ is fine there.
 
 When a route verifies ownership, it checks the owner uid wherever it travels: a model
 field (`TrackHabitRequest.habit_uid`) is verified after parsing; a query-string uid
-(`POST /api/principles/link?uid=`) before. ⚠ A query parameter overrides a same-named
-field of a JSON body — FastHTML merges the query string into the parsed body before any
-helper reads it — so a body model never reuses a query parameter's name (that route's
-body names its target `target_uid`).
+(`POST /api/principles/link?uid=`) before. The helpers read the body alone: a query parameter
+never stands in for a same-named body field. `request.json()` is the trap — FastHTML merges
+the query string into the JSON it caches there — so a JSON body read by hand goes through
+`read_json_body(request)` (`form_helpers.py`).
+
+A rejected body's `Result` carries two texts: `display_message`, the plain-English sentence a
+banner, a toast or the JSON envelope's `message` shows (`format_validation_error`), and
+`message`, Pydantic's own diagnostic, for the log.
 
 Secret-bearing auth fields (passwords, reset tokens) are `pydantic.SecretStr`, so neither
 the model's `repr` nor `model_dump()` can disclose them — see
@@ -404,8 +408,7 @@ connected_direction: Literal["outgoing", "incoming", "both"] = Field(default="ou
 
 An API route returns the frozen domain model — `Result[Task]` — and `@boundary_handler`
 serializes it (`jsonable_content` in `adapters/inbound/boundary.py`, via Pydantic's
-`to_jsonable_python`), leaving out each entity's `embedding`, `embedding_model` and
-`embedding_updated_at`. There is no per-entity Pydantic response layer.
+`to_jsonable_python`). There is no per-entity Pydantic response layer.
 
 A Pydantic response model is for a payload that is not an entity — the search envelope:
 

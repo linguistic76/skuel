@@ -43,7 +43,7 @@ last_updated: 2026-10-17
 
 | Surface | Component | Alpine | Data |
 |---------|-----------|--------|------|
-| The six Activity detail pages, the Ku reading page, the LP page, the PathStep page (signed-in, over the registry's PathStep edges) | `EntityRelationshipsSection` → `RelationshipGraphView` (`ui/patterns/relationships/`) | `relationshipGraph(uid, type, depth)` | `GET /api/{domain}/{uid}/lateral/graph` |
+| The six Activity detail pages, the Ku reading page, the LP page, the PathStep page (signed-in, over the registry's PathStep edges) | `EntityRelationshipsSection` → `RelationshipGraphView` (`ui/patterns/relationships/`) | `relationshipGraph(uid, type, depth[, types])` | `GET /api/{domain}/{uid}/lateral/graph` |
 | `/explore/library` sidebar | `ExploreGraphView` (`ui/explore/graph.py`) via `render_explore_sidebar_page` | `exploreGraph(mode, uid, type)` | `GET /api/explore/graph` (hub mode) |
 | `/explore/graph` | `ExploreGraphView(mode="hub")`, full page | `exploreGraph` | `GET /api/explore/graph` |
 
@@ -94,8 +94,8 @@ The factory's lateral writes (the four creates the add modal posts to, and the d
 answer `HX-Trigger: relationships-changed`. The three fragments listen with
 `relationships-changed from:body`, and the graph with
 `x-on:relationships-changed.window="loadGraph(depth)"`, so every surface refreshes off one
-event. The domain-specific writers in `lateral_routes.py` (`stacks`, `conflicts`,
-`enables`) don't emit the event; the authoring UI doesn't call them. The fragments load when
+event. The domain-specific writers in `lateral_routes.py` (`stacks`, `conflicts`) don't
+emit the event; the authoring UI doesn't call them. The fragments load when
 the page loads, whether or not their panel is open.
 
 ### Example 2: Just the Graph
@@ -108,7 +108,9 @@ RelationshipGraphView(entity_uid=task.uid, entity_type="tasks", depth=2)
 
 It renders a card with a depth select (1–3, the route's cap; the initial depth is the selected
 option), the canvas (`Div(id=f"network-{uid}", cls="w-full h-96 …")`), an error line
-(`x-text="error"`, shown when the graph fails to load), and a color legend. The `x-data`
+(`x-text="error"`, shown when the graph fails to load), and a color legend. Pass
+`types=(...)` to draw other edge types; the legend describes the lateral ones, so it is then
+left out (`EntityRelationshipsSection` takes the same choice as `graph_types=`). The `x-data`
 sits on the card body, so one scope holds the select, the canvas and the error; Alpine calls
 the component's `init()` (one fetch per mount) and its `destroy()` when the card leaves the
 page (the network is torn down).
