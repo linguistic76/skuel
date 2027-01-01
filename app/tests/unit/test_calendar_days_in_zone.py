@@ -1,17 +1,13 @@
-"""Calendar sites in ``core/`` ask the zone, never the host's day (UTC arc, PR 2b).
+"""Calendar sites in ``core/`` ask the zone, never the host's day (ADR-089).
 
-A process at TZ=UTC with the clock at 02:00Z on 2026-09-28 is 19:00 on the 27th
-in Vancouver: for a user on the default zone, "today" is the 27th, a task due
+02:00Z on 2026-09-28 is 19:00 on the 27th in Vancouver: for a user on the default zone, "today" is the 27th, a task due
 that day is not overdue, a habit done the evening before is one calendar day
 ago, and a task completed now is stamped the 27th. At 18:00Z on the 27th a user
 on Asia/Bangkok is already at 01:00 on the 28th.
 
-Each test forces the host zone (CI runs UTC, where a host-day read passes by
-accident only when the two days agree) and freezes the clock the zone helpers
-read (``core.utils.timestamp_helpers``). Red on the host-day code: run under
-``faketime '2026-09-28 02:00:00'`` with the changed file restored from main.
-
-See: /docs/roadmap/utc-instants-arc.md § PR 2b
+Each test runs in a process on UTC, on America/Vancouver and on Asia/Bangkok, and
+freezes the clock the zone helpers read (``core.utils.timestamp_helpers``): a read
+of the host's day passes only in the process whose zone is the user's.
 """
 
 from __future__ import annotations
@@ -50,11 +46,11 @@ def _freeze(monkeypatch: pytest.MonkeyPatch, moment: datetime) -> None:
     monkeypatch.setattr(timestamp_helpers, "datetime", _Frozen)
 
 
-@pytest.fixture
-def utc_host(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A UTC process (CI, the cloud, the pinned app) with users on the default zone."""
+@pytest.fixture(params=["UTC", "America/Vancouver", "Asia/Bangkok"])
+def host(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The process's own zone, which decides nothing; users are on the default zone."""
     monkeypatch.delenv("SKUEL_TIMEZONE", raising=False)
-    with forced_zone("UTC"):
+    with forced_zone(request.param):
         yield
 
 
@@ -81,7 +77,7 @@ def _daily_habit(last_completed: datetime) -> Habit:
     )
 
 
-@pytest.mark.usefixtures("utc_host")
+@pytest.mark.usefixtures("host")
 class TestADefaultUserInTheVancouverEvening:
     """02:00Z on the 28th — the UTC day has turned; Vancouver's has not."""
 
@@ -99,7 +95,7 @@ class TestADefaultUserInTheVancouverEvening:
         assert task.get_days_remaining() == 0
 
     def test_a_habit_done_yesterday_evening_is_one_calendar_day_ago(self) -> None:
-        # 22:00 on the 26th in Vancouver, stamped naive on the UTC host clock:
+        # 05:00 UTC digits with no offset, 22:00 on the 26th in Vancouver:
         # 21 hours ago, but on the previous calendar day — so it is due today.
         last = datetime(2026, 9, 27, 5, 0)
         habit = _daily_habit(last)
@@ -128,7 +124,7 @@ class TestADefaultUserInTheVancouverEvening:
         )
 
 
-@pytest.mark.usefixtures("utc_host")
+@pytest.mark.usefixtures("host")
 class TestABangkokUserInTheUtcEvening:
     """18:00Z on the 27th — Vancouver's afternoon, already the 28th in Bangkok."""
 

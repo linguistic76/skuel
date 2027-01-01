@@ -86,7 +86,7 @@ async def tasks_service(production_backends, event_bus):  # Missing pytest_async
 @pytest_asyncio.fixture
 async def clean_neo4j(neo4j_container):
     """Clean database before/after each test."""
-    driver = open_async_driver(...)
+    driver = AsyncGraphDatabase.driver(...)
 
     async def cleanup():
         async with driver.session() as session:
@@ -116,7 +116,7 @@ def neo4j_container(): ...
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def neo4j_driver(neo4j_uri):
-    driver = open_async_driver(neo4j_uri, auth=None)
+    driver = AsyncGraphDatabase.driver(neo4j_uri, auth=None)
     yield driver
     await driver.close()
 ```

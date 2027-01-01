@@ -27,10 +27,6 @@ Usage:
 
 from __future__ import annotations
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 import asyncio
 import sys
 from typing import TYPE_CHECKING

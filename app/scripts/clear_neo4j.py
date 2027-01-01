@@ -8,7 +8,7 @@ Use before re-ingesting the content vault (``./dev vault-sync --vault content``)
 The nodes kept are the graph's migration records (``:MigrationRecord``): the
 graph stays migrated to UTC instants and to the uid grammar — what the code
 writes into it is both — which is what lets the app open it again once it holds
-data (adapters/persistence/neo4j/graph_driver.py).
+data (adapters/persistence/neo4j/data_version_guard.py).
 
 CAUTION: This will delete ALL data in the database!
 """
@@ -24,10 +24,6 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from dotenv import load_dotenv
-
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
 
 from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 from core.models.enums.neo_labels import NeoLabel

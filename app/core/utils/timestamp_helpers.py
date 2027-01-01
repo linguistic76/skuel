@@ -7,8 +7,7 @@ Eliminates duplication of timestamp operations across services.
 
 DRY Principle:
 - Timezone-aware "now" helpers
-- The stored clock (STORED_INSTANT_CLOCK): how an offset-less stored stamp is
-  read. Instants as aware UTC (as_utc), the form they are stored, compared and
+- Instants as aware UTC (as_utc), the form they are stored, compared and
   subtracted in — a stored stamp of any shape read as one (instant_of), a sort
   key that tolerates an absent one (instant_key), the whole days a set of them
   spans (span_days)
@@ -16,11 +15,10 @@ DRY Principle:
   in (parse_stamp); the calendar day a stored value names (day_named)
 - Zone helpers, each taking the zone: now_in, wall_clock_in, today_in, day_of
   and hour_of (an instant's day and hour), local_day_bounds (the instants a day,
-  or a run of days, spans), from_wall_clock and to_wall_clock (a client's
-  offset-less datetime read on a zone's clock, and a stored instant as that clock
-  shows it). Whose zone it is — the user's choice or the app default — is
-  core/utils/zone_context.py, which also gives today in the current zone
-  (today_in_current_zone)
+  or a run of days, spans), from_wall_clock (a client's offset-less datetime
+  read on a zone's clock). Whose zone it is — the user's choice or the app
+  default — is core/utils/zone_context.py, which also gives today in the current
+  zone (today_in_current_zone)
 - The type rule (is_instant_field): a model's ``datetime`` field holds an
   instant, a ``date`` field a calendar day
 - Calendar arithmetic (week_bounds, month_grid_bounds, prev/next month and week)
@@ -63,33 +61,25 @@ def now_utc() -> datetime:
 
 
 # =============================================================================
-# THE STORED CLOCK — what an offset-less stored stamp's digits mean
+# STORED INSTANTS — every one is read as aware UTC
 # =============================================================================
-
-#: The zone an offset-less stored stamp is read in: ``UTC``. The writers store aware
-#: UTC, and a stamp the corpus holds without an offset carries UTC digits (ADR-089;
-#: the cutover row of /docs/roadmap/utc-instants-arc.md). ``None`` reads a naive
-#: stamp in the host's local zone instead — the helpers keep that reading, pinned by
-#: their unit tests, until the constant is removed with the pin. Every reading of a
-#: stored stamp goes through the helpers below, so this one assignment moves them all.
-STORED_INSTANT_CLOCK: tzinfo | None = UTC
 
 
 def as_utc(value: datetime) -> datetime:
     """An instant as an aware UTC datetime — the one form two instants are compared in.
 
-    An aware value is converted to UTC. A naive value is read in
-    ``STORED_INSTANT_CLOCK`` — UTC, whatever zone the process runs in (on
-    ``None``, the process's local zone). So a naive stamp and an aware one
-    subtract and compare without a ``TypeError``.
+    An aware value is converted to UTC. A naive value is UTC already, whatever
+    zone the process runs in: the writers store aware UTC, and a stamp the graph
+    holds without an offset carries UTC digits (ADR-089). So a naive stamp and an
+    aware one subtract and compare without a ``TypeError``.
 
     Example:
         age = now_utc() - as_utc(goal.created_at)
 
     See: /docs/roadmap/utc-instants-arc.md (the arc that routes every instant here)
     """
-    if value.tzinfo is None and STORED_INSTANT_CLOCK is not None:
-        return value.replace(tzinfo=STORED_INSTANT_CLOCK).astimezone(UTC)
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
 
 
@@ -127,35 +117,25 @@ def span_days(instants: Iterable[datetime]) -> int:
 
 
 def shown_in(instant: datetime, zone: tzinfo) -> datetime:
-    """How a stored instant is shown in ``zone`` — a naive wall clock, for display.
+    """How a stored instant is shown in ``zone`` — the naive wall clock that names it there.
 
-    A naive stamp is read in the stored clock (:func:`as_utc`) and shown on
-    ``zone``'s clock, and so is an aware one. On the host-zone stored clock
-    (``None``) an aware stamp is shown as stored, its own digits: a corpus not
-    migrated to UTC holds natives that carry the host's wall clock labelled UTC,
-    which nothing short of the migration tells from true UTC ones.
+    Read through :func:`as_utc`, whatever its shape. What a page prints, and
+    what a ``datetime-local`` field is filled with: the value the field posts
+    back reads (:func:`from_wall_clock`, the inverse) as the same instant, so an
+    unchanged edit keeps its instant.
 
     Example:
         shown_in(entry.created_at, current_zone()).strftime("%b %d, %H:%M")
     """
-    if instant.tzinfo is not None and STORED_INSTANT_CLOCK is None:
-        return instant.replace(tzinfo=None)
     return as_utc(instant).astimezone(zone).replace(tzinfo=None)
 
 
-def age_of(instant: datetime) -> timedelta | None:
-    """How long ago a stored instant was — ``None`` when it is not to be told.
-
-    On the UTC stored clock every stamp has an age. On the host-zone stored
-    clock (``None``) a naive stamp's age is not told, and a relative label
-    ("3h ago") shows the stamp by its date instead.
+def age_of(instant: datetime) -> timedelta:
+    """How long ago a stored instant was.
 
     Example:
-        age = age_of(shared_at)
-        label = "just now" if age is not None and age < timedelta(minutes=1) else ...
+        label = "just now" if age_of(shared_at) < timedelta(minutes=1) else ...
     """
-    if instant.tzinfo is None and STORED_INSTANT_CLOCK is None:
-        return None
     return now_utc() - as_utc(instant)
 
 
@@ -250,28 +230,12 @@ def from_wall_clock(value: datetime, zone: tzinfo) -> datetime:
 
     An offset-less value is a wall clock in ``zone`` (a ``datetime-local``
     field, a time written in a note) and is read there. An aware value already
-    names its instant. The inverse of :func:`to_wall_clock`.
+    names its instant. The inverse of :func:`shown_in`.
 
     Example:
         deadline = from_wall_clock(datetime(2026, 9, 27, 17, 0), current_zone())
     """
     return as_utc(value if value.tzinfo is not None else value.replace(tzinfo=zone))
-
-
-def to_wall_clock(instant: datetime, zone: tzinfo) -> datetime:
-    """A stored instant as the wall clock in ``zone`` that names it — naive.
-
-    What a ``datetime-local`` field is filled with, so that the value it posts
-    back reads (:func:`from_wall_clock`) as the same instant: an unchanged edit
-    keeps its instant, naive or aware. Unlike :func:`shown_in`, an aware value
-    is always the instant it names — never its own digits.
-
-    Example:
-        value = to_wall_clock(choice.decision_deadline, current_zone()).isoformat(
-            timespec="minutes"
-        )
-    """
-    return as_utc(instant).astimezone(zone).replace(tzinfo=None)
 
 
 def is_instant_field(model: type, field_name: str) -> bool:

@@ -50,9 +50,6 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
 
 from core.models.enums.pipeline import Pipeline
 

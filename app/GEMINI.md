@@ -111,8 +111,9 @@ These are mechanically enforced by `./dev quality` and unit tests:
     `backend.update({"status": ...})`.
   - Whole-set reads use `find_all_by` (`core/services/whole_set_read.py`), not
     bare paged `find_by` (default limit 100).
-  - Process clock is pinned to UTC (`pin_process_clock_to_utc()`; `./dev`
-    exports `TZ=UTC`).
+  - A stored instant is aware UTC (`now_utc()`); "today" is today in a zone
+    (`today_in(zone)`). Never `datetime.now()` or `date.today()`: the process
+    runs in its host's zone (ruff `DTZ`, SKUEL038).
 - **Auth, Ownership & Routes:**
   - User-owned reads return **404** (not 403) when unowned, enforced only via
     `build_search_visibility_clause()` or route-level `verify_entity_ownership`

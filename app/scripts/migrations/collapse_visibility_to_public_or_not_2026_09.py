@@ -44,10 +44,6 @@ import asyncio
 import sys
 from typing import TYPE_CHECKING, Any
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
@@ -152,9 +148,7 @@ async def _census(driver: AsyncDriver) -> tuple[list[Row], list[Row]]:
     _print_rows("Rows carrying a retired value (ALL are set to private)", retired_rows)
 
     spawned_rows = await _fetch(driver, _SPAWNED_PUBLIC_ROWS)
-    _print_rows(
-        "Spawned user-owned rows carrying public (ALL are set to private)", spawned_rows
-    )
+    _print_rows("Spawned user-owned rows carrying public (ALL are set to private)", spawned_rows)
     return retired_rows, spawned_rows
 
 

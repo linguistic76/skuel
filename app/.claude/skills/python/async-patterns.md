@@ -301,10 +301,10 @@ async def populated_db(async_client):
 
 ### 1. Share One Driver
 
-The Neo4j driver pools connections itself. It is built once — `open_async_driver()` in
-`adapters/persistence/neo4j/graph_driver.py` is the one construction site, and it refuses a
-process whose clock is not pinned to UTC — and every backend shares it. Never open a
-driver per request.
+The Neo4j driver pools connections itself. It is built once — `Neo4jConnection`
+(`adapters/persistence/neo4j/neo4j_connection.py`) is the one construction site, and its
+`connect()` refuses a graph whose data migrations are not applied — and every backend shares
+it. Never open a driver per request.
 
 ### 2. Batch Operations
 

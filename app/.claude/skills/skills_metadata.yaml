@@ -644,6 +644,7 @@ skills:
       - ADR-066  # Typed Update Intents
       - ADR-087  # Status-Guarded Conditional Writes
       - ADR-086  # Universal :OWNS edge — the write doors refuse an owner with no :User node (ensure_test_users)
+      - ADR-089  # Instants are UTC; days belong to a zone (the forced-zone and laptop-clock helpers)
     patterns:
       - /docs/patterns/GRAPH_ACCESS_PATTERNS.md
       - /docs/patterns/SHARING_PATTERNS.md

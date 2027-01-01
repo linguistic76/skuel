@@ -1,7 +1,6 @@
 """Cypher's "today" is the zone's day, never the database's ``date()`` (UTC arc, PR 2b).
 
-A process at TZ=UTC with the clock at 02:00Z is at 19:00 the previous day in
-Vancouver. For a user on the default zone (``SKUEL_TIMEZONE`` unset: America/
+At 02:00Z it is 19:00 the previous day in Vancouver. For a user on the default zone (``SKUEL_TIMEZONE`` unset: America/
 Vancouver) today is that Vancouver day: a task due on it is not overdue in
 ``TasksBackend.get_stats_for_user``, a habit done on it is not streak-at-risk in
 ``HabitsBackend.get_active_habits_prioritized``, and the evening's alignment
@@ -11,10 +10,10 @@ day, and a task due on the UTC day is overdue for them.
 
 Each query takes ``$today`` from the zone helpers, so every test freezes the clock
 they read (``core.utils.timestamp_helpers``) at 02:00Z or 18:00Z on the
-testcontainer's own UTC date, and forces the process to UTC (CI's host; the
-laptop's is Vancouver). The database's ``date()`` is that same UTC date, so a query
-still reading it counts the Vancouver day's task as overdue, flags the habit and
-files the snapshot a day late: red before the fix. The rows come from the real
+testcontainer's own UTC date, and runs in a process on UTC, on America/Vancouver
+and on Asia/Bangkok: no host's day stands in for the user's. The database's
+``date()`` is the UTC date, so a query reading it counts the Vancouver day's task
+as overdue, flags the habit and files the snapshot a day late. The rows come from the real
 writers — ``TasksCoreService.create_task`` (its due-date check reads the frozen
 day), ``HabitsCompletionService.record_completion``, ``LifePathCoreService``, and
 ``UserService.update_preferences`` for the zone — and each test reads its premise
@@ -82,11 +81,11 @@ class _Clock:
         self._monkeypatch.setattr(timestamp_helpers, "datetime", _Frozen)
 
 
-@pytest.fixture
-def utc_host(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A UTC process (CI, the cloud, the pinned app); the default zone is Vancouver."""
+@pytest.fixture(params=["UTC", "America/Vancouver", "Asia/Bangkok"])
+def host(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The process's own zone, which decides nothing; the default zone is Vancouver."""
     monkeypatch.delenv("SKUEL_TIMEZONE", raising=False)
-    with forced_zone("UTC"):
+    with forced_zone(request.param):
         yield
 
 
@@ -163,7 +162,7 @@ async def _stored_due_dates(neo4j_driver, uid: str) -> list[tuple[object, str]]:
     return [(row["due"], str(row["type"]).split(" ")[0]) for row in rows]
 
 
-@pytest.mark.usefixtures("utc_host")
+@pytest.mark.usefixtures("host")
 class TestADefaultUserInTheVancouverEvening:
     """02:00Z — the UTC day (the database's ``date()``) has turned; Vancouver's has not."""
 
@@ -303,7 +302,7 @@ class TestADefaultUserInTheVancouverEvening:
         ]
 
 
-@pytest.mark.usefixtures("utc_host")
+@pytest.mark.usefixtures("host")
 class TestABangkokUserInTheUtcEvening:
     """18:00Z — the database's UTC day, Vancouver's 11:00, and 01:00 the next day in Bangkok."""
 

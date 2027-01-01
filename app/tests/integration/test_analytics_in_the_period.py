@@ -317,8 +317,8 @@ def in_the_default_zone() -> Iterator[None]:
 
 
 def _travel(day: date) -> time_machine.travel:
-    """The process clock at noon on ``day`` in the zone, handed over as a number: the
-    process stays on UTC, as the app's is."""
+    """The process clock at noon on ``day`` in the zone, handed over as a number, which
+    leaves the process's zone alone."""
     return time_machine.travel(datetime.combine(day, time(12), tzinfo=ZONE).timestamp(), tick=False)
 
 

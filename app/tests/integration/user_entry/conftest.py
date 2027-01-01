@@ -13,7 +13,7 @@ session-scoped ``neo4j_driver`` / ``clean_neo4j`` fixtures come from
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest_asyncio
@@ -150,7 +150,7 @@ async def seed_exercise(neo4j_driver) -> Callable[..., Awaitable[str]]:
         teacher_uid: str | None = None,
         learner_uids: tuple[str, ...] = (),
     ) -> str:
-        now_iso = datetime.now().isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         async with neo4j_driver.session() as session:
             await session.run(
                 """

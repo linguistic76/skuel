@@ -21,21 +21,17 @@ never differ by machine: ``SKUEL_DEFAULT_USER_UID`` and ``SKUEL_CONTENT_VAULT_OW
 The tier is CORE, where the composed app holds no provider client, or FULL when the
 command line says ``--live-ai`` (TESTING.md, The Test App's Tier).
 
-The process clock is pinned to UTC before anything else runs, as every entry
-point pins it (``core/utils/process_clock.py``): the graph driver factory refuses
-an unpinned process. A test of the unpinned behaviour forces a zone for its own
-block (``forced_zone``, ``laptop_zone``), which restores the pin when it exits.
+The run is on the host's own zone — UTC on a CI runner, the developer's on a
+laptop — and no test may depend on which: a stored instant is aware UTC, and a
+test of how the process zone shapes a result forces one (``forced_zone``,
+``tests/helpers/forced_zone.py``).
 
 ``laptop_zone`` is the one clock fixture shared by every tier (opt-in, never
 autouse): see its docstring.
 """
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()
-
 # Load .env before any other imports (required for integration tests)
-from dotenv import load_dotenv  # noqa: E402
+from dotenv import load_dotenv
 
 load_dotenv()
 
@@ -102,10 +98,9 @@ from tests.fixtures.embedding_fixtures import (  # noqa: E402
 def laptop_zone(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """The laptop's case: a user on the app default zone, America/Vancouver.
 
-    ``SKUEL_TIMEZONE`` is removed, so the default is ``DEFAULT_TIMEZONE``; the
-    process stays pinned to UTC, as the app's is. A stamp written at a moment on
-    the laptop's wall clock is that moment in aware UTC
-    (``tests/helpers/laptop_clock.py``). A test whose expectations are a
+    ``SKUEL_TIMEZONE`` is removed, so the default is ``DEFAULT_TIMEZONE``, whatever
+    zone the process runs in. A stamp written at a moment on the laptop's wall clock
+    is that moment in aware UTC (``tests/helpers/laptop_clock.py``). A test whose expectations are a
     Vancouver user's opts in: ``pytestmark = pytest.mark.usefixtures("laptop_zone")``.
     """
     monkeypatch.delenv("SKUEL_TIMEZONE", raising=False)

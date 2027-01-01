@@ -40,8 +40,8 @@ count its sign-ins twice.
 
 A ``:MigrationRecord`` named ``presence_backfill_2026_11`` is written in the
 same transaction, with the counts. A run that finds the record writes nothing,
-so a second run adds nothing. The record is not one the graph driver requires
-(``graph_driver.DATA_MIGRATIONS``): a graph without the backfill is read
+so a second run adds nothing. The record is not one a connection requires
+(``data_version_guard.DATA_MIGRATIONS``): a graph without the backfill is read
 correctly, only with a shorter history.
 
 Usage (the live graph is AuraDB; run under ``direnv exec .``):
@@ -56,10 +56,6 @@ import asyncio
 import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # before any clock read (ADR-089)
 
 from core.models.auth.auth_event import AuthEventType
 from core.models.enums.migration_enums import MigrationState
@@ -191,7 +187,7 @@ async def _write(tx: AsyncManagedTransaction, rows: list[UserMonth]) -> Backfill
 
 async def apply_backfill(driver: AsyncDriver) -> BackfillOutcome:
     """Write the edges and the record in one transaction, unless the record is there."""
-    from adapters.persistence.neo4j.graph_driver import ensure_record_name_is_unique
+    from adapters.persistence.neo4j.data_version_guard import ensure_record_name_is_unique
     from adapters.persistence.neo4j.neo4j_schema_manager import Neo4jSchemaManager
 
     # Schema first: a constraint cannot share a transaction with data writes.

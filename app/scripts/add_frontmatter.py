@@ -9,15 +9,18 @@ Usage:
 Features:
 - Detects existing frontmatter and skips files that have it
 - Extracts title from first heading or filename
-- Sets updated date from file modification time
+- Sets updated date from file modification time, its day in the app default zone
 - Infers category from directory path
 - Generates initial tags from filename
 """
 
 import re
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
+
+from core.utils.timestamp_helpers import day_of
+from core.utils.zone_context import default_zone
 
 
 def has_frontmatter(content: str) -> bool:
@@ -106,7 +109,8 @@ def infer_status(filepath: Path) -> str:
 def create_frontmatter(filepath: Path, content: str) -> str:
     """Create YAML frontmatter for a document."""
     title = extract_title(content, filepath.name)
-    updated = datetime.fromtimestamp(filepath.stat().st_mtime).strftime("%Y-%m-%d")
+    modified = datetime.fromtimestamp(filepath.stat().st_mtime, UTC)
+    updated = day_of(modified, default_zone()).isoformat()
     status = infer_status(filepath)
     category = infer_category(filepath)
     tags = generate_tags(filepath, title)

@@ -16,7 +16,7 @@ All SKUEL services return `Result[T]`. Tests verify success via `result.is_ok` a
 
 ```
 tests/
-├── conftest.py                 # pin_process_clock_to_utc() FIRST, then load_dotenv(), the run's tier (--live-ai), the embedding mocks, laptop_zone, held_run_clock
+├── conftest.py                 # load_dotenv(), the run's tier (--live-ai), the embedding mocks, laptop_zone, held_run_clock
 ├── fixtures/
 │   ├── service_factories.py    # create_mock_backend, create_mock_driver, create_tasks_service_for_testing, …
 │   ├── embedding_fixtures.py   # mock_embeddings_service, mock_vector_search_service, … (re-exported by the root conftest)
@@ -24,14 +24,14 @@ tests/
 │   └── csrf.py                 # attach_csrf — a matching cookie + header pair on a request stub
 ├── helpers/
 │   ├── status_guarded_backend.py  # guarded_backend, guarded_rows_backend, resolve_merged_patch, guard_refuses (ADR-087)
-│   ├── forced_zone.py / laptop_clock.py  # forced_zone(zone), laptop_wall(...) — the clock helpers of the UTC arc
+│   ├── forced_zone.py / laptop_clock.py  # forced_zone(zone), laptop_wall(...) — the clock helpers (ADR-089)
 │   └── faceted_capture.py
 ├── integration/                # Real Neo4j via testcontainers — serial by ruling
 │   ├── conftest.py             # the shared container, the app's own container, skuel_app, backends, services
 │   ├── _container_lifecycle.py # bounded_neo4j_container(): pinned image, JVM sized, Ryuk ACK, auto_remove
 │   ├── _neo4j_pin.py           # reads the image tag from infrastructure/docker-compose.yml
 │   ├── _app_boot.py            # NEEDS_THE_APP / NEEDS_LIVE_AI: the one credential read, after collection
-│   ├── routes/ relationships/ cross_domain/ user_entry/ migrations/ golden/ probes/ e2e/
+│   ├── routes/ relationships/ cross_domain/ user_entry/ migrations/ golden/ e2e/
 │   └── test_*.py
 ├── unit/                       # Mock-based, no Docker — parallel (./dev test-unit)
 │   ├── adapters/ auth/ config/ conversation/ docs/ infrastructure/ models/ orchestrator/
@@ -60,7 +60,7 @@ tests/
 
 Every test body has a **120 s ceiling** (`pytest-timeout`, `timeout_func_only` — fixture setup is not charged): `Failed: Timeout (>120.0s) from pytest-timeout` is a hang, not a slow test. A test that legitimately needs longer declares `@pytest.mark.timeout(N)` with a one-line reason.
 
-**Every run is pinned to UTC.** `tests/conftest.py` calls `pin_process_clock_to_utc()` before any other import (the graph driver factory refuses an unpinned process) and `./dev` exports `TZ=UTC`. A test whose expectations are a Vancouver user's opts into `laptop_zone` (`pytestmark = pytest.mark.usefixtures("laptop_zone")`); a test of the unpinned behaviour forces a zone for its own block with `forced_zone("America/Vancouver")` (`tests/helpers/forced_zone.py`), which restores the pin on exit.
+**A run is in its host's zone** — UTC in CI, whatever a laptop is on — and no test may depend on which: an instant a test seeds or compares is aware (`datetime.now(UTC)`, never `datetime.now()`), a day is `today_in(zone)`. A test whose expectations are a Vancouver user's opts into `laptop_zone` (`pytestmark = pytest.mark.usefixtures("laptop_zone")`), which sets the user's zone and not the process's. A test that the process's zone decides nothing forces one for its own block with `forced_zone("Asia/Bangkok")` (`tests/helpers/forced_zone.py`): CI is on UTC, where a naive clock read passes. `TZ=Asia/Bangkok uv run pytest …` runs a whole session there.
 
 **Do not run `./dev quality` beside a test session** on the laptop — the gate's processes peak at ~1.9 GiB for ~80 s and the box swaps beside eight unit workers or the container set (`docs/roadmap/development-machine-capacity.md`).
 
@@ -366,7 +366,7 @@ assert get_status_badge_class("active") != ""
 
 ## See Also
 
-- `/tests/conftest.py` - Root fixtures (the pin, `.env`, the run's tier and `--live-ai`, embedding mocks, `laptop_zone`, `held_run_clock`)
+- `/tests/conftest.py` - Root fixtures (`.env`, the run's tier and `--live-ai`, embedding mocks, `laptop_zone`, `held_run_clock`)
 - `/tests/integration/conftest.py` - TestContainers setup
 - `/tests/templates/integration_test_template.py` - Best practices template
 - `/TESTING.md` - Tiers, parallelism, CI, coverage, troubleshooting (orphaned containers, Ryuk)

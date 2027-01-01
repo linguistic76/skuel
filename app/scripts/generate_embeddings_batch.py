@@ -59,10 +59,6 @@ import argparse
 import asyncio
 from typing import Any
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 # Label maps + per-label scope filters live in the retrievability module —
 # the coverage gauge and this backfill share ONE source, so the gauge's
 # missing counts and the remedy's candidate queries can never drift apart.

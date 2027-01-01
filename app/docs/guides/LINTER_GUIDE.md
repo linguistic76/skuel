@@ -1,6 +1,6 @@
 ---
 title: Linter Guide
-updated: 2026-12-21
+updated: 2027-01-01
 category: guides
 related_skills:
 - python
@@ -30,7 +30,7 @@ SKUEL enforces code quality through three linting layers, all run via `uv run` u
 | Layer | Tool | Scope | Config |
 |-------|------|-------|--------|
 | **Standard Python** | Ruff | 33 rule families (F, E, W, I, N, UP, B, SIM, RET, PERF, etc.) | `pyproject.toml` `[tool.ruff]` |
-| **SKUEL Patterns** | `scripts/lint_skuel.py` | 36 architectural rules (SKUEL001–SKUEL037; SKUEL004 deleted, IDs not renumbered) | Inline in script |
+| **SKUEL Patterns** | `scripts/lint_skuel.py` | 37 architectural rules (SKUEL001–SKUEL038; SKUEL004 deleted, IDs not renumbered) | Inline in script |
 | **Cypher Queries** | `scripts/cypher_linter.py` | Neo4j query rules CYP001–CYP012 (CYP007/CYP008/CYP010 disabled — see the script docstring) | Inline in script |
 
 Additional type checkers run during `./dev quality`:
@@ -65,7 +65,7 @@ Configured in `pyproject.toml` under `[tool.ruff]`:
 - **All rules auto-fixable:** `fixable = ["ALL"]`
 - **Per-file ignores:** Extensive config for tests, UI, routes, scripts (see `[tool.ruff.lint.per-file-ignores]`)
 
-## SKUEL Pattern Rules (SKUEL001–SKUEL037)
+## SKUEL Pattern Rules (SKUEL001–SKUEL038)
 
 These enforce SKUEL-specific architectural patterns that Ruff cannot catch.
 
@@ -122,6 +122,7 @@ them without failing.
 | **SKUEL035** | `Request` imported into `adapters/inbound/` from `fasthtml.common` / `fasthtml.core` / `starlette.requests` | `from adapters.inbound.fasthtml_types import Request` — the one boundary re-export |
 | **SKUEL036** | `require_authenticated_user(...)` inside a `@require_admin` / `@require_teacher` / `@require_role` handler | `UserUID(current_user.uid)` — the decorator already authenticated and injected the caller (AUTH_PATTERNS § Pattern 3) |
 | **SKUEL037** | `Errors.not_found` given a sentence — an f-string / call / built string / "…found…" literal as `resource`, or "not found" in `identifier` | `Errors.not_found("Task", uid)` — the diagnosis goes in `reason=` (`details` only, never sent to a client) |
+| **SKUEL038** | `datetime.now` / `date.today` handed on uncalled (`default_factory=datetime.now`) | `now_utc` for an instant, `today_in_current_zone` for a day — ruff's `DTZ` catches the calls, this rule the references |
 
 ### INFO
 
@@ -295,7 +296,7 @@ route_count = len(app.routes) if hasattr(app, "routes") else 0  # skuel-lint: di
 # skuel-lint: disable-file=SKUEL005 -- Cache service, raw values not Result[T]
 ```
 
-**Supported rules:** SKUEL005, SKUEL011, SKUEL012, SKUEL013, SKUEL014, SKUEL015, SKUEL016, SKUEL017, SKUEL018, SKUEL019, SKUEL020, SKUEL021, SKUEL022, SKUEL023, SKUEL024, SKUEL025, SKUEL027, SKUEL028, SKUEL029, SKUEL030, SKUEL031, SKUEL032, SKUEL033, SKUEL034, SKUEL035, SKUEL036, SKUEL037 (the `SUPPRESSIBLE_RULES` set in `lint_skuel.py`; `TestSuppressibleRulesDrift` pins the set to the checkers' call sites, `tests/unit/docs/test_suppressible_rules_docs.py` pins this list to the set — explicit ids only, no ranges). Every run audits suppressions and flags unused ones as SKUEL026.
+**Supported rules:** SKUEL005, SKUEL011, SKUEL012, SKUEL013, SKUEL014, SKUEL015, SKUEL016, SKUEL017, SKUEL018, SKUEL019, SKUEL020, SKUEL021, SKUEL022, SKUEL023, SKUEL024, SKUEL025, SKUEL027, SKUEL028, SKUEL029, SKUEL030, SKUEL031, SKUEL032, SKUEL033, SKUEL034, SKUEL035, SKUEL036, SKUEL037, SKUEL038 (the `SUPPRESSIBLE_RULES` set in `lint_skuel.py`; `TestSuppressibleRulesDrift` pins the set to the checkers' call sites, `tests/unit/docs/test_suppressible_rules_docs.py` pins this list to the set — explicit ids only, no ranges). Every run audits suppressions and flags unused ones as SKUEL026.
 
 **SKUEL017 additional markers:**
 ```python
@@ -335,13 +336,13 @@ A sweep shards its per-file work across processes and merges in file order, so t
 
 ## Adding a New SKUEL Rule
 
-1. **Choose a rule ID** — next available `SKUELXXX` number (last allocated: **SKUEL037**; SKUEL004 was deleted 2026-07 and must NOT be reused)
+1. **Choose a rule ID** — next available `SKUELXXX` number (last allocated: **SKUEL038**; SKUEL004 was deleted 2026-07 and must NOT be reused)
 2. **Add a check method** in `scripts/lint_skuel.py` — follow the pattern of existing `_check_skuelXXX()` methods
 3. **Register the rule** in the `RULE_DOCS` dict with severity, description, and good/bad examples (used by `--explain`)
 4. **Wire it into `_lint_file`** with the correct context gate (e.g. `not is_test`, `is_service`), AND add the id to `AST_RULE_IDS` if the rule reads the shared tree — omitting it leaves `tree` as `None`, so `--rule SKUELXXX` silently reports zero while a full sweep works
 5. **Add unit tests** in `tests/unit/scripts/test_lint_skuel.py` — and mirror the `_lint_file` gate in that file's `lint_content()` harness, or every new test passes vacuously. Suppressible rules must also be added to `SUPPRESSIBLE_RULES` (`TestSuppressibleRulesDrift` enforces it by scanning for a **quoted literal** rule id at the suppression call site — which is why the three import-direction checkers are separate functions over one shared scan)
 6. **Document the rule** in `docs/patterns/linter_rules.md` with good/bad examples and rationale
-7. **Update both lists in `CLAUDE.md`** — the "Key SKUEL Linter Rules" line *and* the supported inline-suppression list
+7. **`CLAUDE.md`'s table lists the rules most often hit**, not the registry — add a row only for a rule a developer will meet while writing ordinary code
 8. **Update this guide** — both the WARNING/ERROR table and the "next available" hint above
 
 ## Unit Tests
@@ -357,7 +358,7 @@ Both custom linters have comprehensive test coverage:
 |------|---------|
 | `dev` | CLI wrapper — `./dev lint`, `./dev quality`, etc. |
 | `pyproject.toml` | Ruff, MyPy, Pyright configuration |
-| `scripts/lint_skuel.py` | SKUEL pattern linter (35 rules; SKUEL004 deleted 2026-07, IDs not renumbered) |
+| `scripts/lint_skuel.py` | SKUEL pattern linter (37 rules; SKUEL004 deleted 2026-07, IDs not renumbered) |
 | `scripts/cypher_linter.py` | Cypher query linter (CYP001–CYP012; CYP007/CYP008/CYP010 disabled) |
 | `scripts/cypher_vocabulary.py` | Shared registry reader + name scanner for SKUEL030/CYP011 and the `looks_like_cypher` admission gate — one anchor, both linters |
 | `scripts/cypher_scan_diagnostics.py` | Diagnostic (not a rule): replays both rules' real scan paths and reports every span the scanner admitted but could not read |

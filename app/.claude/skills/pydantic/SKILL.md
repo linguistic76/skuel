@@ -239,8 +239,8 @@ from pydantic import model_validator
 
 class GoalCreateRequest(BaseModel):
     # "Today" is today in a zone. A default factory takes the zero-argument form —
-    # an uncalled `date.today` is refused in core/, adapters/ and ui/
-    # (tests/unit/test_uncalled_clock_references.py).
+    # an uncalled `date.today` is refused everywhere but
+    # tests/ (SKUEL038).
     start_date: date | None = Field(default_factory=today_in_current_zone)
     target_date: date | None = Field(default=None, description="Target completion date")
     measurement_type: MeasurementType = Field(MeasurementType.PERCENTAGE)

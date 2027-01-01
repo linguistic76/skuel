@@ -24,10 +24,6 @@ import asyncio
 import os
 import sys
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 
 async def run(*, dry_run: bool) -> int:
     """Compose the services (CORE tier — no AI is involved), reconcile both, report."""

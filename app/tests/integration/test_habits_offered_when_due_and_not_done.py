@@ -93,8 +93,7 @@ def at(day: date, hour: int, minute: int = 0) -> datetime:
 
 def travelled(when: datetime) -> time_machine.travel:
     """The clock stood on the instant. The instant is handed over as a number, which moves
-    the clock alone: an aware datetime would move the process's zone with it, and the
-    process is on UTC, as the app's is."""
+    the clock alone: a datetime in a ``ZoneInfo`` would move the process's zone with it."""
     return time_machine.travel(when.timestamp(), tick=False)
 
 
@@ -408,7 +407,6 @@ async def test_the_premise_the_late_instant_is_on_two_days(env: Env) -> None:
     with travelled(at(day, hour, minute)):
         assert today_in(current_zone()) == W
         assert datetime.now(UTC).date() == W + timedelta(days=1)
-        assert datetime.now().date() == W + timedelta(days=1), "the process clock is UTC's"
 
 
 @AT_EACH_INSTANT

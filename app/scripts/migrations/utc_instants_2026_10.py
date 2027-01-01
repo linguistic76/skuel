@@ -13,8 +13,8 @@ an offset-less string stays offset-less, a native stays native.
 Shape alone cannot tell a migrated stamp from an unmigrated one, so the
 migration's state lives outside the values — an immutable manifest, one
 transaction, and a durable record on the graph (``:MigrationRecord``, named
-``utc_instants_2026_10``), which the graph driver's guard reads
-(adapters/persistence/neo4j/graph_driver.py). This script opens requiring no
+``utc_instants_2026_10``), which the data-version guard reads
+(adapters/persistence/neo4j/data_version_guard.py). This script opens requiring no
 record: it writes its own, and runs before the uid grammar's.
 
 **Census** (the default, read-only). Reads every node and relationship property
@@ -59,10 +59,6 @@ Usage (from app/, with the laptop's .env loaded):
 
 from __future__ import annotations
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 import argparse
 import asyncio
 import hashlib
@@ -79,7 +75,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, cast
 from zoneinfo import ZoneInfo
 
-from adapters.persistence.neo4j.graph_driver import (
+from adapters.persistence.neo4j.data_version_guard import (
     UTC_INSTANTS_MIGRATION,
     ensure_record_name_is_unique,
 )
@@ -1681,7 +1677,7 @@ async def verify(driver: AsyncDriver, directory: Path) -> Verification:
 
 
 def _instant(text: str) -> datetime:
-    """A stored stamp's text as an aware instant — an offset-less one on the (UTC) stored clock."""
+    """A stored stamp's text as an aware instant — an offset-less one is UTC."""
     parsed = datetime.fromisoformat(text.split("[", 1)[0])
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 

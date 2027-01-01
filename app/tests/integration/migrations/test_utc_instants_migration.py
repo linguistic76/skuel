@@ -32,17 +32,17 @@ from typing import Any
 import pytest
 import pytest_asyncio
 import time_machine
+from neo4j import AsyncGraphDatabase
 
 from adapters.persistence.neo4j.backends import collab_backends
 from adapters.persistence.neo4j.backends.activity_backends import GoalsBackend, TasksBackend
 from adapters.persistence.neo4j.backends.collab_backends import GroupBackend
 from adapters.persistence.neo4j.backends.curriculum_backends import KuBackend
-from adapters.persistence.neo4j.graph_driver import (
+from adapters.persistence.neo4j.data_version_guard import (
     UTC_INSTANTS,
     UTC_INSTANTS_MIGRATION,
     DataMigration,
     GraphNotMigratedError,
-    open_async_driver,
 )
 from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
@@ -95,7 +95,7 @@ def _at(stamp: str) -> float:
 @pytest_asyncio.fixture(loop_scope="session")
 async def graph(scratch_neo4j_container: Any) -> AsyncIterator[Any]:
     """An unguarded driver onto the scratch container, emptied before and after each test."""
-    driver = open_async_driver(
+    driver = AsyncGraphDatabase.driver(
         scratch_neo4j_container.get_connection_url(), auth=("neo4j", "unused")
     )
     await driver.execute_query("MATCH (n) DETACH DELETE n")
@@ -248,11 +248,10 @@ def _host_clock_bounds(first: date, last: date, zone: tzinfo) -> tuple[datetime,
 
 @contextmanager
 def _the_old_code() -> Iterator[None]:
-    """The code before the cutover: the stored clock is the host's (``None``), and a
-    writer's now and a report period's bounds are naive on it. The code of ``now_utc``
-    is swapped, not a name that holds it, so a model's default factory stamps naive too."""
+    """The code before the cutover: a writer's now and a report period's bounds are
+    naive on the host's clock. The code of ``now_utc`` is swapped, not a name that
+    holds it, so a model's default factory stamps naive too."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(timestamp_helpers, "STORED_INSTANT_CLOCK", None)
         patch.setattr(timestamp_helpers.now_utc, "__code__", _naive_now.__code__)
         patch.setattr(report_periods, "_calendar_bounds", _host_clock_bounds)
         yield
@@ -675,8 +674,8 @@ async def test_the_census_stops_on_what_no_rule_settles(
                 await tasks.create(Task(uid="task.change-day", title="x", user_uid=STUDENT))
             ).is_ok
     elif case == "utc_clock_process":
-        # A process on UTC (the pin, or a UTC host) writing now: digits ahead of the laptop's.
-        with _the_old_code():
+        # A process on UTC writing now: digits ahead of the laptop's.
+        with _the_old_code(), forced_zone("UTC"):
             assert (
                 await tasks.create(Task(uid="task.utc-process", title="x", user_uid=STUDENT))
             ).is_ok

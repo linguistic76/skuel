@@ -59,9 +59,9 @@ class TestSubstanceScoreAcceptsZonedTimestamps:
 
     def test_aware_and_naive_agree(self):
         """Normalisation must not shift the answer — same instant, same score."""
-        ten_days = timedelta(days=10)
-        aware = _step(last_applied_date=datetime.now(UTC) - ten_days, times_applied_in_tasks=2)
-        naive = _step(last_applied_date=datetime.now() - ten_days, times_applied_in_tasks=2)
+        applied = datetime.now(UTC) - timedelta(days=10)
+        aware = _step(last_applied_date=applied, times_applied_in_tasks=2)
+        naive = _step(last_applied_date=applied.replace(tzinfo=None), times_applied_in_tasks=2)
 
         assert aware.substance_score() == pytest.approx(naive.substance_score(), abs=1e-9)
 

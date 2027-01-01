@@ -569,8 +569,8 @@ class TestReportTitle:
         assert report.title == "Activity Report — Sep 01 to Sep 30, 2026"
 
     def test_the_titles_days_are_the_users_on_a_host_in_another_zone(self):
-        """On a UTC host (the pinned app) an open Vancouver September at 02:00Z on
-        October 1st is still September 30th for its user — the title says so."""
+        """In a process on UTC an open Vancouver September at 02:00Z on October 1st is
+        still September 30th for its user — the title says so."""
         from core.utils.report_periods import resolve_report_period
         from tests.helpers.forced_zone import forced_zone
 

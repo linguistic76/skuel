@@ -33,10 +33,6 @@ import re
 import sys
 from pathlib import Path
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 
 def _resource_uid_from_frontmatter(markdown_text: str) -> str | None:
     """Read ``resource_uid:`` from a leading YAML frontmatter block, if present."""

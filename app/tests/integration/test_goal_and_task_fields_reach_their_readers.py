@@ -205,8 +205,8 @@ class Env:
 
 
 def _travel(instant: datetime) -> time_machine.travel:
-    """The process clock at ``instant``, handed over as a number: the process stays on
-    UTC, as the app's is."""
+    """The process clock at ``instant``, handed over as a number, which leaves the
+    process's zone alone."""
     return time_machine.travel(instant.timestamp(), tick=False)
 
 
@@ -251,7 +251,7 @@ async def env(skuel_app: FastHTMLApp, in_the_default_zone: None) -> AsyncIterato
         traveller = _travel(NOON)
         traveller.start()
         try:
-            assert datetime.now() == NOON.astimezone(UTC).replace(tzinfo=None)
+            assert datetime.now(UTC) == NOON
             for user, goals in (
                 ("goals", GOALS),
                 *((name, {"only": spec}) for name, spec in SMALL.items()),

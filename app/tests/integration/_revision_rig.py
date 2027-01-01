@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import html
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -130,7 +130,7 @@ async def turn_in_as_its_sender(
     door builds for a text file asking no one. That statement asks the revision's rule of its
     addressee alone; the claim check in front of it refuses the sender.
     """
-    now = datetime.now()
+    now = datetime.now(UTC)
     entry = UserEntry(
         uid=UIDGenerator.generate_random_uid("ue"),
         title="",

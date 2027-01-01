@@ -20,11 +20,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
+from neo4j import AsyncGraphDatabase
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
-from adapters.persistence.neo4j.graph_driver import (
+from adapters.persistence.neo4j.data_version_guard import (
     DATA_MIGRATIONS,
-    open_async_driver,
     require_migration_records,
 )
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
@@ -108,12 +108,12 @@ def neo4j_uri(neo4j_container):
 async def neo4j_driver(neo4j_uri):
     """Create Neo4j driver connected to test container.
 
-    Built through the one driver factory, and opened like the app opens a graph:
-    the container starts empty, so the data-version check stamps it with every
-    migration record (``graph_driver.DATA_MIGRATIONS``). Every fixture that clears
-    the graph keeps the records (``clean_neo4j``).
+    Opened like the app opens a graph: the container starts empty, so the
+    data-version check stamps it with every migration record
+    (``data_version_guard.DATA_MIGRATIONS``). Every fixture that clears the graph
+    keeps the records (``clean_neo4j``).
     """
-    driver = open_async_driver(neo4j_uri, auth=("neo4j", "testpassword"))
+    driver = AsyncGraphDatabase.driver(neo4j_uri, auth=("neo4j", "testpassword"))
 
     # Verify connection
     async with driver.session() as session:
@@ -278,7 +278,7 @@ async def ensure_test_users(neo4j_driver):
 
     Created before any tests run (session scope).
     """
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     # All test user UIDs used across integration tests
     test_user_uids = [
@@ -378,7 +378,7 @@ async def ensure_test_users(neo4j_driver):
                                   u.created_at = datetime($created_at)
                     """,
                     user_uid=user_uid,
-                    created_at=datetime.now().isoformat(),
+                    created_at=datetime.now(UTC).isoformat(),
                 )
                 await result.consume()  # Ensure transaction commits
 
@@ -406,7 +406,7 @@ async def clean_neo4j(neo4j_driver, create_moc_test_user, ensure_test_users):
 
     Deletes all nodes EXCEPT User nodes, which are preserved across tests
     for user relationship creation, and the graph's migration record, which
-    a driver opened onto the graph afterwards reads (``graph_driver.py``).
+    a connection opened onto the graph afterwards reads (``data_version_guard.py``).
 
     Also ensures vector indexes are created for semantic search tests.
     """
@@ -519,7 +519,7 @@ async def test_user(neo4j_driver):
     Returns a User domain model that can be used in tests that need access
     to user properties (e.g., test_user.uid).
     """
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     from core.models.user.user import User
 
@@ -530,7 +530,7 @@ async def test_user(neo4j_driver):
         description="User for rich context pattern tests",
         email="test@example.com",
         display_name="Test User",
-        created_at=datetime.now(),
+        created_at=datetime.now(UTC),
         is_active=True,
     )
 
@@ -578,7 +578,7 @@ async def create_test_users(neo4j_driver):
     gone whenever a tracking test had run first). Session-end cleanup in
     ``ensure_test_users`` deletes them once, at the right time.
     """
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     async with neo4j_driver.session() as session:
         for user_uid in (seed_user_uid("test_123"), seed_user_uid("test_456")):
@@ -590,14 +590,14 @@ async def create_test_users(neo4j_driver):
                 RETURN u
                 """,
                 user_uid=user_uid,
-                created_at=datetime.now().isoformat(),
+                created_at=datetime.now(UTC).isoformat(),
             )
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def create_moc_test_user(neo4j_driver):
     """Create test user node for MOC integration tests."""
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     async with neo4j_driver.session() as session:
         result = await session.run(
@@ -607,7 +607,7 @@ async def create_moc_test_user(neo4j_driver):
             RETURN u
             """,
             user_uid=seed_user_uid("test_integration"),
-            created_at=datetime.now().isoformat(),
+            created_at=datetime.now(UTC).isoformat(),
         )
         await result.consume()  # Ensure transaction commits
 
@@ -960,7 +960,7 @@ async def populated_test_data(skuel_app: FastHTMLApp):
     - test_askesis_ask_endpoint.py
     - test_askesis_rag_wiring.py
     """
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     # Get driver from bootstrapped services
     services = skuel_app.state.services
@@ -998,7 +998,7 @@ async def populated_test_data(skuel_app: FastHTMLApp):
             ON CREATE SET u.title = $user_uid, u.created_at = datetime($created_at)
             """,
             user_uid=test_user_uid,
-            created_at=datetime.now().isoformat(),
+            created_at=datetime.now(UTC).isoformat(),
         )
 
         # Create test knowledge units
@@ -1017,7 +1017,7 @@ async def populated_test_data(skuel_app: FastHTMLApp):
                 title=ku["title"],
                 description=ku["description"],
                 domain=ku["domain"],
-                created_at=datetime.now().isoformat(),
+                created_at=datetime.now(UTC).isoformat(),
             )
 
         # Create prerequisite relationship: async_programming REQUIRES python_basics
@@ -1080,7 +1080,7 @@ async def enrolled_user_with_lp(skuel_app: FastHTMLApp):
     Uses direct Cypher so the fixture doesn't depend on service-level wiring
     that itself might be under test.
     """
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     services = skuel_app.state.services
     driver = services.neo4j_driver
@@ -1090,7 +1090,7 @@ async def enrolled_user_with_lp(skuel_app: FastHTMLApp):
     ps_uid = "ps.test.guided-step"
     ku_uid = "ku.test-guided-concept"  # kind derives from the :Ku label/entity_type, never the uid spelling
     prereq_ku_uid = "ku.test-guided-prerequisite"
-    created_at = datetime.now().isoformat()
+    created_at = datetime.now(UTC).isoformat()
 
     async with driver.session() as session:
         # User (MEMBER role so per-user tier gate passes; title required by User dataclass)

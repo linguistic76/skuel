@@ -3,9 +3,10 @@
 The file-logging half of the unified logging system: the ERROR-only handler
 filter, and a full setup_logging() boot in a throwaway subprocess — files
 created relative to cwd, JSON rendering with literal UTF-8, level filtering,
-idempotent double-call, request-id bridging, and ERROR-only routing.
+idempotent double-call, request-id bridging, ERROR-only routing, and both files
+rolling at 00:00 UTC in a process that is not on UTC.
 
-The boot test runs in a subprocess deliberately: setup_logging() mutates
+Each boot test runs in a subprocess deliberately: setup_logging() mutates
 process-global state (root handlers + structlog config), which must never
 leak into the pytest process — see the module docstring warning in
 core/utils/logging.py.
@@ -18,6 +19,8 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from core.utils.logging import ErrorRotatingFileHandler
 
@@ -68,6 +71,23 @@ logger.error("💥 induced error line")
 """
 
 
+# Each rotating file, and the time of day (UTC) at which it next rolls.
+_ROLLOVER_SNIPPET = """
+import logging
+from datetime import UTC, datetime
+from logging.handlers import TimedRotatingFileHandler
+from pathlib import Path
+
+from core.utils.logging import setup_logging
+
+setup_logging(level="INFO", json_format=True)
+for handler in logging.getLogger().handlers:
+    if isinstance(handler, TimedRotatingFileHandler):
+        rolls_at = datetime.fromtimestamp(handler.rolloverAt, UTC)
+        print("ROLL", Path(handler.baseFilename).name, rolls_at.time().isoformat("seconds"))
+"""
+
+
 class TestSetupLoggingBoot:
     def test_files_json_levels_and_error_routing(self, tmp_path: Path) -> None:
         result = subprocess.run(
@@ -104,3 +124,21 @@ class TestSetupLoggingBoot:
 
         # Idempotency: a duplicated handler set would emit this line twice.
         assert app_log.count("boot info line") == 1
+
+    @pytest.mark.parametrize("zone", ["America/Vancouver", "Asia/Bangkok"])
+    def test_both_files_roll_at_midnight_utc_whatever_the_process_zone(
+        self, tmp_path: Path, zone: str
+    ) -> None:
+        """The lines inside are stamped in UTC, so a file holds one UTC day."""
+        result = subprocess.run(
+            [sys.executable, "-c", _ROLLOVER_SNIPPET],
+            cwd=tmp_path,
+            env={**os.environ, "PYTHONPATH": str(APP_ROOT), "TZ": zone},
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stderr
+
+        rolls = [line.split()[1:] for line in result.stdout.splitlines() if line.startswith("ROLL")]
+        assert rolls == [["skuel.log", "00:00:00"], ["skuel_errors.log", "00:00:00"]]

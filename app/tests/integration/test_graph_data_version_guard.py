@@ -3,7 +3,7 @@
 ``Neo4jConnection.connect`` refuses a graph that holds data unless each record
 it requires (``:MigrationRecord`` — the UTC instants migration's and the uid
 grammar's, ``DATA_MIGRATIONS``) is in state ``applied``, and stamps a graph it
-finds empty with every one it lacks (``adapters/persistence/neo4j/graph_driver.py``).
+finds empty with every one it lacks (``adapters/persistence/neo4j/data_version_guard.py``).
 The cases need a graph that is empty, then holds data with no record, then holds a
 reverted record — which the shared container, full of the session's users, never
 is — so this module runs on a container of its own (``scratch_neo4j_container``).
@@ -23,8 +23,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
+from neo4j import AsyncGraphDatabase
 
-from adapters.persistence.neo4j.graph_driver import (
+from adapters.persistence.neo4j.data_version_guard import (
     DATA_MIGRATIONS,
     STAMPED_EMPTY,
     UID_GRAMMAR_MIGRATION,
@@ -32,7 +33,6 @@ from adapters.persistence.neo4j.graph_driver import (
     UTC_INSTANTS_MIGRATION,
     DataMigration,
     GraphNotMigratedError,
-    open_async_driver,
 )
 from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 from core.models.enums.migration_enums import MigrationState
@@ -56,7 +56,9 @@ def guard_container(scratch_neo4j_container: Neo4jContainer) -> Neo4jContainer:
 @pytest_asyncio.fixture(loop_scope="session")
 async def raw(guard_container: Neo4jContainer) -> AsyncIterator[AsyncDriver]:
     """An unguarded driver onto the guard container, emptied before each test."""
-    driver = open_async_driver(guard_container.get_connection_url(), auth=("neo4j", "unused"))
+    driver = AsyncGraphDatabase.driver(
+        guard_container.get_connection_url(), auth=("neo4j", "unused")
+    )
     await driver.execute_query("MATCH (n) DETACH DELETE n")
     yield driver
     await driver.execute_query("MATCH (n) DETACH DELETE n")

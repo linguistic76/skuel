@@ -1,6 +1,6 @@
 ---
 title: "ADR-067: Dependency upgrade policy (the lock is the pin, a range names the major)"
-updated: 2026-12-19
+updated: 2027-01-01
 status: current
 category: decisions
 tags: [adr, decisions, dependencies, uv, python, javascript, npm, node, tooling, maintenance]
@@ -350,11 +350,9 @@ one real call in FULL tier before its PR merges. That is why majors come one at 
 1. ./dev deps                 # what is behind
 2. uv lock --upgrade          # the newest each range allows, at least a week old
 3. uv sync
-4. TZ=UTC uv run python -c "import asyncio; from scripts.dev.bootstrap import bootstrap_skuel; asyncio.run(bootstrap_skuel())"
+4. uv run python -c "import asyncio; from scripts.dev.bootstrap import bootstrap_skuel; asyncio.run(bootstrap_skuel())"
                               # boot smoke test — COMPOSES the app (services + every @rt handler);
                               # `import main` alone registers nothing (main() is __main__-guarded).
-                              # TZ=UTC: the driver refuses a process whose clock is not pinned
-                              # (ADR-089), and a bare `python -c` pins nothing
 5. ./dev quality
 6. ./dev test-integration     # LOCAL Docker Neo4j — the suite CI's integration_tests job runs
 ```

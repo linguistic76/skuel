@@ -4,11 +4,11 @@ Covers month_grid_bounds — the single source of the month view's full
 visible range (Monday-start grid, lead-in/tail cells included) — as_utc,
 the one form two instants are compared in, the readers built on it (instant_of,
 instant_key, span_days), the zone helpers (now_in, wall_clock_in, today_in,
-day_of, hour_of, local_day_bounds, from_wall_clock, to_wall_clock), each of which
-takes its zone, and the type rule (is_instant_field). The as_utc
-and zone tests force the process zone: CI runs UTC, where a naive value reads
-the same as UTC by accident, and a helper that read the host's zone instead of
-the one it is given would pass there.
+day_of, hour_of, local_day_bounds, from_wall_clock), each of which takes its
+zone, the display pair (shown_in, age_of), and the type rule (is_instant_field).
+The as_utc and zone tests force the process zone: CI runs UTC, where a helper
+that read a naive value in the host's zone, or the host's zone instead of the one
+it is given, would pass.
 """
 
 import os
@@ -40,7 +40,6 @@ from core.utils.timestamp_helpers import (
     now_utc,
     shown_in,
     span_days,
-    to_wall_clock,
     today_in,
     wall_clock_in,
     week_bounds,
@@ -68,16 +67,6 @@ class _FrozenClock(datetime):
 @pytest.fixture
 def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(timestamp_helpers, "datetime", _FrozenClock)
-
-
-@pytest.fixture
-def stored_clock_host(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The host-zone reading the helpers keep: an offset-less stored stamp in the process zone."""
-    monkeypatch.setattr(timestamp_helpers, "STORED_INSTANT_CLOCK", None)
-
-
-def test_the_stored_clock_is_utc() -> None:
-    assert timestamp_helpers.STORED_INSTANT_CLOCK is UTC
 
 
 class TestMonthGridBounds:
@@ -118,17 +107,12 @@ class TestMonthGridBounds:
 
 
 class TestAsUtc:
-    """An instant as aware UTC: aware values converted, naive ones read in the process zone."""
+    """An instant as aware UTC: aware values converted, naive ones UTC already."""
 
-    def test_a_naive_value_is_read_in_the_process_zone(self, stored_clock_host) -> None:
-        # 2026-09-27 is PDT (UTC-7) in Vancouver and UTC+7 all year in Bangkok.
-        wall = datetime(2026, 9, 27, 10, 0)
-        with forced_zone("America/Vancouver"):
-            assert as_utc(wall) == datetime(2026, 9, 27, 17, 0, tzinfo=UTC)
-        with forced_zone("Asia/Bangkok"):
-            assert as_utc(wall) == datetime(2026, 9, 27, 3, 0, tzinfo=UTC)
-        with forced_zone("UTC"):
-            assert as_utc(wall) == datetime(2026, 9, 27, 10, 0, tzinfo=UTC)
+    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
+    def test_a_naive_value_is_utc_whatever_the_process_zone(self, host: str) -> None:
+        with forced_zone(host):
+            assert as_utc(datetime(2026, 9, 27, 10, 0)) == datetime(2026, 9, 27, 10, 0, tzinfo=UTC)
 
     def test_an_aware_value_keeps_its_instant_whatever_the_process_zone(self) -> None:
         bangkok_evening = datetime(2026, 9, 27, 20, 0, tzinfo=timezone(timedelta(hours=7)))
@@ -144,22 +128,11 @@ class TestAsUtc:
         assert result.utcoffset() == timedelta(0)
 
     def test_naive_and_aware_stamps_of_one_moment_subtract_to_zero(self) -> None:
-        """The arithmetic the goal events and insight recency do: no TypeError, no skew.
-
-        The process is pinned to UTC, so a naive ``datetime.now()`` is the UTC wall
-        clock — the digits the stored clock reads.
-        """
-        naive_wall = datetime.now()
+        """The arithmetic the goal events and insight recency do: no TypeError, no skew."""
         aware = now_utc()
-        assert abs((as_utc(aware) - as_utc(naive_wall)).total_seconds()) < 5
-
-    def test_on_the_host_clock_a_local_wall_and_an_aware_stamp_subtract_to_zero(
-        self, stored_clock_host
-    ) -> None:
+        offset_less = aware.replace(tzinfo=None)  # a stored stamp: UTC digits, no offset
         with forced_zone("America/Vancouver"):
-            local_wall = datetime.now()
-            aware = now_utc()
-            assert abs((as_utc(aware) - as_utc(local_wall)).total_seconds()) < 5
+            assert as_utc(aware) - as_utc(offset_less) == timedelta(0)
 
     def test_the_forced_zone_is_restored(self) -> None:
         tz_before, names_before = os.environ.get("TZ"), time.tzname
@@ -209,13 +182,12 @@ class TestDayOf:
         with forced_zone("Asia/Bangkok"):
             assert day_of(_FROZEN, VANCOUVER) == date(2026, 9, 27)
 
-    def test_a_naive_instant_is_read_through_as_utc(self, stored_clock_host) -> None:
-        # 23:30 naive: under a Bangkok process that is 16:30Z (still the 27th in
-        # Bangkok); under a UTC process it is 23:30Z (06:30 on the 28th in Bangkok).
+    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
+    def test_a_naive_instant_is_read_as_utc_whatever_the_host(self, host: str) -> None:
+        # 23:30 stored is 23:30Z: 16:30 on the 27th in Vancouver, 06:30 on the 28th in Bangkok.
         naive = datetime(2026, 9, 27, 23, 30)
-        with forced_zone("Asia/Bangkok"):
-            assert day_of(naive, BANGKOK) == date(2026, 9, 27)
-        with forced_zone("UTC"):
+        with forced_zone(host):
+            assert day_of(naive, VANCOUVER) == date(2026, 9, 27)
             assert day_of(naive, BANGKOK) == date(2026, 9, 28)
 
 
@@ -311,71 +283,22 @@ class TestLocalDayBounds:
         assert not second[0] <= stamp < second[1]
 
 
-class TestTheStoredClockIsUtc:
-    """On the UTC stored clock a naive stored stamp is UTC, whatever zone the process runs in."""
-
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
-    def test_as_utc_reads_a_naive_value_as_utc(self, host: str) -> None:
-        with forced_zone(host):
-            assert as_utc(datetime(2026, 9, 27, 10, 0)) == datetime(2026, 9, 27, 10, 0, tzinfo=UTC)
-
-    def test_an_aware_value_is_untouched_by_the_stored_clock(self) -> None:
-        bangkok_evening = datetime(2026, 9, 27, 20, 0, tzinfo=timezone(timedelta(hours=7)))
-        with forced_zone("America/Vancouver"):
-            assert as_utc(bangkok_evening) == datetime(2026, 9, 27, 13, 0, tzinfo=UTC)
-
-    @pytest.mark.parametrize("host", ["America/Vancouver", "Asia/Bangkok"])
-    def test_day_of_reads_a_naive_value_as_utc(self, host: str) -> None:
-        # 23:30 stored is 23:30Z: 16:30 on the 27th in Vancouver, 06:30 on the 28th in Bangkok.
-        naive = datetime(2026, 9, 27, 23, 30)
-        with forced_zone(host):
-            assert day_of(naive, VANCOUVER) == date(2026, 9, 27)
-            assert day_of(naive, BANGKOK) == date(2026, 9, 28)
-
-
 class TestShownIn:
     """How a stored instant is shown in a zone — a naive wall clock."""
 
-    def test_on_the_laptop_a_naive_stamp_shows_its_digits(self, stored_clock_host) -> None:
-        with forced_zone("America/Vancouver"):
-            assert shown_in(datetime(2026, 9, 27, 23, 30), VANCOUVER) == datetime(
-                2026, 9, 27, 23, 30
-            )
-
-    def test_a_naive_stamp_is_read_in_the_host_zone_and_shown_in_the_zone(self) -> None:
-        # Under a UTC host a naive 23:30 is 23:30Z: 06:30 on the 28th in Bangkok.
-        with forced_zone("UTC"):
-            assert shown_in(datetime(2026, 9, 27, 23, 30), BANGKOK) == datetime(2026, 9, 28, 6, 30)
-
-    @pytest.mark.parametrize("zone", [VANCOUVER, BANGKOK, UTC])
-    def test_an_aware_stamp_shows_as_stored_on_the_host_clock(
-        self, stored_clock_host, zone
-    ) -> None:
-        stored = datetime(2026, 9, 28, 2, 0, tzinfo=UTC)
-        with forced_zone("America/Vancouver"):
-            shown = shown_in(stored, zone)
-        assert shown == datetime(2026, 9, 28, 2, 0)
-        assert shown.tzinfo is None
-
-    def test_an_offset_string_shows_its_own_digits_on_the_host_clock(
-        self, stored_clock_host
-    ) -> None:
-        stored = datetime.fromisoformat("2026-09-27T20:00:00+07:00")
-        assert shown_in(stored, VANCOUVER) == datetime(2026, 9, 27, 20, 0)
-
     @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
-    def test_on_the_utc_clock_a_naive_stamp_is_utc_shown_in_the_zone(self, host: str) -> None:
+    def test_a_naive_stamp_is_utc_shown_in_the_zone(self, host: str) -> None:
         with forced_zone(host):
             naive = datetime(2026, 9, 28, 2, 0)
             assert shown_in(naive, VANCOUVER) == datetime(2026, 9, 27, 19, 0)
             assert shown_in(naive, BANGKOK) == datetime(2026, 9, 28, 9, 0)
 
-    def test_on_the_utc_clock_an_aware_stamp_is_shown_in_the_zone(self) -> None:
+    def test_an_aware_stamp_is_shown_in_the_zone(self) -> None:
         shown = shown_in(_FROZEN, BANGKOK)
         assert shown == datetime(2026, 9, 28, 9, 0)
         assert shown.tzinfo is None
 
-    def test_on_the_utc_clock_naive_and_aware_stamps_of_one_moment_show_alike(self) -> None:
+    def test_naive_and_aware_stamps_of_one_moment_show_alike(self) -> None:
         naive, native = datetime(2026, 9, 28, 2, 0), _FROZEN
         assert shown_in(naive, VANCOUVER) == shown_in(native, VANCOUVER)
 
@@ -383,20 +306,11 @@ class TestShownIn:
 class TestAgeOf:
     """How long ago a stored instant was."""
 
-    def test_a_naive_stamps_age_is_not_told_on_the_host_clock(
-        self, stored_clock_host, frozen_clock
-    ) -> None:
-        with forced_zone("America/Vancouver"):
-            assert age_of(datetime(2026, 9, 27, 18, 0)) is None
-
     def test_an_aware_stamps_age_is_told(self, frozen_clock) -> None:
         assert age_of(_FROZEN - timedelta(hours=3)) == timedelta(hours=3)
-        # An L-nat share — the host's 19:00 wall clock stored as 19:00Z — reads
-        # seven hours old until the migration moves its digits.
-        assert age_of(datetime(2026, 9, 27, 19, 0, tzinfo=UTC)) == timedelta(hours=7)
 
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver"])
-    def test_on_the_utc_clock_a_naive_stamp_is_aged_as_utc(self, frozen_clock, host: str) -> None:
+    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
+    def test_a_naive_stamp_is_aged_as_utc(self, frozen_clock, host: str) -> None:
         with forced_zone(host):
             assert age_of(datetime(2026, 9, 28, 1, 0)) == timedelta(hours=1)
 
@@ -408,13 +322,8 @@ class TestHourOf:
         assert hour_of(_FROZEN, VANCOUVER) == 19
         assert hour_of(_FROZEN, BANGKOK) == 9
 
-    def test_a_naive_instant_is_read_through_as_utc(self, stored_clock_host) -> None:
-        with forced_zone("America/Vancouver"):
-            assert hour_of(datetime(2026, 9, 27, 19, 0), VANCOUVER) == 19
-            assert hour_of(datetime(2026, 9, 27, 19, 0), BANGKOK) == 9
-
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver"])
-    def test_on_the_utc_clock_a_naive_stamp_is_utc(self, host: str) -> None:
+    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver", "Asia/Bangkok"])
+    def test_a_naive_stamp_is_utc(self, host: str) -> None:
         with forced_zone(host):
             assert hour_of(datetime(2026, 9, 28, 2, 0), VANCOUVER) == 19
 
@@ -436,10 +345,18 @@ class TestFromWallClock:
         assert from_wall_clock(aware, VANCOUVER).isoformat() == "2026-09-27T10:00:00+00:00"
 
     @pytest.mark.parametrize("host", ["UTC", "America/Vancouver"])
-    def test_it_is_shown_in_the_inverse(self, host: str) -> None:
+    def test_shown_in_is_the_inverse(self, host: str) -> None:
         wall = datetime(2026, 9, 27, 17, 0)
         with forced_zone(host):
             assert shown_in(from_wall_clock(wall, BANGKOK), BANGKOK) == wall
+
+    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver"])
+    @pytest.mark.parametrize("zone", [VANCOUVER, BANGKOK])
+    def test_an_unchanged_round_trip_keeps_the_instant(self, host: str, zone: ZoneInfo) -> None:
+        """What a ``datetime-local`` field is filled with, posted back as it stood."""
+        with forced_zone(host):
+            for stamp in (datetime(2026, 9, 27, 17, 0), _FROZEN):
+                assert from_wall_clock(shown_in(stamp, zone), zone) == as_utc(stamp)
 
 
 class TestIsInstantField:
@@ -456,32 +373,6 @@ class TestIsInstantField:
         assert not is_instant_field(Task, "title")
         assert not is_instant_field(Task, "no_such_field")
         assert not is_instant_field(dict, "created_at")  # not a dataclass
-
-
-class TestToWallClock:
-    """A stored instant as the wall clock that names it — the inverse of from_wall_clock."""
-
-    def test_an_aware_instant_is_the_instant_it_names_not_its_digits(
-        self, stored_clock_host
-    ) -> None:
-        # Unlike shown_in on the host clock, which holds an aware value's digits.
-        assert to_wall_clock(_FROZEN, BANGKOK) == datetime(2026, 9, 28, 9, 0)
-        assert shown_in(_FROZEN, BANGKOK) == datetime(2026, 9, 28, 2, 0)
-
-    @pytest.mark.parametrize("host", ["UTC", "America/Vancouver"])
-    @pytest.mark.parametrize("zone", [VANCOUVER, BANGKOK])
-    def test_an_unchanged_round_trip_keeps_the_instant(self, host: str, zone: ZoneInfo) -> None:
-        with forced_zone(host):
-            for stamp in (datetime(2026, 9, 27, 17, 0), _FROZEN):
-                back = from_wall_clock(to_wall_clock(stamp, zone), zone)
-                assert as_utc(back) == as_utc(stamp)
-
-    @pytest.mark.parametrize("zone", [VANCOUVER, BANGKOK])
-    def test_on_the_utc_clock_the_round_trip_keeps_the_instant(self, zone: ZoneInfo) -> None:
-        with forced_zone("America/Vancouver"):
-            for stamp in (datetime(2026, 9, 27, 17, 0), _FROZEN):
-                back = from_wall_clock(to_wall_clock(stamp, zone), zone)
-                assert as_utc(back) == as_utc(stamp)
 
 
 class TestInstantOf:

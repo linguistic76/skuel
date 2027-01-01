@@ -12,7 +12,7 @@ Two layers:
 
 import ast
 import sys
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -58,6 +58,9 @@ from detect_bloat import (  # type: ignore[import-not-found]
     summarize_planned_aging,
 )
 
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import default_zone
+
 # ============================================================================
 # HELPERS
 # ============================================================================
@@ -74,7 +77,9 @@ def staged(reason: str = "awaiting synthetic wiring") -> PlannedEntry:
 def ready(reason: str = "awaiting synthetic wiring", *, days_ago: int = 0) -> PlannedEntry:
     """A READY synthetic entry staged ``days_ago`` days before today — the
     aging tests measure against today, so the date is relative by design."""
-    return PlannedEntry(Readiness.READY, reason, since=date.today() - timedelta(days=days_ago))
+    return PlannedEntry(
+        Readiness.READY, reason, since=today_in(default_zone()) - timedelta(days=days_ago)
+    )
 
 
 BASE_EVENTS_SRC = """
@@ -1081,7 +1086,7 @@ def test_live_registries_summarize_cleanly():
         for key, entry in registry.items():
             assert isinstance(entry, PlannedEntry), key
             assert isinstance(entry.readiness, Readiness), key
-            assert PLANNED_TIER_BORN <= entry.since <= date.today(), key
+            assert PLANNED_TIER_BORN <= entry.since <= datetime.now(UTC).date(), key
             assert entry.reason.strip(), key
             assert entry.blocked_by is None or entry.blocked_by.strip(), key
         summary = summarize_planned_aging(tier, registry)
@@ -1225,7 +1230,8 @@ def test_ready_entry_past_the_window_gets_an_aging_finding_beside_its_row(monkey
     ],
 )
 def test_no_aging_finding_inside_the_window_or_for_delayed(monkeypatch, readiness, days_ago):
-    entry = PlannedEntry(readiness, "staged", since=date.today() - timedelta(days=days_ago))
+    staged = today_in(default_zone()) - timedelta(days=days_ago)
+    entry = PlannedEntry(readiness, "staged", since=staged)
     monkeypatch.setattr(detect_bloat, "PLANNED_METHODS", {"core/services/x.py::m": entry})
     codebase = build_codebase({"core/services/x.py": "def m():\n    pass\n"})
     analysis = analyze_methods(
@@ -1530,7 +1536,7 @@ def test_blocker_note_rides_every_method_state(monkeypatch):
     old_ready = PlannedEntry(
         Readiness.READY,
         "staged",
-        since=date.today() - timedelta(days=detect_bloat.READY_AGING_DAYS + 1),
+        since=today_in(default_zone()) - timedelta(days=detect_bloat.READY_AGING_DAYS + 1),
         blocked_by="Somewhere",
     )
     monkeypatch.setattr(

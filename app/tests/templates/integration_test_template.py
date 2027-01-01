@@ -33,7 +33,7 @@ from core.models.example.example import Example  # Replace with your domain mode
 
 # Import services (if testing service layer)
 from core.services.example_service import ExampleService  # Replace with your service
-from neo4j import AsyncDriver
+from neo4j import AsyncDriver, AsyncGraphDatabase
 from testcontainers.community.neo4j import Neo4jContainer
 
 # Import backends (if testing backend layer)
@@ -63,10 +63,8 @@ def example_backend(neo4j_container: Neo4jContainer) -> UniversalNeo4jBackend[Ex
     Returns:
         Typed backend for Example domain
     """
-    from adapters.persistence.neo4j.graph_driver import open_async_driver
-
     uri = neo4j_container.get_connection_url()
-    driver = open_async_driver(uri, auth=None)
+    driver = AsyncGraphDatabase.driver(uri, auth=None)
 
     # validate_label=False for test-only labels not in NeoLabel enum
     return UniversalNeo4jBackend[Example](driver, "Example", Example, validate_label=False)
@@ -381,10 +379,8 @@ class TestExampleRelationships:
         2. Query relationship patterns
         3. Verify relationship properties
         """
-        from adapters.persistence.neo4j.graph_driver import open_async_driver
-
         uri = neo4j_container.get_connection_url()
-        driver = open_async_driver(uri, auth=None)
+        driver = AsyncGraphDatabase.driver(uri, auth=None)
 
         # Arrange & Act: Create entities with relationship
         async with driver.session() as session:
@@ -481,10 +477,8 @@ class TestExampleIntegration:
         - Query integrated data
         - Verify complete workflow
         """
-        from adapters.persistence.neo4j.graph_driver import open_async_driver
-
         uri = neo4j_container.get_connection_url()
-        driver = open_async_driver(uri, auth=None)
+        driver = AsyncGraphDatabase.driver(uri, auth=None)
 
         # Setup: Create user and example entities
         async with driver.session() as session:

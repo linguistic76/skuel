@@ -1,11 +1,11 @@
 ---
 title: "ADR-089: Instants Are UTC; Days Belong to a Zone"
-updated: 2026-09-27
+updated: 2027-01-01
 status: accepted
 category: decisions
 tags: [adr, decisions, timestamps, timezone, utc, calendar, migration, neo4j]
 related: [ADR-070, ADR-080, ADR-087]
-related_skills: [neo4j-cypher-patterns]
+related_skills: [neo4j-cypher-patterns, pytest]
 ---
 
 # ADR-089: Instants Are UTC; Days Belong to a Zone
@@ -28,7 +28,7 @@ arc builds it; its [PR contract table](../roadmap/utc-instants-arc.md#pr-plan-co
 
 For implementation guidance, see:
 - [@neo4j-cypher-patterns](../../.claude/skills/neo4j-cypher-patterns/SKILL.md) — Pattern 10
-  (temporal property coercion); Key Rules #17/#18 are rewritten in the arc's PR 9.
+  (temporal property coercion) and Key Rules #17/#18.
 
 ---
 
@@ -109,7 +109,9 @@ depend on the host that wrote it.
 - The cutover pins the process clock to UTC at every entry point, asserted by every graph driver
   factory (a temporary bridge), so every naive writer writes UTC
   at once; the code is then swept to aware datetimes behaviour-neutrally, and the pin is removed.
-  The standing guards are ruff `DTZ` and integration tests run under forced non-UTC zones.
+  The standing guards are ruff `DTZ` (a call that reads the process's clock) and SKUEL038 (a
+  reference to one handed on uncalled), over every tree but `tests/` and the one-shot scripts in
+  `scripts/migrations/`, and tests that force the process to America/Vancouver and to Asia/Bangkok.
 
 ## Alternatives Considered
 
@@ -162,3 +164,5 @@ scope and acceptance. This ADR is marked implemented when the arc closes.
 ## Changelog
 
 - 2026-09-27 — Accepted (UTC Instants arc PR 0).
+- 2027-01-01 — The process pin is removed and the standing guards are in (UTC Instants arc PR 9). The
+  data-version guard stays.

@@ -105,16 +105,17 @@ def setup_logging(level: str = "INFO", json_format: bool = True) -> None:
         console_handler.setLevel(numeric_level)
         console_handler.setFormatter(formatter)
 
-        # Main application log with rotation
+        # Main application log with rotation. Both files roll at 00:00 UTC and are
+        # named for the UTC day, the clock their lines are stamped in.
         app_file_handler = TimedRotatingFileHandler(
-            SKUELLogConfig.APP_LOG_FILE, when="midnight", interval=1, backupCount=7
+            SKUELLogConfig.APP_LOG_FILE, when="midnight", interval=1, backupCount=7, utc=True
         )
         app_file_handler.setLevel(numeric_level)
         app_file_handler.setFormatter(formatter)
 
         # Error-only log with rotation
         error_file_handler = ErrorRotatingFileHandler(
-            SKUELLogConfig.ERROR_LOG_FILE, when="midnight", interval=1, backupCount=14
+            SKUELLogConfig.ERROR_LOG_FILE, when="midnight", interval=1, backupCount=14, utc=True
         )
         error_file_handler.setLevel(logging.ERROR)
         error_file_handler.setFormatter(formatter)

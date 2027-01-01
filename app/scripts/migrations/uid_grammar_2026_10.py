@@ -6,8 +6,8 @@ The uid grammar's record — stamped when the uid census passes
 Writes the graph's ``:MigrationRecord`` named ``uid_grammar_2026_10`` (state
 ``applied``) once the uid census (``scripts/uid_census.py``, ``./dev
 uid-census``) passes: every uid fits the grammar — a shape an exemption names
-fails it like any other — and no uid is held by two nodes. The graph driver's
-guard (``graph_driver.require_migration_records``, run by every
+fails it like any other — and no uid is held by two nodes. The data-version
+guard (``data_version_guard.require_migration_records``, run by every
 ``Neo4jConnection.connect``) refuses a graph holding data without the record, so
 code that reads uids in one grammar never boots on a graph holding another — an
 Aura snapshot taken before the uid migrations, restored.
@@ -46,10 +46,6 @@ import argparse
 import asyncio
 import sys
 from typing import TYPE_CHECKING
-
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # before any clock read (ADR-089)
 
 from core.models.enums.migration_enums import MigrationState
 from core.models.enums.neo_labels import NeoLabel
@@ -96,7 +92,7 @@ async def record_states(driver: AsyncDriver, name: str) -> list[str | None]:
 
 async def stamp(driver: AsyncDriver, name: str, uids: int) -> list[str | None]:
     """Write the record, applied, unless it is already there; the states read back."""
-    from adapters.persistence.neo4j.graph_driver import ensure_record_name_is_unique
+    from adapters.persistence.neo4j.data_version_guard import ensure_record_name_is_unique
 
     await ensure_record_name_is_unique(driver)
     await driver.execute_query(
@@ -120,7 +116,7 @@ async def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    from adapters.persistence.neo4j.graph_driver import UID_GRAMMAR_MIGRATION, UTC_INSTANTS
+    from adapters.persistence.neo4j.data_version_guard import UID_GRAMMAR_MIGRATION, UTC_INSTANTS
     from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 
     # This run writes the uid grammar's record, so it opens before it exists.

@@ -98,10 +98,6 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # before any clock read (ADR-089)
-
 from core.models.enums.neo_labels import NeoLabel
 from core.models.group.group import default_group_uid
 from core.models.relationship_names import RelationshipName
@@ -848,7 +844,7 @@ async def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path, help="Write every planned write to this JSON file")
     args = parser.parse_args(argv)
 
-    from adapters.persistence.neo4j.graph_driver import UTC_INSTANTS
+    from adapters.persistence.neo4j.data_version_guard import UTC_INSTANTS
     from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
     from core.config.unified_config import VaultConfig
 
