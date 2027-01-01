@@ -10,7 +10,8 @@ The instant ``track_habit`` stamps a completion at
   named;
 - **a string that carries a time** is the instant it names: offset-less digits are UTC,
   an offset is honoured;
-- **no date** is now.
+- **no date** is now;
+- **an instant off the calendar in UTC** is refused, and nothing is recorded.
 
 Whatever it was written as, the instant is handed on as aware UTC.
 
@@ -30,7 +31,7 @@ import time_machine
 
 from core.models.habit.habit_request import TrackHabitRequest
 from core.services.habits._completion_mixin import _CompletionMixin
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import ErrorCategory, Result
 from core.utils.timestamp_helpers import day_of
 from core.utils.zone_context import zone_scope
 
@@ -173,6 +174,28 @@ async def test_a_string_that_names_neither_raises(text: str) -> None:
     with zone_scope(ZoneInfo("America/Vancouver")), pytest.raises(ValueError):
         await habits.track_habit(request)
 
+    habits.record.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("text", "zone_name"),
+    [
+        ("9999-12-31T23:59:59-08:00", "America/Vancouver"),
+        ("0001-01-01T00:00:00+07:00", "America/Vancouver"),
+        # a day whose first instant in the zone is before the calendar's first in UTC
+        ("0001-01-01", "Asia/Tokyo"),
+    ],
+)
+async def test_an_instant_off_the_calendar_in_utc_is_refused(text: str, zone_name: str) -> None:
+    habits = _Habits()
+    request = TrackHabitRequest(habit_uid=HABIT, completion_date=text)
+
+    with zone_scope(ZoneInfo(zone_name)):
+        result = await habits.track_habit(request)
+
+    assert result.is_error
+    assert result.expect_error().category is ErrorCategory.VALIDATION
     habits.record.assert_not_awaited()
 
 

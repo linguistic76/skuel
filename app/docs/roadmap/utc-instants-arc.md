@@ -1479,9 +1479,10 @@ suite passes.
   `Asia/Bangkok`, and each property is checked for its type, its offset and the moment it names.
 - **A completion's uid is the instant's.** `habit_completion_uid` reads its input through `as_utc`:
   one uid for an offset-less, an aware and a `+07:00` value, in any process zone, pinned as a literal.
-- **Two answers changed.** A client's datetime within its offset of the calendar's edge
+- **Answers changed at the calendar's edge.** A client's datetime within its offset of it
   (`9999-12-31T23:59` west of UTC) names no moment in UTC, and is refused as that field's error;
-  a goal-progress date there is refused as one that does not parse.
+  a goal-progress date there is refused as one that does not parse, and a habit completion's date
+  as out of range (400, where the mapper's refusal was a 500).
 - **`habits.track_habit` reads a time without an offset in UTC**, where `ClientDateTime` reads one on
   the user's clock. The two rules are as they were.
 - **An early run of § PR 9's instrument**, over all 460 integration files: the pin taken out, the
