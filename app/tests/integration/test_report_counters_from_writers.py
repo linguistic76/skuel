@@ -9,7 +9,7 @@ while production counted zero; these tests can only pass when the writer writes.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -55,7 +55,7 @@ async def _mapped(services) -> dict:
         activity_report_service=MagicMock(),
         context_builder=builder,
     )
-    now = datetime.now()
+    now = datetime.now(UTC)
     return generator._completions_from_context(
         context_result.value,
         None,

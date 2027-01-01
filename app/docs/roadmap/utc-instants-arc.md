@@ -1603,9 +1603,12 @@ forced-zone guards pass; the two runs above are in the PR.
   every other instant a page shows (`test_stored_instant_display_golden.py`), today and overdue
   (`test_calendar_today_in_zone.py`, `tests/unit/test_calendar_days_in_zone.py`), and the day of an
   instant (`test_instant_days_in_zone.py`, `tests/unit/utils/test_timestamp_helpers.py`).
-- **Tests.** Eleven modules leaned on the pin: the nine PR 8a named, and two in the unit tier that
-  compared a naive now with an aware one. `tests/` still calls a naive `datetime.now()` or `date.today()`
-  515 times in 115 files; none decides a result in the three zones.
+- **Tests.** Fourteen modules leaned on the pin: the nine PR 8a named, two in the unit tier that
+  compared a naive now with an aware one, and three that hand a naive now to a reader that takes it for
+  UTC (`test_report_counters_from_writers.py`, `test_habits_completion_service.py`,
+  `test_goals_analytics_pipeline.py`). Two of those three fail only at some hours of the day, so a run in
+  a zone at one moment does not show them: run the files that read a naive clock at each third hour.
+  `tests/` still calls a naive `datetime.now()` or `date.today()` 486 times in 112 files.
 - **A script's console lines show the host's time.** A script does not call `setup_logging()`, so
   structlog's own default stamps them on the host's clock, with no offset. Nothing is stored from them.
   The app's log lines and files are UTC.

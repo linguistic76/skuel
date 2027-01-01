@@ -306,6 +306,7 @@ For each skill, this section shows all related documentation (architecture docs,
 - [ADR-066](decisions/ADR-066-typed-update-intents.md)
 - [ADR-087](decisions/ADR-087-status-guarded-conditional-writes.md)
 - [ADR-086](decisions/ADR-086-universal-owns-and-attends-attendance.md)
+- [ADR-089](decisions/ADR-089-instants-utc-days-in-a-zone.md)
 
 ### @python
 
@@ -631,7 +632,7 @@ For each documentation category, this section shows which skills are relevant.
 - [ADR-086](decisions/ADR-086-universal-owns-and-attends-attendance.md) → @activity-domains, @neo4j-cypher-patterns, @pytest, @security
 - [ADR-087](decisions/ADR-087-status-guarded-conditional-writes.md) → @activity-domains, @neo4j-cypher-patterns, @pytest, @python
 - [ADR-088](decisions/ADR-088-submit-and-share.md) → @journals, @learning-loop, @security, @skuel-search-architecture
-- [ADR-089](decisions/ADR-089-instants-utc-days-in-a-zone.md) → @neo4j-cypher-patterns
+- [ADR-089](decisions/ADR-089-instants-utc-days-in-a-zone.md) → @neo4j-cypher-patterns, @pytest
 - [ADR-090](decisions/ADR-090-one-link-per-fact-a-view-per-domain.md) → @activity-domains, @skuel-ui
 - [ADR-091](decisions/ADR-091-one-door-for-curriculum.md) → @curriculum-domains, @learning-loop, @security, @user-context-intelligence
 - [ADR-092](decisions/ADR-092-one-model-one-reader.md) → @pydantic, @python

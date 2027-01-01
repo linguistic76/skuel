@@ -3,8 +3,8 @@
 Add YAML frontmatter to all markdown documentation files.
 
 Usage:
-    python scripts/add_frontmatter.py           # Preview changes
-    python scripts/add_frontmatter.py --apply   # Apply changes
+    uv run python scripts/add_frontmatter.py           # Preview changes
+    uv run python scripts/add_frontmatter.py --apply   # Apply changes
 
 Features:
 - Detects existing frontmatter and skips files that have it
