@@ -391,7 +391,8 @@ class TestRequestRevision:
         )
 
         assert response.status_code == 200
-        assert "instructions" in response.text and "Field required" in response.text
+        assert "Instructions is required" in response.text
+        assert "errors.pydantic.dev" not in response.text
         harness.review.request_revision.assert_not_awaited()
 
 

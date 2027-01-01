@@ -94,9 +94,9 @@ def render_error_banner(
     # Build banner content
     content = [
         Div(
-            Span(icon, cls="mr-2", **{"aria-hidden": "true"}),
-            Span(user_message, cls="font-semibold"),
-            cls="flex items-center",
+            Span(icon, cls="mr-2 shrink-0", **{"aria-hidden": "true"}),
+            Span(user_message, cls="font-semibold min-w-0 break-words"),
+            cls="flex items-start min-w-0 flex-1",
         )
     ]
 
@@ -104,8 +104,11 @@ def render_error_banner(
         content.append(
             Details(
                 Summary("Technical Details (Dev Mode)", cls="cursor-pointer text-sm mt-2"),
-                P(technical_details, cls="text-sm mt-2 font-mono bg-secondary p-2 rounded-sm"),
-                cls="mt-2",
+                P(
+                    technical_details,
+                    cls="text-sm mt-2 font-mono bg-secondary p-2 rounded-sm break-words",
+                ),
+                cls="mt-2 min-w-0",
             )
         )
 
@@ -147,7 +150,7 @@ def render_inline_error(message: str) -> FT:
     """
     return P(
         message,
-        cls="text-error text-sm mt-1",
+        cls="text-error text-sm mt-1 break-words",
         role="alert",
     )
 

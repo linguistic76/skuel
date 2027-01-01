@@ -80,7 +80,9 @@ def _assert_validation_400(response: Response) -> None:
     assert response.status_code == 400, response.text
     payload = json.loads(response.text)
     assert payload["category"] == "validation"
-    assert "title" in payload["message"], "the message names no field the caller can fix"
+    assert "title" in payload["message"].lower(), "the message names no field the caller can fix"
+    assert "errors.pydantic.dev" not in payload["message"]
+    assert "input_value=" not in payload["message"]
 
 
 @pytest.mark.parametrize("path", ["/api/tasks/create", "/api/tasks/update?uid=task_1"])
@@ -262,7 +264,8 @@ def test_an_over_length_text_field_is_400(
     assert status == 400, text
     payload = json.loads(text)
     assert payload["category"] == "validation"
-    assert field in payload["message"]
+    assert field.replace("_", " ") in payload["message"].lower()
+    assert "errors.pydantic.dev" not in payload["message"]
 
 
 @pytest.mark.parametrize(("domain", "door", "field", "cap"), _TEXT_CASES)

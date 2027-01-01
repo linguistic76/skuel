@@ -7,13 +7,11 @@ User-facing routes for submitting, viewing, and sharing form responses.
 
 from typing import TYPE_CHECKING, Any
 
-from pydantic import ValidationError
-
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.boundary import boundary_handler, json_response_carries
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
-from adapters.inbound.form_helpers import read_json_body
+from adapters.inbound.form_helpers import parse_json_body
 from adapters.inbound.route_factories import parse_int_param_strict
 from core.models.entity_converters import entity_to_response
 from core.models.forms.form_submission import FormSubmission
@@ -48,11 +46,10 @@ def create_form_submissions_api_routes(
         """Submit a form response."""
         user_uid = require_authenticated_user(request)
 
-        try:
-            body = await read_json_body(request)
-            req = FormSubmissionCreateRequest(**body)
-        except Exception as e:  # safety-net: JSON parsing boundary
-            return Result.fail(Errors.validation(f"Invalid request body: {e}", field="body"))
+        parsed = await parse_json_body(request, FormSubmissionCreateRequest)
+        if parsed.is_error:
+            return Result.fail(parsed)
+        req = parsed.value
 
         # The answers are stored as JSON text and come back parsed, in a list of
         # submissions: what that list could not send is refused here, not stored.
@@ -129,13 +126,10 @@ def create_form_submissions_api_routes(
         """Share an existing form submission with groups/users/admin."""
         user_uid = require_authenticated_user(request)
 
-        try:
-            body = await read_json_body(request)
-            req = FormSubmissionShareRequest(**body)
-        except ValidationError as e:
-            return Result.fail(Errors.validation(str(e), field="body"))
-        except Exception as e:  # safety-net: JSON parsing boundary
-            return Result.fail(Errors.validation(f"Invalid request body: {e}", field="body"))
+        parsed = await parse_json_body(request, FormSubmissionShareRequest)
+        if parsed.is_error:
+            return Result.fail(parsed)
+        req = parsed.value
 
         return await form_submission_service.share_submission(
             uid=req.uid,
