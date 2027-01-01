@@ -1592,7 +1592,7 @@ forced-zone guards pass; the two runs above are in the PR.
   which holds the applied-record guard alone, is `data_version_guard.py`. With the constant gone,
   `to_wall_clock` was `shown_in` by another name, and went.
 - **`DTZ` covers every tree but `tests/`**, wider than the three trees of the scope above: a script that
-  lost the pin has nothing else to catch its next naive stamp. Ten hits in eight scripts were corrected.
+  lost the pin has nothing else to catch its next naive stamp. Ten hits in six scripts were corrected.
   The uncalled-reference check is SKUEL038, over the same trees.
 - **`scripts/migrations/` is outside a whole-tree run of either** (`./dev quality`, CI): ruff's
   `exclude` and the SKUEL linter's `EXCLUDED_PATH_PREFIXES` leave it out. Ruff reads a migration when it
