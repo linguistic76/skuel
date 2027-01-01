@@ -233,6 +233,17 @@ def BasePage(
                 cls="skip-link",
             ),
             navbar,
+            # PWA: offline status banner — sticky below the h-14 navbar (in flow,
+            # behind the fixed desktop sidebar at z-40 and modals at z-50) so it
+            # never covers bottom form submit buttons or chat composers.
+            Div(
+                P(
+                    "You are offline. Some features may be unavailable.",
+                    cls="text-sm font-medium text-center",
+                ),
+                cls="sticky top-14 z-30 bg-yellow-500 text-yellow-950 px-4 py-2",
+                **{"x-data": "offlineIndicator", "x-show": "isOffline", "x-cloak": ""},
+            ),
             main_area,
             bottom_nav,
             # Modal container for overlays
@@ -290,15 +301,6 @@ def BasePage(
                         cls="rounded-lg bg-background shadow-lg max-w-sm transition-all",
                     )
                 )
-            ),
-            # PWA: offline status banner
-            Div(
-                P(
-                    "You are offline. Some features may be unavailable.",
-                    cls="text-sm font-medium text-center",
-                ),
-                cls="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] sm:bottom-0 inset-x-0 bg-yellow-500 text-yellow-950 px-4 py-2 z-50",
-                **{"x-data": "offlineIndicator", "x-show": "isOffline", "x-cloak": ""},
             ),
             # PWA: service worker registration
             Script("""

@@ -218,10 +218,8 @@ def render_waiting_actions(submission_uid: str, result_id: str) -> Any:
                 "Approve instead to accept the work as it stands and close the loop.",
                 cls="text-sm text-muted-foreground mb-3",
             ),
-            Button(
-                "Approve",
-                cls=ButtonT.primary,
-                type="button",
+            Form(
+                Button("Approve", cls=ButtonT.primary, type="submit"),
                 hx_post=f"/api/teaching/review/{submission_uid}/approve",
                 hx_target=f"#{result_id}",
                 hx_swap="innerHTML",

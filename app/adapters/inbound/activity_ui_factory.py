@@ -271,7 +271,7 @@ class _FilteredView[E]:
 def _bare_banner(message: str) -> FT:
     """The dual-track result slot's refusal body — a banner with no slot id (the card
     re-renders in place)."""
-    return Div(render_error_banner(message))
+    return render_error_banner(message)
 
 
 def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
@@ -501,7 +501,7 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
             reflection = str(form.get("reflection", ""))
 
             if not uid:
-                return refuse_not_found(Div(render_error_banner(f"Missing {singular} UID")))
+                return refuse_not_found(render_error_banner(f"Missing {singular} UID"))
 
             # Ownership: the refusal renders in the slot at the status it earns.
             owned = await config.get_owned(uid, user_uid)
@@ -513,11 +513,11 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
             try:
                 level = level_enum(level_raw)
             except ValueError:
-                return Div(render_error_banner("Please choose a rating first."))
+                return render_error_banner("Please choose a rating first.")
 
             assess_result = await dual_track_assess(uid, user_uid, level, user_evidence=reflection)
             if assess_result.is_error:
-                return Div(render_error_banner(assess_result.expect_error().display_message))
+                return render_error_banner(assess_result.expect_error().display_message)
 
             # Re-fetch so the trend includes the just-stored check-in.
             refreshed = await config.get_owned(uid, user_uid)

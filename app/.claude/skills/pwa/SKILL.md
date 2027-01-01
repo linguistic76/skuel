@@ -249,7 +249,7 @@ def create_pwa_routes(rt: RouteDecorator) -> None:
 
 ## Offline Status Indicator
 
-When the browser loses connectivity, a fixed yellow banner appears at the bottom of every page: "You are offline. Some features may be unavailable." It auto-dismisses when connectivity returns.
+When the browser loses connectivity, a sticky yellow banner appears directly below the top navbar on every page: "You are offline. Some features may be unavailable." It auto-dismisses when connectivity returns and never covers bottom form submit buttons or chat composers.
 
 **Implementation:**
 - Alpine.js component `offlineIndicator` in `static/js/skuel.js` — listens to `online`/`offline` window events

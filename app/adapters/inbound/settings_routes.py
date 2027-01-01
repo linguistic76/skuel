@@ -130,6 +130,7 @@ def create_settings_routes(
                     "If this problem persists, contact support.",
                     cls="text-sm text-muted-foreground mt-2",
                 ),
+                role="alert",
                 cls="p-4",
             )
 

@@ -578,7 +578,7 @@ def ReviewsSection(choice: Choice) -> FT:
             Details(
                 Summary(
                     f"Show {count} earlier review{'' if count == 1 else 's'}",
-                    cls="text-sm font-medium cursor-pointer select-none hover:underline",
+                    cls="text-sm font-medium cursor-pointer select-none hover:underline min-h-[44px] py-3",
                 ),
                 Ul(
                     *[_ReviewRow(review) for review in earlier],

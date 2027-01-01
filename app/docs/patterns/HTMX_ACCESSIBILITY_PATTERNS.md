@@ -1,6 +1,6 @@
 ---
 title: HTMX Accessibility Patterns
-updated: '2026-12-30'
+updated: '2027-01-01'
 category: patterns
 related_skills:
 - accessibility-guide
@@ -112,15 +112,19 @@ Div(
    - Checks `data-announce` in swapped content second
    - Falls back to URL path auto-detection
 
-3. **`htmx:responseError` / `htmx:sendError`** — Clears `aria-busy`, announces errors
+3. **`htmx:responseError` / `htmx:sendError` / `htmx:sendAbort`** — Clears `aria-busy`, announces errors
    - 404: "Item not found"
    - 403: "Permission denied"
    - Uses `assertive` priority (immediate)
+   - `sendAbort` clears `aria-busy="false"` on the target without announcing an error or showing a toast
    - `sendError` is a request that got no answer. What the person sent is spoken for on the
      page: one `error` toast for ten seconds (`toastManager`), and the same sentence in the
-     live region. The toast goes when the same form or button is sent again. The refusal of
-     an earlier send is hidden (a `role="alert"` inside the request's target: in the form,
-     right beside it, or directly in a slot of its own), and what was typed stays
+     live region. The toast goes when the same form or button is sent again. Any refusal or
+     status note of an earlier send (`role="alert"` or `role="status"` in the request's
+     target: on the target itself, in the form, right beside it, or inside a dedicated
+     result slot) is hidden (along with `aria-invalid` / `aria-describedby` on fields whose
+     error element was hidden), focus returns to the control that sent if disabling it
+     blurred focus to the page, and what was typed stays
    - A panel that loads itself (a GET, or a POST with `hx-trigger="load"`) is announced
      ("Network error. Please check your connection."), with no toast. Where the service
      worker is in control it answers a GET itself (its copy, or a 503), so `responseError`

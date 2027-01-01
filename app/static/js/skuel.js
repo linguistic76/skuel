@@ -734,7 +734,96 @@
     // load (the journal's suggested activities). Ten panels can fail at once, and nothing
     // the person did is at stake.
     function sentByPerson(detail) {
-        return detail.requestConfig.verb !== 'get' && !detail.elt.matches('[hx-trigger="load"]');
+        var cfg = detail && detail.requestConfig;
+        var elt = detail && detail.elt;
+        return Boolean(
+            cfg && cfg.verb !== 'get' && elt && elt.matches && !elt.matches('[hx-trigger="load"]')
+        );
+    }
+
+    function matchesDisabledElt(elt, active) {
+        if (!elt || !active || !active.matches) return false;
+        var host = elt;
+        var spec = '';
+        while (host && host.nodeType === 1) {
+            if (host.hasAttribute('hx-disabled-elt')) {
+                spec = (host.getAttribute('hx-disabled-elt') || '').trim();
+                break;
+            }
+            var disinherit = (host.getAttribute('hx-disinherit') || '').trim();
+            if (disinherit === '*' || disinherit.split(/\s+/).indexOf('hx-disabled-elt') !== -1) {
+                break;
+            }
+            host = host.parentElement;
+        }
+        if (!spec) return false;
+        return spec.split(',').some(function(part) {
+            var s = part.trim();
+            if (s === 'this') return active === elt;
+            if (s.indexOf('find ') === 0) {
+                var sel = s.slice(5).trim();
+                try { return elt.contains(active) && active.matches(sel); } catch (e) { return false; }
+            }
+            if (s.indexOf('closest ') === 0) {
+                var csel = s.slice(8).trim();
+                try { return elt.closest(csel) === active; } catch (e) { return false; }
+            }
+            try { return active.matches(s); } catch (e) { return false; }
+        });
+    }
+
+    function addDescribedByToken(el, token) {
+        if (!el || !token) return;
+        var raw = el.getAttribute('aria-describedby') || '';
+        var tokens = raw.trim() ? raw.trim().split(/\s+/) : [];
+        if (tokens.indexOf(token) === -1) {
+            tokens.push(token);
+            el.setAttribute('aria-describedby', tokens.join(' '));
+        }
+    }
+
+    function removeDescribedByToken(el, token) {
+        if (!el || !token) return;
+        var raw = el.getAttribute('aria-describedby');
+        if (!raw) return;
+        var remaining = raw.trim().split(/\s+/).filter(function(id) {
+            return id && id !== token;
+        });
+        if (remaining.length > 0) {
+            el.setAttribute('aria-describedby', remaining.join(' '));
+        } else {
+            el.removeAttribute('aria-describedby');
+        }
+    }
+
+    function clearFieldInvalidForError(errorEl, scope) {
+        if (!errorEl || !errorEl.id) return;
+        var errorId = errorEl.id;
+        var root = scope || document;
+        var seen = new Set();
+        root.querySelectorAll('[aria-describedby]').forEach(function(ctrl) {
+            var tokens = (ctrl.getAttribute('aria-describedby') || '').trim().split(/\s+/);
+            if (tokens.indexOf(errorId) !== -1) {
+                seen.add(ctrl);
+                removeDescribedByToken(ctrl, errorId);
+                ctrl.removeAttribute('aria-invalid');
+            }
+        });
+        if (errorId.slice(-6) === '-error') {
+            var fieldName = errorId.slice(0, -6);
+            var byId = document.getElementById(fieldName);
+            if (byId && !seen.has(byId)) {
+                byId.removeAttribute('aria-invalid');
+                removeDescribedByToken(byId, errorId);
+                seen.add(byId);
+            }
+            root.querySelectorAll('[aria-invalid="true"]').forEach(function(ctrl) {
+                if (ctrl.name === fieldName && !seen.has(ctrl)) {
+                    ctrl.removeAttribute('aria-invalid');
+                    removeDescribedByToken(ctrl, errorId);
+                }
+            });
+        }
     }
 
     /**
@@ -743,6 +832,9 @@
      */
     document.addEventListener('DOMContentLoaded', function() {
         var body = document.body;
+        // Focused control at the moment a user-initiated request started, so
+        // htmx:sendError can restore focus when hx-disabled-elt blurred it.
+        var pendingFocus = new WeakMap();
 
         // HTMX CSRF header is wired at script-parse time above (races ahead of
         // any load-triggered POST). Native (non-HTMX) form CSRF is handled here.
@@ -777,6 +869,28 @@
         body.addEventListener('htmx:beforeRequest', function(event) {
             var target = event.detail.target;
             var elt = event.detail.elt;  // The element that triggered the request
+
+            // Remember the focused control only if sending disables it (via
+            // hx-disabled-elt or a beforeRequest handler), so htmx:sendError
+            // returns focus when disabling blurred it to document.body without
+            // yanking focus on forms that never disabled a control.
+            if (elt && sentByPerson(event.detail)) {
+                var active = document.activeElement;
+                if (active && active !== document.body && active !== document.documentElement) {
+                    var entry = {
+                        el: active,
+                        wasDisabled: Boolean(active.disabled) || matchesDisabledElt(elt, active),
+                    };
+                    pendingFocus.set(elt, entry);
+                    if (!entry.wasDisabled) {
+                        Promise.resolve().then(function() {
+                            if (pendingFocus.get(elt) === entry && active.disabled) {
+                                entry.wasDisabled = true;
+                            }
+                        });
+                    }
+                }
+            }
 
             // Add aria-busy to target element
             if (target) {
@@ -816,6 +930,7 @@
         body.addEventListener('htmx:afterSwap', function(event) {
             var target = event.detail.target;
             var elt = event.detail.elt;  // The element that triggered the request
+            if (elt) pendingFocus.delete(elt);
 
             // Remove aria-busy from target element
             if (target) {
@@ -867,6 +982,7 @@
         // After HTMX request fails
         body.addEventListener('htmx:responseError', function(event) {
             var target = event.detail.target;
+            if (event.detail.elt) pendingFocus.delete(event.detail.elt);
 
             // Remove aria-busy from target element
             if (target) {
@@ -891,10 +1007,23 @@
             window.SKUEL.announce(errorMessage, 'assertive');
         });
 
+        // A request htmx aborts (e.g. superseded search or navigation): clear
+        // aria-busy without announcing an error or showing a toast.
+        body.addEventListener('htmx:sendAbort', function(event) {
+            var target = event.detail && event.detail.target;
+            if (target) {
+                target.setAttribute('aria-busy', 'false');
+            }
+            if (event.detail && event.detail.elt) {
+                pendingFocus.delete(event.detail.elt);
+            }
+        });
+
         // The request got no answer. An answer of any status is htmx:responseError's,
         // and a request htmx aborts is htmx:sendAbort's: neither comes here.
         body.addEventListener('htmx:sendError', function(event) {
             var target = event.detail.target;
+            var elt = event.detail.elt;
 
             // Remove aria-busy from target element
             if (target) {
@@ -902,6 +1031,7 @@
             }
 
             if (!sentByPerson(event.detail)) {
+                if (elt) pendingFocus.delete(elt);
                 window.SKUEL.announce('Network error. Please check your connection.', 'assertive');
                 return;
             }
@@ -909,17 +1039,62 @@
             // The sentence toastManager shows.
             window.SKUEL.announce(NO_ANSWER, 'assertive');
 
-            // The refusal of an earlier send does not speak for this one. It stands
-            // where the form's answer goes (the target): in the form, beside it, or
-            // alone in a slot of its own.
+            var form = elt && elt.closest ? elt.closest('form') : null;
+
+            // If disabling the initiating control while sending caused focus to
+            // fall to the page, return focus to that control (now re-enabled by
+            // htmx before htmx:sendError fires).
+            var focusEntry = elt ? pendingFocus.get(elt) : null;
+            if (elt) pendingFocus.delete(elt);
+            var active = document.activeElement;
+            var focusLost = !active || active === document.body || active === document.documentElement;
+            if (focusLost && focusEntry && focusEntry.wasDisabled) {
+                var returnTo = focusEntry.el;
+                if (returnTo && returnTo.isConnected && !returnTo.disabled
+                    && typeof returnTo.focus === 'function') {
+                    returnTo.focus();
+                }
+            }
+
+            // The refusal or status note of an earlier send does not speak for this
+            // one. It stands where the form's answer goes (the target): on the target
+            // itself (outerHTML status slot), in the form, beside it, or inside a
+            // dedicated result slot separate from the form.
             // Hidden, not removed: formValidator writes its message into the field's
-            // own role="alert" element.
-            var form = event.detail.elt.closest('form');
-            if (!form) return;
-            target.querySelectorAll('[role="alert"]').forEach(function(refusal) {
-                if (form.contains(refusal) || refusal.parentElement === form.parentElement
-                    || refusal.parentElement === target) {
-                    refusal.style.display = 'none';
+            // own role="alert" element. For hx-swap="none" forms, reusable status
+            // containers (e.g. [data-defer-note]) are cleared via textContent rather
+            // than hidden so later HTTP error messages remain visible.
+            if (!form || !target) return;
+            var notices = [];
+            if (target.matches && target.matches('[role="alert"], [role="status"]')) {
+                notices.push(target);
+            }
+            target.querySelectorAll('[role="alert"], [role="status"]').forEach(function(el) {
+                notices.push(el);
+            });
+            var separateSlot = !target.contains(form);
+            var swapSpec = (
+                (elt && elt.getAttribute && elt.getAttribute('hx-swap'))
+                || form.getAttribute('hx-swap')
+                || ''
+            ).trim().split(/\s+/)[0];
+            notices.forEach(function(notice) {
+                if (notice.id === 'live-region'
+                    || notice.classList.contains('htmx-indicator')
+                    || notice.getAttribute('aria-label') === 'Loading') {
+                    return;
+                }
+                if (notice === target
+                    || form.contains(notice)
+                    || notice.parentElement === form.parentElement
+                    || notice.parentElement === target
+                    || separateSlot) {
+                    if (notice.getAttribute('role') === 'status' && swapSpec === 'none') {
+                        notice.textContent = '';
+                    } else {
+                        notice.style.display = 'none';
+                        clearFieldInvalidForError(notice, form);
+                    }
                 }
             });
         });
@@ -2043,6 +2218,7 @@
                             if (errorDiv) {
                                 errorDiv.textContent = message;
                                 errorDiv.style.display = 'block';
+                                addDescribedByToken(input, errorDiv.id);
                             }
 
                             input.setAttribute('aria-invalid', 'true');
@@ -2060,13 +2236,24 @@
 
                 clearError: function(fieldName) {
                     delete this.errors[fieldName];
-                    var errorDiv = document.getElementById(fieldName + '-error');
+                    // @input="clearError(...)" runs on the field itself, so
+                    // this.$el is the control rather than the form; resolve the
+                    // enclosing form (via $root or closest('form')) for lookups.
+                    var scope = this.$root
+                        || (this.$el && this.$el.closest && this.$el.closest('form'))
+                        || document;
+                    var errorId = fieldName + '-error';
+                    var errorDiv = document.getElementById(errorId);
                     if (errorDiv) {
                         errorDiv.style.display = 'none';
+                        clearFieldInvalidForError(errorDiv, scope);
                     }
-                    var input = document.getElementById(fieldName);
+                    var input = (this.$el && this.$el.name === fieldName ? this.$el : null)
+                        || document.getElementById(fieldName)
+                        || scope.querySelector('[name="' + fieldName + '"]');
                     if (input) {
                         input.removeAttribute('aria-invalid');
+                        removeDescribedByToken(input, errorId);
                     }
                 }
             };

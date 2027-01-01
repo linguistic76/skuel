@@ -442,8 +442,8 @@ def create_bottom_nav(is_authenticated: bool = False, active_page: str = "") -> 
     The bar is 4rem tall plus the device's home-indicator inset: it pads
     itself by ``env(safe-area-inset-bottom)`` and its height is a MINIMUM,
     so the inset grows the bar under the tabs instead of squeezing them.
-    ``base_page.py`` pads main content and offsets the offline banner by
-    the same ``4rem + env()`` so nothing ends under the bar.
+    ``base_page.py`` pads main content by the same ``4rem + env()`` so
+    nothing ends under the bar.
 
     Args:
         is_authenticated: Whether user is logged in
