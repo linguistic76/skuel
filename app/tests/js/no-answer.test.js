@@ -223,6 +223,29 @@ describe('the refusal of an earlier send', () => {
     expect(shown('#live-region')).toBe(true);
   });
 
+  it('clears reusable hx-swap="none" status text without hiding the container or loading spinners', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <form id="defer-form" hx-post="/today/tasks/t1/defer" hx-swap="none">
+        <button type="submit">1d</button>
+        <span id="defer-note" role="status" data-defer-note="true">Would pass deadline</span>
+        <span id="consent-spinner" role="status" aria-label="Loading" class="htmx-indicator"></span>
+      </form>`;
+    const form = document.getElementById('defer-form');
+
+    noAnswer(form);
+
+    const note = document.getElementById('defer-note');
+    expect(note.textContent).toBe('');
+    expect(shown('#defer-note')).toBe(true);
+    expect(shown('#consent-spinner')).toBe(true);
+
+    // Subsequent HTTP refusal writes into textContent and stays visible.
+    note.textContent = 'No longer on this day';
+    expect(shown('#defer-note')).toBe(true);
+    expect(note.textContent).toBe('No longer on this day');
+  });
+
   it('goes when the button of the form is what sent', () => {
     noAnswer(document.getElementById('save'));
 
@@ -327,18 +350,17 @@ describe('field aria-invalid / aria-describedby cleanup', () => {
     expect(email.hasAttribute('aria-describedby')).toBe(false);
   });
 
-  it('formValidator sets and clears aria-invalid and aria-describedby cleanly', () => {
+  it('formValidator sets and clears aria-invalid and aria-describedby when $el is the input', () => {
     document.body.innerHTML = `
       <form id="validated-form">
-        <input id="title-input" name="title" required aria-describedby="title-help" />
+        <input name="title" required aria-describedby="title-help" />
         <div id="title-help">Short title</div>
         <div id="title-error" role="alert" style="display:none;"></div>
         <button type="submit">Save</button>
       </form>`;
     const form = document.getElementById('validated-form');
-    const input = document.getElementById('title-input');
+    const input = form.querySelector('input[name="title"]');
     const validator = skuel.make('formValidator');
-    validator.$el = form;
 
     const submitEvent = new Event('submit', { cancelable: true });
     Object.defineProperty(submitEvent, 'target', { value: form });
@@ -349,6 +371,8 @@ describe('field aria-invalid / aria-describedby cleanup', () => {
     expect(input.getAttribute('aria-describedby')).toBe('title-help title-error');
     expect(document.getElementById('title-error').style.display).toBe('block');
 
+    // In Alpine, @input="clearError('title')" binds $el to the input element itself.
+    validator.$el = input;
     validator.clearError('title');
 
     expect(document.getElementById('title-error').style.display).toBe('none');
@@ -405,7 +429,7 @@ describe('focus restoration on htmx:sendError', () => {
   it('does not steal focus if the user moved focus to another field while the request was in flight', () => {
     document.body.innerHTML = `
       <div id="live-region" role="status"></div>
-      <form id="disabled-form" hx-target="#disabled-form">
+      <form id="disabled-form" hx-target="#disabled-form" hx-disabled-elt="find button[type=submit]">
         <input id="other-field" name="notes" />
         <button id="submit-btn" type="submit">Create Task</button>
       </form>`;
@@ -423,5 +447,48 @@ describe('focus restoration on htmx:sendError', () => {
     noAnswer(form);
 
     expect(document.activeElement).toBe(other);
+  });
+
+  it('does not pull focus back on a form that did not disable its submit control', () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <form id="plain-form" hx-target="#plain-form">
+        <button id="first-btn" type="submit" value="1d">1d</button>
+        <button id="second-btn" type="submit" value="1w">1w</button>
+      </form>`;
+    const form = document.getElementById('plain-form');
+    const second = document.getElementById('second-btn');
+
+    second.focus();
+    fire(form, 'htmx:beforeRequest');
+    // User clicked empty page background while request was pending.
+    second.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    noAnswer(form);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('restores focus when a beforeRequest handler disables the button without hx-disabled-elt', async () => {
+    document.body.innerHTML = `
+      <div id="live-region" role="status"></div>
+      <form id="upload-form" hx-target="#upload-form">
+        <button id="upload-btn" type="submit">Process</button>
+      </form>`;
+    const form = document.getElementById('upload-form');
+    const btn = document.getElementById('upload-btn');
+
+    btn.focus();
+    fire(form, 'htmx:beforeRequest');
+    btn.blur();
+    btn.disabled = true;
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
+
+    btn.disabled = false;
+    noAnswer(form);
+
+    expect(document.activeElement).toBe(btn);
   });
 });

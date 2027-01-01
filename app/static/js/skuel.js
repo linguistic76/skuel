@@ -741,6 +741,37 @@
         );
     }
 
+    function matchesDisabledElt(elt, active) {
+        if (!elt || !active || !active.matches) return false;
+        var host = elt;
+        var spec = '';
+        while (host && host.nodeType === 1) {
+            if (host.hasAttribute('hx-disabled-elt')) {
+                spec = (host.getAttribute('hx-disabled-elt') || '').trim();
+                break;
+            }
+            var disinherit = (host.getAttribute('hx-disinherit') || '').trim();
+            if (disinherit === '*' || disinherit.split(/\s+/).indexOf('hx-disabled-elt') !== -1) {
+                break;
+            }
+            host = host.parentElement;
+        }
+        if (!spec) return false;
+        return spec.split(',').some(function(part) {
+            var s = part.trim();
+            if (s === 'this') return active === elt;
+            if (s.indexOf('find ') === 0) {
+                var sel = s.slice(5).trim();
+                try { return elt.contains(active) && active.matches(sel); } catch (e) { return false; }
+            }
+            if (s.indexOf('closest ') === 0) {
+                var csel = s.slice(8).trim();
+                try { return elt.closest(csel) === active; } catch (e) { return false; }
+            }
+            try { return active.matches(s); } catch (e) { return false; }
+        });
+    }
+
     function addDescribedByToken(el, token) {
         if (!el || !token) return;
         var raw = el.getAttribute('aria-describedby') || '';
@@ -839,12 +870,25 @@
             var target = event.detail.target;
             var elt = event.detail.elt;  // The element that triggered the request
 
-            // Remember the focused control before hx-disabled-elt disables it,
-            // so htmx:sendError can return focus if it falls to document.body.
+            // Remember the focused control only if sending disables it (via
+            // hx-disabled-elt or a beforeRequest handler), so htmx:sendError
+            // returns focus when disabling blurred it to document.body without
+            // yanking focus on forms that never disabled a control.
             if (elt && sentByPerson(event.detail)) {
                 var active = document.activeElement;
                 if (active && active !== document.body && active !== document.documentElement) {
-                    pendingFocus.set(elt, active);
+                    var entry = {
+                        el: active,
+                        wasDisabled: Boolean(active.disabled) || matchesDisabledElt(elt, active),
+                    };
+                    pendingFocus.set(elt, entry);
+                    if (!entry.wasDisabled) {
+                        Promise.resolve().then(function() {
+                            if (pendingFocus.get(elt) === entry && active.disabled) {
+                                entry.wasDisabled = true;
+                            }
+                        });
+                    }
                 }
             }
 
@@ -997,34 +1041,29 @@
 
             var form = elt && elt.closest ? elt.closest('form') : null;
 
-            // If disabling a button while sending caused focus to fall to the
-            // page, return focus to the control that initiated the send (now
-            // re-enabled by htmx before htmx:sendError fires).
+            // If disabling the initiating control while sending caused focus to
+            // fall to the page, return focus to that control (now re-enabled by
+            // htmx before htmx:sendError fires).
+            var focusEntry = elt ? pendingFocus.get(elt) : null;
+            if (elt) pendingFocus.delete(elt);
             var active = document.activeElement;
             var focusLost = !active || active === document.body || active === document.documentElement;
-            if (focusLost) {
-                var returnTo = elt ? pendingFocus.get(elt) : null;
-                if (!returnTo || !returnTo.isConnected || returnTo.disabled) {
-                    returnTo = (form && form.querySelector(
-                        'button[type="submit"]:not([disabled]), input[type="submit"]:not([disabled])'
-                    )) || (elt && elt.matches && elt.matches(
-                        'button:not([disabled]), a[href], input:not([disabled]), '
-                        + 'select:not([disabled]), textarea:not([disabled]), '
-                        + '[tabindex]:not([tabindex="-1"])'
-                    ) ? elt : null);
-                }
-                if (returnTo && typeof returnTo.focus === 'function') {
+            if (focusLost && focusEntry && focusEntry.wasDisabled) {
+                var returnTo = focusEntry.el;
+                if (returnTo && returnTo.isConnected && !returnTo.disabled
+                    && typeof returnTo.focus === 'function') {
                     returnTo.focus();
                 }
             }
-            if (elt) pendingFocus.delete(elt);
 
             // The refusal or status note of an earlier send does not speak for this
             // one. It stands where the form's answer goes (the target): on the target
             // itself (outerHTML status slot), in the form, beside it, or inside a
             // dedicated result slot separate from the form.
             // Hidden, not removed: formValidator writes its message into the field's
-            // own role="alert" element.
+            // own role="alert" element. For hx-swap="none" forms, reusable status
+            // containers (e.g. [data-defer-note]) are cleared via textContent rather
+            // than hidden so later HTTP error messages remain visible.
             if (!form || !target) return;
             var notices = [];
             if (target.matches && target.matches('[role="alert"], [role="status"]')) {
@@ -1034,15 +1073,28 @@
                 notices.push(el);
             });
             var separateSlot = !target.contains(form);
+            var swapSpec = (
+                (elt && elt.getAttribute && elt.getAttribute('hx-swap'))
+                || form.getAttribute('hx-swap')
+                || ''
+            ).trim().split(/\s+/)[0];
             notices.forEach(function(notice) {
-                if (notice.id === 'live-region') return;
+                if (notice.id === 'live-region'
+                    || notice.classList.contains('htmx-indicator')
+                    || notice.getAttribute('aria-label') === 'Loading') {
+                    return;
+                }
                 if (notice === target
                     || form.contains(notice)
                     || notice.parentElement === form.parentElement
                     || notice.parentElement === target
                     || separateSlot) {
-                    notice.style.display = 'none';
-                    clearFieldInvalidForError(notice, form);
+                    if (notice.getAttribute('role') === 'status' && swapSpec === 'none') {
+                        notice.textContent = '';
+                    } else {
+                        notice.style.display = 'none';
+                        clearFieldInvalidForError(notice, form);
+                    }
                 }
             });
         });
@@ -2184,14 +2236,21 @@
 
                 clearError: function(fieldName) {
                     delete this.errors[fieldName];
+                    // @input="clearError(...)" runs on the field itself, so
+                    // this.$el is the control rather than the form; resolve the
+                    // enclosing form (via $root or closest('form')) for lookups.
+                    var scope = this.$root
+                        || (this.$el && this.$el.closest && this.$el.closest('form'))
+                        || document;
                     var errorId = fieldName + '-error';
                     var errorDiv = document.getElementById(errorId);
                     if (errorDiv) {
                         errorDiv.style.display = 'none';
-                        clearFieldInvalidForError(errorDiv, this.$el || document);
+                        clearFieldInvalidForError(errorDiv, scope);
                     }
-                    var input = document.getElementById(fieldName)
-                        || (this.$el && this.$el.querySelector('[name="' + fieldName + '"]'));
+                    var input = (this.$el && this.$el.name === fieldName ? this.$el : null)
+                        || document.getElementById(fieldName)
+                        || scope.querySelector('[name="' + fieldName + '"]');
                     if (input) {
                         input.removeAttribute('aria-invalid');
                         removeDescribedByToken(input, errorId);
