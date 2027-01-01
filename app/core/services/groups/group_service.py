@@ -13,7 +13,6 @@ Membership operations stay manual in groups_api.py.
 See: /docs/decisions/ADR-040-teacher-exercise-workflow.md
 """
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.events.base import BaseEvent
@@ -28,6 +27,7 @@ from core.services.domain_config import DomainConfig
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import ErrorCategory, Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from structlog.typing import FilteringBoundLogger
@@ -269,7 +269,7 @@ class GroupService(BaseService[GroupBackendOperations, Group]):
         result = await self.backend.add_member(
             group_uid=group_uid,
             user_uid=user_uid,
-            joined_at=datetime.now().isoformat(),
+            joined_at=now_utc().isoformat(),
             role=role,
         )
 

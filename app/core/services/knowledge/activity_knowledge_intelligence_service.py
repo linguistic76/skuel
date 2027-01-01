@@ -32,7 +32,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from core.constants import GraphDepth
@@ -161,7 +161,7 @@ class ActivityKnowledgeIntelligenceService(BaseAnalyticsService[BackendOperation
 
         # Build metadata
         metadata: dict[str, Any] = {
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": now_utc().isoformat(),
             "user_uid": user_uid,
             "entities_analyzed": len(entities),
         }
@@ -241,7 +241,7 @@ class ActivityKnowledgeIntelligenceService(BaseAnalyticsService[BackendOperation
                 "patterns_discovered": [p["name"] for p in patterns],
                 "documentation_suggestions": self._generate_documentation_suggestions(patterns),
                 "metadata": {
-                    "generated_at": datetime.now().isoformat(),
+                    "generated_at": now_utc().isoformat(),
                     "user_uid": user_uid,
                     "period_days": period_days,
                     "entities_analyzed": len(recent_entities),
@@ -350,7 +350,7 @@ class ActivityKnowledgeIntelligenceService(BaseAnalyticsService[BackendOperation
                 "recommended_focus": recommended_focus,
                 "estimated_impact": impact_assessment,
                 "metadata": {
-                    "generated_at": datetime.now().isoformat(),
+                    "generated_at": now_utc().isoformat(),
                     "user_uid": user_uid,
                     "opportunities_found": len(opportunities),
                 },

@@ -32,7 +32,6 @@ Usage:
 See: /docs/architecture/RELATIONSHIPS_ARCHITECTURE.md
 """
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums import EntityType
@@ -54,6 +53,7 @@ from core.ports.query_types import (
 )
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger(__name__)
 
@@ -149,7 +149,7 @@ class LateralRelationshipService:
         # Cypher `datetime()` would also break the read path: `get_relationships`
         # projects `properties(r)` wholesale into a JSON API response, and a
         # neo4j.time.DateTime is not JSON-serializable at the Result→HTTP edge.
-        created_at = datetime.now().isoformat()
+        created_at = now_utc().isoformat()
 
         # Create the relationship
         result = await self.backend.create_relationship(

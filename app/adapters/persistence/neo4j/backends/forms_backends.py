@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
@@ -18,6 +17,7 @@ from core.ports.query_types import (
 )
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 
 def _default_audience_match(owner_var: str, submission_var: str, *, only_prior: bool) -> str:
@@ -441,7 +441,7 @@ class FormSubmissionBackend(UniversalNeo4jBackend["FormSubmission"]):
             {
                 "submission_uid": submission_uid,
                 "student_role": GroupMemberRole.STUDENT.value,
-                "submitted_at": datetime.now().isoformat(),
+                "submitted_at": now_utc().isoformat(),
                 "entity_type": EntityType.FORM_SUBMISSION.value,
             },
         )

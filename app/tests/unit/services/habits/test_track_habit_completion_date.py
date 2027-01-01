@@ -5,12 +5,14 @@ The instant ``track_habit`` stamps a completion at
 ``HabitsService.track_habit`` reads its request's ``completion_date``, a string, and hands
 ``HabitsCompletionService.record_completion`` the instant to store:
 
-- **a day with no time** is that day's first instant in the user's zone, on the stored
-  clock, so every reader that asks which day the completion fell on in that zone answers
-  the day the request named;
-- **a string that carries a time** is the instant it names, as written: offset-less digits
-  stay offset-less, an offset stays an offset;
+- **a day with no time** is that day's first instant in the user's zone, so every reader
+  that asks which day the completion fell on in that zone answers the day the request
+  named;
+- **a string that carries a time** is the instant it names: offset-less digits are UTC,
+  an offset is honoured;
 - **no date** is now.
+
+Whatever it was written as, the instant is handed on as aware UTC.
 
 Each test hands the real request model to the real method; the habit read and the
 completion writer are stubs, and the writer's ``completed_at`` is what is asserted. Every
@@ -29,7 +31,7 @@ import time_machine
 from core.models.habit.habit_request import TrackHabitRequest
 from core.services.habits._completion_mixin import _CompletionMixin
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import as_utc, day_of
+from core.utils.timestamp_helpers import day_of
 from core.utils.zone_context import zone_scope
 
 HABIT = "habit.track-date"
@@ -49,14 +51,14 @@ DAY_ONLY: dict[str, date] = {
     "2027W01": date(2027, 1, 4),
 }
 
-# Strings that carry a time, with the instant each names as written.
+# Strings that carry a time, with the instant each names.
 WITH_A_TIME: dict[str, datetime] = {
-    "2027-01-06T09:30:00": datetime(2027, 1, 6, 9, 30),
-    "2027-01-06 09:30": datetime(2027, 1, 6, 9, 30),
-    "20270106T0930": datetime(2027, 1, 6, 9, 30),
+    "2027-01-06T09:30:00": datetime(2027, 1, 6, 9, 30, tzinfo=UTC),
+    "2027-01-06 09:30": datetime(2027, 1, 6, 9, 30, tzinfo=UTC),
+    "20270106T0930": datetime(2027, 1, 6, 9, 30, tzinfo=UTC),
     # a midnight that is written is a time, not a day
-    "2027-01-06T00:00:00": datetime(2027, 1, 6),
-    "2027-01-06T00": datetime(2027, 1, 6),
+    "2027-01-06T00:00:00": datetime(2027, 1, 6, tzinfo=UTC),
+    "2027-01-06T00": datetime(2027, 1, 6, tzinfo=UTC),
     "2027-01-06T09:30:00Z": datetime(2027, 1, 6, 9, 30, tzinfo=UTC),
     "2027-01-06T00:00:00+00:00": datetime(2027, 1, 6, tzinfo=UTC),
     "2027-01-06T23:30:00-08:00": datetime(2027, 1, 6, 23, 30, tzinfo=timezone(timedelta(hours=-8))),
@@ -103,21 +105,21 @@ async def test_a_day_with_no_time_is_its_first_instant_in_the_users_zone(
 
     stamped = await _stamped(text, zone_name)
 
-    assert as_utc(stamped) == datetime.combine(DAY_ONLY[text], time.min, tzinfo=zone)
-    assert stamped.tzinfo is None, "stored naive, on the stored clock"
+    assert stamped == datetime.combine(DAY_ONLY[text], time.min, tzinfo=zone)
+    assert stamped.utcoffset() == timedelta(0), "aware UTC"
     assert day_of(stamped, zone) == DAY_ONLY[text]
 
 
 @pytest.mark.asyncio
-async def test_west_of_utc_the_first_instant_is_later_that_day_on_the_stored_clock() -> None:
+async def test_west_of_utc_the_first_instant_is_later_that_day_in_utc() -> None:
     """Phoenix keeps one offset all year: its midnight is 07:00 UTC."""
-    assert await _stamped("2027-01-06", "America/Phoenix") == datetime(2027, 1, 6, 7)
+    assert await _stamped("2027-01-06", "America/Phoenix") == datetime(2027, 1, 6, 7, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
-async def test_east_of_utc_the_first_instant_is_on_the_day_before_on_the_stored_clock() -> None:
+async def test_east_of_utc_the_first_instant_is_on_the_day_before_in_utc() -> None:
     """Tokyo keeps one offset all year: its midnight is 15:00 UTC the day before."""
-    assert await _stamped("2027-01-06", "Asia/Tokyo") == datetime(2027, 1, 5, 15)
+    assert await _stamped("2027-01-06", "Asia/Tokyo") == datetime(2027, 1, 5, 15, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
@@ -149,19 +151,17 @@ async def test_the_last_day_there_is_has_a_first_instant(zone_name: str) -> None
 
     stamped = await _stamped(date.max.isoformat(), zone_name)
 
-    assert as_utc(stamped) == datetime.combine(date.max, time.min, tzinfo=zone)
+    assert stamped == datetime.combine(date.max, time.min, tzinfo=zone)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("zone_name", ZONES)
 @pytest.mark.parametrize("text", list(WITH_A_TIME))
-async def test_a_string_with_a_time_is_the_instant_it_names_as_written(
-    text: str, zone_name: str
-) -> None:
+async def test_a_string_with_a_time_is_the_instant_it_names(text: str, zone_name: str) -> None:
     stamped = await _stamped(text, zone_name)
 
     assert stamped == WITH_A_TIME[text]
-    assert stamped.utcoffset() == WITH_A_TIME[text].utcoffset()
+    assert stamped.utcoffset() == timedelta(0), "aware UTC"
 
 
 @pytest.mark.asyncio
@@ -179,12 +179,12 @@ async def test_a_string_that_names_neither_raises(text: str) -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("completion_date", [None, ""])
 async def test_no_date_is_now(completion_date: str | None) -> None:
-    now = datetime(2027, 1, 7, 7, 45, 12)
-    with time_machine.travel(now.replace(tzinfo=UTC).timestamp(), tick=False):
-        assert datetime.now() == now, "the process clock is UTC's"
+    now = datetime(2027, 1, 7, 7, 45, 12, tzinfo=UTC)
+    with time_machine.travel(now.timestamp(), tick=False):
         stamped = await _stamped(completion_date, "America/Vancouver")
 
     assert stamped == now
+    assert stamped.utcoffset() == timedelta(0), "aware UTC"
 
 
 def test_the_request_model_carries_the_date_as_a_string() -> None:

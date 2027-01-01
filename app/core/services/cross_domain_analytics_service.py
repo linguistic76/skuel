@@ -17,7 +17,7 @@ Backend: ``CrossDomainBackend`` (``get_learning_velocity_metrics``,
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from core.constants import CompletionVelocityWindow, HabitConsistencyWindow
@@ -25,7 +25,7 @@ from core.models.type_hints import UserUID
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import today_in
+from core.utils.timestamp_helpers import now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -93,7 +93,7 @@ class CrossDomainAnalyticsService:
         Returns:
             Result containing learning velocity metrics
         """
-        start_date = datetime.now() - timedelta(days=days_back)
+        start_date = now_utc() - timedelta(days=days_back)
 
         result = await self.backend.get_learning_velocity_metrics(
             user_uid=user_uid,
@@ -320,7 +320,7 @@ class CrossDomainAnalyticsService:
         dashboard: dict[str, Any] = {
             "user_uid": user_uid,
             "period_days": days_back,
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": now_utc().isoformat(),
             "learning_velocity": None,
         }
 

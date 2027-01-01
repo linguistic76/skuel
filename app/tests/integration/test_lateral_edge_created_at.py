@@ -18,7 +18,7 @@ only the first:
    preference. Two writers reach these same edge types: this service, and the
    edge-YAML ingestion door, whose only gate is ``RelationshipName`` membership
    (``validate_edge_data``), so every lateral type is ingestible. That door
-   stamps ``datetime.now().isoformat()``. Moving the stamp into Cypher as
+   stamps ISO text. Moving the stamp into Cypher as
    ``datetime()`` would put a ``neo4j.time.DateTime`` and an ISO string on the
    same property of the same edge population — *and* break the read path, since
    ``get_relationships`` projects ``properties(r)`` wholesale into a JSON API
@@ -41,7 +41,7 @@ tests exist to prevent.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -56,6 +56,7 @@ from core.services.ingestion.preparer import prepare_edge_data
 from core.services.lateral_relationships.lateral_relationship_service import (
     LateralRelationshipService,
 )
+from core.utils.timestamp_helpers import now_utc
 from tests.helpers.lateral_verifiers import ADMITS_ALL, CALLER
 from tests.helpers.production_backends import build_production_backends
 
@@ -151,7 +152,8 @@ class TestTheValueIsARealInstant:
         # Parsing is the real assertion — it fails on any non-instant, not just
         # on the one string the old code happened to write.
         parsed = datetime.fromisoformat(stamp)
-        assert abs((datetime.now() - parsed).total_seconds()) < 300
+        assert parsed.utcoffset() == timedelta(0), stamp
+        assert abs((now_utc() - parsed).total_seconds()) < 300
 
     async def test_inverse_edge_carries_the_same_instant(self, service, neo4j_driver, two_children):
         """The inverse reused the same metadata dict, so it inherited the defect."""

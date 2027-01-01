@@ -46,7 +46,7 @@ from core.services.lifepath.lifepath_core_service import LifePathCoreService
 from core.services.tasks.tasks_core_service import TasksCoreService
 from core.services.user_service import UserService
 from core.utils import timestamp_helpers
-from core.utils.timestamp_helpers import as_stored_clock, today_in
+from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone, zone_scope
 from tests.helpers.forced_zone import forced_zone
 from tests.helpers.production_backends import build_production_backends
@@ -228,15 +228,15 @@ class TestADefaultUserInTheVancouverEvening:
             )
             assert created.is_ok, created
 
-        # Completions at 09:00 in Vancouver (16:00Z), stamped on the stored clock
-        # stamps them: the done habit yesterday and today (a two-day streak), the
+        # Completions at 09:00 in Vancouver (16:00Z): the done habit yesterday and
+        # today (a two-day streak), the
         # lapsed one yesterday only (a one-day streak, not yet done today).
         today = utc_day - timedelta(days=1)
         yesterday = today - timedelta(days=1)
         for habit_uid, days in ((done, (yesterday, today)), (lapsed, (yesterday,))):
             for day in days:
                 recorded = await completions.record_completion(
-                    habit_uid, uid, completed_at=as_stored_clock(_at(day, 16))
+                    habit_uid, uid, completed_at=_at(day, 16)
                 )
                 assert recorded.is_ok, recorded
         rows = await _raw(
@@ -250,7 +250,7 @@ class TestADefaultUserInTheVancouverEvening:
         )
         stored = {row["uid"]: row for row in rows}
         assert (stored[done]["streak"], stored[lapsed]["streak"]) == (2, 1)
-        assert stored[done]["last"] == f"{today.isoformat()}T16:00:00"
+        assert stored[done]["last"] == f"{today.isoformat()}T16:00:00+00:00"
         assert str(stored[done]["type"]).startswith("STRING")
 
         clock.at(_at(utc_day, 2))

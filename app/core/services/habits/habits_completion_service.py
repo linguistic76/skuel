@@ -29,7 +29,14 @@ from core.utils.completion_exporter import export_completions_csv, export_comple
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import neo4j_str
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import day_of, parse_stamp, stored_day_bounds, today_in
+from core.utils.timestamp_helpers import (
+    as_utc,
+    day_of,
+    local_day_bounds,
+    now_utc,
+    parse_stamp,
+    today_in,
+)
 from core.utils.uid_grammar import hashed_uid
 from core.utils.zone_context import current_zone
 
@@ -39,9 +46,11 @@ def habit_completion_uid(user_uid: str, habit_uid: str, at: datetime) -> str:
 
     Derived from when the habit was completed, never from when that was recorded:
     a second record of the same completion names the node the first one wrote, and
-    two days backfilled in the same second are two completions.
+    two days backfilled in the same second are two completions. An ``at`` without
+    an offset is read as every stored stamp is (``as_utc``), so the uid is the
+    instant's whatever the process's own clock.
     """
-    return hashed_uid("hc", user_uid, habit_uid, str(int(at.timestamp())))
+    return hashed_uid("hc", user_uid, habit_uid, str(int(as_utc(at).timestamp())))
 
 
 class HabitsCompletionService:
@@ -133,7 +142,7 @@ class HabitsCompletionService:
             return Result.fail(Errors.not_found(resource="Habit", identifier=habit_uid))
         habit = habit_result.value
 
-        now = datetime.now()
+        now = now_utc()
         completed_at = completed_at or now
 
         # Compute stats first (fallible reads happen before any write).
@@ -209,7 +218,7 @@ class HabitsCompletionService:
         completions: list[HabitCompletion] = []
         new_streak_records: list[str] = []
         milestones_reached: list[tuple[str, int]] = []
-        now = completed_at or datetime.now()
+        now = completed_at or now_utc()
 
         for habit_uid in habit_uids:
             # Record each completion (without individual events)
@@ -275,7 +284,7 @@ class HabitsCompletionService:
 
         # Create completion record
         completion_uid = habit_completion_uid(user_uid, habit_uid, completed_at)
-        now = datetime.now()
+        now = now_utc()
 
         completion = HabitCompletion(
             uid=completion_uid,
@@ -523,27 +532,27 @@ class HabitsCompletionService:
         The many-habit form of :meth:`get_completions_for_habit`: a completion
         belongs to the habit it names (``habit_uid``), and is inside the range
         when its instant falls on one of the days ``start_date`` … ``end_date``
-        in the current zone (``stored_day_bounds``). The caller groups by
+        in the current zone (``local_day_bounds``). The caller groups by
         ``habit_uid``. No habit named issues no read.
 
         The answer is the whole set, whatever its size: a habit left out of it
         would read as having no completion in the range. A range holding fewer
         completions than a page (``QueryLimit.BULK``) is one backend read; past
         that the read walks the pages in the order of the completions' uids, a
-        total order, so consecutive pages neither overlap nor skip. A range the
-        stored clock cannot bound (one ending on the calendar's last day, or
-        starting on its first in a zone ahead of UTC) fails the read.
+        total order, so consecutive pages neither overlap nor skip. A range with no
+        bounds in UTC (one ending on the calendar's last day, or starting on its
+        first in a zone ahead of UTC) fails the read.
 
         Backend: UniversalNeo4jBackend.find_by
         """
         if not habit_uids:
             return Result.ok([])
         try:
-            start_bound, end_bound = stored_day_bounds(start_date, end_date, current_zone())
+            start_bound, end_bound = local_day_bounds(start_date, current_zone(), last_day=end_date)
         except OverflowError as e:
             return Result.fail(
                 Errors.system(
-                    f"The stored clock has no bounds for the days {start_date} to {end_date}",
+                    f"The days {start_date} to {end_date} have no bounds in UTC",
                     exception=e,
                 )
             )

@@ -14,7 +14,6 @@ from typing import Any
 from core.models.enums import Domain, EntityStatus
 from core.models.type_hints import EntityUID, UserUID
 from core.utils.timestamp_helpers import as_utc, today_in
-from core.utils.uid_grammar import hashed_uid
 from core.utils.zone_context import current_zone
 
 
@@ -33,7 +32,7 @@ class UserProgress:
     """
 
     # Identity
-    uid: str  # Format: "progress.{user_uid}.{entity_uid}.{timestamp}"
+    uid: str
     user_uid: UserUID  # User who achieved this progress
     entity_uid: EntityUID  # What was progressed (task, habit, goal, knowledge, etc.)
     entity_type: str  # "task", "habit", "goal", "knowledge", "path_step"
@@ -119,57 +118,6 @@ class UserProgress:
         """Get completion percentage (0-100)."""
         return self.progress_value * 100.0
 
-    def with_updated_progress(self, new_progress: float, time_invested: int = 0) -> UserProgress:
-        """
-        Create new instance with updated progress.
-
-        Args:
-            new_progress: New progress value (0.0-1.0)
-            time_invested: Additional time invested in minutes
-
-        Returns:
-            New UserProgress instance with updated values
-        """
-        from dataclasses import replace
-
-        new_status = "completed" if new_progress >= 1.0 else "in_progress"
-        new_completed_at = datetime.now() if new_progress >= 1.0 else self.completed_at
-
-        return replace(
-            self,
-            progress_value=new_progress,
-            status=new_status,
-            completed_at=new_completed_at,
-            time_invested_minutes=self.time_invested_minutes + time_invested,
-            tracked_at=datetime.now(),
-        )
-
-    def with_mastery(self, mastery_score: float, confidence: float = 0.8) -> UserProgress:
-        """
-        Create new instance marking as mastered.
-
-        Args:
-            mastery_score: Mastery level (0.8-1.0)
-            confidence: Confidence level (0.0-1.0)
-
-        Returns:
-            New UserProgress instance marked as mastered
-        """
-        from dataclasses import replace
-
-        if mastery_score < 0.8:
-            raise ValueError("Mastery score must be >= 0.8")
-
-        return replace(
-            self,
-            progress_value=1.0,
-            mastery_score=mastery_score,
-            confidence_level=confidence,
-            status="mastered",
-            completed_at=datetime.now(),
-            tracked_at=datetime.now(),
-        )
-
 
 @dataclass(frozen=True, kw_only=True)
 class ProgressAggregate:
@@ -221,35 +169,7 @@ class ProgressAggregate:
 
 
 # ============================================================================
-# UID GENERATION
-# ============================================================================
-
-
-def generate_progress_uid(
-    user_uid: UserUID, entity_uid: EntityUID, timestamp: datetime | None = None
-) -> str:
-    """
-    Generate unique UID for progress record.
-
-    ``hashed_uid("progress", user_uid, entity_uid, timestamp_ms)``.
-
-    Args:
-        user_uid: User identifier
-        entity_uid: Entity identifier
-        timestamp: Optional timestamp (defaults to now)
-
-    Returns:
-        Generated UID
-    """
-    if not timestamp:
-        timestamp = datetime.now()
-
-    timestamp_ms = int(timestamp.timestamp() * 1000)
-    return hashed_uid("progress", user_uid, entity_uid, str(timestamp_ms))
-
-
-# ============================================================================
 # EXPORTS
 # ============================================================================
 
-__all__ = ["ProgressAggregate", "UserProgress", "generate_progress_uid"]
+__all__ = ["ProgressAggregate", "UserProgress"]

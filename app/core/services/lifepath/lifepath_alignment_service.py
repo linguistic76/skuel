@@ -31,7 +31,7 @@ See: /docs/architecture/knowledge_substance_philosophy.md
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Final
 
 from core.models.enums.principle_enums import AlignmentLevel
@@ -46,6 +46,7 @@ from core.services.knowledge.user_substance import (
 )
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from core.ports.cross_domain_protocols import CrossDomainBackendOperations
@@ -237,7 +238,7 @@ class LifePathAlignmentService:
             },
             "knowledge_stats": knowledge_stats,
             "recommendations": recommendations,
-            "calculated_at": datetime.now().isoformat(),
+            "calculated_at": now_utc().isoformat(),
         }
 
         logger.info(
@@ -444,7 +445,7 @@ class LifePathAlignmentService:
         if not self.backend:
             return Result.fail(Errors.system("Backend not available", operation="momentum"))
 
-        now = datetime.now()
+        now = now_utc()
         result = await self.backend.get_life_path_momentum_counts(
             user_uid=user_uid,
             life_path_uid=life_path_uid,

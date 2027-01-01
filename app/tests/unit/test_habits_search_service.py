@@ -21,7 +21,7 @@ from core.models.enums import Domain, EntityStatus, RecurrencePattern
 from core.models.habit.habit import Habit
 from core.services.habits.habits_search_service import HabitsSearchService
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
+from core.utils.timestamp_helpers import local_day_bounds, today_in
 from core.utils.zone_context import current_zone
 
 # ============================================================================
@@ -46,10 +46,10 @@ def search_service(mock_backend) -> HabitsSearchService:
 
 
 def _start_of_today() -> datetime:
-    """The first instant of today in the current zone, on the stored clock — the
-    naive moment a completion made just after midnight carries."""
+    """The first instant of today in the current zone — the moment a completion made
+    just after midnight carries."""
     zone = current_zone()
-    return as_stored_clock(local_day_bounds(today_in(zone), zone)[0])
+    return local_day_bounds(today_in(zone), zone)[0]
 
 
 def _habit(

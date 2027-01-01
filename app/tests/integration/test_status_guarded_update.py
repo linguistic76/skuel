@@ -19,7 +19,7 @@ iteration falsifies the design, so the race runs repeatedly rather than once.
 from __future__ import annotations
 
 import asyncio
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -87,6 +87,25 @@ class TestStatusGuardedUpdate:
         props = await self._props(neo4j_driver, uid)
         assert props["completion_date"] == today_in(ZONE).isoformat()
         assert props["status"] == EntityStatus.COMPLETED.value
+
+    async def test_the_write_stamps_updated_at_as_text_in_aware_utc(
+        self, backend, seed, neo4j_driver
+    ):
+        """The guarded write's stamp, read raw: ISO text that names its offset."""
+        uid = await seed(EntityStatus.ACTIVE)
+        before = datetime.now(UTC)
+
+        result = await backend.update_with_status_guard(
+            uid, {"title": "guarded again"}, StatusWriteGuard()
+        )
+
+        assert result.is_ok
+        stored = (await self._props(neo4j_driver, uid))["updated_at"]
+        assert isinstance(stored, str), type(stored)
+        stamp = datetime.fromisoformat(stored)
+        assert stamp.utcoffset() == timedelta(0), stored
+        assert before <= stamp <= datetime.now(UTC)
+        assert result.value.entity.updated_at == stamp
 
     async def test_reposting_completed_does_not_re_date(self, backend, seed, neo4j_driver):
         """The condition is what protects the original stamp — not a pre-read."""

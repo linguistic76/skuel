@@ -17,7 +17,6 @@ designated LearningPath node is not changed.
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums.principle_enums import AlignmentLevel
@@ -133,7 +132,7 @@ class LifePathCoreService:
         if not self.backend:
             return Result.fail(Errors.system("Backend not available", operation="save_vision"))
 
-        now = datetime.now()
+        now = now_utc()
 
         try:
             result = await self.backend.save_vision(

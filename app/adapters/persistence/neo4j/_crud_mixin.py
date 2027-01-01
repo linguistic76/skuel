@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -184,7 +183,7 @@ class _CrudMixin[T: DomainModelProtocol]:
             owns.is_active = true"""
             owns_params = {
                 "owns_owner_uid": user_uid,
-                "owns_timestamp": datetime.now().isoformat(),
+                "owns_timestamp": now_utc().isoformat(),
             }
 
         query = f"""

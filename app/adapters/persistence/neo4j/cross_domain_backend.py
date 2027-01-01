@@ -48,7 +48,7 @@ from core.ports.query_types import (
 )
 from core.utils.neo4j_temporal import convert_neo4j_date
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import stored_day_bounds
+from core.utils.timestamp_helpers import local_day_bounds
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -625,9 +625,8 @@ class CrossDomainBackend:
         ``.end_date``). Membership is the completion record's own
         ``completed_at``, on the day it falls on in the current zone: it is
         compared with the window's bounds — the first instant of its first day
-        and the first instant after its last, read on the stored clock
-        (``stored_day_bounds``) — so the comparison means what the window
-        means. The upper bound is load-bearing:
+        and the first instant after its last (``local_day_bounds``) — so the
+        comparison means what the window means. The upper bound is load-bearing:
         ``TrackHabitRequest`` accepts any ISO date with no upper bound and the
         calendar's day-scoped complete door bounds ``on_date`` to genuine
         occurrence days without bounding it at today, so a future-stamped record
@@ -648,8 +647,10 @@ class CrossDomainBackend:
         Ownership is the universal ``(:User)-[:OWNS]->`` edge (ADR-086), so one
         user's completions cannot reach another's figures.
         """
-        start_bound, end_bound = stored_day_bounds(
-            date.fromisoformat(window_start), date.fromisoformat(window_end), current_zone()
+        start_bound, end_bound = local_day_bounds(
+            date.fromisoformat(window_start),
+            current_zone(),
+            last_day=date.fromisoformat(window_end),
         )
         return await self.executor.execute(
             query=f"""
@@ -692,9 +693,9 @@ class CrossDomainBackend:
         """Per-principle habit-completion counts over the window ending now.
 
         The cutoff crosses the driver as an ISO string and is read through
-        ``datetime()``, as the stored ``completed_at`` is. Bound raw, a naive
-        ``datetime`` would arrive as a LOCAL DATETIME, which never compares with a
-        zoned DATETIME — every completion would fall outside the window.
+        ``datetime()``, as the stored ``completed_at`` is. The stored stamp is a
+        string, and a ``datetime`` bound raw never compares with one — every
+        completion would fall outside the window.
         """
         return await self.executor.execute_query(
             _EMBODIMENT_RATES_7D_QUERY,
@@ -734,13 +735,15 @@ class CrossDomainBackend:
         """Fetch active habits with their reinforced KUs and their adherence inputs.
 
         ``window_start`` / ``window_end`` are the adherence window's inclusive ISO
-        dates, bound as ``[start, end)`` on the stored clock like
-        ``get_habit_window_completions``; each row carries the habit's in-window
+        dates, bound as the ``[start, end)`` instants
+        ``get_habit_window_completions`` binds; each row carries the habit's in-window
         completion stamps (owner-scoped, ``habit_fragments``) for the caller to
         count.
         """
-        start_bound, end_bound = stored_day_bounds(
-            date.fromisoformat(window_start), date.fromisoformat(window_end), current_zone()
+        start_bound, end_bound = local_day_bounds(
+            date.fromisoformat(window_start),
+            current_zone(),
+            last_day=date.fromisoformat(window_end),
         )
         return await self.executor.execute_query(
             _HABIT_KNOWLEDGE_REINFORCEMENT_QUERY,

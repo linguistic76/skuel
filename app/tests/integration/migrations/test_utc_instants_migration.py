@@ -25,7 +25,7 @@ import sys
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -61,7 +61,8 @@ from core.services.notifications.notification_service import NotificationService
 from core.services.report.activity_report_service import ActivityReportService
 from core.services.sharing.unified_sharing_service import UnifiedSharingService
 from core.services.user_entry.user_entry_service import UserEntryService
-from core.utils import timestamp_helpers
+from core.utils import report_periods, timestamp_helpers
+from core.utils.report_periods import _calendar_bounds
 from core.utils.result_simplified import Result
 from tests.helpers.forced_zone import forced_zone
 from tests.helpers.production_backends import build_production_backends
@@ -239,14 +240,21 @@ def _naive_now() -> datetime:
     return datetime.now()
 
 
+def _host_clock_bounds(first: date, last: date, zone: tzinfo) -> tuple[datetime, datetime]:
+    """A calendar period's bounds as the old code wrote them: the host clock's digits."""
+    start, end = _calendar_bounds(first, last, zone)
+    return start.astimezone().replace(tzinfo=None), end.astimezone().replace(tzinfo=None)
+
+
 @contextmanager
 def _the_old_code() -> Iterator[None]:
     """The code before the cutover: the stored clock is the host's (``None``), and a
-    writer's now is naive. The code of ``now_utc`` is swapped, not a name that holds
-    it, so a model's default factory stamps naive too."""
+    writer's now and a report period's bounds are naive on it. The code of ``now_utc``
+    is swapped, not a name that holds it, so a model's default factory stamps naive too."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(timestamp_helpers, "STORED_INSTANT_CLOCK", None)
         patch.setattr(timestamp_helpers.now_utc, "__code__", _naive_now.__code__)
+        patch.setattr(report_periods, "_calendar_bounds", _host_clock_bounds)
         yield
 
 

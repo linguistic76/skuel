@@ -18,7 +18,6 @@ Following SKUEL principles:
 """
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 from core.constants import PromptInput
@@ -39,6 +38,7 @@ from core.utils.exception_types import LLM_EXCEPTIONS, NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.text_truncation import truncate_to_budget
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
@@ -330,7 +330,7 @@ class EntryReportService:
             )
 
         report_entity_uid = UIDGenerator.generate_random_uid("er")
-        now = datetime.now().isoformat()
+        now = now_utc().isoformat()
 
         try:
             query_result = await self.backend.create_report_node(
@@ -572,7 +572,7 @@ class EntryReportService:
             )
 
         report_entity_uid = UIDGenerator.generate_random_uid("er")
-        now = datetime.now().isoformat()
+        now = now_utc().isoformat()
 
         try:
             query_result = await self.backend.create_report_node(

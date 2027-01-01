@@ -18,8 +18,8 @@ Design and the write-side work it leaves open:
 ``docs/roadmap/habit-completion-persistence-bundle.md``.
 
 The completions are read inside the window :func:`adherence_window_bounds`
-returns — the window's first instant and the first instant after its last day,
-on the stored clock — over ``:HabitCompletion`` nodes the habit's owner owns,
+returns — the window's first instant and the first instant after its last day
+— over ``:HabitCompletion`` nodes the habit's owner owns,
 and counted here over the span the ratio measures. Only a node counts: a
 completion that leaves no node behind is invisible to the rate.
 
@@ -37,7 +37,7 @@ from datetime import date, datetime, timedelta, tzinfo
 
 from core.constants import HabitAtRisk, HabitConsistencyWindow
 from core.models.enums import EntityStatus, RecurrencePattern
-from core.utils.timestamp_helpers import instant_of, stored_day_bounds, today_in
+from core.utils.timestamp_helpers import instant_of, local_day_bounds, today_in
 
 _SATURDAY = 5  # date.weekday(): Monday is 0
 
@@ -306,7 +306,7 @@ def adherence_window_days(zone: tzinfo) -> tuple[date, date]:
 
 
 def adherence_window_bounds(zone: tzinfo) -> tuple[datetime, datetime]:
-    """The trailing window as of today in ``zone``: ``[start, end)`` on the stored clock.
+    """The trailing window as of today in ``zone``: its instants, ``[start, end)``, aware UTC.
 
     ``start`` is the first instant of the window's first day and ``end`` the
     first instant after today, so a completion stamped later today counts and
@@ -314,7 +314,7 @@ def adherence_window_bounds(zone: tzinfo) -> tuple[datetime, datetime]:
     bounds through ``datetime()`` on both sides.
     """
     first_day, last_day = adherence_window_days(zone)
-    return stored_day_bounds(first_day, last_day, zone)
+    return local_day_bounds(first_day, zone, last_day=last_day)
 
 
 def inception_day(started_at: object, created_at: object, zone: tzinfo) -> date | None:

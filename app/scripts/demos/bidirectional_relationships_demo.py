@@ -22,7 +22,7 @@ Key Architecture Points:
 """
 
 import asyncio
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
@@ -34,6 +34,7 @@ from core.services.tasks.tasks_core_service import TasksCoreService
 from core.services.tasks.tasks_scheduling_service import TasksSchedulingService
 from core.services.user import UserContext
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 
 class BiDirectionalDemo:
@@ -154,7 +155,7 @@ class BiDirectionalDemo:
                 Task
             ]:  # skuel-lint: disable=SKUEL029 -- mock impl of async backend protocol; TasksCoreService awaits it
                 task_data = to_neo4j_node(model, Task)
-                task_data.setdefault("created_at", datetime.now().isoformat())
+                task_data.setdefault("created_at", now_utc().isoformat())
                 self.tasks[model.uid] = task_data
                 # The real backend returns the round-tripped DOMAIN MODEL
                 return Result.ok(model)

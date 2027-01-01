@@ -39,7 +39,7 @@ from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTI
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import coerce_float, coerce_int
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import hour_of
+from core.utils.timestamp_helpers import hour_of, now_utc
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -738,7 +738,7 @@ class HabitEventHandlerService:
             return
 
         stats = stats_result.value
-        now_iso = datetime.now().isoformat()
+        now_iso = now_utc().isoformat()
 
         # 2. Check each aggregate badge threshold
         for badge_id, name, description, tier, stat_key, threshold in self.AGGREGATE_BADGES:

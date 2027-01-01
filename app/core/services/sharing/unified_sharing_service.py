@@ -28,8 +28,6 @@ See: /docs/patterns/SHARING_PATTERNS.md
 See: /docs/decisions/ADR-088-submit-and-share.md
 """
 
-from datetime import datetime
-
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.pipeline import Pipeline
@@ -43,6 +41,7 @@ from core.ports.sharing_protocols import SharingBackendOperations
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import neo4j_opt_str
 from core.utils.result_simplified import ErrorContext, Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger("skuel.services.sharing")
 
@@ -130,7 +129,7 @@ class UnifiedSharingService:
             recipient_uid=recipient_uid,
             role=role,
             share_version=share_version,
-            shared_at=datetime.now().isoformat(),
+            shared_at=now_utc().isoformat(),
             require_co_membership=require_co_membership,
         )
         if result.is_error:
@@ -394,7 +393,7 @@ class UnifiedSharingService:
             owner_uid=UserUID(owner_uid),
             group_uid=group_uid,
             share_version=share_version,
-            shared_at=datetime.now().isoformat(),
+            shared_at=now_utc().isoformat(),
         )
         if result.is_error:
             return Result.fail(result)
@@ -444,7 +443,7 @@ class UnifiedSharingService:
             entity_uid=entity_uid,
             owner_uid=UserUID(owner_uid),
             group_uid=group_uid,
-            submitted_at=datetime.now().isoformat(),
+            submitted_at=now_utc().isoformat(),
         )
         if result.is_error:
             return Result.fail(result)
@@ -498,7 +497,7 @@ class UnifiedSharingService:
             owner_uid=UserUID(owner_uid),
             teacher_uid=UserUID(teacher_uid),
             exercise_uid=EntityUID(exercise_uid),
-            submitted_at=datetime.now().isoformat(),
+            submitted_at=now_utc().isoformat(),
         )
         if result.is_error:
             return Result.fail(result)

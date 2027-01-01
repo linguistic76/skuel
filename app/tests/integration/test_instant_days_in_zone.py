@@ -10,8 +10,8 @@ is red:
   instant there; the task creation rule then dates the task on the day the
   instant falls on for the owner. A door that read a naive value as UTC would
   store ``01:00`` in Bangkok seven hours late.
-- **The graph's reads** compare a stored instant with a day's bounds in the zone,
-  read on the stored clock (``stored_day_bounds``), never with the digits' own
+- **The graph's reads** compare a stored instant with a day's bounds in the zone
+  (``local_day_bounds``), never with the digits' own
   ``YYYY-MM-DD``: a habit completed at 20:00 in Vancouver (03:00Z the next day)
   is in that Vancouver day's window, and a Bangkok user's deadline at 05:00 on
   the 28th (22:00Z on the 27th) does not need deciding by the 27th. The deadline
@@ -42,7 +42,6 @@ from core.models.type_hints import UserUID
 from core.services.choices.choices_core_service import ChoicesCoreService
 from core.services.habits.habits_completion_service import HabitsCompletionService
 from core.services.user_service import UserService
-from core.utils.timestamp_helpers import as_stored_clock
 from core.utils.zone_context import zone_scope
 from tests.helpers.forced_zone import forced_zone
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
@@ -202,20 +201,17 @@ class TestAnInstantsDayInTheGraph:
         created = await habits.create(Habit(uid=habit_uid, title="Evening walk", user_uid=uid))
         assert created.is_ok, created
 
-        # 20:00 on the 27th in Vancouver: 03:00Z on the 28th, stored on the host's
-        # (UTC) clock.
+        # 20:00 on the 27th in Vancouver: 03:00Z on the 28th.
         moment = datetime(2026, 9, 28, 3, 0, tzinfo=UTC)
         with zone_scope(zone):
-            recorded = await completions.record_completion(
-                habit_uid, uid, completed_at=as_stored_clock(moment)
-            )
+            recorded = await completions.record_completion(habit_uid, uid, completed_at=moment)
         assert recorded.is_ok, recorded
         stored = await _raw(
             neo4j_driver,
             "MATCH (c:HabitCompletion {habit_uid: $habit_uid}) RETURN c.completed_at AS at",
             habit_uid=habit_uid,
         )
-        assert [row["at"] for row in stored] == ["2026-09-28T03:00:00"]
+        assert [row["at"] for row in stored] == ["2026-09-28T03:00:00+00:00"]
 
         with zone_scope(zone):
             on_the_27th = await completions.get_completions_for_habit(
@@ -236,7 +232,7 @@ class TestAnInstantsDayInTheGraph:
         service = ChoicesCoreService(backend=backend, event_bus=InMemoryEventBus())
 
         # The user types 05:00 on the 28th into a datetime-local field: on their
-        # clock. It is 22:00Z on the 27th — the stored clock is UTC.
+        # clock. It is 22:00Z on the 27th, stored in UTC.
         with zone_scope(zone):
             created = await service.create_choice(
                 ChoiceCreateRequest(
@@ -252,7 +248,7 @@ class TestAnInstantsDayInTheGraph:
             "MATCH (c:Choice {uid: $uid}) RETURN c.decision_deadline AS deadline",
             uid=created.value.uid,
         )
-        assert [row["deadline"] for row in stored] == ["2026-09-27T22:00:00"]
+        assert [row["deadline"] for row in stored] == ["2026-09-27T22:00:00+00:00"]
 
         with zone_scope(zone):
             by_the_27th = await backend.get_choices_needing_decision(uid, "2026-09-27")

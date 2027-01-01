@@ -144,18 +144,6 @@ def _chunk() -> str:
     return chunk_uid(ChunkStore.CONTENT, "ps.a.b", 3)
 
 
-def _progress() -> str:
-    from core.models.progress import generate_progress_uid
-
-    return generate_progress_uid("user_admin", "task_3f9a0c41d2e87b65", datetime(2026, 10, 23))
-
-
-def _embedding() -> str:
-    from core.models.vectors import generate_embedding_uid
-
-    return generate_embedding_uid("ku.a.b", "text-embedding-3-small", datetime(2026, 10, 23))
-
-
 def _mastery() -> str:
     from core.models.pathways.mastery import mastery_uid
 
@@ -168,8 +156,6 @@ _DERIVED: dict[str, tuple[str, Callable[[], str]]] = {
     "personal_file": ("task", _personal_file),
     "periodic_note": ("ue", _periodic_note),
     "chunk": ("chunk", _chunk),
-    "progress": ("progress", _progress),
-    "embedding": ("embedding", _embedding),
     "mastery": ("mastery", _mastery),
 }
 

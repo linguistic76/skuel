@@ -51,7 +51,7 @@ def validate_future_date(*field_names: str) -> Callable:
 
     Works with both `date` and `datetime` types. A `date` is compared with today
     in the current zone; a `datetime` is an instant — a ``ClientDateTime``
-    field's value is already on the stored clock when this runs — compared as
+    field's value is already the instant it names when this runs — compared as
     aware UTC with now.
 
     **Ingestion-context relaxation (G10, Arc E):** validation context

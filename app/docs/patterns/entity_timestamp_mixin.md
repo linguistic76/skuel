@@ -1,30 +1,31 @@
 ---
-title: EntityTimestampMixin - Timestamp Property-Dict Helpers
-updated: 2026-06-17
+title: EntityTimestampMixin - Timestamp Property-Dict Helper
+updated: 2027-01-01
 category: patterns
 related_skills: []
 related_docs: []
 ---
 
-# EntityTimestampMixin — Timestamp Property-Dict Helpers
+# EntityTimestampMixin — Timestamp Property-Dict Helper
 
-*Last updated: 2026-06-17*
+*Last updated: 2027-01-02*
 
 ## Overview
 
-`EntityTimestampMixin` provides two static helpers that produce Neo4j property
-dicts for timestamp fields.  The MOC service cluster that previously used the
-broader metadata-building API was removed in bloat campaign 18; only
-`update_properties()` survives with a live caller.
+`EntityTimestampMixin` provides one static helper, the timestamp property dict a
+raw-dict update spreads into what it writes.
 
 **Location:** `/core/services/entity_timestamp_mixin.py`
 
-## Methods
+## Method
 
 | Method | Purpose | Returns |
 |--------|---------|---------|
-| `update_properties(use_utc=False)` | Timestamp dict for Neo4j updates | `{"updated_at": iso}` |
-| `timestamp_properties(use_utc=False)` | Timestamp dict for Neo4j creation | `{"created_at": iso, "updated_at": iso}` |
+| `update_properties()` | Timestamp dict for Neo4j updates | `{"updated_at": iso}` — `now_utc()`, stored with `+00:00` |
+
+There is one clock, aware UTC
+([ADR-089](../decisions/ADR-089-instants-utc-days-in-a-zone.md)); a page shows the stamp in the
+user's zone.
 
 ## Usage
 
@@ -48,12 +49,6 @@ the intent explicit.
 | Service | File | Usage |
 |---------|------|-------|
 | `TranscriptionService` | `transcription/transcription_service.py` | `update_properties()` for status updates |
-
-## UTC vs Local Time
-
-Pass `use_utc=True` when timestamps will be read across timezones or stored in
-audit/integration contexts.  Default is local time (matches user-facing
-calendar/scheduling features).
 
 ## See Also
 

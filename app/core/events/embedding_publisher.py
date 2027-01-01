@@ -17,7 +17,6 @@ through this chokepoint; the worker embeds asynchronously in batches.
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -44,6 +43,7 @@ from core.events.embedding_events import (
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.utils.embedding_text_builder import EMBEDDING_FIELD_MAPS, build_embedding_text
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from core.ports.infrastructure_protocols import EventBusOperations
@@ -146,7 +146,7 @@ async def publish_embedding_requested(
             entity_uid=uid,
             entity_type=entity_type.value,
             embedding_text=embedding_text,
-            requested_at=datetime.now(),
+            requested_at=now_utc(),
         ),
         logger,
     )

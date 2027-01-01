@@ -357,7 +357,7 @@ Every status-bearing write in `core/services/` goes through `backend.update_with
 
 ### EntityTimestampMixin
 
-Use for Neo4j property-dict timestamp helpers: `update_properties()` (updates), `timestamp_properties()` (creation). Sole inheritor is `TranscriptionService` — grep `EntityTimestampMixin` to confirm before assuming wider adoption.
+Use for the Neo4j property-dict timestamp of a raw-dict update: `update_properties()` (aware UTC `updated_at`). Sole inheritor is `TranscriptionService` — grep `EntityTimestampMixin` to confirm before assuming wider adoption.
 
 **See:** `/docs/patterns/entity_timestamp_mixin.md`
 

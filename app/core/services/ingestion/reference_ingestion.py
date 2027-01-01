@@ -25,7 +25,6 @@ __version__ = "1.0"
 
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.models.ps_content.content_chunks import (
@@ -39,6 +38,7 @@ from core.ports.infrastructure_protocols import EventBusOperations
 from core.services.ingestion.config import REFERENCE_CHUNKING_PARAMS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from structlog.typing import FilteringBoundLogger
@@ -296,7 +296,7 @@ class ReferenceIngestionService:
         # Publish in slices so the worker stores incrementally — one all-or-nothing
         # event for a whole book times out and stores zero (REFERENCE_EMBED_BATCH).
         embed_requested = False
-        requested_at = datetime.now()
+        requested_at = now_utc()
         for start in range(0, len(chunks), REFERENCE_EMBED_BATCH):
             batch = chunks[start : start + REFERENCE_EMBED_BATCH]
             published = await publish_event(

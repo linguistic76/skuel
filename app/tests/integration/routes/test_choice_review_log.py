@@ -56,6 +56,7 @@ from core.models.relationship_names import RelationshipName
 from core.models.templates.choice_template import ChoiceTemplate
 from core.services.analytics.period import local_day
 from core.utils.logging import SKUELLogConfig
+from core.utils.timestamp_helpers import now_utc
 from core.utils.zone_context import default_zone
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
@@ -210,7 +211,7 @@ async def test_a_review_is_appended_dated_now_and_nothing_else_on_the_node_chang
     uid = await _choice(env, "first look")
     before = await _node(env, uid)
     assert before["reviews"] == [], "the premise: a choice is born with an empty log"
-    asked_at = datetime.now()
+    asked_at = now_utc()
 
     added = await _add(env.client, uid, "  \n looked at it again \n")
 
@@ -221,8 +222,8 @@ async def test_a_review_is_appended_dated_now_and_nothing_else_on_the_node_chang
     (row,) = await _stored(env, uid)
     assert row["note"] == "looked at it again"
     stamped = datetime.fromisoformat(row["reviewed_at"])
-    assert stamped.tzinfo is None
-    assert asked_at <= stamped <= datetime.now()
+    assert stamped.utcoffset() == timedelta(0), row["reviewed_at"]
+    assert asked_at <= stamped <= now_utc()
 
 
 async def test_the_answer_to_a_json_client_is_the_choice_with_its_log(env: Env) -> None:

@@ -16,7 +16,6 @@ Responsibilities:
 """
 
 import asyncio
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 from core.constants import KnowledgeLinkConfidence
@@ -30,6 +29,7 @@ from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.report_periods import UnknownReportPeriodError, resolve_report_period
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 from core.utils.zone_context import current_zone, zone_scope
 
 if TYPE_CHECKING:
@@ -425,7 +425,7 @@ class UserContextBuilder:
         # One vocabulary with the report generator: a token it does not know is
         # a validation failure here too, never a silently substituted default.
         try:
-            period = resolve_report_period(window, datetime.now(), current_zone())
+            period = resolve_report_period(window, now_utc(), current_zone())
         except UnknownReportPeriodError as e:
             return Result.fail(Errors.validation(message=str(e), field="window"))
         window_start = period.start

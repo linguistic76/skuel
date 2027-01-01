@@ -33,7 +33,6 @@ Usage:
 """
 
 import uuid
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.ingestion.ingestion_types import IngestionHistoryEntry
@@ -41,6 +40,7 @@ from core.models.type_hints import UserUID
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from core.ports.ingestion_protocols import IngestionBackendOperations
@@ -87,7 +87,7 @@ class IngestionHistoryService:
             Result with operation_id (UUID)
         """
         operation_id = str(uuid.uuid4())
-        started_at = datetime.now()
+        started_at = now_utc()
 
         result = await self.backend.create_history_entry(
             {
@@ -130,7 +130,7 @@ class IngestionHistoryService:
         Returns:
             Result indicating success or failure
         """
-        completed_at = datetime.now()
+        completed_at = now_utc()
 
         params: dict[str, Any] = {
             "operation_id": operation_id,

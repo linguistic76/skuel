@@ -1,6 +1,6 @@
 ---
 title: Constants Usage Guide
-updated: 2026-10-11
+updated: 2027-01-01
 category: patterns
 related_skills: []
 related_docs: []
@@ -369,11 +369,13 @@ used by `ActivityReportService` and `ProgressReportGenerator`:
 from core.constants import ReportTimePeriod
 
 from core.utils.report_periods import resolve_report_period
+from core.utils.timestamp_helpers import now_utc
 from core.utils.zone_context import current_zone
 
 # A calendar period's days are the report user's, in their zone.
-period = resolve_report_period(time_period, datetime.now(), current_zone())  # UnknownReportPeriodError on a bad token
-start_date, end_date = period.start, period.data_cutoff(datetime.now())
+now = now_utc()
+period = resolve_report_period(time_period, now, current_zone())  # UnknownReportPeriodError on a bad token
+start_date, end_date = period.start, period.data_cutoff(now)
 ```
 
 ### 10. ZPD Weights (`ZPDWeights`)

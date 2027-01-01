@@ -144,7 +144,7 @@ class ProgressReportGenerator:
         Returns:
             Result[ActivityReport] — the created report entity
         """
-        now = datetime.now()
+        now = now_utc()
         try:
             period = resolve_report_period(time_period, now, current_zone())
         except UnknownReportPeriodError as e:

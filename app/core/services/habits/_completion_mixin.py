@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit_update_intent import HabitUpdateIntent
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import day_of, from_wall_clock, today_in
+from core.utils.timestamp_helpers import as_utc, day_of, from_wall_clock, now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -60,7 +60,7 @@ class _CompletionMixin:
         stamped at. A day with no time (``"2027-01-06"``) is that day's first
         instant in the user's zone, so the completion falls on the day that was
         named wherever the user is. A string that carries a time is the instant
-        it names, as written. No date is now.
+        it names, and one without an offset is read in UTC. No date is now.
 
         Args:
             request: TrackHabitRequest containing habit_uid, completion_date, value, notes
@@ -73,13 +73,13 @@ class _CompletionMixin:
                 day = date.fromisoformat(request.completion_date)
             except ValueError:
                 # Not a day alone: the string names an instant, or nothing (it raises).
-                completed_at = datetime.fromisoformat(request.completion_date)
+                completed_at = as_utc(datetime.fromisoformat(request.completion_date))
             else:
-                # The day's midnight on the user's wall clock, as a naive stamp is stored.
+                # The day's midnight on the user's wall clock.
                 completed_at = from_wall_clock(datetime.combine(day, time.min), current_zone())
         else:
             # Explicit default at boundary - caller decides "now"
-            completed_at = datetime.now()
+            completed_at = now_utc()
 
         # Get habit to find user_uid
         habit_result = await self.core.get_habit(request.habit_uid)

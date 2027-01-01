@@ -42,7 +42,7 @@ two consideration notes. Re-verified against the code and the live graph 2026-08
    acceptance run swept its residue by hand.
 2. **The completion uid is second-granularity and unconstrained.**
    `hc.{user_uid}.{habit_uid}.{int(now.timestamp())}` (`record_completion`, `:133`); the bulk door
-   keys on the request's `completed_at` (`:265`), which defaults to `datetime.now()` per request
+   keys on the request's `completed_at` (`:265`), which defaults to `now_utc()` per request
    and which its one production caller (`habits_api.py`, the bulk route) never passes — so bulk
    collides on the same second exactly as the single door does — and deterministically in one case
    reachable today: `BulkCompleteHabitsRequest.habit_uids` (`min_length=1`, no uniqueness check)
@@ -139,7 +139,7 @@ two consideration notes. Re-verified against the code and the live graph 2026-08
    same-day duplicates, and go through `find_by_date_range`
    ([done](done/find-by-datetime-string-binding.md)), nor the many-habit read
    (`get_completions_for_habits`, the same days' bounds through `find_by`). It reuses that read's **normalized range
-   predicate** (the days' bounds in the current zone, `stored_day_bounds`), and a day it returns
+   predicate** (the days' bounds in the current zone, `local_day_bounds`), and a day it returns
    is the one the completion falls on in that zone.
 6. **Untrack cannot delete, says it did, and would not recompute if it could.** `untrack_habit`
    (`_completion_mixin.py:88`, `POST /api/habits/untrack`) deletes each of the day's completions
@@ -245,7 +245,7 @@ not this bundle's work: it shipped ahead of it. What it is now:
   backfilled to before the habit existed is outside it (Codex r2 on #1488 — counting the window
   but measuring from creation let three pre-creation backfills read a new habit as 1.0).
 - **One read.** `adapters/persistence/neo4j/query/cypher/habit_fragments.py` — the window
-  predicate (`datetime()` on both operands, `[start, end)` from `stored_day_bounds`, so a
+  predicate (`datetime()` on both operands, `[start, end)` from `local_day_bounds`, so a
   future-stamped completion is outside) and the per-habit completions (the `completed_at` stamps of
   completions the habit's OWNER owns that name the habit — stamps, not a count, so the creation-day
   cut is made in the user's zone by `completion_days`). Composed by `CrossDomainBackend.get_habit_analytics` (per user),

@@ -518,7 +518,7 @@ def prepare_edge_data(
     Returns:
         Dict with from_uid, to_uid, relationship, and evidence properties
     """
-    now = datetime.now().isoformat()
+    now = now_utc().isoformat()
 
     edge_data: dict[str, Any] = {
         "from_uid": data["from"],

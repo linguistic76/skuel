@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
+import pytest
 from pydantic import BaseModel, Field
 
 from ui.patterns.form_generator import FieldWidgetMapper, FormGenerator
@@ -702,3 +703,41 @@ class TestClientDateTimePrefill:
             current_zone_var.reset(token)
         assert posted.decision_deadline is not None
         assert as_utc(posted.decision_deadline) == stored
+
+    @pytest.mark.parametrize("zone_name", ["America/Vancouver", "UTC", "Asia/Bangkok"])
+    def test_a_choices_deadline_reads_the_same_once_stored_and_saved_unchanged(
+        self, zone_name: str
+    ) -> None:
+        """Typed in the create form, stored, shown in the edit form, posted back as shown."""
+        from zoneinfo import ZoneInfo
+
+        from adapters.persistence.neo4j.neo4j_mapper import (
+            from_neo4j_node,
+            to_neo4j_node,
+            to_neo4j_patch,
+        )
+        from core.models.choice.choice import Choice
+        from core.models.choice.choice_request import ChoiceCreateRequest, ChoiceUpdateRequest
+        from core.utils.zone_context import zone_scope
+        from ui.activities.choices_form import ChoiceEditForm
+
+        typed = "2099-09-27T17:00"
+        with zone_scope(ZoneInfo(zone_name)):
+            request = ChoiceCreateRequest(
+                title="Which offer", description="Two of them", decision_deadline=typed
+            )
+            choice = Choice(
+                uid="choice.offer",
+                user_uid="user_a",
+                title=request.title,
+                decision_deadline=request.decision_deadline,
+            )
+            stored = to_neo4j_node(choice, Choice)
+            shown = get_form_html(ChoiceEditForm(from_neo4j_node(stored, Choice)))
+            assert f'value="{typed}"' in shown
+
+            posted = ChoiceUpdateRequest(decision_deadline=typed)
+            saved = to_neo4j_patch({"decision_deadline": posted.decision_deadline}, Choice)
+
+        assert saved["decision_deadline"] == stored["decision_deadline"]
+        assert stored["decision_deadline"].endswith("+00:00")

@@ -13,7 +13,6 @@ from typing import Any
 
 from core.models.enums import Domain
 from core.models.type_hints import EntityUID
-from core.utils.uid_grammar import hashed_uid
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -28,7 +27,7 @@ class EmbeddingVector:
     """
 
     # Identity
-    uid: str  # Format: "embedding.{entity_uid}.{model}.{timestamp}"
+    uid: str
     entity_uid: EntityUID  # UID of the entity being embedded
     entity_type: str  # "knowledge", "task", "habit", "goal", "journal", etc.
 
@@ -162,34 +161,8 @@ class SimilarityMatch:
 
 
 # ============================================================================
-# UID GENERATION
+# SOURCE TEXT
 # ============================================================================
-
-
-def generate_embedding_uid(
-    entity_uid: EntityUID, model: str, timestamp: datetime | None = None
-) -> str:
-    """
-    Generate unique UID for embedding record.
-
-    ``hashed_uid("embedding", entity_uid, model, timestamp_ms)``.
-
-    Args:
-        entity_uid: Entity identifier
-        model: Embedding model name
-        timestamp: Optional timestamp (defaults to now)
-
-    Returns:
-        Generated UID
-    """
-    if not timestamp:
-        timestamp = datetime.now()
-
-    # Normalize model name (remove "text-embedding-" prefix if present)
-    model_short = model.replace("text-embedding-", "").replace("-", "")
-
-    timestamp_ms = int(timestamp.timestamp() * 1000)
-    return hashed_uid("embedding", entity_uid, model_short, str(timestamp_ms))
 
 
 def hash_source_text(text: str) -> str:
@@ -211,4 +184,4 @@ def hash_source_text(text: str) -> str:
 # EXPORTS
 # ============================================================================
 
-__all__ = ["EmbeddingVector", "SimilarityMatch", "generate_embedding_uid", "hash_source_text"]
+__all__ = ["EmbeddingVector", "SimilarityMatch", "hash_source_text"]

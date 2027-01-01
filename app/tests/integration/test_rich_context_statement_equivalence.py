@@ -44,7 +44,6 @@ from core.models.type_hints import UserUID
 from core.models.user.user import User
 from core.services.user.user_context_builder import UserContextBuilder
 from core.utils.timestamp_helpers import (
-    as_stored_clock,
     local_day_bounds,
     today_in,
     week_bounds,
@@ -249,7 +248,7 @@ def _by_uid(items: list[dict[str, Any]], key: str = "entity") -> dict[str, dict[
 
 
 # The active habit kept on 24 of the window's 30 days — at noon on each of the
-# last 24 days in the current zone, on the stored clock: adherence 24 / 30 = 0.8.
+# last 24 days in the current zone: adherence 24 / 30 = 0.8.
 _SEED_COMPLETIONS = """
 MATCH (u:User {uid: $user_uid})
 UNWIND $stamps AS stamp
@@ -264,9 +263,7 @@ def _kept_daily_stamps(days: int) -> list[str]:
     zone = current_zone()
     today = today_in(zone)
     return [
-        as_stored_clock(
-            local_day_bounds(today - timedelta(days=n), zone)[0] + timedelta(hours=12)
-        ).isoformat()
+        (local_day_bounds(today - timedelta(days=n), zone)[0] + timedelta(hours=12)).isoformat()
         for n in range(days)
     ]
 

@@ -149,7 +149,7 @@ class ActivityReport(UserOwnedEntity, entity_type=EntityType.ACTIVITY_REPORT):
         if data_cutoff is not None and as_utc(data_cutoff) < as_utc(period_end):
             counted_to = data_cutoff
         # The days a title names are the report user's (``zone``); the bounds and
-        # the cutoff are instants on the stored clock.
+        # the cutoff are instants in UTC.
         title = (
             f"Activity Report — {day_of(period_start, zone).strftime('%b %d')} "
             f"to {day_of(counted_to, zone).strftime('%b %d, %Y')}"

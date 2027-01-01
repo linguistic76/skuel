@@ -39,7 +39,7 @@ from core.services.habits._behavioral_signals_mixin import _BehavioralSignalsMix
 from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
 from core.services.relationships.unified_relationship_service import UnifiedRelationshipService
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
+from core.utils.timestamp_helpers import local_day_bounds, today_in
 from core.utils.zone_context import current_zone
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_owner, seed_user_uid
@@ -79,9 +79,7 @@ class _FakeHabitBackend:
         zone = current_zone()
         today = today_in(zone)
         stamps = [
-            as_stored_clock(
-                local_day_bounds(today - timedelta(days=n), zone)[0] + timedelta(hours=9)
-            ).isoformat()
+            (local_day_bounds(today - timedelta(days=n), zone)[0] + timedelta(hours=9)).isoformat()
             for n in self._done_days_ago
         ]
         return Result.ok({uid: list(stamps) for uid in habit_uids})
@@ -127,7 +125,7 @@ def _measured_habit(habit_uid: str) -> Habit:
         user_uid=seed_user_uid("hbctx_user"),
         current_streak=10,
         recurrence_pattern=RecurrencePattern.DAILY,
-        created_at=as_stored_clock(local_day_bounds(today_in(zone) - timedelta(days=90), zone)[0]),
+        created_at=local_day_bounds(today_in(zone) - timedelta(days=90), zone)[0],
     )
 
 
@@ -140,7 +138,7 @@ def _unmeasured_habit(habit_uid: str) -> Habit:
         user_uid=seed_user_uid("hbctx_user"),
         current_streak=10,
         recurrence_pattern=RecurrencePattern.WEEKLY,
-        created_at=as_stored_clock(local_day_bounds(today_in(zone), zone)[0]),
+        created_at=local_day_bounds(today_in(zone), zone)[0],
     )
 
 

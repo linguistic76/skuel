@@ -6,7 +6,7 @@ user's, in the user's own zone, whoever asked for the context."""
 from __future__ import annotations
 
 import dataclasses
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
@@ -91,7 +91,7 @@ async def test_trailing_window_reaches_back_its_days_from_now() -> None:
 @pytest.mark.asyncio
 async def test_a_bangkok_users_window_is_bangkok_days_whoever_asks() -> None:
     """An admin in another zone builds a Bangkok user's context: September starts at
-    midnight in Bangkok — 10:00 on August 31st on the Vancouver host clock."""
+    midnight in Bangkok — 17:00Z on August 31st."""
     executor = _executor()
     builder = UserContextBuilder(executor)
     bangkok_user = dataclasses.replace(
@@ -106,5 +106,4 @@ async def test_a_bangkok_users_window_is_bangkok_days_whoever_asks() -> None:
 
     assert result.is_ok, result.error
     _, kwargs = executor.execute_mega_query.call_args
-    # 2026-09-01 00:00 in Bangkok is 2026-08-31 17:00Z.
-    assert kwargs["window_start"] == datetime(2026, 8, 31, 17, 0)
+    assert kwargs["window_start"] == datetime(2026, 8, 31, 17, 0, tzinfo=UTC)

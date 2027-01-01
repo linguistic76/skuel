@@ -40,6 +40,7 @@ from core.ports.query_types import (
 from core.ports.user_entry_protocols import UPSERT_UID_TAKEN
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver, Record
@@ -202,7 +203,7 @@ class _UserEntryCrudMixin:
               owns.access_count = 0,
               owns.is_active = true
         }}"""
-            owns_params = {"owns_timestamp": datetime.now().isoformat()}
+            owns_params = {"owns_timestamp": now_utc().isoformat()}
 
         # ON CREATE stamps the owner from $props; when the write forbids
         # sharing, take the entry's ADR-087 write lock (`_sg_lock`) and re-match

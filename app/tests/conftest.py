@@ -104,7 +104,7 @@ def laptop_zone(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
     ``SKUEL_TIMEZONE`` is removed, so the default is ``DEFAULT_TIMEZONE``; the
     process stays pinned to UTC, as the app's is. A stamp written at a moment on
-    the laptop's wall clock is stored as that moment's UTC digits
+    the laptop's wall clock is that moment in aware UTC
     (``tests/helpers/laptop_clock.py``). A test whose expectations are a
     Vancouver user's opts in: ``pytestmark = pytest.mark.usefixtures("laptop_zone")``.
     """

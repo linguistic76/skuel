@@ -1419,19 +1419,16 @@ calendar value.
   in § PR 7.
   - **`.timestamp()` on a naive value reads the process clock**, and neither ruff nor a search for
     `now()` sees it. `habit_completion_uid` (`habits_completion_service.py`) derives a **stored uid**
-    from it. 8a makes its input aware and proves that an existing completion's uid does not change.
-    Two more have no caller: `core/models/progress/user_progress.py` and
-    `core/models/vectors/embedding_vector.py`.
-  - **`as_stored_clock` retires here.** At the end `from_wall_clock` returns aware UTC (today it
-    returns a client's `+07:00` value as it came, and an offset-less one naive), and
-    `stored_day_bounds` returns aware bounds. Changing them moves their callers together:
-    `ClientDateTime`, the goal-progress date, a habit's `completed_at` and `last_completed`, the
-    report periods and the Cypher window bounds.
+    from it, so its input is made aware and an existing completion's uid is pinned.
+  - **`as_stored_clock` retires here.** `from_wall_clock` returns aware UTC, and the day bounds are
+    aware. That moves their callers together: `ClientDateTime`, the goal-progress date, a habit's
+    `completed_at` and `last_completed`, the report periods and the Cypher window bounds.
   - `save_vision` (`lifepath_core_service.py`) is this row's; `designate_life_path` already stamps
     aware.
-- **8b — the rest** (`PathStep.substance_score()`'s cache stamp among it).
-  Duration timers to `time.monotonic()`, caches, `generated_at`, `strptime`, and
+- **8b — the rest.** Duration timers to `time.monotonic()`, caches, `generated_at`, `strptime`, and
   `datetime.combine` / `min` / `max` without a zone. It ends at the acceptance below.
+  The sites left to it are 51, in 24 files, and each was read: none of their values reaches the graph
+  ([§ Left by PR 8a](#left-by-pr-8a)).
 
 **A calendar wall-clock value is not an instant.** A day plus a local time stays without an offset
 (§ Standing conventions), so 8b reads each site below before it changes one:
@@ -1456,12 +1453,58 @@ A `DTZ` hit on a calendar value is exempted with its reason, never given a zone 
 | `scripts` | 7 | 4 `DTZ005`, 2 `DTZ001`, 1 `DTZ006` |
 
 The 33 uncalled `datetime.now` factories of § PR 7 are not among them: `DTZ005` flags a call. After
-PR 7: 119 in `core`, 16 in `adapters`, 7 in `scripts`.
+PR 7: 119 in `core`, 16 in `adapters`, 7 in `scripts`. After PR 8a: 48 in `core` (41 `DTZ005`, 4
+`DTZ001`, 3 `DTZ007`), 7 in `adapters` and 6 in `scripts` (3 `DTZ005`, 2 `DTZ001`, 1 `DTZ006`).
 
 **Acceptance:** `uv run ruff check --select DTZ core adapters ui` and the AST check for uncalled
 `datetime.now` / `date.today` references read 0 (exempting the zone-reading lines in
 `timestamp_helpers`, and a calendar value with its reason beside it); the forced-zone integration
 suite passes.
+
+#### Left by PR 8a
+
+- **What moved.** 82 of the 133 sites: the 74 sorted into 8a, and eight of 8b's. Four of the eight
+  were read and found to be stored: the `generated_at` / `calculated_at` of the knowledge and
+  life-path analyses, which an activity report keeps inside its `metadata`, and
+  `PathStep._substance_cache_timestamp`, a field of the model. Three are answers in files the row
+  already edited, and one was in code with no caller. None of the 74 went the other way.
+- **One way to stamp, one way to bound a day.** `now_local`, `as_stored_clock`, `stored_day_bounds`
+  and `EntityTimestampMixin`'s `use_utc` switch are gone. `local_day_bounds(day, zone, last_day=None)`
+  gives a day's or a run of days' instants, aware UTC, and every window bound is built by it.
+  `from_wall_clock` returns aware UTC. Abandoned code that stamped or read a naive value was
+  deleted: `UserProgress.with_updated_progress` and `with_mastery`, `generate_progress_uid`,
+  `generate_embedding_uid`.
+- **The storage shapes are as they were (R5)**, read raw in
+  `tests/integration/test_writers_stamp_aware_utc.py`: the real writers run in a process on
+  `Asia/Bangkok`, and each property is checked for its type, its offset and the moment it names.
+- **A completion's uid is the instant's.** `habit_completion_uid` reads its input through `as_utc`:
+  one uid for an offset-less, an aware and a `+07:00` value, in any process zone, pinned as a literal.
+- **Two answers changed.** A client's datetime within its offset of the calendar's edge
+  (`9999-12-31T23:59` west of UTC) names no moment in UTC, and is refused as that field's error;
+  a goal-progress date there is refused as one that does not parse.
+- **`habits.track_habit` reads a time without an offset in UTC**, where `ClientDateTime` reads one on
+  the user's clock. The two rules are as they were.
+- **An early run of § PR 9's instrument**, over all 460 integration files: the pin taken out, the
+  process on `Asia/Bangkok`, and every stored instant and every query parameter read raw after each
+  test. It reported no writer in `core/`, `adapters/` or `scripts/` that stamps the process clock. One
+  app writer stores a value without an offset: the vault door, for a note's authored offset-less
+  `completed_at`, which it stores as written (unchanged by ruling). The other lines are test seeds,
+  values a test passes in, and the migration's own corpus. Put one writer back to naive
+  (`save_vision`), and the instrument names its property and its line.
+- **For PR 9.** 46 integration files and 57 others under `tests/` call a naive `datetime.now()`, the
+  shared seeds among them (`tests/integration/conftest.py`, `_revision_rig.py`,
+  `user_entry/conftest.py`). Without the pin two kinds fail. Seven integration modules assert that the
+  process clock is UTC's: `test_analytics_goal_metrics_read_the_goal`,
+  `test_calendar_day_completions_one_read`, `test_event_and_choice_fields_reach_their_readers`,
+  `test_goal_and_task_fields_reach_their_readers`, `test_habit_completion_bare_day_in_user_zone`,
+  `test_habits_offered_when_due_and_not_done`, `test_schedule_free_minutes_are_what_the_events_leave`.
+  And two seed an insight's expiry as a naive hour ago, which is hours ahead on a clock east of UTC:
+  `test_insights_page_truthful_reads`, `test_insight_native_stamps`. The rest of the tier passes.
+- **For 8b.** What is left: timers and cache ages (`metrics_cache`, `search_router`,
+  `embedding_worker`, `ingestion/batch.py`, `ingestion/validator.py`, `schema_service`,
+  `system_service`), and stamps an answer carries (`_path_analysis_mixin`, `analytics_api`,
+  `graph_context`, `lp_position`, the `generated_at` of four services). Each answer's stamp gains
+  `+00:00`.
 
 ### PR 9 — The pin comes out, the guards go in
 
@@ -1471,8 +1514,9 @@ a data-version guard, not the process pin R8 retires: a restored pre-PR-4 snapsh
 migration, or any populated graph never migrated, is refused rather than read as UTC and mixed with
 true-UTC writes. Enable ruff `DTZ` for `core/`, `adapters/`, `ui/` in `pyproject.toml`, with the
 uncalled-reference check in the lint; a forced-zone guard (America/Vancouver and Asia/Bangkok) over
-the cooldown, a share's relative time, today and overdue, and a day-of-instant read. Rewrite Pattern
-10 and Key Rules #17/#18 (the naive-local invariant is gone) and the CLAUDE.md lines that state it.
+the cooldown, a share's relative time, today and overdue, and a day-of-instant read. Rewrite the
+CLAUDE.md lines that state the pin, and read Pattern 10 and Key Rules #17/#18 against the code once
+more (PR 8a took the naive invariant out of them).
 
 **Before it merges (2027-01-01).** The development laptop has been on `Asia/Bangkok` (UTC+7) since
 2026-11-06. A naive writer that rows 7 to 8b missed would put digits seven hours ahead into the
@@ -1822,7 +1866,7 @@ with a date; — for none).
 | 6a | Readers compare aware values in `adapters/`, `ui/`, `scripts/` — the Python side; `day_named` | As PR 5; each fix red on `origin/main` | — | merged #1449, 2026-09-28 |
 | 6b | Every Cypher ordering, comparison, `min` / `max` of an instant in `adapters/persistence/` coerces with `datetime()`; the dynamic builders by the type rule | A mixed-shape integration test per live site; the grep finding no raw ordering of an instant | — | merged #1450, 2026-09-28 |
 | D | The docs the remaining rows are built from: the 23 skills the cross-reference check called stale, each read against what changed in its docs; ADR-080's pointer to the `AURA-TEMPORARY` knobs; this document (the orchestrator, row 8's split, the field as the unit of change, figures of 2027-01-01) (docs only) | `./dev health-xref` names no stale skill and no missing link; the unit tier and `./dev quality` pass | — | merged #1955, 2027-01-01 |
-| 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00`; opens with the census of what landed since 6b | A mixed column reads back all aware | — | PR open #1956, 2027-01-01 |
+| 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00`; opens with the census of what landed since 6b | A mixed column reads back all aware | — | merged #1956, 2027-01-01 |
 | 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `now_local`, `.timestamp()` on a naive value, `as_stored_clock` retired, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | — |
 | 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values exempted with a reason | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | — |
 | 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | — |

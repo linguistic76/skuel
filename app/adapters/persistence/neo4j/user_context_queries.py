@@ -96,6 +96,7 @@ from core.utils.timestamp_helpers import (
     EARLIEST_INSTANT,
     day_of,
     instant_of,
+    now_utc,
     today_in,
     week_bounds,
 )
@@ -1743,7 +1744,7 @@ def build_mega_query_params(
     (``zone_scope``).
     """
     zone = current_zone()
-    effective_end = window_end or datetime.now()
+    effective_end = window_end or now_utc()
     effective_start = window_start or (effective_end - timedelta(days=30))
     return {
         "user_uid": user_uid,

@@ -45,7 +45,7 @@ import time_machine
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from core.models.enums import RecurrencePattern
 from core.models.enums.habit_enums import CompletionStatus
-from core.utils.timestamp_helpers import as_stored_clock, as_utc, day_of, today_in
+from core.utils.timestamp_helpers import as_utc, day_of, today_in
 from core.utils.zone_context import DEFAULT_TIMEZONE, TIMEZONE_ENV_VAR, current_zone, zone_scope
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import create, signed_in_client
@@ -102,8 +102,8 @@ def first_instant(day: date, zone: ZoneInfo) -> datetime:
 
 
 def stored_first_instant(day: date, zone: ZoneInfo = VANCOUVER) -> str:
-    """The day's first instant in the zone as a completion stores it: offset-less UTC digits."""
-    return as_stored_clock(first_instant(day, zone)).isoformat()
+    """The day's first instant in the zone as a completion stores it: an aware UTC string."""
+    return first_instant(day, zone).isoformat()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -397,11 +397,12 @@ async def test_completed_at_the_calendars_door_the_habit_is_no_longer_offered(en
     assert said == {W - timedelta(days=1): PENDING, W: DONE}
 
 
-async def test_tracked_by_its_day_a_completion_is_on_that_day_and_a_time_is_kept(
+async def test_tracked_by_its_day_a_completion_is_on_that_day_and_a_time_is_its_instant(
     env: Env,
 ) -> None:
     """``POST /api/habits/track``: a ``date`` with no time is that day in the learner's zone;
-    a ``date`` with a time is stored as it was written, with or without an offset."""
+    a ``date`` with a time is the instant it names, read in UTC without an offset, and is
+    stored in UTC."""
     habit = env.habits["track"]
     monday, tuesday, sunday = W - timedelta(days=2), W - timedelta(days=1), W - timedelta(days=3)
     sent = {
@@ -427,13 +428,13 @@ async def test_tracked_by_its_day_a_completion_is_on_that_day_and_a_time_is_kept
     )
     assert {what: response.json()["completed_at"] for what, response in answered.items()} == {
         "a day": stored_first_instant(monday),
-        "a time": "2027-01-05T18:30:00",
-        "a time with an offset": "2027-01-03T20:00:00+02:00",
+        "a time": "2027-01-05T18:30:00+00:00",
+        "a time with an offset": "2027-01-03T18:00:00+00:00",
     }
     assert stamps == [
-        "2027-01-03T20:00:00+02:00",
+        "2027-01-03T18:00:00+00:00",
         stored_first_instant(monday),
-        "2027-01-05T18:30:00",
+        "2027-01-05T18:30:00+00:00",
     ]
     # 18:30 UTC on Tuesday and 18:00 UTC on Sunday are each that day's morning in Vancouver.
     assert said == {

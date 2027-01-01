@@ -8,18 +8,17 @@ Eliminates duplication of timestamp operations across services.
 DRY Principle:
 - Timezone-aware "now" helpers
 - The stored clock (STORED_INSTANT_CLOCK): how an offset-less stored stamp is
-  read. Instants as aware UTC (as_utc) for comparison and arithmetic — a stored
-  stamp of any shape read as one (instant_of), a sort key that tolerates an
-  absent one (instant_key), the whole days a set of them spans (span_days) —
-  and as a naive reading of the stored clock (as_stored_clock), the form the
-  naive writers store
+  read. Instants as aware UTC (as_utc), the form they are stored, compared and
+  subtracted in — a stored stamp of any shape read as one (instant_of), a sort
+  key that tolerates an absent one (instant_key), the whole days a set of them
+  spans (span_days)
 - Display of a stored instant (shown_in, age_of), whatever shape it arrives
   in (parse_stamp); the calendar day a stored value names (day_named)
 - Zone helpers, each taking the zone: now_in, wall_clock_in, today_in, day_of
-  and hour_of (an instant's day and hour), local_day_bounds (a day's UTC
-  bounds), stored_day_bounds (days' bounds on the stored clock, for comparison
-  with stored stamps), from_wall_clock and to_wall_clock (a client's offset-less
-  datetime read on a zone's clock, and a stored instant as that clock shows it). Whose zone it is — the user's choice or the app default — is
+  and hour_of (an instant's day and hour), local_day_bounds (the instants a day,
+  or a run of days, spans), from_wall_clock and to_wall_clock (a client's
+  offset-less datetime read on a zone's clock, and a stored instant as that clock
+  shows it). Whose zone it is — the user's choice or the app default — is
   core/utils/zone_context.py, which also gives today in the current zone
   (today_in_current_zone)
 - The type rule (is_instant_field): a model's ``datetime`` field holds an
@@ -63,27 +62,16 @@ def now_utc() -> datetime:
     return datetime.now(UTC)
 
 
-def now_local() -> datetime:
-    """
-    Get current local datetime.
-
-    Returns:
-        Current datetime in local timezone
-    """
-    return datetime.now()
-
-
 # =============================================================================
 # THE STORED CLOCK — what an offset-less stored stamp's digits mean
 # =============================================================================
 
-#: The zone an offset-less stored stamp is read in: ``UTC``. The stored corpus is
-#: migrated to UTC and every process is pinned to it (``core/utils/process_clock.py``),
-#: so every naive writer stamps UTC digits (ADR-089; the cutover row of
-#: /docs/roadmap/utc-instants-arc.md). ``None`` reads a naive stamp in the host's
-#: local zone instead — the helpers keep that reading, pinned by their unit tests,
-#: until the constant is removed with the pin. Every reading of a stored stamp goes
-#: through the helpers below, so this one assignment moves them all.
+#: The zone an offset-less stored stamp is read in: ``UTC``. The writers store aware
+#: UTC, and a stamp the corpus holds without an offset carries UTC digits (ADR-089;
+#: the cutover row of /docs/roadmap/utc-instants-arc.md). ``None`` reads a naive
+#: stamp in the host's local zone instead — the helpers keep that reading, pinned by
+#: their unit tests, until the constant is removed with the pin. Every reading of a
+#: stored stamp goes through the helpers below, so this one assignment moves them all.
 STORED_INSTANT_CLOCK: tzinfo | None = UTC
 
 
@@ -103,23 +91,6 @@ def as_utc(value: datetime) -> datetime:
     if value.tzinfo is None and STORED_INSTANT_CLOCK is not None:
         return value.replace(tzinfo=STORED_INSTANT_CLOCK).astimezone(UTC)
     return value.astimezone(UTC)
-
-
-def as_stored_clock(value: datetime) -> datetime:
-    """An instant as a naive reading of the stored clock — the form a naive stamp takes.
-
-    The inverse of :func:`as_utc` for a naive value: the writers store naive
-    values on the stored clock (``datetime.now()``) and
-    :func:`as_utc` reads them back in ``STORED_INSTANT_CLOCK``, so
-    ``as_utc(as_stored_clock(x)) == as_utc(x)``. A calendar day widened to a
-    moment — a period's bounds, a date-only completion — is compared with those
-    naive values in this form.
-
-    Example:
-        start, _ = local_day_bounds(day, zone)
-        completed_at = as_stored_clock(start)  # the day's first instant, stored naive
-    """
-    return as_utc(value).astimezone(STORED_INSTANT_CLOCK).replace(tzinfo=None)
 
 
 #: The earliest and the latest aware instants — the sort key an absent instant
@@ -248,56 +219,43 @@ def hour_of(instant: datetime, zone: tzinfo) -> int:
     return as_utc(instant).astimezone(zone).hour
 
 
-def local_day_bounds(day: date, zone: tzinfo) -> tuple[datetime, datetime]:
+def local_day_bounds(
+    day: date, zone: tzinfo, last_day: date | None = None
+) -> tuple[datetime, datetime]:
     """The instants a calendar day in ``zone`` spans, as aware UTC: ``[start, end)``.
 
     ``start`` is the day's local midnight and ``end`` the next day's, so a day
     that gains or loses a daylight-saving hour spans 25 or 23 hours. A local
-    midnight that occurs twice reads as its first occurrence.
+    midnight that occurs twice reads as its first occurrence. With ``last_day``
+    the span is the run of days ``day`` … ``last_day``, both included.
+
+    A query compares a stored instant with these bounds rather than slicing the
+    stamp's own digits to a day, so the days are the zone's.
 
     Example:
         start, end = local_day_bounds(today_in(zone), zone)
         # instants on that local day: start <= as_utc(stamp) < end
-    """
-    start = datetime.combine(day, time.min, tzinfo=zone)
-    end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=zone)
-    return start.astimezone(UTC), end.astimezone(UTC)
 
-
-def stored_day_bounds(first_day: date, last_day: date, zone: tzinfo) -> tuple[datetime, datetime]:
-    """The local days ``first_day`` … ``last_day`` in ``zone``, on the stored clock: ``[start, end)``.
-
-    ``start`` is the first day's first instant and ``end`` the first instant
-    after the last day, each read on the stored clock (:func:`as_stored_clock`)
-    — the naive form a stored naive stamp takes. A query compares a stored
-    instant with these bounds rather than slicing the stamp's own digits to a
-    day, so the days are the zone's whatever the stored clock: UTC digits on
-    ``UTC``, the host's on ``None``.
-
-    Example:
-        start, end = stored_day_bounds(week_start, week_end, current_zone())
+        start, end = local_day_bounds(week_start, zone, last_day=week_end)
         # Cypher: datetime(n.created_at) >= datetime($start)
         #     AND datetime(n.created_at) < datetime($end)
     """
-    start, _ = local_day_bounds(first_day, zone)
-    _, end = local_day_bounds(last_day, zone)
-    return as_stored_clock(start), as_stored_clock(end)
+    start = datetime.combine(day, time.min, tzinfo=zone)
+    end = datetime.combine((last_day or day) + timedelta(days=1), time.min, tzinfo=zone)
+    return start.astimezone(UTC), end.astimezone(UTC)
 
 
 def from_wall_clock(value: datetime, zone: tzinfo) -> datetime:
-    """A client's datetime as the stored form of the instant it names.
+    """A client's datetime as the instant it names, aware UTC.
 
     An offset-less value is a wall clock in ``zone`` (a ``datetime-local``
-    field, a time written in a note), read there and returned on the stored
-    clock (:func:`as_stored_clock`). An aware value already names its instant
-    and is returned as it came. The inverse of :func:`to_wall_clock`.
+    field, a time written in a note) and is read there. An aware value already
+    names its instant. The inverse of :func:`to_wall_clock`.
 
     Example:
         deadline = from_wall_clock(datetime(2026, 9, 27, 17, 0), current_zone())
     """
-    if value.tzinfo is not None:
-        return value
-    return as_stored_clock(value.replace(tzinfo=zone))
+    return as_utc(value if value.tzinfo is not None else value.replace(tzinfo=zone))
 
 
 def to_wall_clock(instant: datetime, zone: tzinfo) -> datetime:

@@ -56,6 +56,7 @@ from core.ports.query_types import FocusState, MasteredWriteRow
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_generator import UIDGenerator
 
 logger = get_logger(__name__)
@@ -864,7 +865,7 @@ class UserBackend(Neo4jSessionRunner):
             {
                 "user_uid": user_uid,
                 "learning_path_uid": learning_path_uid,
-                "target_completion": target_completion or datetime.now().isoformat(),
+                "target_completion": target_completion or now_utc().isoformat(),
                 "weekly_time_commitment": weekly_time_commitment,
                 "motivation_note": motivation_note,
                 "active": EnrollmentStatus.ACTIVE.value,

@@ -36,7 +36,7 @@ from core.ports.query_types import RichEntityItem
 from core.services.habits.habits_progress_service import HabitsProgressService
 from core.services.user import UserContext
 from core.services.user.user_context_populator import UserContextPopulator
-from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
+from core.utils.timestamp_helpers import local_day_bounds, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -237,8 +237,8 @@ def test_the_window_bounds_are_today_and_the_twenty_nine_days_before_it() -> Non
 
     start, end = adherence_window_bounds(zone)
 
-    assert start == as_stored_clock(local_day_bounds(today - timedelta(days=DAYS - 1), zone)[0])
-    assert end == as_stored_clock(local_day_bounds(today, zone)[1])
+    assert start == local_day_bounds(today - timedelta(days=DAYS - 1), zone)[0]
+    assert end == local_day_bounds(today, zone)[1]
 
 
 def _completion(day: date) -> HabitCompletion:
@@ -415,7 +415,7 @@ def _risk_row(
 
     def stamp(days_ago: int) -> str:
         start, _ = local_day_bounds(today - timedelta(days=days_ago), zone)
-        return as_stored_clock(start + timedelta(hours=9)).isoformat()
+        return (start + timedelta(hours=9)).isoformat()
 
     return {
         "uid": uid,

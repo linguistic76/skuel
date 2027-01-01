@@ -8,7 +8,6 @@ Handles basic CRUD operations for Askesis AI assistant instances.
 from __future__ import annotations
 
 from dataclasses import fields
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 from core.models.askesis.askesis import Askesis
@@ -16,6 +15,7 @@ from core.models.type_hints import UserUID
 from core.models.update_contracts import PlannedWrite
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
@@ -187,8 +187,8 @@ class AskesisCoreService:
         # any other field (``record_conversation``'s count) is never written back.
         askesis_fields = {field.name for field in fields(Askesis)}
         changes = update_request.model_dump(include=askesis_fields, exclude_none=True)
-        changes["last_intelligence_update"] = datetime.now()
-        changes["last_interaction"] = datetime.now()
+        changes["last_intelligence_update"] = now_utc()
+        changes["last_interaction"] = now_utc()
 
         update_result = await self.backend.update(askesis_uid, changes)
         if update_result.is_error:
@@ -260,7 +260,7 @@ class AskesisCoreService:
             return PlannedWrite(
                 updates={
                     "total_conversations": askesis.total_conversations + 1,
-                    "last_interaction": datetime.now(),
+                    "last_interaction": now_utc(),
                 }
             )
 

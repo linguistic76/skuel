@@ -767,7 +767,7 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
         """Update an entry's processed content (LLM/Deepgram output)."""
         updates: dict[str, Any] = {
             "processed_content": processed_content,
-            "processing_completed_at": datetime.now(),
+            "processing_completed_at": now_utc(),
             "status": EntityStatus.COMPLETED.value,
         }
         if processed_file_path:

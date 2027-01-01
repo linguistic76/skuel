@@ -220,7 +220,7 @@ against a field declared earlier — `validate_recurrence_end_after_start` in
 
 ### Client Datetime Fields
 
-A `datetime` a client supplies is typed `ClientDateTime` (`core/models/request_base.py`), never a bare `datetime`: an offset-less value (a `datetime-local` field, a JSON string without an offset) is the user's wall clock, read in the current zone and held in the stored form of its instant; an aware value keeps its instant. `tests/unit/models/test_client_datetime_fields.py` fails on a request-model `datetime` field that is neither `ClientDateTime` nor a named response field.
+A `datetime` a client supplies is typed `ClientDateTime` (`core/models/request_base.py`), never a bare `datetime`: an offset-less value (a `datetime-local` field, a JSON string without an offset) is the user's wall clock, read in the current zone; an aware value names its own instant. The field holds that instant in aware UTC, and a value with none there (within its offset of the calendar's edge) is refused as the field's error. `tests/unit/models/test_client_datetime_fields.py` fails on a request-model `datetime` field that is neither `ClientDateTime` nor a named response field.
 
 ```python
 from core.models.request_base import ClientDateTime, UpdateRequestBase
@@ -318,7 +318,7 @@ def validate_future_date(*field_names: str) -> Callable:
         if info.context and info.context.get("allow_past_dates"):
             return v
         if isinstance(v, datetime):
-            # an instant: a ClientDateTime value is on the stored clock by now
+            # an instant: a ClientDateTime value is aware UTC by now
             if as_utc(v) <= now_utc():
                 raise ValueError("Date/time cannot be in the past")
         elif isinstance(v, date) and v < today_in(current_zone()):

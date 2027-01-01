@@ -16,7 +16,6 @@ report (ANSWERED_BY).
 See: /docs/architecture/REPORT_ARCHITECTURE.md
 """
 
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 from core.models.type_hints import Neo4jProperties, UserUID
@@ -28,6 +27,7 @@ if TYPE_CHECKING:
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import neo4j_str, neo4j_str_list
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_generator import UIDGenerator
 
 logger = get_logger("skuel.services.report.review_queue")
@@ -76,7 +76,7 @@ class ReviewQueueService:
             time_period=time_period,
             domains=domains or [],
             message=message or "",
-            now=datetime.now().isoformat(),
+            now=now_utc().isoformat(),
         )
         if result.is_error:
             return Result.fail(result)
@@ -144,7 +144,7 @@ class ReviewQueueService:
         not the subject's); nothing changes then.
         """
         return await self.backend.answer_review_request(
-            request_uid, subject_uid, report_uid, datetime.now().isoformat()
+            request_uid, subject_uid, report_uid, now_utc().isoformat()
         )
 
 

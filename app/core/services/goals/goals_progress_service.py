@@ -57,8 +57,6 @@ from core.services.user.rich_context import (
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTIONS
 from core.utils.result_simplified import ErrorCategory, Errors, Result
 from core.utils.timestamp_helpers import (
-    as_stored_clock,
-    as_utc,
     from_wall_clock,
     now_utc,
     today_in,
@@ -253,7 +251,7 @@ def _plan_contribution_progress(goal: Goal, tally: ContributionTally) -> _Progre
     # The stamp records a CHANGE of the figure; a tally repair alone is not one.
     updates: dict[str, Any] = {"progress_percentage": new_progress}
     if progress_changed:
-        now = datetime.now()
+        now = now_utc()
         updates["last_progress_update"] = now
         updates["progress_history"] = with_progress_entry(goal, new_progress, now)
 
@@ -313,7 +311,7 @@ def _plan_habit_progress(goal: Goal, tally: LinkedHabitTally) -> _ProgressWrite 
     # _plan_contribution_progress, with the habit provenance.
     updates: dict[str, Any] = {"progress_percentage": new_progress}
     if progress_changed:
-        now = datetime.now()
+        now = now_utc()
         updates["last_progress_update"] = now
         updates["progress_history"] = with_progress_entry(goal, new_progress, now)
     # avg_streak is a genuine measurement in target_value's unit (days).
@@ -367,7 +365,7 @@ def _plan_milestones(goal: Goal, milestones: list[Milestone]) -> _ProgressWrite:
     updates["current_value"] = float(completed)
     updates["target_value"] = float(total)
     if progress_changed:
-        now = datetime.now()
+        now = now_utc()
         updates["last_progress_update"] = now
         updates["progress_history"] = with_progress_entry(goal, new_progress, now)
     guard, achievement, unachievement = _recompute_status_write(old_progress, new_progress)
@@ -388,8 +386,8 @@ def _plan_entered_figure(
 ) -> Result[_ProgressWrite]:
     """Plan the write of a figure the learner entered, or the refusal it is owed.
 
-    Runs under the goal's lock. ``at`` is the moment the progress happened, on the
-    stored clock. ``note`` rides the history entry the write appends; a note with
+    Runs under the goal's lock. ``at`` is the moment the progress happened, aware
+    UTC. ``note`` rides the history entry the write appends; a note with
     the figure unmoved is still an entry, marked ``note_only`` (it records what the
     learner said, not a progress event, so no stamp and no event).
     """
@@ -489,15 +487,14 @@ if TYPE_CHECKING:
 
 
 def _parse_progress_date(raw: str) -> datetime | None:
-    """A client's ISO date or datetime as the instant it names — ``None`` when it
-    does not parse. An offset-less value is a wall clock in the current zone and a
-    bare date that day's first instant there (``from_wall_clock``); the instant
-    comes back on the stored clock, the naive form the goal's stamps take."""
+    """A client's ISO date or datetime as the instant it names, aware UTC — ``None``
+    when it does not parse or names no moment in UTC. An offset-less value is a wall
+    clock in the current zone and a bare date that day's first instant there
+    (``from_wall_clock``)."""
     try:
-        parsed = datetime.fromisoformat(raw)
-    except ValueError:
+        return from_wall_clock(datetime.fromisoformat(raw), current_zone())
+    except ValueError, OverflowError:
         return None
-    return as_stored_clock(from_wall_clock(parsed, current_zone()))
 
 
 class GoalsProgressService(BaseService[GoalsOperations, Goal]):
@@ -962,7 +959,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
         def from_node(goal: Goal) -> Result[_ProgressWrite]:
             measurement = goal.measurement_type or MeasurementType.PERCENTAGE
             if measurement.entered_in_units():
-                entered = _plan_entered_figure(goal, goal.current_value or 0.0, "", datetime.now())
+                entered = _plan_entered_figure(goal, goal.current_value or 0.0, "", now_utc())
                 if entered.is_error:
                     return entered
                 return Result.ok(_without_status(entered.value))
@@ -1219,7 +1216,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
             - GoalProgressUpdated: when the percentage moved
             - GoalAchieved: on the transition into completed
         """
-        at = datetime.now()
+        at = now_utc()
         if update_date:
             parsed = _parse_progress_date(update_date)
             if parsed is None:
@@ -1228,7 +1225,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
                         message=f"Invalid update_date {update_date!r}", field="update_date"
                     )
                 )
-            if as_utc(parsed) > now_utc():
+            if parsed > now_utc():
                 return Result.fail(
                     Errors.validation(
                         message="update_date cannot be in the future", field="update_date"

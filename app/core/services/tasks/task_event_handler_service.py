@@ -40,7 +40,7 @@ from core.services.whole_set_read import find_all_by
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import coerce_float, coerce_int
-from core.utils.timestamp_helpers import hour_of
+from core.utils.timestamp_helpers import hour_of, now_utc
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -444,7 +444,7 @@ class TaskEventHandlerService:
             {
                 "task_duration_ratio": round(new_ratio, 4),
                 "task_completion_count": new_count,
-                "task_duration_updated_at": datetime.now().isoformat(),
+                "task_duration_updated_at": now_utc().isoformat(),
             },
         )
 
