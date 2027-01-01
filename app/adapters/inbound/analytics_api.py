@@ -12,7 +12,6 @@ Endpoints:
 - GET /api/analytics/dashboard (combined metrics)
 """
 
-from datetime import datetime
 from typing import Any
 
 from adapters.inbound.auth import require_authenticated_user
@@ -22,6 +21,7 @@ from adapters.inbound.route_factories import parse_int_param_strict
 from core.ports import CrossDomainAnalyticsOperations
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger(__name__)
 
@@ -79,7 +79,7 @@ def register_analytics_routes(
                     "total_learning_hours": metrics.total_learning_hours,
                     "velocity_trend": metrics.velocity_trend,
                     "compared_to_previous_period": metrics.compared_to_previous_period,
-                    "generated_at": datetime.now().isoformat(),
+                    "generated_at": now_utc().isoformat(),
                 }
             )
 
@@ -132,7 +132,7 @@ def register_analytics_routes(
                     "velocity_window_days": metrics["velocity_window_days"],
                     "tasks_completed_in_window": metrics["tasks_completed_in_window"],
                     "completion_velocity": metrics["completion_velocity"],
-                    "generated_at": datetime.now().isoformat(),
+                    "generated_at": now_utc().isoformat(),
                 }
             )
 
@@ -183,7 +183,7 @@ def register_analytics_routes(
                     "consistency_window_days": metrics["consistency_window_days"],
                     "completions_in_window": metrics["completions_in_window"],
                     "consistency_score": metrics["consistency_score"],
-                    "generated_at": datetime.now().isoformat(),
+                    "generated_at": now_utc().isoformat(),
                 }
             )
 

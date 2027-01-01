@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Literal
 
 from core.utils.frontmatter import parse_frontmatter as _parse_frontmatter
-from core.utils.timestamp_helpers import day_named, day_of, today_in
+from core.utils.timestamp_helpers import day_named, day_of, now_utc, today_in
 from core.utils.zone_context import default_zone
 
 
@@ -528,7 +528,7 @@ def generate_report(results: list[DocFreshness]) -> FreshnessReport:
     hybrid = sum(1 for r in results if r.tracking_type == TrackingType.HYBRID)
 
     return FreshnessReport(
-        generated_at=datetime.now().isoformat(),
+        generated_at=now_utc().isoformat(),
         total_docs=len(results),
         stale_docs=len(stale),
         fresh_docs=len(fresh),

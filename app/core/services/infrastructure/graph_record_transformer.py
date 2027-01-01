@@ -10,7 +10,6 @@ No database access — takes raw records and produces domain objects.
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from core.models.enums import Domain, EntityType
@@ -24,6 +23,7 @@ from core.models.graph_context import (
 )
 from core.models.type_hints import Neo4jValue
 from core.utils.logging import get_logger
+from core.utils.timestamp_helpers import now_utc
 from core.utils.type_converters import get_enum_value
 
 logger = get_logger(__name__)
@@ -193,7 +193,7 @@ def build_graph_context_from_domain_context(
         total_relationships=len(all_relationships),
         domains_involved=list(domain_contexts.keys()),
         max_depth_reached=depth,
-        query_timestamp=datetime.now(),
+        query_timestamp=now_utc(),
         neo4j_query_time_ms=None,
         processing_time_ms=None,
     )

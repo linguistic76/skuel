@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -10,6 +9,7 @@ import pytest
 from core.models.pathways.lp_position import LpPosition
 from core.services.choices.choices_learning_service import ChoicesLearningService
 from core.utils.result_simplified import ErrorCategory, Result
+from core.utils.timestamp_helpers import now_utc
 
 
 def _empty_position() -> LpPosition:
@@ -19,7 +19,7 @@ def _empty_position() -> LpPosition:
         current_steps={},
         completed_step_uids=set(),
         next_recommended=[],
-        generated_at=datetime.now(),
+        generated_at=now_utc(),
         readiness_scores={},
     )
 

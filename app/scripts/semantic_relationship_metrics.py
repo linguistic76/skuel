@@ -13,7 +13,6 @@ Usage:
 
 import asyncio
 import json
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +21,7 @@ from core.utils.process_clock import pin_process_clock_to_utc
 pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
 
 from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
+from core.utils.timestamp_helpers import now_utc
 
 # Tier definitions (from activation plan)
 TIER_1_RELATIONSHIPS = [
@@ -80,7 +80,7 @@ async def get_semantic_relationship_metrics() -> dict:
 
             # Build metrics
             metrics: dict[str, Any] = {
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": now_utc().isoformat(),
                 "total_semantic_types_defined": 80,  # From semantic_relationships.py
                 "tier_1": {
                     "target": len(TIER_1_RELATIONSHIPS),

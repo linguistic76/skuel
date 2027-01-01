@@ -16,7 +16,7 @@ The real-traversal half (two users' tasks sharing a Ku) is
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -84,7 +84,7 @@ def _context() -> GraphContext:
         total_relationships=0,
         domains_involved=[Domain.KNOWLEDGE],
         max_depth_reached=2,
-        query_timestamp=datetime(2026, 9, 28),
+        query_timestamp=datetime(2026, 9, 28, tzinfo=UTC),
     )
 
 

@@ -65,6 +65,7 @@ Usage:
     result = await router.advanced_search(request)
 """
 
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -1016,11 +1017,9 @@ class SearchRouter:
             )
             result = await router.faceted_search(request, user_uid="user_5f2c8e1a9b3d7046")
         """
-        from datetime import datetime
-
         from core.models.search_request import SearchResponse, build_facet_counts
 
-        start_time = datetime.now()
+        start_time = time.perf_counter()
 
         try:
             # Route 1: one domain named — request.domain, or a single
@@ -1057,7 +1056,7 @@ class SearchRouter:
                 first_error = sweep.tally.first_error
                 if sweep.tally.every_kind_failed and first_error is not None:
                     return Result.fail(first_error)
-                search_time = (datetime.now() - start_time).total_seconds() * 1000
+                search_time = (time.perf_counter() - start_time) * 1000
                 response = Result.ok(
                     SearchResponse(
                         results=sweep.rows,
@@ -1522,7 +1521,7 @@ class SearchRouter:
         if search_service is None:
             return Result.fail(Errors.not_found(resource="Search service", identifier=domain_str))
 
-        start_time = datetime.now()
+        start_time = time.perf_counter()
         rows: list[SearchHit | SearchCard] = []
         if user_uid is not None or search_service.search_visibility is SearchVisibility.PUBLIC:
             self.logger.debug(f"Graph-aware domain search: {domain_str}")
@@ -1535,7 +1534,7 @@ class SearchRouter:
                 return Result.fail(result)
             rows = list(result.value)
 
-        search_time = (datetime.now() - start_time).total_seconds() * 1000
+        search_time = (time.perf_counter() - start_time) * 1000
         return Result.ok(
             SearchResponse(
                 results=rows,
@@ -1577,7 +1576,7 @@ class SearchRouter:
             return None
 
         self.logger.debug(f"Simple domain search: {domain_str} → {entity_type}")
-        start_time = datetime.now()
+        start_time = time.perf_counter()
 
         # Use SearchRouter.search() which delegates to domain service
         result = await self.search(
@@ -1595,7 +1594,7 @@ class SearchRouter:
             for entity in result.value or []
         ]
 
-        search_time = (datetime.now() - start_time).total_seconds() * 1000
+        search_time = (time.perf_counter() - start_time) * 1000
         return Result.ok(
             SearchResponse(
                 results=results,

@@ -16,7 +16,7 @@ See: /docs/architecture/ANALYTICS_ARCHITECTURE.md
 """
 
 from calendar import monthrange
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -30,7 +30,7 @@ from core.services.analytics import (
     KnowledgeHealthService,
 )
 from core.utils.result_simplified import Errors
-from core.utils.timestamp_helpers import now_in, today_in
+from core.utils.timestamp_helpers import now_in, now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -258,7 +258,7 @@ class AnalyticsService:
             period_start=period_start,
             period_end=period_end,
             metrics=metrics,
-            generated_at=datetime.now(),
+            generated_at=now_utc(),
             title=self._generate_title(analytics_domain, period_start, period_end),
             markdown_content=markdown_content,
             metadata={"source": "AnalyticsService"},

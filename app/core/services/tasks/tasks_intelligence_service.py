@@ -40,7 +40,7 @@ See TasksAIService for AI-powered features.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from core.constants import GraphDepth, LearningLoop
@@ -378,7 +378,7 @@ class TasksIntelligenceService(
                 "optimization_opportunities": optimizations,
                 "learning_state": learning_state,
                 "metadata": {
-                    "generated_at": datetime.now().isoformat(),
+                    "generated_at": now_utc().isoformat(),
                     "user_uid": user_uid,
                     "period_days": period_days,
                 },

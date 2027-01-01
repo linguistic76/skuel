@@ -405,7 +405,7 @@ class _RelationshipQueryMixin[T: DomainModelProtocol]:
                 from_uid="ku.python",
                 to_uid="ku.advanced-python",
                 relationship_type=RelationshipName.ENABLES_KNOWLEDGE,
-                properties={"confidence": 0.95, "last_verified": datetime.now().isoformat()}
+                properties={"confidence": 0.95, "last_verified": now_utc().isoformat()}
             )
         """
         if not properties:

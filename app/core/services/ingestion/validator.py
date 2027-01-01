@@ -12,7 +12,7 @@ Extracted from unified_ingestion_service.py for separation of concerns.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -669,7 +669,7 @@ async def validate_directory(
     Returns:
         Result[DirectoryValidationResult] with validation results for all files
     """
-    start_time = datetime.now()
+    start_time = time.perf_counter()
 
     if not directory.exists():
         return Result.fail(Errors.not_found("Directory", directory))
@@ -715,7 +715,7 @@ async def validate_directory(
     valid_count = sum(1 for r in results if r.valid)
     invalid_count = len(results) - valid_count
 
-    duration = (datetime.now() - start_time).total_seconds()
+    duration = time.perf_counter() - start_time
 
     return Result.ok(
         DirectoryValidationResult(

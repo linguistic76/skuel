@@ -19,11 +19,10 @@ Usage:
 import json
 import sys
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
 from pathlib import Path
 
 from core.utils.frontmatter import parse_frontmatter as _parse_frontmatter
-from core.utils.timestamp_helpers import day_named, today_in
+from core.utils.timestamp_helpers import day_named, now_utc, today_in
 from core.utils.zone_context import default_zone
 
 
@@ -200,7 +199,7 @@ def generate_schedule(reviews: list[ReviewStatus]) -> ReviewSchedule:
     current = [r for r in reviews if r.days_until_due > 30]
 
     return ReviewSchedule(
-        generated_at=datetime.now().isoformat(),
+        generated_at=now_utc().isoformat(),
         total_tracked_docs=len(reviews),
         overdue_docs=len(overdue),
         upcoming_docs=len(upcoming),

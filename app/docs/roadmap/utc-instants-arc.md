@@ -1401,8 +1401,8 @@ before and after.
 Scope: every remaining `datetime.now()` and uncalled `datetime.now` — instants, the Habit, Event and
 Choice completion clocks in `_STAMP_SPECS`, `now_local()` in
 `timestamp_helpers` (an instant writer through `EntityTimestampMixin`), hand-built
-`datetime.now().isoformat()` Cypher parameters, duration timers (`time.monotonic()` where only
-elapsed time matters); any `datetime.combine` and `datetime.min`/`max` left without a zone;
+`datetime.now().isoformat()` Cypher parameters, duration timers (`time.perf_counter()` where only
+one call's elapsed time matters); any `datetime.combine` and `datetime.min`/`max` left without a zone;
 `strptime` without one. (The per-user analytics nodes' writers, which passed a naive
 `occurred_at` into `datetime($occurred_at)`, are not in this scope: they were deleted with the
 nodes on 2026-10-22, and the habit analytics they kept are now read from `HabitCompletion.completed_at`.)
@@ -1425,8 +1425,9 @@ calendar value.
     `completed_at` and `last_completed`, the report periods and the Cypher window bounds.
   - `save_vision` (`lifepath_core_service.py`) is this row's; `designate_life_path` already stamps
     aware.
-- **8b — the rest.** Duration timers to `time.monotonic()`, caches, `generated_at`, `strptime`, and
-  `datetime.combine` / `min` / `max` without a zone. It ends at the acceptance below.
+- **8b — the rest.** Duration timers to `time.perf_counter()`, the ages a cache or a worker keeps to
+  `time.monotonic()`, `generated_at`, `strptime`, and `datetime.combine` / `min` / `max` without a
+  zone. It ends at the acceptance below.
   The sites left to it are 51, in 24 files, and each was read: none of their values reaches the graph
   ([§ Left by PR 8a](#left-by-pr-8a)).
 
@@ -1440,7 +1441,9 @@ calendar value.
 - `DTZ` does hit seven calendar values in `core/`: the DSL's `@when` and an Obsidian line's due date
   (`DTZ001`), and a time of day read with `strptime(…).time()` (`DTZ007`).
 
-A `DTZ` hit on a calendar value is exempted with its reason, never given a zone to quiet the rule.
+A `DTZ` hit on a calendar value is never given a zone to quiet the rule. It is written in a form that
+says what the value is (`datetime.combine(day, time.min)`, `time.strptime`), or exempted with its
+reason where there is no such form.
 
 **Measured 2027-01-01** (`uv run ruff check --select DTZ <tree>`):
 
@@ -1455,6 +1458,8 @@ A `DTZ` hit on a calendar value is exempted with its reason, never given a zone 
 The 33 uncalled `datetime.now` factories of § PR 7 are not among them: `DTZ005` flags a call. After
 PR 7: 119 in `core`, 16 in `adapters`, 7 in `scripts`. After PR 8a: 48 in `core` (41 `DTZ005`, 4
 `DTZ001`, 3 `DTZ007`), 7 in `adapters` and 6 in `scripts` (3 `DTZ005`, 2 `DTZ001`, 1 `DTZ006`).
+After PR 8b: 0 in `core`, `adapters`, `ui` and `services_bootstrap`, and 3 in `scripts` (2 `DTZ001`,
+1 `DTZ006`; § Left by PR 8b).
 
 **Acceptance:** `uv run ruff check --select DTZ core adapters ui` and the AST check for uncalled
 `datetime.now` / `date.today` references read 0 (exempting the zone-reading lines in
@@ -1463,10 +1468,11 @@ suite passes.
 
 #### Left by PR 8a
 
-- **What moved.** 82 of the 133 sites: the 74 sorted into 8a, and eight of 8b's. Four of the eight
+- **What moved.** 82 of the 133 sites: the 74 sorted into 8a, and eight of 8b's. Three of the eight
   were read and found to be stored: the `generated_at` / `calculated_at` of the knowledge and
-  life-path analyses, which an activity report keeps inside its `metadata`, and
-  `PathStep._substance_cache_timestamp`, a field of the model. Three are answers in files the row
+  life-path analyses, which an activity report keeps inside its `metadata`. A fourth,
+  `PathStep._substance_cache_timestamp`, is a field the mapper would store and does not: no caller
+  writes a scored `PathStep`. Three are answers in files the row
   already edited, and one was in code with no caller. None of the 74 went the other way.
 - **One way to stamp, one way to bound a day.** `now_local`, `as_stored_clock`, `stored_day_bounds`
   and `EntityTimestampMixin`'s `use_utc` switch are gone. `local_day_bounds(day, zone, last_day=None)`
@@ -1509,6 +1515,42 @@ suite passes.
   `graph_context`, `lp_position`, the `generated_at` of four services). Each answer's stamp gains
   `+00:00`.
 
+#### Left by PR 8b
+
+- **What moved.** The 51 sites, in 24 files, and the seven calendar values. 13 time one call and read
+  `time.perf_counter()`. Four measure two ages and read `time.monotonic()`: the schema cache's, and the
+  embedding worker's uptime. Neither mark is shown as a moment. 34 are instants and read `now_utc()`,
+  the metrics cache's three among them, which are answered as moments and never subtracted.
+- **Nothing stored changed**, and each answer's stamp gains `+00:00` and nothing else.
+- **PR 9 writes no `DTZ` exemption in `core/`, `adapters/` or `ui/`.** The seven calendar values are
+  written in forms the rules do not flag: `datetime.combine(day, time(h, m))` for `@when` and for an
+  Obsidian due date, `time.strptime` (Python 3.14 and later) for a time of day.
+- **`combine`, `min` and `max`.** 34 `datetime.combine` calls after the row: 31 build a wall clock that
+  only wall clocks meet, one becomes an instant where it is built (`_CompletionMixin.track_habit`),
+  and two pass a zone. `calendar_service` takes only the time of day of `datetime.min` / `max`; the
+  other `min` / `max` carry a zone.
+- **The uncalled check** (`tests/unit/test_uncalled_clock_references.py`) reads `datetime.now`,
+  `utcnow` and `datetime.today` as well as `date.today`. It reads 0.
+- **`time_machine` moves neither `time.monotonic()` nor `time.perf_counter()`** (3.6.0). A test that
+  expires a monotonic age replaces the module's clock (`tests/unit/test_ages_outlive_the_wall_clock.py`).
+  On Linux `time.monotonic()` does not count the hours a laptop sleeps, so the schema cache's 30
+  minutes and the worker's uptime are of waking time.
+- **For PR 9: clock readers neither ruff nor a search for `now` sees.** None writes to the graph or to
+  an answer. With the pin out:
+  - `core/utils/logging.py`: both `TimedRotatingFileHandler(when="midnight")` files roll at the host's
+    midnight (17:00 UTC on `Asia/Bangkok`) and are named for the host's day, while each line inside is
+    stamped in UTC. `utc=True` keeps both as they are. The formatter (`time.gmtime`) and structlog's
+    `TimeStamper` are UTC whatever the host's zone.
+  - Scripts that `./dev` runs on the UTC day (it exports `TZ=UTC`) read the host's, as they do today
+    when run by hand: `date.today()` in `chrome_gate.py`, `detect_bloat.py`,
+    `standardize_pattern_frontmatter.py` and the relationships demo, and `add_frontmatter.py`'s
+    `fromtimestamp(…)` (`DTZ006`), a file's `updated:` day. Its sibling `docs_freshness.py` asks
+    `default_zone()`.
+  - `generate_graph_contract.py`'s two `datetime(2000, 1, 1)` (`DTZ001`) are probe values whose key
+    names alone are read.
+  - No code sleeps until an hour of the day. Every `.timestamp()` is taken from an aware value, and a
+    file's modification time is an epoch number.
+
 ### PR 9 — The pin comes out, the guards go in
 
 Scope: remove the pin, its driver-factory assertion and `STORED_INSTANT_CLOCK` (the helpers keep
@@ -1535,7 +1577,7 @@ graph on the first run without the pin. So the PR shows two things:
   writer applies. The instrument is first proved to fire, by making one writer naive.
 
 **Acceptance:** `uv run ruff check --select DTZ core adapters ui` and the uncalled-reference check read
-0 with no exemption beyond the zone-reading lines and the calendar values 8b exempted; the
+0 with no exemption beyond the zone-reading lines (8b left no calendar value to exempt); the
 forced-zone guards pass; the two runs above are in the PR.
 
 ### Close — the walk-through (laptop)
@@ -1870,8 +1912,8 @@ with a date; — for none).
 | 6b | Every Cypher ordering, comparison, `min` / `max` of an instant in `adapters/persistence/` coerces with `datetime()`; the dynamic builders by the type rule | A mixed-shape integration test per live site; the grep finding no raw ordering of an instant | — | merged #1450, 2026-09-28 |
 | D | The docs the remaining rows are built from: the 23 skills the cross-reference check called stale, each read against what changed in its docs; ADR-080's pointer to the `AURA-TEMPORARY` knobs; this document (the orchestrator, row 8's split, the field as the unit of change, figures of 2027-01-01) (docs only) | `./dev health-xref` names no stale skill and no missing link; the unit tier and `./dev quality` pass | — | merged #1955, 2027-01-01 |
 | 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00`; opens with the census of what landed since 6b | A mixed column reads back all aware | — | merged #1956, 2027-01-01 |
-| 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `now_local`, `.timestamp()` on a naive value, `as_stored_clock` retired, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | PR open #1957, 2027-01-01 |
-| 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values exempted with a reason | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | — |
+| 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `now_local`, `.timestamp()` on a naive value, `as_stored_clock` retired, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | merged #1957, 2027-01-01 |
+| 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values written as what they are | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | PR open #1958, 2027-01-02 |
 | 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | — |
 | close | § Verification on the laptop, then ADR-089 implemented and this document and the case file to `done/` (docs only) | § Verification | the walk-through | — |
 

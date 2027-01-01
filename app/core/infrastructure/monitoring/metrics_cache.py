@@ -23,6 +23,7 @@ from typing import Any
 
 from core.models.type_hints import UserUID
 from core.utils.logging import get_logger
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger(__name__)
 
@@ -69,7 +70,7 @@ class CachedHandlerMetrics:
 
     def record_execution(self, duration_ms: float, error: Exception | None = None) -> None:
         """Record a handler execution in cache."""
-        now = datetime.now()
+        now = now_utc()
 
         if self.first_call_at is None:
             self.first_call_at = now
@@ -152,7 +153,7 @@ class CachedEventMetrics:
 
     def record_publication(self, duration_ms: float, handlers_called: int) -> None:
         """Record an event publication in cache."""
-        now = datetime.now()
+        now = now_utc()
 
         if self.first_published_at is None:
             self.first_published_at = now
@@ -226,7 +227,7 @@ class CachedContextMetrics:
         self, duration_ms: float, reason: str, affected_contexts: list[str]
     ) -> None:
         """Record a context invalidation in cache."""
-        now = datetime.now()
+        now = now_utc()
 
         if self.first_invalidation_at is None:
             self.first_invalidation_at = now

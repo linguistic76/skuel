@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -35,6 +34,7 @@ from core.services.principles.principles_learning_service import (
 from core.services.tasks.tasks_learning_service import TasksLearningService
 from core.services.user import UserContext
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import now_utc
 
 _USER = "user_curriculum_readers"
 
@@ -59,7 +59,7 @@ def _position(completed: set[str]) -> LpPosition:
         current_steps={},
         completed_step_uids=completed,
         next_recommended=[],
-        generated_at=datetime.now(),
+        generated_at=now_utc(),
         readiness_scores={},
     )
 

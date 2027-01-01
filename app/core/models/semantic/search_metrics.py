@@ -41,6 +41,7 @@ class SearchMetrics:
         cache_hit: Whether embeddings were cached (None if not applicable)
 
     Example:
+        >>> from core.utils.timestamp_helpers import now_utc
         >>> metrics = SearchMetrics(
         ...     query="python programming",
         ...     search_type="hybrid",
@@ -50,7 +51,7 @@ class SearchMetrics:
         ...     min_similarity=0.71,
         ...     max_similarity=0.94,
         ...     latency_ms=45.2,
-        ...     timestamp=datetime.now(),
+        ...     timestamp=now_utc(),
         ... )
     """
 

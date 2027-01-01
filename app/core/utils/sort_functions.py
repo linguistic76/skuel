@@ -586,7 +586,7 @@ def get_event_sort_datetime(event: Any) -> datetime:
         )
     elif isinstance(start_time_val, str):
         try:
-            start_time_val = datetime.strptime(start_time_val, "%H:%M:%S").time()
+            start_time_val = time.strptime(start_time_val, "%H:%M:%S")
         except ValueError:
             start_time_val = time(0, 0)
     return datetime.combine(event_date, start_time_val)

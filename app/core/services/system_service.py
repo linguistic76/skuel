@@ -9,8 +9,8 @@ Aligned with SKUEL patterns for consistency.
 __version__ = "2.0"
 
 
+import time
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
 from core.ports.query_types import (
@@ -24,6 +24,7 @@ from core.services.performance_types import AlertThresholds
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger(__name__)
 
@@ -100,7 +101,7 @@ class SystemService:
         try:
             status: SystemHealthStatus = {
                 "status": "healthy",
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": now_utc().isoformat(),
                 "components": {},
                 "healthy": True,  # Will be updated based on component checks
             }
@@ -152,7 +153,7 @@ class SystemService:
         info: SystemInfoResult = {
             "service": "SKUEL",
             "version": "2.0.0",
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": now_utc().isoformat(),
             "components_registered": len(self._component_checkers),
         }
         return Result.ok(info)
@@ -200,7 +201,7 @@ class SystemService:
         """
         try:
             validation: HealthCheckValidation = {
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": now_utc().isoformat(),
                 "total_checkers": len(self._component_checkers),
                 "valid_checkers": 0,
                 "invalid_checkers": 0,
@@ -211,9 +212,9 @@ class SystemService:
             for name, checker in self._component_checkers.items():
                 try:
                     # Test the health checker
-                    start = datetime.now()
+                    start = time.perf_counter()
                     result = await checker()
-                    duration = (datetime.now() - start).total_seconds() * 1000
+                    duration = (time.perf_counter() - start) * 1000
 
                     validation["results"][name] = {
                         "valid": True,
@@ -253,7 +254,7 @@ class SystemService:
 
         summary = summary_result.value
         alerts: AlertCheckResult = {
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": now_utc().isoformat(),
             "alerts_triggered": [],
             "alert_count": 0,
             "system_healthy": summary["healthy"],

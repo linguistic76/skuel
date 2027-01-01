@@ -15,6 +15,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums import Domain, EntityType, PublicationState
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from adapters.persistence.neo4j.query.cypher_template import QueryOptimizationStrategy
@@ -346,7 +347,7 @@ def create_graph_context(
         total_relationships=len(relationships),
         domains_involved=list(domain_contexts.keys()),
         max_depth_reached=max_depth,
-        query_timestamp=datetime.now(),
+        query_timestamp=now_utc(),
     )
 
 
@@ -370,5 +371,5 @@ def create_intelligence_insight(
         suggested_actions=[],
         priority="medium",
         domains_involved=domains,
-        discovered_at=datetime.now(),
+        discovered_at=now_utc(),
     )

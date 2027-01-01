@@ -52,6 +52,7 @@ Two run modes:
 """
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -61,8 +62,6 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import EntityUID
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from core.services.embeddings_service import EmbeddingsService
 
 from core.events import ChunkEmbeddingRequested, ReferenceChunkEmbeddingRequested, publish_event
@@ -174,7 +173,8 @@ class EmbeddingBackgroundWorker:
         self._total_dropped = 0
         self._total_skipped = 0
         self._batches_processed = 0
-        self._started_at: datetime | None = None
+        # time.monotonic() at start(): read only as an age, the worker's uptime.
+        self._started_at: float | None = None
 
     def subscribe(self) -> None:
         """
@@ -212,10 +212,7 @@ class EmbeddingBackgroundWorker:
         """
         self.subscribe()
 
-        # Track start time for metrics
-        from datetime import datetime
-
-        self._started_at = datetime.now()
+        self._started_at = time.monotonic()
 
         self.logger.info(
             f"🔄 Embedding background worker started (batch_size={self.batch_size}, "
@@ -359,8 +356,6 @@ class EmbeddingBackgroundWorker:
         Args:
             batch: Pending requests sliced off the queue by the timer loop
         """
-        import time
-
         batch_start = time.time()
 
         try:
@@ -673,8 +668,6 @@ class EmbeddingBackgroundWorker:
         Args:
             batch: Pending chunk requests sliced off the queue by the timer loop
         """
-        import time
-
         batch_start = time.time()
         batch = await self._drop_private_chunk_requests(batch)
         if not batch:
@@ -885,9 +878,7 @@ class EmbeddingBackgroundWorker:
             - success_rate: Percentage of successful embeddings
             - avg_batch_size: Average entities per batch
         """
-        from datetime import datetime
-
-        uptime = (datetime.now() - self._started_at).total_seconds() if self._started_at else 0
+        uptime = time.monotonic() - self._started_at if self._started_at is not None else 0.0
 
         success_rate = (
             (self._total_success / self._total_processed * 100)

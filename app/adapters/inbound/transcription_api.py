@@ -38,6 +38,7 @@ from core.models.transcription.transcription import (
 from core.services.transcription import TranscriptionService
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger("skuel.routes.transcription_api")
 
@@ -235,13 +236,11 @@ def create_transcription_api_routes(
     @rt("/api/transcriptions/health")
     def transcription_health() -> dict[str, Any]:
         """Health check endpoint."""
-        from datetime import datetime
-
         return {
             "status": "healthy",
             "service": "transcription",
             "version": "3.0",
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": now_utc().isoformat(),
         }
 
     # Collect all routes

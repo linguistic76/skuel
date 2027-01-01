@@ -23,7 +23,6 @@ Architecture:
 - Uses UserContext as input
 """
 
-from datetime import datetime
 from itertools import islice
 from typing import Any
 
@@ -35,6 +34,7 @@ from core.services.user import UserContext
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger(__name__)
 
@@ -79,9 +79,6 @@ class LearningStateAnalyzer:
         """
         self.progress_backend = progress_backend
         self.embeddings = embeddings_service
-
-        # Cache for user analyses
-        self._analysis_cache: dict[str, LearningAnalysis] = {}
 
         logger.info("LearningStateAnalyzer initialized")
 
@@ -149,9 +146,6 @@ class LearningStateAnalyzer:
             learning_style_vector=learning_style_vector,
             content_affinity=content_affinity,
         )
-
-        # Cache analysis
-        self._analysis_cache[user_context.user_uid] = analysis
 
         logger.info(
             f"Learning analysis complete for {user_context.user_uid}: readiness={readiness.value}"
@@ -420,7 +414,7 @@ class LearningStateAnalyzer:
         """
         return LearningAnalysis(
             user_uid=user_context.user_uid,
-            timestamp=datetime.now(),
+            timestamp=now_utc(),
             # Current state
             learning_level=user_context.learning_level.value
             if user_context.learning_level

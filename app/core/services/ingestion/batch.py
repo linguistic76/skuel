@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -827,7 +827,7 @@ async def ingest_directory(
     Returns:
         Result with IngestionStats (full mode) or IncrementalStats (incremental/smart mode)
     """
-    start_time = datetime.now()
+    start_time = time.perf_counter()
 
     if not directory.exists():
         return Result.fail(Errors.not_found("Directory", directory))
@@ -1027,7 +1027,7 @@ async def ingest_directory(
                     }
                 )
 
-        duration = (datetime.now() - start_time).total_seconds()
+        duration = time.perf_counter() - start_time
         return Result.ok(
             IncrementalStats(
                 total_files=len(all_files),
@@ -2069,7 +2069,7 @@ async def ingest_directory(
     await _announce_goals(goal_contributions_fn, touched_goal_uids)
     await _announce_goals(goal_habits_fn, touched_habit_goal_uids)
 
-    duration = (datetime.now() - start_time).total_seconds()
+    duration = time.perf_counter() - start_time
 
     # Count distinct processed files that did not fail: an operation-level error
     # (e.g. metadata stamp or deletion reconciliation) or multiple error entries
