@@ -581,6 +581,47 @@ class TestSiblingValidationBoundaries:
         assert share_resp.headers["X-Toast-Message"] == "UID is required"
         _assert_no_pydantic_jargon(share_resp.text, "FormSubmissionShareRequest")
 
+    def test_form_submissions_deeply_nested_json_returns_400_not_500(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Excessively nested JSON with charset Content-Type bypasses FastHTML's
+        pre-parser and triggers ``RecursionError`` in ``json.loads`` — still a 400."""
+        app, rt = fast_app(pico=False, default_hdrs=False)
+        monkeypatch.setattr(
+            "adapters.inbound.form_submissions_api.require_authenticated_user", _fake_auth
+        )
+        service = MagicMock()
+        service.submit_form = AsyncMock()
+        service.share_submission = AsyncMock()
+        create_form_submissions_api_routes(rt, service)
+        client = TestClient(app, raise_server_exceptions=False)
+
+        depth = 100_000
+        nested_payload = b"[" * depth + b"]" * depth
+        token = mint_token()
+        client.cookies.set(CSRF_COOKIE_NAME, token)
+        headers = {
+            CSRF_HEADER_NAME: token,
+            "content-type": "application/json; charset=utf-8",
+        }
+
+        submit_resp = client.post(
+            "/api/form-submissions/submit", content=nested_payload, headers=headers
+        )
+        share_resp = client.post(
+            "/api/form-submissions/share", content=nested_payload, headers=headers
+        )
+
+        assert submit_resp.status_code == 400
+        assert submit_resp.json()["category"] == "validation"
+        assert submit_resp.json()["message"] == "Invalid JSON body"
+        service.submit_form.assert_not_awaited()
+
+        assert share_resp.status_code == 400
+        assert share_resp.json()["category"] == "validation"
+        assert share_resp.json()["message"] == "Invalid JSON body"
+        service.share_submission.assert_not_awaited()
+
     def test_device_enroll_and_vault_sync_and_chunks_regenerate_use_plain_english(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -443,7 +443,7 @@ def create_device_routes(
         try:
             raw = await request.body()
             payload = json.loads(raw) if raw else {}
-        except ValueError:
+        except ValueError, RecursionError:
             return Result.fail(Errors.validation("Invalid JSON body", field="body"))
 
         try:

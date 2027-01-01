@@ -92,7 +92,7 @@ async def parse_json_body[T: BaseModel](
     """
     try:
         body = await read_json_body(request)
-    except ValueError:
+    except ValueError, RecursionError:
         return Result.fail(Errors.validation("Invalid JSON body"))
 
     return _validate_body(schema, body)
@@ -254,7 +254,10 @@ def _format_single_error(err: ErrorDetails, *, model_title: str) -> str:
     """Format one Pydantic error dict into concise plain English.
 
     Reads only ``type``, ``loc``, ``msg``, ``ctx``, and whether ``input`` is ``None``.
-    Never interpolates submitted values, type codes, model class names, or doc URLs.
+    Never interpolates ``err["input"]``, type codes, model class names, or doc URLs;
+    custom ``ValueError`` validator messages are forwarded verbatim after stripping
+    Pydantic's prefix, so any validator that must not echo user text writes an
+    input-independent reason.
     """
     err_type = str(err.get("type", ""))
     loc = tuple(err.get("loc", ()))
