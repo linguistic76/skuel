@@ -160,6 +160,17 @@ class TestSizedBuilder:
         for key, value in NEO4J_TESTCONTAINER_MEMORY.items():
             assert container.env[key] == value
 
+    def test_docker_removes_every_container_when_it_ends(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What outlives Ryuk: the daemon removes the container and its volumes."""
+
+        def registered() -> None:
+            pass
+
+        monkeypatch.setattr(lifecycle, "ensure_reaper_registered", registered)
+        assert bounded_neo4j_container()._kwargs == {"auto_remove": True}
+
     def test_the_ceiling_is_heap_and_page_cache(self) -> None:
         assert set(NEO4J_TESTCONTAINER_MEMORY) == {
             "NEO4J_server_memory_heap_initial__size",

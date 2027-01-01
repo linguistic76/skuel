@@ -347,8 +347,9 @@ docker info >/dev/null && echo "Docker OK"
 # While the suite runs, watch the ephemeral Neo4j testcontainer start
 docker ps
 
-# If startup is the problem, inspect the most recent container's logs
-docker logs "$(docker ps -lq)"
+# If startup is the problem, follow the container's logs while it boots
+# (a Neo4j that fails to boot is removed with its logs — see the next section)
+docker logs -f "$(docker ps -lq)"
 ```
 
 ### Orphaned Neo4j Testcontainers After a Killed Run
@@ -371,11 +372,27 @@ name=testcontainers-ryuk)"` during a run: a registered session shows
 `New client connected` and `Adding {"label":…}`; a lost one shows `Timeout waiting for
 connection`.
 
+**When the machine or the Docker daemon stops mid-run,** Ryuk stops with it, and a later
+session's Ryuk reaps only its own session's containers. `bounded_neo4j_container()` sets
+`auto_remove=True` for this: Docker removes the container and its volumes when its main
+process ends, or at the daemon's next start. The price is that a Neo4j that fails to boot
+takes its logs with it, and the test reports `No such container`. To read those logs, take
+the `with_kwargs(auto_remove=True)` line out of the builder for one run, then
+`docker logs <name>` and `docker rm -v <name>`.
+
 **Remedy** for containers that leaked anyway (a session started on an older tree, Ryuk
-disabled by `TESTCONTAINERS_RYUK_DISABLED`):
+disabled by `TESTCONTAINERS_RYUK_DISABLED`). Run it with no test session up: it removes
+every testcontainer, running ones included.
 ```bash
-docker ps -aq --filter label=org.testcontainers=true | xargs -r docker rm -f
+docker ps -aq --filter label=org.testcontainers=true | xargs -r docker rm -fv
 ```
+
+**Keep the `-v`.** Each Neo4j container has two anonymous volumes (`/data` and `/logs`,
+up to ~0.5 GB). `docker rm` without `-v`, `docker container prune` and a plain
+`docker system prune` remove the container and leave its volumes on the disk, with no
+label saying where they came from. `docker volume ls -f dangling=true` lists volumes no
+container uses; the ones with a 64-character name are anonymous, the named ones
+(`app_user_vaults`, `app_caddy_data`) are not leftovers.
 
 ### Import Errors
 
