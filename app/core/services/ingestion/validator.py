@@ -47,7 +47,7 @@ from .config import (
 )
 from .detector import detect_entity_type, detect_format
 from .parser import parse_markdown, parse_yaml
-from .preparer import prepare_entity_data
+from .preparer import prepare_entity_data, yaml_value_kind
 from .types import DirectoryValidationResult, RelationshipValidationResult, ValidationResult
 from .vault_policy import app_written_field_refusal, principle_under_both_keys_refusal
 
@@ -896,24 +896,33 @@ def validate_edge_data(data: dict[str, Any]) -> Result[None]:
     # a confusing "not found" instead of naming the authoring mistake.
     for endpoint_field in ("from", "to"):
         endpoint = data.get(endpoint_field)
-        if not endpoint:
+        if endpoint is None or endpoint == "":
             errors.append(f"Missing required field: '{endpoint_field}'")
-        elif isinstance(endpoint, str) and ":" in endpoint:
+        elif not isinstance(endpoint, str):
+            errors.append(
+                f"'{endpoint_field}' must be text (an entity UID), not {yaml_value_kind(endpoint)}"
+            )
+        elif ":" in endpoint:
             errors.append(
                 f"'{endpoint_field}: {endpoint}' uses the retired colon spelling "
                 f"— author the stored dot form"
             )
-    if not data.get("relationship"):
+    relationship = data.get("relationship")
+    if relationship is None or relationship == "":
         errors.append("Missing required field: 'relationship'")
-    elif not RelationshipName.is_valid(data["relationship"]):
-        errors.append(f"Unknown relationship type: '{data['relationship']}'")
-    elif RelationshipName(data["relationship"]).is_access_relationship():
+    elif not isinstance(relationship, str):
+        errors.append(
+            f"'relationship' must be text (a relationship name), not {yaml_value_kind(relationship)}"
+        )
+    elif not RelationshipName.is_valid(relationship):
+        errors.append(f"Unknown relationship type: '{relationship}'")
+    elif RelationshipName(relationship).is_access_relationship():
         # Who owns, sees or belongs to something is written by the door that
         # grants it, never by an Edge file (ADR-070 Decision 11). The edge writer
         # also binds both ends to :Entity, so no :User or :Group end is reached
         # by any type; this refuses the access types between two entities too.
         errors.append(
-            f"'{data['relationship']}' cannot be authored in an Edge file — ownership, "
+            f"'{relationship}' cannot be authored in an Edge file — ownership, "
             "sharing and membership are written by the door that grants them"
         )
 
@@ -937,14 +946,26 @@ def validate_edge_data(data: dict[str, Any]) -> Result[None]:
             errors.append(f"polarity must be an integer, got '{polarity}'")
 
     temporality = data.get("temporality")
-    if temporality is not None and temporality not in _VALID_TEMPORALITIES:
-        errors.append(
-            f"temporality must be one of {sorted(_VALID_TEMPORALITIES)}, got '{temporality}'"
-        )
+    if temporality is not None:
+        if not isinstance(temporality, str):
+            errors.append(
+                f"'temporality' must be text (one of {', '.join(sorted(_VALID_TEMPORALITIES))}), "
+                f"not {yaml_value_kind(temporality)}"
+            )
+        elif temporality not in _VALID_TEMPORALITIES:
+            errors.append(
+                f"temporality must be one of {sorted(_VALID_TEMPORALITIES)}, got '{temporality}'"
+            )
 
     source = data.get("source")
-    if source is not None and source not in _VALID_SOURCES:
-        errors.append(f"source must be one of {sorted(_VALID_SOURCES)}, got '{source}'")
+    if source is not None:
+        if not isinstance(source, str):
+            errors.append(
+                f"'source' must be text (one of {', '.join(sorted(_VALID_SOURCES))}), "
+                f"not {yaml_value_kind(source)}"
+            )
+        elif source not in _VALID_SOURCES:
+            errors.append(f"source must be one of {sorted(_VALID_SOURCES)}, got '{source}'")
 
     if errors:
         return Result.fail(

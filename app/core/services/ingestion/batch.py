@@ -1143,6 +1143,8 @@ async def ingest_directory(
     # re-ingested next sync — stamped as a pending tracker row.
     retry_uids: dict[str, str] = {}
     errors: list[dict[str, str]] = []
+    processed_file_strs = {str(fp) for fp in files_to_process}
+    failed_batch_files: set[str] = set()
     # Each uid that a file refused before any write names (by the parse stage, or for its
     # exercise's teacher), with that file's paths: a file or a map linking to it stays
     # pending, as beside ``held_by_refusal``. The deletion plan is not given these: it
@@ -1623,6 +1625,7 @@ async def ingest_directory(
             for paths in source_paths.values():
                 for source_path in paths:
                     file_entity_map.pop(source_path, None)
+                    failed_batch_files.add(source_path)
             batch_error = IngestionError(
                 file=f"<batch:{entity_type.value}>",
                 error=str(result.expect_error()),
@@ -1714,6 +1717,7 @@ async def ingest_directory(
             if file_str is not None:
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
+                failed_batch_files.add(file_str)
 
     for entity_type, entities, rel_config in relationship_passes:
         config = ENTITY_CONFIGS.get(entity_type)
@@ -1779,6 +1783,7 @@ async def ingest_directory(
             if prior_lookup_failed:
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
+                failed_batch_files.add(file_str)
                 continue
             fingerprint = authored_edge_fingerprint(entity, rel_config)
             # A target whose file this sync refused and whose node is not stored drew
@@ -2061,12 +2066,22 @@ async def ingest_directory(
 
     duration = (datetime.now() - start_time).total_seconds()
 
+    # Count distinct processed files that did not fail: an operation-level error
+    # (e.g. metadata stamp or deletion reconciliation) or multiple error entries
+    # for one file must never drive the ingested count negative.
+    failed_processed_files = failed_batch_files | {
+        file_str
+        for error in errors
+        if isinstance(file_str := error.get("file"), str) and file_str in processed_file_strs
+    }
+    ingested_count = max(0, len(files_to_process) - len(failed_processed_files))
+
     # Return appropriate stats type based on ingestion mode
     if ingestion_mode == "full":
         return Result.ok(
             IngestionStats(
                 total_files=len(all_files),
-                successful=len(files_to_process) - len(errors),
+                successful=ingested_count,
                 failed=len(errors),
                 nodes_created=total_nodes_created,
                 nodes_updated=total_nodes_updated,
@@ -2084,7 +2099,7 @@ async def ingest_directory(
                 total_files=len(all_files),
                 files_checked=len(all_files),
                 files_skipped=files_skipped,
-                files_ingested=len(files_to_process) - len(errors),
+                files_ingested=ingested_count,
                 files_failed=len(errors),
                 nodes_created=total_nodes_created,
                 nodes_updated=total_nodes_updated,
