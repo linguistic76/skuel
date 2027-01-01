@@ -553,9 +553,11 @@ For forms that need full custom control beyond FormGenerator's capabilities:
 from fasthtml.common import FT, Form, Option
 
 from ui.components import Button, ButtonT, LabelInput, LabelSelect, LabelTextArea
+from ui.patterns.csrf import csrf_hidden_input
 
 def create_task_form() -> FT:
     return Form(
+        csrf_hidden_input(),
         LabelInput("Title *", type="text", name="title",
                    placeholder="What needs to be done?",
                    required=True, maxlength=200),
@@ -579,8 +581,10 @@ def create_task_form() -> FT:
     )
 ```
 
-`Priority` has three levels (`high`, `medium`, `low`). The form needs no CSRF field of its own:
-`skuel.js` adds the token to an htmx request and to a plain submit.
+`Priority` has three levels (`high`, `medium`, `low`). A hand-built form that posts to a
+`@csrf_protected` route takes `csrf_hidden_input()` as its first child: with scripting off, nothing
+else puts the token in the request. `skuel.js` adds the header to an htmx request and refreshes the
+field before a plain submit.
 
 ### Handling the Submit (the live pattern)
 
@@ -660,6 +664,7 @@ Div(
 
 ```python
 Form(
+    csrf_hidden_input(),
     LabelSelect(
         Option("One-time", value="once"), Option("Recurring", value="recurring"),
         label="Task Type",

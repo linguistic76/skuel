@@ -60,17 +60,6 @@ class TasksCoreService(BaseService[BackendOperations[Task], Task]):
         # Ownership check returns entity or NOT_FOUND
         return await self.verify_ownership(uid, user_uid)
 
-    async def update_for_user(
-        self, uid: str, updates: TaskUpdateIntent, user_uid: UserUID
-    ) -> Result[Task]:
-        """Update task with ownership check."""
-        ownership = await self.verify_ownership(uid, user_uid)
-        if ownership.is_error:
-            return ownership
-
-        # One update path owns the status rules (ADR-087); this door adds the owner check
-        return await self.update_task(uid, updates)
-
     async def delete_task(self, uid: str, user_uid: UserUID) -> Result[bool]:
         """Delete task with ownership check."""
         ownership = await self.verify_ownership(uid, user_uid)
@@ -78,6 +67,22 @@ class TasksCoreService(BaseService[BackendOperations[Task], Task]):
             return Result.fail(ownership)  # Result[Task] → Result[bool]
 
         return await self.backend.delete(uid)
+```
+
+An owner-checked update belongs to the facade (`core/services/tasks_service.py`), whose
+`update_task` also writes the edges the intent names; core writes node properties alone:
+
+```python
+class TasksService(BaseService["TasksOperations", Task, TaskUpdateIntent]):
+
+    async def update_for_user(
+        self, uid: str, updates: TaskUpdateIntent, user_uid: UserUID
+    ) -> Result[Task]:
+        """Update task with ownership check."""
+        ownership = await self.verify_ownership(uid, user_uid)
+        if ownership.is_error:
+            return ownership
+        return await self.update_task(uid, updates)
 ```
 
 ### Search Service Example

@@ -258,12 +258,13 @@ async def delete_transcription(request, uid: str) -> Result[bool]:
 **In service internals**, use the service method directly:
 
 ```python
-async def update_for_user(self, uid: str, updates: dict,
+# on the facade, whose update_task writes the intent's properties and edges
+async def update_for_user(self, uid: str, updates: TaskUpdateIntent,
                           user_uid: UserUID) -> Result[Task]:
     ownership = await self.verify_ownership(uid, user_uid)
     if ownership.is_error:
         return ownership  # Returns 404
-    return await self.update(uid, updates)
+    return await self.update_task(uid, updates)
 ```
 
 ---
