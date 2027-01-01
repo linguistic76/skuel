@@ -10,7 +10,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums import Priority
@@ -25,7 +25,7 @@ from core.services.intelligence import (
 )
 from core.services.whole_set_read import find_all_by
 from core.utils.result_simplified import Result
-from core.utils.timestamp_helpers import hour_of, today_in
+from core.utils.timestamp_helpers import hour_of, now_utc, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -125,7 +125,7 @@ class _AnalyticsMixin(BaseAnalyticsService[TasksOperations, Task]):
                 "success_factors": success_factors,
                 "recommendations": recommendations,
                 "metadata": {
-                    "generated_at": datetime.now().isoformat(),
+                    "generated_at": now_utc().isoformat(),
                     "user_uid": user_uid,
                     "period_days": period_days,
                     "tasks_analyzed": len(recent_tasks),

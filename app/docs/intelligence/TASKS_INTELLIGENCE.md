@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29
+updated: 2027-01-01
 ---
 
 # TasksIntelligenceService - Behavioral & Performance Intelligence
@@ -88,7 +88,7 @@ async def get_behavioral_insights(
         "Continue adding detailed descriptions to tasks"
     ],
     "metadata": {
-        "generated_at": "2026-01-08T10:00:00",
+        "generated_at": "2026-01-08T10:00:00+00:00",
         "user_uid": "user_5f2c8e1a9b3d7046",
         "period_days": 90,
         "tasks_analyzed": 67
@@ -161,7 +161,7 @@ async def get_performance_analytics(
         }
     ],
     "metadata": {
-        "generated_at": "2026-01-08T10:00:00",
+        "generated_at": "2026-01-08T10:00:00+00:00",
         "user_uid": "user_5f2c8e1a9b3d7046",
         "period_days": 30
     }

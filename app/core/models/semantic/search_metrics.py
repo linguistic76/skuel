@@ -50,7 +50,7 @@ class SearchMetrics:
         ...     min_similarity=0.71,
         ...     max_similarity=0.94,
         ...     latency_ms=45.2,
-        ...     timestamp=datetime.now(),
+        ...     timestamp=now_utc(),
         ... )
     """
 

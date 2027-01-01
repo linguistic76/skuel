@@ -76,10 +76,10 @@ def convert_neo4j_time(value: Any, default: time | None = None) -> time | None:
     # String time value (e.g., "09:30:00")
     if isinstance(value, str):
         try:
-            return datetime.strptime(value, "%H:%M:%S").time()
+            return time.strptime(value, "%H:%M:%S")
         except ValueError:
             try:
-                return datetime.strptime(value, "%H:%M").time()
+                return time.strptime(value, "%H:%M")
             except ValueError:
                 return default
 

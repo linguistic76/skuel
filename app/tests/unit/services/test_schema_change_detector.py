@@ -17,7 +17,7 @@ The former `AdaptiveOptimizationHandler` coverage went with the handler
 the adapter seam now registers no handler of its own.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -60,7 +60,7 @@ def _make_schema(*, labels: list[str], index_names: list[str]) -> SchemaContext:
         property_names={"uid"},
         indexed_properties={},
         unique_properties={},
-        introspection_timestamp=datetime(2026, 1, 1),
+        introspection_timestamp=datetime(2026, 1, 1, tzinfo=UTC),
         schema_hash="hash",
     )
 

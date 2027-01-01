@@ -35,7 +35,7 @@ creation when a user ticks a box and re-syncs.
 """
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.user_entry_enums import ParseDoor
@@ -120,7 +120,7 @@ def obsidian_task_line_to_parsed(
     # Dates
     due_match = _DUE_RE.search(line)
     due_date = _parse_iso_date(due_match.group(1)) if due_match else None
-    when = datetime(due_date.year, due_date.month, due_date.day) if due_date else None
+    when = datetime.combine(due_date, time.min) if due_date else None
 
     scheduled_match = _SCHEDULED_RE.search(line)
     scheduled_date = _parse_iso_date(scheduled_match.group(1)) if scheduled_match else None

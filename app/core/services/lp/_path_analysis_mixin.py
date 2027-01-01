@@ -13,7 +13,6 @@ See: /docs/patterns/SERVICE_DECOMPOSITION_RULE.md
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.constants import LpKnowledgeScopeComplexity
@@ -27,6 +26,7 @@ from core.services.ps.ps_intelligence_service import (
 )
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from core.models.type_hints import UserUID
@@ -135,7 +135,7 @@ class _PathAnalysisMixin(BaseAnalyticsService[LpOperations, LearningPath]):
             "steps_with_issues": len(issues),
             "issues": issues,
             "recommendations": recommendations,
-            "validated_at": datetime.now().isoformat(),
+            "validated_at": now_utc().isoformat(),
         }
 
         self.logger.info(
@@ -176,7 +176,7 @@ class _PathAnalysisMixin(BaseAnalyticsService[LpOperations, LearningPath]):
                     "recommendations": [],
                     "status": "ready",
                     "blocker_count": 0,
-                    "analyzed_at": datetime.now().isoformat(),
+                    "analyzed_at": now_utc().isoformat(),
                 }
             )
         analysis = record["blocker_analysis"]
@@ -200,7 +200,7 @@ class _PathAnalysisMixin(BaseAnalyticsService[LpOperations, LearningPath]):
             "recommendations": recommendations,
             "status": "blocked" if blocked_count > 0 else "ready",
             "blocker_count": blocked_count,
-            "analyzed_at": datetime.now().isoformat(),
+            "analyzed_at": now_utc().isoformat(),
         }
 
         self.logger.info(f"Blocker analysis for {path_uid}: {blocked_count} blockers")
@@ -249,7 +249,7 @@ class _PathAnalysisMixin(BaseAnalyticsService[LpOperations, LearningPath]):
                 "estimated_hours": top_rec["estimated_hours"],
                 "reason": top_rec["reason"],
                 "alternatives": recommendations[1:3],  # Top 3 alternatives
-                "recommended_at": datetime.now().isoformat(),
+                "recommended_at": now_utc().isoformat(),
             }
         else:
             recommendation = {
@@ -321,7 +321,7 @@ class _PathAnalysisMixin(BaseAnalyticsService[LpOperations, LearningPath]):
                 summary["total_unique_kus"], summary["max_prerequisite_depth"]
             ),
             "practice_coverage": await self._practice_coverage(path_uid),
-            "analysis_timestamp": datetime.now().isoformat(),
+            "analysis_timestamp": now_utc().isoformat(),
         }
 
         self.logger.info(
@@ -428,7 +428,7 @@ class _PathAnalysisMixin(BaseAnalyticsService[LpOperations, LearningPath]):
             "overall_practice_coverage": overall,
             "gaps": gaps,
             "recommendations": _build_practice_recommendations(len(steps), gaps),
-            "analysis_timestamp": datetime.now().isoformat(),
+            "analysis_timestamp": now_utc().isoformat(),
         }
 
         self.logger.info(

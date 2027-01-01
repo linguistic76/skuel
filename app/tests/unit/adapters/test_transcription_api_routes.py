@@ -10,9 +10,11 @@ happy path. Harness mirrors ``test_choices_api_routes.py``.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import time_machine
 from fasthtml.common import fast_app
 from starlette.testclient import TestClient
 
@@ -20,6 +22,7 @@ from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.transcription_api import create_transcription_api_routes
 from core.models.transcription.transcription import TranscriptionCreateRequest
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.forced_zone import forced_zone
 
 _USER_UID = "user_owner"
 _TRANSCRIPTION_UID = "transcription_1"
@@ -189,3 +192,18 @@ class TestListScoping:
         kwargs = harness.service.list.await_args.kwargs
         assert kwargs["user_uid"] == _USER_UID
         assert kwargs["status"] is None
+
+
+class TestHealth:
+    def test_the_answer_names_its_moment_in_aware_utc(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Whatever zone the process runs in."""
+        harness = _make_harness(monkeypatch)
+        asked = datetime(2027, 1, 2, 20, 30, tzinfo=UTC)
+
+        with forced_zone("Asia/Bangkok"), time_machine.travel(asked.timestamp(), tick=False):
+            response = harness.client.get("/api/transcriptions/health")
+
+        assert response.status_code == 200
+        assert response.json()["timestamp"] == "2027-01-02T20:30:00+00:00"

@@ -32,7 +32,6 @@ Dependencies:
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.models.task.task import Task as Task
@@ -54,6 +53,7 @@ from core.services.user.unified_user_context import UserContext
 from core.services.user.user_context_builder import UserContextBuilder
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 # Avoid circular import - UserService imports from core.services.user
 if TYPE_CHECKING:
@@ -245,7 +245,7 @@ class UserContextService:
         # Build summary
         summary: ContextSummary = {
             "user_uid": user_uid,
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": now_utc().isoformat(),
             # Top priorities (most important items to focus on)
             "top_priorities": {
                 "task_focus": context.current_task_focus or "",

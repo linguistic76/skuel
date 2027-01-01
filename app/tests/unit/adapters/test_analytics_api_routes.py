@@ -15,11 +15,13 @@ from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import time_machine
 from fasthtml.common import fast_app
 from starlette.testclient import TestClient
 
 from adapters.inbound.analytics_api import register_analytics_routes
 from core.utils.result_simplified import Result
+from tests.helpers.forced_zone import forced_zone
 
 _USER_UID = "user_owner"
 
@@ -183,6 +185,22 @@ class TestCompletionDaysAndMoments:
 
         assert response.status_code == 200
         assert response.json()["first_completion_at"] == "2026-09-04T07:00:00+00:00"
+
+
+class TestGeneratedAt:
+    @pytest.mark.parametrize("metric", ["learning-velocity", "productivity", "habit-consistency"])
+    def test_an_answer_names_the_moment_it_was_made_in_aware_utc(
+        self, monkeypatch: pytest.MonkeyPatch, metric: str
+    ) -> None:
+        """Whatever zone the process runs in."""
+        harness = _make_harness(monkeypatch)
+        made = datetime(2027, 1, 2, 20, 30, tzinfo=UTC)
+
+        with forced_zone("Asia/Bangkok"), time_machine.travel(made.timestamp(), tick=False):
+            response = harness.client.get(f"/api/analytics/{metric}")
+
+        assert response.status_code == 200
+        assert response.json()["generated_at"] == "2027-01-02T20:30:00+00:00"
 
 
 class TestDashboard:

@@ -15,8 +15,9 @@ __version__ = "1.0"
 
 
 import hashlib
+import time
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from adapters.persistence.neo4j.query.schema_ddl import (
@@ -38,6 +39,7 @@ from core.ports.infrastructure_protocols import SchemaQueryExecutor
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import now_utc
 
 
 class Neo4jSchemaService:
@@ -68,7 +70,8 @@ class Neo4jSchemaService:
 
         # Cache management
         self._cached_schema: SchemaContext | None = None
-        self._last_introspection: datetime | None = None
+        # time.monotonic() at the last introspection: read only as the cache's age.
+        self._introspected_at: float | None = None
 
     @with_error_handling("get_schema_context", error_type="database")
     async def get_schema_context(self, force_refresh: bool = False) -> Result[SchemaContext]:
@@ -99,7 +102,7 @@ class Neo4jSchemaService:
 
         # Update cache
         self._cached_schema = schema_context
-        self._last_introspection = datetime.now()
+        self._introspected_at = time.monotonic()
 
         self.logger.info(
             "✅ Schema introspection completed",
@@ -113,11 +116,11 @@ class Neo4jSchemaService:
 
     def _is_cache_valid(self) -> bool:
         """Check if current cache is still valid"""
-        if not self._cached_schema or not self._last_introspection:
+        if self._cached_schema is None or self._introspected_at is None:
             return False
 
-        age = datetime.now() - self._last_introspection
-        return age < self.cache_ttl
+        age = time.monotonic() - self._introspected_at
+        return age < self.cache_ttl.total_seconds()
 
     @with_error_handling("_introspect_schema", error_type="database")
     async def _introspect_schema(self) -> Result[SchemaContext]:
@@ -203,7 +206,7 @@ class Neo4jSchemaService:
             property_names=all_properties,
             indexed_properties=indexed_properties,
             unique_properties=unique_properties,
-            introspection_timestamp=datetime.now(),
+            introspection_timestamp=now_utc(),
             schema_hash=schema_hash,
         )
 
@@ -471,7 +474,7 @@ class Neo4jSchemaService:
     def invalidate_cache(self) -> Result[None]:
         """Force cache invalidation on next schema access"""
         self._cached_schema = None
-        self._last_introspection = None
+        self._introspected_at = None
         self.logger.info("Schema cache invalidated")
         return Result.ok(None)
 

@@ -20,7 +20,6 @@ See: /docs/architecture/NEO4J_GENAI_ARCHITECTURE.md
 import dataclasses
 import time
 from collections.abc import Sequence
-from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
 
 from core.config.unified_config import VectorSearchConfig
@@ -37,6 +36,7 @@ from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.lucene import escape_lucene_query
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import now_utc
 
 logger = get_logger("skuel.vector_search")
 
@@ -1223,7 +1223,7 @@ class Neo4jVectorSearchService:
             min_similarity=min_similarity,
             max_similarity=max_similarity,
             latency_ms=latency_ms,
-            timestamp=datetime.now(),
+            timestamp=now_utc(),
             vector_weight=vector_weight,
             min_score_threshold=min_score_threshold,
         )

@@ -50,7 +50,7 @@ The `@context()` tag values are now parsed to `EntityType` or `NonEntityDomain` 
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any
 
 from core.models.enums.entity_enums import EntityType, NonEntityDomain
@@ -1076,20 +1076,20 @@ class ActivityDSLParser:
             match = self.ISO_DATETIME_T.match(value)
             if match:
                 year, month, day, hour, minute = map(int, match.groups())
-                return datetime(year, month, day, hour, minute)
+                return datetime.combine(date(year, month, day), time(hour, minute))
 
             # Try ISO with space
             match = self.ISO_DATETIME_SPACE.match(value)
             if match:
                 year, month, day, hour, minute = map(int, match.groups())
-                return datetime(year, month, day, hour, minute)
+                return datetime.combine(date(year, month, day), time(hour, minute))
 
             # Date only — the natural short form. Converters that want a date
             # call .date(); time-of-day consumers get midnight.
             match = self.ISO_DATE_ONLY.match(value)
             if match:
                 year, month, day = map(int, match.groups())
-                return datetime(year, month, day)
+                return datetime.combine(date(year, month, day), time.min)
         except ValueError as e:
             self.logger.warning(f"Invalid @when date: {value} - {e}")
             return None

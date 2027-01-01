@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from html import unescape
 from unittest.mock import AsyncMock, MagicMock
 
@@ -50,7 +50,7 @@ REPORT = AnalyticsSummary(
     period_start=date(2026, 10, 26),
     period_end=date(2026, 11, 1),
     metrics={"total_count": 7},
-    generated_at=datetime(2026, 10, 30, 9, 0),
+    generated_at=datetime(2026, 10, 30, 9, 0, tzinfo=UTC),
     title="Tasks Report: Week of Oct 26, 2026",
     markdown_content="# Tasks Report: Week of Oct 26, 2026\n\n- **Average**: —\n",
 )

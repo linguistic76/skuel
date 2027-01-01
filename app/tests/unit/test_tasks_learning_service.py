@@ -13,7 +13,6 @@ This service handles:
 - Task generation from a learning path
 """
 
-from datetime import datetime
 from typing import Any
 from unittest.mock import AsyncMock, Mock
 
@@ -27,6 +26,7 @@ from core.models.task.task import Task
 from core.services.tasks.tasks_learning_service import TasksLearningService
 from core.services.user import UserContext
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import now_utc
 
 # ============================================================================
 # FIXTURES
@@ -93,7 +93,7 @@ def learning_position() -> LpPosition:
         current_steps={"lp:python_mastery": step1},
         completed_step_uids=set(),
         next_recommended=["ps:python_advanced"],
-        generated_at=datetime.now(),
+        generated_at=now_utc(),
         readiness_scores={"ps:python_advanced": 0.8},
     )
 
@@ -266,7 +266,7 @@ async def test_multiple_active_paths_suggestions(learning_service):
         current_steps={"lp:python": python_step, "lp:web_dev": html_step},
         completed_step_uids=set(),
         next_recommended=["ps:python_basics", "ps:html_basics"],
-        generated_at=datetime.now(),
+        generated_at=now_utc(),
         readiness_scores={"ps:python_basics": 0.9, "ps:html_basics": 0.85},
     )
 

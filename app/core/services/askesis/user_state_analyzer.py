@@ -27,7 +27,6 @@ Architecture:
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.constants import ConfidenceLevel
@@ -43,6 +42,7 @@ from core.services.askesis.types import (
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import now_utc
 
 if TYPE_CHECKING:
     from core.models.zpd.zpd_assessment import ZPDAssessment
@@ -122,7 +122,7 @@ class UserStateAnalyzer:
 
         analysis = AskesisAnalysis(
             user_uid=user_context.user_uid,
-            generated_at=datetime.now(),
+            generated_at=now_utc(),
             context_summary=context_summary,
             insights=insights,
             recommendations=recommendations or [],
