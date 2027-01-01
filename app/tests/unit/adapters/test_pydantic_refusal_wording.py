@@ -584,8 +584,50 @@ class TestSiblingValidationBoundaries:
     def test_form_submissions_deeply_nested_json_returns_400_not_500(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Excessively nested JSON with charset Content-Type bypasses FastHTML's
-        pre-parser and triggers ``RecursionError`` in ``json.loads`` — still a 400."""
+        """``RecursionError`` raised by ``json.loads`` on excessively nested JSON
+        surfaces as a validation 400, not a 500."""
+        app, rt = fast_app(pico=False, default_hdrs=False)
+        monkeypatch.setattr(
+            "adapters.inbound.form_submissions_api.require_authenticated_user", _fake_auth
+        )
+
+        monkeypatch.setattr(
+            "adapters.inbound.form_helpers.read_json_body",
+            AsyncMock(side_effect=RecursionError("maximum recursion depth exceeded")),
+        )
+        service = MagicMock()
+        service.submit_form = AsyncMock()
+        service.share_submission = AsyncMock()
+        create_form_submissions_api_routes(rt, service)
+        client = TestClient(app, raise_server_exceptions=False)
+
+        token = mint_token()
+        client.cookies.set(CSRF_COOKIE_NAME, token)
+        headers = {
+            CSRF_HEADER_NAME: token,
+            "content-type": "application/json; charset=utf-8",
+        }
+
+        submit_resp = client.post(
+            "/api/form-submissions/submit", content=b'{"a":1}', headers=headers
+        )
+        share_resp = client.post("/api/form-submissions/share", content=b'{"a":1}', headers=headers)
+
+        assert submit_resp.status_code == 400
+        assert submit_resp.json()["category"] == "validation"
+        assert submit_resp.json()["message"] == "Invalid JSON body"
+        service.submit_form.assert_not_awaited()
+
+        assert share_resp.status_code == 400
+        assert share_resp.json()["category"] == "validation"
+        assert share_resp.json()["message"] == "Invalid JSON body"
+        service.share_submission.assert_not_awaited()
+
+    def test_form_submissions_multipart_with_form_csrf_returns_400_not_500(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A multipart post carrying its CSRF token in a form field consumes
+        Starlette's stream during CSRF check; JSON-only doors reject it as 400."""
         app, rt = fast_app(pico=False, default_hdrs=False)
         monkeypatch.setattr(
             "adapters.inbound.form_submissions_api.require_authenticated_user", _fake_auth
@@ -596,20 +638,16 @@ class TestSiblingValidationBoundaries:
         create_form_submissions_api_routes(rt, service)
         client = TestClient(app, raise_server_exceptions=False)
 
-        depth = 100_000
-        nested_payload = b"[" * depth + b"]" * depth
         token = mint_token()
         client.cookies.set(CSRF_COOKIE_NAME, token)
-        headers = {
-            CSRF_HEADER_NAME: token,
-            "content-type": "application/json; charset=utf-8",
-        }
 
         submit_resp = client.post(
-            "/api/form-submissions/submit", content=nested_payload, headers=headers
+            "/api/form-submissions/submit",
+            files={"csrf_token": (None, token), "title": (None, "Hello")},
         )
         share_resp = client.post(
-            "/api/form-submissions/share", content=nested_payload, headers=headers
+            "/api/form-submissions/share",
+            files={"csrf_token": (None, token), "uid": (None, "sub_1")},
         )
 
         assert submit_resp.status_code == 400

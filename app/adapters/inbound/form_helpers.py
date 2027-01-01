@@ -90,6 +90,11 @@ async def parse_json_body[T: BaseModel](
             return result
         req = result.value
     """
+    headers = getattr(request, "headers", None)
+    if headers is not None:
+        media_type = headers.get("content-type", "").split(";")[0].strip().lower()
+        if media_type in FORM_MEDIA_TYPES:
+            return Result.fail(Errors.validation("Invalid JSON body"))
     try:
         body = await read_json_body(request)
     except ValueError, RecursionError:
