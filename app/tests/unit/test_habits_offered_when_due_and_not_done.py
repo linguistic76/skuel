@@ -339,8 +339,8 @@ class TestTheSchedule:
         self,
     ) -> None:
         daily = ("habit_0", "habit_1", "habit_2", "habit_3", "habit_4", "habit_5")
-        # habit_0 is done today, habit_1 does not recur today; of the first three pending
-        # (habit_2, habit_3, habit_4), habit_3 is at risk and is offered as that instead
+        # habit_0 is done today, habit_1 does not recur today, habit_3 is at risk and
+        # excluded before slicing so habit_2, habit_4 and habit_5 all fill the three slots
         calendar = _Calendar(
             pending=("habit_2", "habit_3", "habit_4", "habit_5"), done=("habit_0",)
         )
@@ -349,7 +349,31 @@ class TestTheSchedule:
             _schedule(calendar, at_risk=("habit_3",), daily=daily)
         )
 
-        assert offered == {"habit_3": PROTECT, "habit_2": MAINTAIN, "habit_4": MAINTAIN}
+        assert offered == {
+            "habit_3": PROTECT,
+            "habit_2": MAINTAIN,
+            "habit_4": MAINTAIN,
+            "habit_5": MAINTAIN,
+        }
+
+    @pytest.mark.asyncio
+    async def test_at_risk_daily_habits_ahead_do_not_crowd_out_non_at_risk_daily_habits(
+        self,
+    ) -> None:
+        daily = ("habit_0", "habit_1", "habit_2", "habit_3", "habit_4")
+        calendar = _Calendar(pending=daily)
+
+        offered = await _habit_recommendations(
+            _schedule(calendar, at_risk=("habit_0", "habit_1", "habit_2"), daily=daily)
+        )
+
+        assert offered == {
+            "habit_0": PROTECT,
+            "habit_1": PROTECT,
+            "habit_2": PROTECT,
+            "habit_3": MAINTAIN,
+            "habit_4": MAINTAIN,
+        }
 
     @pytest.mark.asyncio
     async def test_every_habit_done_today_leaves_no_habit_recommended(self) -> None:

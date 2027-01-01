@@ -1,6 +1,6 @@
 ---
 title: UI Component Patterns
-updated: '2026-12-26'
+updated: '2027-01-01'
 category: patterns
 related_skills:
   - accessibility-guide
@@ -218,7 +218,7 @@ DOMAIN_STATS_CONFIG["projects"] = DomainStatsConfig(
 
 **Edge Cases Handled:**
 - **Habits:** `active = count` (special case - all active habits are counted)
-- **Events:** First status arg hardcoded to 0 (missed_today not tracked separately)
+- **Events:** Status reads `(len(ctx.missed_event_uids),)` over the 7-day missed window (>2 critical, 1–2 warning, 0 healthy)
 - **Principles:** Uses int values for decisions, not UID lists
 - **Rows without a config** (Today, Weekly, Monthly, Journal, GradeBook): no badge slot is rendered and no fragment is emitted
 

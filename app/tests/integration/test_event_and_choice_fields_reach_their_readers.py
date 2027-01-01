@@ -695,8 +695,8 @@ async def test_the_sidebar_counts_decided_choices_and_marks_missed_events(env: E
     main = await _sidebar(env, "main")
     # eight pending of the thirteen pending or decided; the two archived undecided are neither
     assert _badge(main, "choices")[0] == f"{len(PENDING)}/{len(PENDING) + len(RESOLVED)}" == "8/13"
-    # four events today of the twelve dated today or later; seven missed: the dot is yellow
-    assert _badge(main, "events") == ("4/12", "warning")
+    # four events today of the twelve dated today or later; seven missed (>2): the dot is red
+    assert _badge(main, "events") == ("4/12", "error")
     # six choices informed and none recorded against: the dot stays green
     assert _badge(main, "principles") == ("2/2", "success")
 

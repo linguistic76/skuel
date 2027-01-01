@@ -17,8 +17,11 @@ from fasthtml.common import (
     Span,
 )
 
+from core.models.event.standing import event_passed_unattended, event_repeats
 from core.models.relationship_names import RelationshipName
 from core.utils.activity_stats import compute_event_stats
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import current_zone
 from ui.activities._shared import (
     ActivityList,
     ConnectionRows,
@@ -82,7 +85,6 @@ def EventCard(
 ) -> FT:
     """Single event card with date/time, location, and connections."""
     is_completed = event.status and event.status.value == "completed"
-    is_past = event.is_past()
 
     # Status toggle button
     new_status = "active" if is_completed else "completed"
@@ -130,14 +132,16 @@ def EventCard(
     # Date and time
     date_el = Span()
     if event.event_date:
+        today = today_in(current_zone())
+        status_val = event.status.value if event.status else None
         time_str = _format_time_range(event)
         date_str = str(event.event_date)
         if time_str:
             date_str += f" {time_str}"
         date_cls = "text-muted-foreground"
-        if is_past and not is_completed:
+        if event_passed_unattended(event.event_date, status_val, today):
             date_cls = "text-error"
-        elif event.is_today():
+        elif event.event_date == today:
             date_cls = "text-warning font-bold"
         date_el = Small(date_str, cls=date_cls)
 
@@ -214,10 +218,13 @@ def EventDetailView(
     # Schedule section
     sched_items: list[Any] = []
     if event.event_date:
-        is_past = event.is_past()
         date_cls = (
             "text-error"
-            if is_past and not (event.status and event.status.value == "completed")
+            if event_passed_unattended(
+                event.event_date,
+                event.status.value if event.status else None,
+                today_in(current_zone()),
+            )
             else ""
         )
         sched_items.append(MetadataField("Date", Span(str(event.event_date), cls=date_cls)))
@@ -277,7 +284,7 @@ def EventDetailView(
 
     # Recurrence section
     recurrence_section = Div()
-    if event.recurrence_pattern:
+    if event_repeats(event.recurrence_pattern):
         rec_items: list[Any] = [MetadataField("Pattern", Span(str(event.recurrence_pattern)))]
         if event.recurrence_end_date:
             rec_items.append(MetadataField("Ends", Span(str(event.recurrence_end_date))))

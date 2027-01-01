@@ -209,7 +209,7 @@ class ActionRecommendationEngine:
         )
 
         # Add proactive recommendations
-        if user_context.current_workload_score < 0.5:
+        if user_context.available_minutes_daily > 0 and user_context.current_workload_score < 0.5:
             recommendations.append(
                 AskesisRecommendation(
                     category=RecommendationCategory.STRATEGIC,

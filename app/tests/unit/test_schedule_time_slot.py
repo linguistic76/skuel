@@ -26,6 +26,8 @@ from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.habit_enums import CompletionStatus
 from core.models.enums.scheduling_enums import TimeOfDay
 from core.models.event.calendar_models import CalendarItem, CalendarItemType
+from core.models.habit.habit import Habit
+from core.models.task.task import Task
 from core.services.user.intelligence.schedule_intelligence import ScheduleIntelligenceMixin
 from core.services.user.unified_user_context import RichUserContext
 from core.utils.result_simplified import Errors, Result
@@ -444,3 +446,132 @@ class TestTodaysTasksAreTheOpenOnesRankedThenCut:
         schedule.context.active_task_uids.append("open")
 
         assert _tasks(await _offered(schedule)) == ["open"]
+
+
+class TestOverdueTasksAreRankedThenCut:
+    """Overdue tasks are ranked by priority before taking three, matching today's tasks."""
+
+    @pytest.mark.asyncio
+    async def test_high_priority_overdue_tasks_after_the_first_three_are_offered(self) -> None:
+        context = RichUserContext(
+            user_uid="user_test",
+            overdue_task_uids=["low.1", "low.2", "low.3", "high.1", "high.2"],
+            task_priorities={
+                "low.1": 0.25,
+                "low.2": 0.25,
+                "low.3": 0.25,
+                "high.1": 1.0,
+                "high.2": 1.0,
+            },
+            available_minutes_daily=480,
+        )
+
+        assert _tasks(await _offered(_Schedule(context))) == ["high.1", "high.2", "low.1"]
+
+    @pytest.mark.asyncio
+    async def test_unscored_overdue_task_ranks_as_medium_and_ties_keep_order(self) -> None:
+        context = RichUserContext(
+            user_uid="user_test",
+            overdue_task_uids=["low.1", "plain", "low.2", "high"],
+            task_priorities={"low.1": 0.25, "low.2": 0.25, "high": 1.0},
+            available_minutes_daily=480,
+        )
+
+        assert _tasks(await _offered(_Schedule(context))) == ["high", "plain", "low.1"]
+
+
+class TestStoredDurationsFromEntitiesRich:
+    """Tasks and habits use stored ``duration_minutes`` from ``entities_rich``, falling
+    back to 30 / 15 when absent, non-positive, or at standard depth (empty ``entities_rich``)."""
+
+    @pytest.mark.asyncio
+    async def test_five_minute_habit_fits_a_ten_minute_day(self) -> None:
+        daily = Habit(uid="habit.daily", title="Quick stretch", duration_minutes=5, user_uid="u")
+        at_risk = Habit(uid="habit.risk", title="Breathe", duration_minutes=5, user_uid="u")
+        context = RichUserContext(
+            user_uid="user_test",
+            available_minutes_daily=10,
+            daily_habits=[daily.uid],
+            at_risk_habits=[at_risk.uid],
+            entities_rich={
+                "habits": [
+                    {"entity": daily, "graph_context": {}},
+                    {"entity": at_risk, "graph_context": {}},
+                ]
+            },
+        )
+        schedule = _Schedule(context, _Calendar(pending=(daily.uid, at_risk.uid)))
+
+        by_uid = {rec.uid: rec for rec in await _offered(schedule)}
+
+        assert (
+            by_uid[daily.uid].estimated_duration_minutes,
+            by_uid[daily.uid].fits_available_time,
+        ) == (5, True)
+        assert (
+            by_uid[at_risk.uid].estimated_duration_minutes,
+            by_uid[at_risk.uid].fits_available_time,
+        ) == (5, True)
+
+    @pytest.mark.asyncio
+    async def test_ninety_minute_tasks_do_not_fit_a_thirty_minute_day(self) -> None:
+        overdue = Task(uid="task.over", title="Deep review", duration_minutes=90, user_uid="u")
+        today = Task(uid="task.today", title="Write spec", duration_minutes=90, user_uid="u")
+        context = RichUserContext(
+            user_uid="user_test",
+            available_minutes_daily=30,
+            active_task_uids=[overdue.uid, today.uid],
+            overdue_task_uids=[overdue.uid],
+            today_task_uids=[today.uid],
+            entities_rich={
+                "tasks": [
+                    {"entity": overdue, "graph_context": {}},
+                    {"entity": today, "graph_context": {}},
+                ]
+            },
+        )
+
+        by_uid = {rec.uid: rec for rec in await _offered(_Schedule(context))}
+
+        assert (
+            by_uid[overdue.uid].estimated_duration_minutes,
+            by_uid[overdue.uid].fits_available_time,
+        ) == (90, False)
+        assert (
+            by_uid[today.uid].estimated_duration_minutes,
+            by_uid[today.uid].fits_available_time,
+        ) == (90, False)
+
+    @pytest.mark.asyncio
+    async def test_unset_non_positive_and_missing_rich_items_fall_back_to_defaults(self) -> None:
+        t_none = Task(uid="task.none", title="No dur", duration_minutes=None, user_uid="u")
+        t_zero = Task(uid="task.zero", title="Zero dur", duration_minutes=0, user_uid="u")
+        h_neg = Habit(uid="habit.neg", title="Neg dur", duration_minutes=-5, user_uid="u")
+        context = RichUserContext(
+            user_uid="user_test",
+            available_minutes_daily=20,
+            active_task_uids=[t_none.uid, t_zero.uid, "task.standard"],
+            today_task_uids=[t_none.uid, t_zero.uid, "task.standard"],
+            daily_habits=[h_neg.uid, "habit.standard"],
+            entities_rich={
+                "tasks": [
+                    {"entity": t_none, "graph_context": {}},
+                    {"entity": t_zero, "graph_context": {}},
+                ],
+                "habits": [{"entity": h_neg, "graph_context": {}}],
+            },
+        )
+        schedule = _Schedule(context, _Calendar(pending=(h_neg.uid, "habit.standard")))
+
+        by_uid = {rec.uid: rec for rec in await _offered(schedule)}
+
+        for uid in (t_none.uid, t_zero.uid, "task.standard"):
+            assert (by_uid[uid].estimated_duration_minutes, by_uid[uid].fits_available_time) == (
+                30,
+                False,
+            )
+        for uid in (h_neg.uid, "habit.standard"):
+            assert (by_uid[uid].estimated_duration_minutes, by_uid[uid].fits_available_time) == (
+                15,
+                True,
+            )
