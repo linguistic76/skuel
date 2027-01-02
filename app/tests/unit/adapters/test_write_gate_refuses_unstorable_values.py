@@ -416,12 +416,14 @@ class TestTheVaultDoorRefusesTheFileNotTheBatch:
         assert items[0][field_name] == "2026-06-17"
 
     def test_a_moment_at_the_calendars_edge_refuses_its_own_file(self) -> None:
-        """Eight hours short of the last moment of 9999 in Vancouver is past it in UTC."""
+        """Eight hours short of the last moment of 9999 in Vancouver is past it in UTC.
 
-        def prepared(slug: str, completed_at: str) -> dict[str, Any]:  # boundary: a prepared file
+        ``rescheduled_at`` reaches the write as its author wrote it."""
+
+        def prepared(slug: str, rescheduled_at: str) -> dict[str, Any]:  # boundary: a prepared file
             frontmatter = (
                 f"type: event\ntitle: {slug}\nuid: event.{slug}\n"
-                f"status: completed\ncompleted_at: {completed_at}\n"
+                f"status: scheduled\nrescheduled_at: {rescheduled_at}\n"
             )
             return prepare_entity_data(
                 EntityType.EVENT,
@@ -441,7 +443,7 @@ class TestTheVaultDoorRefusesTheFileNotTheBatch:
 
         assert [item["uid"] for item in items] == ["event.good"]
         assert [(refusal.uid, refusal.field) for refusal in refused] == [
-            ("event.edge", "completed_at")
+            ("event.edge", "rescheduled_at")
         ]
 
     def test_every_ingested_type_names_the_class_its_nodes_are_read_as(self) -> None:

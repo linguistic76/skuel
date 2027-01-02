@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-31
+updated: 2027-01-02
 category: patterns
 related_skills: []
 related_docs:
@@ -1026,6 +1026,23 @@ gate, which rejects the file (§ Minimum frontmatter, criterion 4) — so the gr
 never meets non-canonical casing, an alias spelling, OR a non-member value in a
 registered field, and exact-match property filters (the faceted `sel_category`
 facet) stay sound.
+
+**An authored `created_at` or `completed_at` is read on the vault owner's clock.** An
+event, a choice and a habit have the second. Each is stored as one UTC text ending in `Z`. For an
+owner in Vancouver, eight hours behind UTC on this date:
+
+| Written in the file | Stored | Meaning |
+|---|---|---|
+| `2026-03-04` | `2026-03-04T08:00:00Z` | the first instant of that day there |
+| `2026-03-04 09:00:00` | `2026-03-04T17:00:00Z` | nine in the morning there |
+| `2026-03-04T09:00:00-05:00` | `2026-03-04T14:00:00Z` | the instant it names |
+
+Quotes change nothing. The owner's clock is the zone chosen in Settings, else
+`SKUEL_TIMEZONE`, which is also the content vault's. A blank `created_at:` is the same as
+leaving it out; a blank `completed_at:` removes the stored stamp. A value the calendar cannot
+hold once converted to UTC refuses its file, naming the field. A file already synced keeps its
+stored value until it is next ingested: after an edit, or with `--force`. Every other datetime
+field is stored as written, and one written without an offset is read as UTC.
 
 **Every other value a node's read would refuse is refused at the write.** The bulk
 upsert serializes each file by the read's own rule for its type's model class

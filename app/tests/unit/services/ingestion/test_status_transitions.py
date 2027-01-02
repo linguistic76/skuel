@@ -95,13 +95,13 @@ def _task_row(
 
 
 def _goal_row(
-    achieved_date: date | None = None, created_at: datetime | date | None = None
+    achieved_date: date | None = None, created_at: datetime | None = None
 ) -> GoalAchievementRow:
     return GoalAchievementRow(OWNER, achieved_date, created_at)
 
 
 def _event_row(
-    completed_at: datetime | date | None = None, event_date: date | None = None
+    completed_at: datetime | None = None, event_date: date | None = None
 ) -> EventCompletionRow:
     return EventCompletionRow(OWNER, completed_at, event_date)
 
@@ -439,10 +439,6 @@ def test_events_follow_the_order_of_the_completed_uids() -> None:
     assert _task_uids(events) == ["task.b", "task.a"]
 
 
-_WEST = timezone(timedelta(hours=-8))
-_EAST = timezone(timedelta(hours=8))
-
-
 @pytest.mark.parametrize(
     ("zone", "at_the_edge", "beside_it"),
     [
@@ -457,34 +453,13 @@ _EAST = timezone(timedelta(hours=8))
         ),
         pytest.param(
             "America/Vancouver",
-            _goal_row(date(2026, 3, 4), date(9999, 12, 31)),
-            _goal_row(),
-            id="goal-created-on-the-last-day",
-        ),
-        pytest.param(
-            "America/Vancouver",
-            _goal_row(date(2026, 3, 4), datetime(9999, 12, 31, 23, 59, 59, tzinfo=_WEST)),
-            _goal_row(),
-            id="goal-created-within-its-offset-of-the-end",
-        ),
-        pytest.param(
-            "America/Vancouver", _event_row(date(9999, 12, 31)), _event_row(), id="event-last-day"
-        ),
-        pytest.param(
-            "America/Vancouver",
-            _event_row(datetime(1, 1, 1, tzinfo=_EAST)),
-            _event_row(),
-            id="event-within-its-offset-of-the-start",
-        ),
-        pytest.param(
-            "America/Vancouver",
-            _event_row(datetime(1, 1, 1)),
+            _event_row(datetime(1, 1, 1, tzinfo=UTC)),
             _event_row(),
             id="event-first-moment-west-of-utc",
         ),
         pytest.param(
             "Asia/Bangkok",
-            _event_row(datetime(9999, 12, 31, 23, 59, 59)),
+            _event_row(datetime(9999, 12, 31, 23, 59, 59, tzinfo=UTC)),
             _event_row(),
             id="event-last-moment-east-of-utc",
         ),
@@ -595,7 +570,7 @@ def test_goal_duration_spans_created_at_to_the_achievement() -> None:
     """Measured to the completion moment, which is what this event's occurred_at says."""
     event = _one_event(
         "goal.spanning",
-        _goal_row(achieved_date=date(2026, 3, 2), created_at=datetime(2026, 1, 1)),
+        _goal_row(achieved_date=date(2026, 3, 2), created_at=datetime(2026, 1, 1, tzinfo=UTC)),
     )
 
     assert isinstance(event, GoalAchieved)
@@ -604,28 +579,13 @@ def test_goal_duration_spans_created_at_to_the_achievement() -> None:
     assert event.occurred_at == as_utc(laptop_wall(2026, 3, 2))
 
 
-@pytest.mark.parametrize(
-    "created_at",
-    [
-        datetime(2026, 1, 1, 0, 0, tzinfo=UTC),  # the preparer's canonical Z form
-        datetime(2026, 1, 1, 15, 0, tzinfo=timezone(timedelta(hours=7))),
-        date(2026, 1, 1),  # a stored calendar day: its first instant in the zone (08:00Z)
-    ],
-    ids=["aware-utc", "aware-offset", "calendar-day"],
-)
-def test_goal_created_at_is_read_as_an_instant_in_every_shape(created_at: datetime | date) -> None:
-    """``occurred_at`` is aware UTC and ``created_at`` may hold another offset or a
-    day — the subtraction has to normalize."""
-    event = _one_event("goal.shapes", _goal_row(date(2026, 3, 2), created_at))
-
-    assert event.actual_duration_days == 60
-
-
-def test_a_goal_created_on_a_calendar_day_counts_from_that_day_in_the_owners_zone() -> None:
-    """East of UTC a day starts before the stored clock's midnight: read as that
-    midnight, a goal created and achieved on calendar days would count a day short."""
+def test_a_goal_achieved_on_a_calendar_day_is_measured_to_its_start_in_the_owners_zone() -> None:
+    """East of UTC a day starts before the stored clock's midnight. The goal was created
+    at the start of March 4 in Bangkok, as the door stores an authored day."""
     with zone_scope(ZoneInfo("Asia/Bangkok")):
-        event = _one_event("goal.east", _goal_row(date(2026, 3, 10), date(2026, 3, 4)))
+        event = _one_event(
+            "goal.east", _goal_row(date(2026, 3, 10), datetime(2026, 3, 3, 17, 0, tzinfo=UTC))
+        )
 
     assert event.actual_duration_days == 6
     assert event.occurred_at == datetime(2026, 3, 9, 17, 0, tzinfo=UTC)
@@ -637,7 +597,9 @@ def test_goal_backdated_over_an_ingest_stamped_created_at_floors_at_zero() -> No
     Without the floor the span would be negative, which the duration-calibration
     handler reads as "ahead of schedule".
     """
-    event = _one_event("goal.backdated", _goal_row(date(2026, 3, 4), datetime(2026, 9, 6, 12, 0)))
+    event = _one_event(
+        "goal.backdated", _goal_row(date(2026, 3, 4), datetime(2026, 9, 6, 12, 0, tzinfo=UTC))
+    )
 
     assert event.actual_duration_days == 0
 
@@ -664,7 +626,9 @@ def test_goal_without_created_at_reports_no_duration() -> None:
 
 
 def test_event_completion_date_falls_back_to_the_completion_moment() -> None:
-    event = _one_event("event.done", _event_row(completed_at=datetime(2026, 3, 4, 18, 30)))
+    event = _one_event(
+        "event.done", _event_row(completed_at=datetime(2026, 3, 4, 18, 30, tzinfo=UTC))
+    )
 
     assert isinstance(event, CalendarEventCompleted)
     assert event.completion_date == date(2026, 3, 4)
@@ -674,7 +638,9 @@ def test_event_completion_date_falls_back_to_the_completion_moment() -> None:
 
 def test_event_completion_date_is_the_moments_day_in_the_owners_zone() -> None:
     """02:00 on the stored clock is still the evening before in Vancouver."""
-    event = _one_event("event.early", _event_row(completed_at=datetime(2026, 3, 4, 2, 0)))
+    event = _one_event(
+        "event.early", _event_row(completed_at=datetime(2026, 3, 4, 2, 0, tzinfo=UTC))
+    )
 
     assert event.completion_date == date(2026, 3, 3)
 
@@ -694,36 +660,19 @@ def test_event_completion_date_is_the_moments_day_in_the_owners_zone() -> None:
             datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
             datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
         ),
-        (datetime(2026, 3, 4, 18, 30), datetime(2026, 3, 4, 18, 30, tzinfo=UTC)),
     ],
-    ids=["plus-seven", "minus-eight", "utc", "no-offset"],
+    ids=["plus-seven", "minus-eight", "utc"],
 )
 def test_a_completion_moment_is_its_instant_in_utc(
     completed_at: datetime, expected: datetime
 ) -> None:
-    """``occurred_at`` is aware UTC for every event, so an offset the stamp was stored
-    with is applied, never handed on, and a stamp stored without one reads as UTC."""
+    """``occurred_at`` is aware UTC for every event, so an offset the moment carries is
+    applied, never handed on."""
     event = _one_event("event.offset", _event_row(completed_at=completed_at))
 
     assert event.occurred_at == expected
     assert event.occurred_at.utcoffset() == timedelta(0)
     assert event.completion_date == date(2026, 3, 4)
-
-
-def test_an_event_completed_on_a_calendar_day_occurred_at_that_days_start_in_the_zone() -> None:
-    """``completed_at: 2026-03-04`` is stored as the day it was authored as; the row
-    holds a ``date``, and the event's moment is the day's first instant in the owner's
-    zone — never the stored clock's midnight, which is the day before in Vancouver."""
-    event = _one_event("event.day", _event_row(completed_at=date(2026, 3, 4)))
-
-    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4))
-    assert event.completion_date == date(2026, 3, 4)
-
-    with zone_scope(ZoneInfo("Asia/Bangkok")):
-        east = _one_event("event.day", _event_row(completed_at=date(2026, 3, 4)))
-
-    assert east.occurred_at == datetime(2026, 3, 3, 17, 0, tzinfo=UTC)
-    assert east.completion_date == date(2026, 3, 4)
 
 
 def test_an_event_with_no_completion_moment_occurred_now() -> None:
@@ -736,7 +685,9 @@ def test_an_event_with_no_completion_moment_occurred_now() -> None:
 def test_event_prefers_its_authored_event_date() -> None:
     event = _one_event(
         "event.dated",
-        _event_row(completed_at=datetime(2026, 3, 4, 18, 30), event_date=date(2026, 2, 14)),
+        _event_row(
+            completed_at=datetime(2026, 3, 4, 18, 30, tzinfo=UTC), event_date=date(2026, 2, 14)
+        ),
     )
 
     assert event.completion_date == date(2026, 2, 14)

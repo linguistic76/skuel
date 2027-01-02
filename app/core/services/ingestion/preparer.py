@@ -15,7 +15,7 @@ asynchronously.
 Extracted from unified_ingestion_service.py for separation of concerns.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ from core.models.templates.offset_helpers import (
 )
 from core.models.type_hints import TypeConverter, UserUID
 from core.utils.logging import get_logger
-from core.utils.timestamp_helpers import local_day_bounds, now_utc
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_grammar import authored_uid_problem, slugify
 from core.utils.zone_context import current_zone
 
@@ -39,6 +39,10 @@ logger = get_logger("skuel.ingestion.preparer")
 
 # How much of a link value that is no text its warning shows.
 _TARGET_TEXT_LENGTH = 80
+
+# The moments a file's author dates, read on the vault owner's clock: an entity's
+# creation, and the completion of an Event, a Choice or a Habit.
+_AUTHORED_MOMENTS = ("created_at", "completed_at")
 
 
 def yaml_value_kind(value: object) -> str:
@@ -229,19 +233,19 @@ def canonicalize_enum_values(entity_data: dict[str, Any]) -> None:
             entity_data[field_name] = None
 
 
-def _canonical_created_at(value: object) -> str | None:
-    """Normalize an authored ``created_at`` to one UTC ISO-8601 string.
+def _authored_moment_in_utc(field_name: str, value: object) -> str | None:
+    """A moment an author wrote under ``field_name``, as one UTC ISO-8601 string.
 
-    Returns ``None`` when the value cannot be canonicalized, leaving the caller
-    to keep the authored value verbatim for ``validate_entity_data`` to reject.
+    Returns ``None`` when the value names no moment, leaving the caller to keep it
+    verbatim: the write refuses its file with the read's own reason.
     Typed ``object`` rather than ``Any``: the input is genuinely heterogeneous
     (whatever YAML produced) but every branch narrows it with ``isinstance``,
     so nothing here needs to opt out of type checking.
 
-    ``created_at`` persists as a STRING in one spelling: the ``Z`` suffix that
+    An authored moment persists as a STRING in one spelling: the ``Z`` suffix that
     the ON CREATE stamp (``toString(datetime())``, itself UTC) uses, so an
-    authored stamp and a stamped one read alike. Readers order and compare it
-    through ``datetime()``, which reads any offset; a string compared as text
+    authored ``created_at`` and a stamped one read alike. Readers order and compare
+    it through ``datetime()``, which reads any offset; a string compared as text
     would sort an offset-bearing value by its written digits.
 
     Accepts what the read boundary accepts (``Neo4jGenericMapper._convert_value``
@@ -249,18 +253,18 @@ def _canonical_created_at(value: object) -> str | None:
     string ``fromisoformat`` parses. An offset-less value is the author's wall
     clock, read in the current zone — the vault owner's under the sync's zone
     scope, ``SKUEL_TIMEZONE`` for the content vault — and a bare day is that
-    day's first instant there. Anything else yields ``None``: the value is kept as
-    authored, and the write refuses its file with the read's own reason.
+    day's first instant there.
 
     Raises:
-        ValueError: when a parsed date or datetime overflows UTC calendar bounds.
+        ValueError: when a parsed date or datetime overflows UTC calendar bounds;
+            it names ``field_name``.
     """
     zone = current_zone()
     try:
         if isinstance(value, datetime):
             parsed = value
         elif isinstance(value, date):
-            parsed, _ = local_day_bounds(value, zone)
+            parsed = datetime.combine(value, time.min)
         elif isinstance(value, str):
             try:
                 parsed = datetime.fromisoformat(value)
@@ -274,7 +278,7 @@ def _canonical_created_at(value: object) -> str | None:
     except OverflowError as e:
         shown = value.isoformat() if isinstance(value, date) else str(value)
         raise ValueError(
-            f"'created_at' value '{shown}' is out of range — use a valid calendar date"
+            f"'{field_name}' value '{shown}' is out of range — use a valid calendar date"
         ) from e
 
 
@@ -468,33 +472,23 @@ def prepare_entity_data(
     # ("preparation" is a content-fault stage).
     _link_targets_as_text(entity_data, config.relationship_config)
 
-    # Add timestamps. ``created_at`` is stamped ONLY by the write layer's
-    # ``ON CREATE`` branch — stamping "now" here put it inside ``props``, so the
-    # upsert's ``ON MATCH SET n += props`` overwrote the real creation date on
-    # every re-sync (one ``--force`` run reset the whole corpus). An AUTHORED
-    # created_at survives from frontmatter and deliberately wins.
+    # ``created_at`` is stamped ONLY by the write layer's ``ON CREATE`` branch: a
+    # "now" stamped here would ride in ``props``, and the upsert's
+    # ``ON MATCH SET n += props`` would overwrite the real creation date on every
+    # re-sync. An AUTHORED created_at survives from frontmatter and deliberately wins.
     #
-    # Two authored shapes must never reach ``props`` as-is (Codex #1005):
-    #
-    # 1. A BLANK ``created_at:`` — PyYAML yields None, and Neo4j deletes a
-    #    property assigned null, so ``ON MATCH SET n += props`` would REMOVE the
-    #    stored creation date. That is the very loss this change exists to stop,
-    #    so a blank key means "omitted", not "write null".
-    # 2. An OFFSET-BEARING value — as text, ``2026-03-29T01:00:00+02:00`` sorts
-    #    after ``2026-03-29T00:30:00Z`` though it is the earlier instant.
-    #    Canonicalize to one UTC representation, using the ``Z`` suffix that
-    #    the ON CREATE stamp (``toString(datetime())``, UTC) also emits, so
-    #    every ingested created_at has one spelling.
-    #
-    # An unparseable value is left verbatim on purpose: the write reads it by the
-    # read's own rule and refuses the file, against this field.
-    if "created_at" in entity_data:
-        if entity_data["created_at"] is None:
-            del entity_data["created_at"]
-        else:
-            canonical = _canonical_created_at(entity_data["created_at"])
-            if canonical is not None:
-                entity_data["created_at"] = canonical
+    # A BLANK ``created_at:`` means "omitted", not "write null": PyYAML yields None,
+    # and ``n += props`` removes a property assigned null, so the stored creation date
+    # would be lost. A blank ``completed_at:`` keeps its null, and removes the stamp.
+    if "created_at" in entity_data and entity_data["created_at"] is None:
+        del entity_data["created_at"]
+
+    # A value that names no moment is left verbatim on purpose: the write reads it by
+    # the read's own rule and refuses the file, against its field.
+    for field_name in _AUTHORED_MOMENTS:
+        moment = _authored_moment_in_utc(field_name, entity_data.get(field_name))
+        if moment is not None:
+            entity_data[field_name] = moment
 
     entity_data["updated_at"] = now_utc().isoformat()
 
