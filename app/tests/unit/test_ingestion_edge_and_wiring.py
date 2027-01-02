@@ -12,7 +12,7 @@ Covers:
 """
 
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -34,6 +34,12 @@ from core.services.ingestion.vault_policy import principle_under_both_keys_refus
 from core.utils.uid_grammar import UidVerdict, classify
 from core.utils.zone_context import zone_scope
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
+
+# The moments an author dates, each on a type that has the field.
+AUTHORED_MOMENT_FIELDS = [
+    (EntityType.PATH_STEP, "created_at"),
+    (EntityType.EVENT, "completed_at"),
+]
 
 # ============================================================================
 # EDGE DETECTION
@@ -318,35 +324,76 @@ class TestPathStepUsesKuWiring:
         )
         assert "created_at" not in result
 
-    def test_authored_created_at_is_canonicalized_to_utc(self):
-        """Offset-bearing values must not sort by their digits.
+    def test_blank_completed_at_stays_a_null_that_erases_the_stamp(self):
+        """A blank ``created_at:`` means omitted; a blank ``completed_at:`` is the author
+        erasing the stamp, and the upsert removes a property assigned null."""
+        data = {"type": "event", "title": "T", "uid": "event.x", "completed_at": None}
+        result = prepare_entity_data(
+            EntityType.EVENT, data, "body", Path("t.md"), INGESTION_TEST_OWNER
+        )
+        assert result["completed_at"] is None
 
-        ``created_at`` persists as a string, so ``ORDER BY created_at`` is
-        lexicographic — ``+02:00`` would otherwise outrank an earlier ``Z``. An
-        offset-less value is the author's wall clock, read in the current zone
-        (the vault owner's), and a bare day is that day's first instant there.
+    @pytest.mark.parametrize(("entity_type", "field_name"), AUTHORED_MOMENT_FIELDS)
+    @pytest.mark.parametrize(
+        ("zone", "authored", "expected"),
+        [
+            ("America/Vancouver", "2026-03-29T01:00:00+02:00", "2026-03-28T23:00:00Z"),
+            ("America/Vancouver", "2026-03-29T00:30:00Z", "2026-03-29T00:30:00Z"),
+            ("America/Vancouver", "2026-03-29T00:00:00", "2026-03-29T07:00:00Z"),
+            ("America/Vancouver", "2026-03-29", "2026-03-29T07:00:00Z"),
+            ("America/Vancouver", date(2026, 3, 29), "2026-03-29T07:00:00Z"),
+            ("America/Vancouver", datetime(2026, 3, 29, 9, 0), "2026-03-29T16:00:00Z"),
+            ("Asia/Bangkok", "2026-03-29T01:00:00+02:00", "2026-03-28T23:00:00Z"),
+            ("Asia/Bangkok", "2026-03-29T00:00:00", "2026-03-28T17:00:00Z"),
+            ("Asia/Bangkok", "2026-03-29 09:00", "2026-03-29T02:00:00Z"),
+            ("Asia/Bangkok", "2026-03-29", "2026-03-28T17:00:00Z"),
+            ("Asia/Bangkok", "20260329", "2026-03-28T17:00:00Z"),
+            ("Asia/Bangkok", "2026-W13-7", "2026-03-28T17:00:00Z"),
+            ("Asia/Bangkok", "2026W13T10", "2026-03-23T03:00:00Z"),
+            ("Asia/Bangkok", date(2026, 3, 29), "2026-03-28T17:00:00Z"),
+            ("Asia/Bangkok", datetime(2026, 3, 29, 9, 0), "2026-03-29T02:00:00Z"),
+            ("Asia/Bangkok", datetime(2026, 3, 29, 9, 0, tzinfo=UTC), "2026-03-29T09:00:00Z"),
+        ],
+        ids=str,
+    )
+    def test_an_authored_moment_is_stored_as_one_utc_text(
+        self,
+        entity_type: EntityType,
+        field_name: str,
+        zone: str,
+        authored: str | date,
+        expected: str,
+    ) -> None:
+        """Every spelling of one moment is one text, for each field an author dates.
+
+        An offset-less value is the author's wall clock, read in the current zone (the
+        vault owner's), and a bare day is that day's first instant there. An offset is
+        applied: as text, ``+02:00`` would sort after an earlier ``Z``.
         """
-        cases = {
-            ("America/Vancouver", "2026-03-29T01:00:00+02:00"): "2026-03-28T23:00:00Z",
-            ("America/Vancouver", "2026-03-29T00:30:00Z"): "2026-03-29T00:30:00Z",
-            ("America/Vancouver", "2026-03-29T00:00:00"): "2026-03-29T07:00:00Z",
-            ("America/Vancouver", "2026-03-29"): "2026-03-29T07:00:00Z",
-            ("Asia/Bangkok", "2026-03-29T00:00:00"): "2026-03-28T17:00:00Z",
-            ("Asia/Bangkok", "2026-03-29"): "2026-03-28T17:00:00Z",
-        }
-        for (zone, authored), expected in cases.items():
-            with zone_scope(ZoneInfo(zone)):
-                out = prepare_entity_data(
-                    EntityType.PATH_STEP,
-                    {"type": "lesson", "title": "T", "uid": "ps.x.y", "created_at": authored},
-                    "body",
-                    Path("t.md"),
-                    INGESTION_TEST_OWNER,
-                )
-            assert out["created_at"] == expected, f"{zone} {authored!r} → {out['created_at']!r}"
+        with zone_scope(ZoneInfo(zone)):
+            out = prepare_entity_data(
+                entity_type,
+                {"title": "T", "uid": "x.y", field_name: authored},
+                "body",
+                Path("t.md"),
+                INGESTION_TEST_OWNER,
+            )
+        assert out[field_name] == expected
 
-        # ...and the canonical forms now collate by instant, which was the defect.
-        assert "2026-03-28T23:00:00Z" < "2026-03-29T00:30:00Z"
+    @pytest.mark.parametrize(("entity_type", "field_name"), AUTHORED_MOMENT_FIELDS)
+    @pytest.mark.parametrize("authored", [20260329, True, "", "garbage"], ids=repr)
+    def test_a_value_that_names_no_moment_is_left_for_the_write_to_refuse(
+        self, entity_type: EntityType, field_name: str, authored: object
+    ) -> None:
+        """The write refuses the file with the value as its author wrote it."""
+        out = prepare_entity_data(
+            entity_type,
+            {"title": "T", "uid": "x.y", field_name: authored},
+            "body",
+            Path("t.md"),
+            INGESTION_TEST_OWNER,
+        )
+        assert out[field_name] is authored
 
     def test_preparer_preserves_authored_created_at(self):
         """An authored creation date is content — it survives into props and wins."""

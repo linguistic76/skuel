@@ -41,6 +41,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from structlog.testing import capture_logs
@@ -55,6 +56,7 @@ from core.events import (
 from core.models.enums.entity_enums import EntityType
 from core.services.completion_stamp import COMPLETION_FIELDS
 from core.utils.timestamp_helpers import as_utc
+from core.utils.zone_context import zone_scope
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 from tests.helpers.laptop_clock import laptop_wall
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
@@ -412,28 +414,85 @@ async def test_completion_publishes_only_after_the_entity_edges_exist(
     )
 
 
+# What a file says, and the text stored for an owner in each zone.
+_AUTHORED_MOMENTS = {
+    "America/Vancouver": {
+        "2026-03-04": "2026-03-04T08:00:00Z",
+        "2026-03-04 09:00:00": "2026-03-04T17:00:00Z",
+        "2026-03-04 09:00:00 -05:00": "2026-03-04T14:00:00Z",
+    },
+    "Asia/Bangkok": {
+        "2026-03-04": "2026-03-03T17:00:00Z",
+        "2026-03-04 09:00:00": "2026-03-04T02:00:00Z",
+        "2026-03-04 09:00:00 -05:00": "2026-03-04T14:00:00Z",
+    },
+}
+
+
 @pytest.mark.asyncio
-# The authored day widens to its first instant in the owner's zone (the laptop's
-# case, on the default), held on the stored (UTC) clock.
-@pytest.mark.usefixtures("laptop_zone")
-async def test_an_event_completed_on_an_authored_day_reports_that_day(
-    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
+@pytest.mark.parametrize("through", ["file", "directory"])
+@pytest.mark.parametrize("zone", list(_AUTHORED_MOMENTS))
+async def test_an_authored_completion_moment_is_read_on_the_owners_clock(
+    clean_neo4j,
+    neo4j_driver,
+    door,
+    bus: _CapturingBus,
+    tmp_path: Path,
+    zone: str,
+    through: str,
 ) -> None:
-    """``completed_at: 2026-03-04`` is stored as the bare day it was authored as.
+    """``completed_at`` on an event, a choice and a habit, through both doors: a bare
+    day is its first instant in the owner's zone, a time without an offset is the
+    owner's wall clock, and a time with one keeps its instant. The stored text, the
+    model read back and an event's ``occurred_at`` are that one moment, and a forced
+    re-sync writes the same text and announces nothing."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    backends = build_production_backends(neo4j_driver)
+    readers: dict[str, Any] = {  # boundary: the backends of three models
+        "event": backends["events_backend"],
+        "choice": backends["choices_backend"],
+        "habit": backends["habits_backend"],
+    }
+    expected: dict[str, str] = {}
+    for kind in readers:
+        for number, (authored, stored) in enumerate(_AUTHORED_MOMENTS[zone].items()):
+            slug = f"vault-owner-clock-{number}"
+            _write(vault, f"{kind}-{slug}", f"status: completed\ncompleted_at: {authored}\n", kind)
+            expected[f"{kind}.{kind}-{slug}"] = stored
 
-    The event's moment is the day's first instant in the owner's zone, and its
-    completion date that day, whichever clock the stored value reads on.
-    """
-    path = _write(
-        tmp_path, "vault-status-day", "status: completed\ncompleted_at: 2026-03-04\n", "event"
-    )
+    async def sync() -> None:
+        with zone_scope(ZoneInfo(zone)):
+            if through == "directory":
+                synced = await door.ingest_directory(
+                    vault, ingestion_mode="incremental", force=True
+                )
+                assert synced.is_ok and not synced.value.errors
+                return
+            for path in sorted(vault.iterdir()):
+                assert (await door.ingest_file(path)).is_ok
 
-    assert (await door.ingest_file(path)).is_ok
+    async def stored_texts() -> dict[str, str]:
+        return {uid: await _prop(neo4j_driver, uid, "completed_at") for uid in expected}
 
-    assert await _prop(neo4j_driver, "event.vault-status-day", "completed_at") == "2026-03-04"
-    (event,) = bus.completions(CalendarEventCompleted)
-    assert event.occurred_at == as_utc(laptop_wall(2026, 3, 4))
-    assert event.completion_date == date(2026, 3, 4)
+    await sync()
+
+    assert await stored_texts() == expected
+    for uid, stored in expected.items():
+        read = await readers[uid.split(".")[0]].get(uid)
+        assert read.value.completed_at == datetime.fromisoformat(stored)
+    announced = {e.event_uid: e for e in bus.completions(CalendarEventCompleted)}
+    assert {uid: e.occurred_at for uid, e in announced.items()} == {
+        uid: datetime.fromisoformat(stored)
+        for uid, stored in expected.items()
+        if uid.startswith("event.")
+    }
+    assert {e.completion_date for e in announced.values()} == {date(2026, 3, 4)}
+
+    await sync()
+
+    assert await stored_texts() == expected
+    assert len(bus.completions(CalendarEventCompleted)) == len(announced)
 
 
 @pytest.mark.asyncio
@@ -726,26 +785,33 @@ async def _complete_over(
         ),
         pytest.param(
             "'2026-03-04T18:30:00'",
-            datetime(2026, 3, 4, 18, 30, tzinfo=UTC),
+            datetime(2026, 3, 5, 2, 30, tzinfo=UTC),
             date(2026, 3, 4),
             id="naive",
         ),
         pytest.param(
             "2026-03-04 02:00:00",
-            datetime(2026, 3, 4, 2, 0, tzinfo=UTC),
-            date(2026, 3, 3),
-            id="naive-before-the-zones-day",
+            datetime(2026, 3, 4, 10, 0, tzinfo=UTC),
+            date(2026, 3, 4),
+            id="naive-early",
         ),
         pytest.param(
-            "'20260304'", datetime(2026, 3, 4, 0, 0, tzinfo=UTC), date(2026, 3, 3), id="compact-day"
+            "'20260304'", datetime(2026, 3, 4, 8, 0, tzinfo=UTC), date(2026, 3, 4), id="compact-day"
         ),
         pytest.param(
             "'2026-W10-3'", datetime(2026, 3, 4, 8, 0, tzinfo=UTC), date(2026, 3, 4), id="week-date"
         ),
+        pytest.param(
+            "2026W10T10",
+            datetime(2026, 3, 2, 18, 0, tzinfo=UTC),
+            date(2026, 3, 2),
+            id="week-and-hour",
+        ),
     ],
 )
-async def test_an_authored_completion_moment_is_announced_on_the_stored_clock(
+async def test_an_authored_completion_moment_is_announced_as_stored(
     clean_neo4j,
+    neo4j_driver,
     door,
     bus: _CapturingBus,
     tmp_path: Path,
@@ -753,41 +819,21 @@ async def test_an_authored_completion_moment_is_announced_on_the_stored_clock(
     occurred_at: datetime,
     completion_date: date,
 ) -> None:
-    """``occurred_at`` is aware UTC whatever offset the file wrote; the completion date
-    is that moment's day in the owner's zone. A spelling that names a day and no time is
-    that day's start in the zone when it is ten characters long, and midnight UTC when it
-    is the compact eight."""
+    """Every spelling a file may hold is one moment: what the node stores, and what the
+    event carries as aware UTC. The completion date is that moment's day in the owner's
+    zone. A spelling that names a day and no time is the day's start there."""
     path = _write(
         tmp_path, "vault-read-moment", f"status: completed\ncompleted_at: {authored}\n", "event"
     )
 
     assert (await door.ingest_file(path)).is_ok
 
+    stored = await _prop(neo4j_driver, "event.vault-read-moment", "completed_at")
+    assert stored == occurred_at.isoformat().replace("+00:00", "Z")
     (event,) = bus.completions(CalendarEventCompleted)
     assert event.occurred_at == occurred_at
     assert event.occurred_at.utcoffset() == timedelta(0)
     assert event.completion_date == completion_date
-
-
-@pytest.mark.asyncio
-async def test_a_stamp_of_a_days_length_that_names_no_day_is_no_stamp(
-    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
-) -> None:
-    """``completed_at: 2026W10T10`` (a week date with an hour) passes the door, since
-    the mapper reads it as a moment, and is stored as authored. A stamp of a day's
-    length is read as a day or not at all, so the event is announced as of now."""
-    path = _write(
-        tmp_path, "vault-read-week-hour", "status: completed\ncompleted_at: 2026W10T10\n", "event"
-    )
-    before = datetime.now(UTC)
-
-    with capture_logs() as logs:
-        assert (await door.ingest_file(path)).is_ok
-
-    assert await _prop(neo4j_driver, "event.vault-read-week-hour", "completed_at") == "2026W10T10"
-    (event,) = bus.completions(CalendarEventCompleted)
-    assert before <= event.occurred_at <= datetime.now(UTC)
-    assert _errors(logs) == []
 
 
 @pytest.mark.asyncio
@@ -973,16 +1019,6 @@ async def test_a_goals_duration_counts_from_its_authored_creation_day(
             None,
             {"completion_time_seconds": -300},
             id="task-negative-minutes",
-        ),
-        pytest.param(
-            # From the day's start in the zone (08:00 on the stored clock) to the
-            # achievement day's (07:00, after the clocks change) is 67 days and 23
-            # hours; from the stored clock's midnight it would be 68 days.
-            "goal",
-            "SET n.created_at = '2026-01-01'",
-            "status: completed\nachieved_date: 2026-03-10\n",
-            {"actual_duration_days": 67},
-            id="goal-created-on-a-bare-day",
         ),
         pytest.param(
             "goal",
@@ -1369,11 +1405,12 @@ async def test_one_refused_node_does_not_cost_the_batch_its_events(
 # a completion day at the calendar's edge: per entity, not per batch
 # ---------------------------------------------------------------------------
 
-# The completing edit whose day has no end the calendar can hold.
+# The completing edit whose day has no end the calendar can hold, or whose moment falls
+# before its first day west of UTC.
 _DONE_AT_THE_EDGE = {
     "task": "status: completed\ncompletion_date: 9999-12-31\n",
     "goal": "status: completed\nachieved_date: 9999-12-31\n",
-    "event": "status: completed\ncompleted_at: 9999-12-31\n",
+    "event": "status: completed\ncompleted_at: '0001-01-01T00:00:00Z'\n",
 }
 
 
@@ -1383,8 +1420,8 @@ _DONE_AT_THE_EDGE = {
 async def test_a_completion_day_at_the_calendars_edge_is_stored_and_not_announced(
     clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path, kind: str
 ) -> None:
-    """The file is valid and the door stores it. The moment its event would carry is
-    outside the calendar, so the ingest answers ok, announces nothing for it and
+    """The file is valid and the door stores it. The day or moment its event would carry
+    is outside the calendar, so the ingest answers ok, announces nothing for it and
     names it at ERROR."""
     slug = f"vault-edge-{kind}"
     path = _write(tmp_path, slug, _OPEN[kind], kind)

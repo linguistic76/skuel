@@ -10,8 +10,8 @@ Covers five authoring-report and counting invariants across the ingestion pipeli
 3. Unhashable / non-string values in Edge file fields (``from``, ``to``, ``relationship``,
    ``temporality``, ``source``) are refused by ``validate_edge_data`` without raising
    ``TypeError: unhashable type``.
-4. Out-of-range ``created_at`` values refuse at the ``preparation`` stage naming
-   ``'created_at'`` instead of falling through to ``stage='unknown'`` with bare
+4. An out-of-range ``created_at`` or ``completed_at`` refuses at the ``preparation`` stage
+   naming that field instead of falling through to ``stage='unknown'`` with bare
    ``'date value out of range'``.
 5. Non-string top-level keys in ``user_entry`` ``metadata:`` return a ``VALIDATION``
    result with ``field='metadata'`` (classified into ``ignored``, not ``errors``) instead
@@ -297,11 +297,29 @@ class TestEdgeNonStringAndUnhashableFields:
 
 
 # ============================================================================
-# 2. Out-of-range created_at dates
+# 2. Out-of-range created_at and completed_at dates
 # ============================================================================
 
 
-class TestOutOfRangeCreatedAt:
+def _dated_file(tmp_path: Path, kind: str, field_name: str, raw_value: str) -> Path:
+    file_path = tmp_path / "edge-date.md"
+    file_path.write_text(
+        "---\n"
+        f"type: {kind}\n"
+        f"uid: {kind}.edge-date\n"
+        "title: Edge Date\n"
+        f"{field_name}: {raw_value}\n"
+        "---\n"
+        "Body.\n",
+        encoding="utf-8",
+    )
+    return file_path
+
+
+class TestOutOfRangeMoment:
+    @pytest.mark.parametrize(
+        ("kind", "field_name"), [("ku", "created_at"), ("event", "completed_at")]
+    )
     @pytest.mark.parametrize(
         ("raw_value", "tz_name", "expected_snippet"),
         [
@@ -321,24 +339,16 @@ class TestOutOfRangeCreatedAt:
             ),
         ],
     )
-    def test_out_of_range_created_at_names_field_and_classifies_as_ignored(
+    def test_an_out_of_range_moment_names_its_field_and_classifies_as_ignored(
         self,
         tmp_path: Path,
+        kind: str,
+        field_name: str,
         raw_value: str,
         tz_name: str,
         expected_snippet: str,
     ) -> None:
-        file_path = tmp_path / "edge-date.md"
-        file_path.write_text(
-            "---\n"
-            "type: ku\n"
-            "uid: ku.edge-date\n"
-            "title: Edge Date\n"
-            f"created_at: {raw_value}\n"
-            "---\n"
-            "Body.\n",
-            encoding="utf-8",
-        )
+        file_path = _dated_file(tmp_path, kind, field_name, raw_value)
         with zone_scope(ZoneInfo(tz_name)):
             etype, edata, error = parse_file_sync(file_path, INGESTION_TEST_OWNER)
 
@@ -346,7 +356,7 @@ class TestOutOfRangeCreatedAt:
         assert error is not None
         assert error["stage"] == "preparation"
         assert error["stage"] in _CONTENT_FAULT_STAGES
-        assert "'created_at'" in error["error"]
+        assert f"'{field_name}'" in error["error"]
         assert expected_snippet in error["error"]
         assert "out of range" in error["error"]
 
@@ -359,28 +369,21 @@ class TestOutOfRangeCreatedAt:
         assert sync_stats.files_ignored == 1
         assert sync_stats.files_failed == 0
         assert sync_stats.errors == []
-        assert "'created_at'" in sync_stats.ignored[0]
+        assert f"'{field_name}'" in sync_stats.ignored[0]
 
     @pytest.mark.asyncio
-    async def test_validate_file_names_created_at_on_out_of_range_date(
-        self, tmp_path: Path
+    @pytest.mark.parametrize(
+        ("kind", "field_name"), [("ku", "created_at"), ("event", "completed_at")]
+    )
+    async def test_validate_file_names_the_field_of_an_out_of_range_date(
+        self, tmp_path: Path, kind: str, field_name: str
     ) -> None:
-        file_path = tmp_path / "edge-date.md"
-        file_path.write_text(
-            "---\n"
-            "type: ku\n"
-            "uid: ku.edge-date\n"
-            "title: Edge Date\n"
-            "created_at: 9999-12-31\n"
-            "---\n"
-            "Body.\n",
-            encoding="utf-8",
-        )
+        file_path = _dated_file(tmp_path, kind, field_name, "9999-12-31")
         with zone_scope(ZoneInfo("America/Vancouver")):
             res = await validate_file(file_path, INGESTION_TEST_OWNER)
         assert res.is_ok
         assert not res.value.valid
-        assert any("'created_at'" in err for err in res.value.errors)
+        assert any(f"'{field_name}'" in err for err in res.value.errors)
 
     def test_valid_created_at_still_canonicalizes_to_utc_z(self) -> None:
         with zone_scope(ZoneInfo("America/Vancouver")):

@@ -1,7 +1,7 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
 updated: 2027-01-02
-status: "done 2027-01-02 — every row merged (#1431–#1441, #1448–#1450, #1955–#1960) and the walk-through passed; one change ruled for after the arc is in § What the arc leaves"
+status: "done 2027-01-02 — every row merged (#1431–#1441, #1448–#1450, #1955–#1960) and the walk-through passed; the one change ruled for after the arc is merged too (#1961)"
 registered: 2026-09-27
 ruled: 2026-09-27
 ---
@@ -1992,7 +1992,13 @@ at `02f1f6ee0`, its first run there without the pin, and the laptop was on Asia/
 
 - A writer stamps an instant as aware UTC (`now_utc()`), and a stored value without an offset reads as
   UTC (`as_utc`). A process runs in its host's zone, and that zone decides nothing stored and nothing
-  a page shows. The one door that can store a moment without its offset is the vault's, below.
+  a page shows. The one door that can store a moment without its offset is the vault's, for a file's
+  datetime fields other than `created_at` and `completed_at`, below.
+- A vault file's `created_at` or `completed_at` given as a bare day, or as a time with no offset, is
+  read in the owner's zone and stored as one UTC text, a bare day as that day's first instant there.
+  The second was ruled at the close (Mike, 2027-01-02) and built after it (#1961); an Event, a Choice
+  and a Habit have the field. A file already ingested keeps its stored value until it is next ingested.
+  No stored `completed_at` came from a vault file (the live graph, 2027-01-02), so none needed changing.
 - The stored corpus is UTC: 1,236 values were moved on 2026-09-28. `Neo4jConnection.connect` refuses a
   graph that holds data unless the migration's record is `applied`, so an older snapshot is refused
   rather than misread.
@@ -2026,17 +2032,11 @@ at `02f1f6ee0`, its first run there without the pin, and the laptop was on Asia/
 
 **What is open, and where it lives.**
 
-- **Ruled for after the arc, not built** (Mike, 2027-01-02; a pull request of its own): a vault file's
-  `completed_at` given as a bare day, or as a time with no offset, is read in the owner's zone, as
-  `created_at` is. Until then the door stores it as authored, and the mapper reads it as UTC, a bare
-  day as that day's midnight in UTC. An Event, a Choice and a Habit have the field. No stored
-  `completed_at` came from a vault file (the live graph, 2027-01-02), so no stored value needs
-  changing.
 - **The same reading of a file's other datetime fields is not ruled.** The ruling names
-  `completed_at`. The door also stores as authored a Choice's `decision_deadline` and `decided_at`, a
-  Habit's `started_at` and `last_completed`, and the stamps the app writes itself if a file names one:
-  a deadline written as 17:00 in Bangkok is read as 17:00 UTC, which is midnight there. Found at the
-  close, by handing each field to the door's own functions.
+  `completed_at`. The door stores as authored a Choice's `decision_deadline` and `decided_at`, a
+  Habit's `started_at` and `last_completed`, and the stamps the app writes itself if a file names one,
+  and the mapper reads such a value as UTC: a deadline written as 17:00 in Bangkok is read as 17:00
+  UTC, which is midnight there. Found at the close, by handing each field to the door's own functions.
 - **`POST /api/habits/track` reads a time without an offset as UTC,** where a request model's datetime
   field is read on the user's clock. No page calls the door; the calendar's sends a day. Recorded here
   only.

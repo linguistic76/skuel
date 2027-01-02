@@ -43,7 +43,6 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import is_instant_field, parse_stamp
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -529,16 +528,10 @@ def _post_write_row[R: PostWriteRow](
     A property the node does not hold is ``None`` in the row, where the model takes
     its default. ``user_uid`` is required.
 
-    The mapper decides whether a value is readable. Where a readable value is text in
-    a date field, the row holds the day the event is announced on:
-
-    - a moment field that holds a calendar day (a date-only string, the form the
-      vault door stores an authored day in) is that day, where the model reads its
-      midnight in UTC; text of a day's length that names no day
-      (``2026W10T10``) is no stamp, as ``parse_stamp`` reads it;
-    - a day field that holds longer text is the day its first ten characters name,
-      or no day when they name none, where the model reads the moment and takes its
-      day (``2026-03-01T24:00:00`` is March 1 here and March 2 there).
+    The mapper decides whether a value is readable. Text in a day field is the day its
+    first ten characters name, or no day when they name none, where the model reads a
+    moment's text as that moment and takes its day (``2026-03-01T24:00:00`` is March 1
+    here and March 2 there).
 
     Raises:
         UnreadableStoredValueError: a value its field's type refuses, or no
@@ -555,14 +548,9 @@ def _post_write_row[R: PostWriteRow](
     # boundary: one value per row field, each read as its own field's type
     values: dict[str, Any] = {name: stored.get(name) for name in names}
     for name in names:
-        stored_text = props.get(name)
-        if not isinstance(stored_text, str):
-            continue
-        if is_instant_field(model_class, name):
-            stamp = parse_stamp(stored_text)
-            if not isinstance(stamp, datetime):
-                values[name] = stamp
-        elif isinstance(values[name], date):
+        stored_text, read = props.get(name), values[name]
+        names_a_day = isinstance(read, date) and not isinstance(read, datetime)
+        if names_a_day and isinstance(stored_text, str):
             values[name] = _leading_day(stored_text)
     return row_class(**values)
 

@@ -350,7 +350,6 @@ _PLUS_SEVEN = timezone(timedelta(hours=7))
             datetime(2026, 3, 4, 11, 30, tzinfo=UTC),
             id="native-zoned",
         ),
-        pytest.param("20260304", datetime(2026, 3, 4, tzinfo=UTC), id="compact-day-is-a-midnight"),
         pytest.param(None, None, id="absent"),
     ],
 )
@@ -367,42 +366,6 @@ async def test_a_moment_field_reads_its_moment(stored: object, expected: datetim
         assert type(moment) is type(expected)
         if isinstance(expected, datetime) and isinstance(moment, datetime):
             assert moment.utcoffset() == expected.utcoffset()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("stored", "expected"),
-    [
-        pytest.param("2026-03-04", date(2026, 3, 4), id="the-day-the-door-stores"),
-        pytest.param("2026-W10-3", date(2026, 3, 4), id="a-week-date"),
-    ],
-)
-async def test_a_moment_field_holding_a_calendar_day_is_that_day(
-    stored: str, expected: date
-) -> None:
-    """``completed_at: 2026-03-04`` is stored as the day it was authored as. The row
-    holds a ``date`` — not the day's midnight on the stored clock, which is the
-    evening before in every zone west of UTC."""
-    event = await _read(EventCompletionRow, completed_at=stored)
-    goal = await _read(GoalAchievementRow, created_at=stored)
-
-    assert event is not None and goal is not None
-    for day in (event.completed_at, goal.created_at):
-        assert type(day) is date
-        assert day == expected
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("stored", ["2026W10T10", "2026W10 10"])
-async def test_text_of_a_days_length_that_names_no_day_is_no_stamp(stored: str) -> None:
-    """A week date with an hour is ten characters and a moment to the mapper, which
-    is why it can be stored. A stamp of a day's length is read as a day or not at
-    all, so the row holds ``None`` and the event is announced as of now."""
-    event = await _read(EventCompletionRow, completed_at=stored)
-    goal = await _read(GoalAchievementRow, created_at=stored)
-
-    assert event is not None and event.completed_at is None
-    assert goal is not None and goal.created_at is None
 
 
 @pytest.mark.asyncio

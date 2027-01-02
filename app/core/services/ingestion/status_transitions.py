@@ -70,7 +70,7 @@ from core.ingestion.ingestion_types import (
 )
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.services.completion_stamp import COMPLETION_FIELDS, completion_moment
-from core.utils.timestamp_helpers import as_utc, day_of, instant_of
+from core.utils.timestamp_helpers import day_of
 from core.utils.zone_context import current_zone
 
 __all__ = [
@@ -280,9 +280,9 @@ def _completion_event(uid: str, row: CompletionRow) -> BaseEvent:
 
     ``occurred_at`` carries the entity's own completion stamp, which is what lets
     a historical vault line report the day it happened rather than the ingest
-    moment. A calendar day (Task and Goal stamp one; an Event's ``completed_at``
-    may hold one) is its first instant in the current zone — the vault owner's,
-    under the sync's zone scope.
+    moment. An Event stamps a moment. Task and Goal stamp a calendar day, which is
+    its first instant in the current zone — the vault owner's, under the sync's
+    zone scope.
 
     Raises:
         OverflowError: a day or moment of the row lies at the calendar's edge, so
@@ -305,7 +305,6 @@ def _completion_event(uid: str, row: CompletionRow) -> BaseEvent:
         )
     if isinstance(row, GoalAchievementRow):
         occurred_at = completion_moment(row.achieved_date, zone)
-        created_at = instant_of(row.created_at, zone)
         return GoalAchieved(
             goal_uid=uid,
             user_uid=row.user_uid,
@@ -318,11 +317,11 @@ def _completion_event(uid: str, row: CompletionRow) -> BaseEvent:
             # negative ratio as "ahead of schedule". Zero is what the create door
             # reports for the same shape: no observed time in SKUEL.
             actual_duration_days=(
-                max((as_utc(occurred_at) - created_at).days, 0) if created_at else None
+                max((occurred_at - row.created_at).days, 0) if row.created_at else None
             ),
             occurred_at=occurred_at,
         )
-    occurred_at = completion_moment(instant_of(row.completed_at, zone), zone)
+    occurred_at = completion_moment(row.completed_at, zone)
     return CalendarEventCompleted(
         event_uid=uid,
         user_uid=row.user_uid,

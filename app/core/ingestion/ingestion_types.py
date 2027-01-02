@@ -165,15 +165,11 @@ class IngestionHistoryEntry:
 #
 # One row per event, holding only the fields that event reads, each named as its
 # model names it and read by the mapper's rule for that field
-# (``read_stored_fields``). A row and not the model, because the model's read
-# answers three things the events must not be built from:
+# (``read_stored_fields``). A row and not the model, for three things the model's
+# read does:
 #
 # - a property the node does not hold reads as the field's default (a goal with
 #   no status as DRAFT, a missing ``created_at`` as now); a row holds ``None``;
-# - a moment field holding a calendar day (``completed_at: 2026-03-04``, stored
-#   as authored) reads as that day's midnight in UTC; a row holds
-#   the day, and the event widens it in the owner's zone (text of a day's length
-#   that names no day is no stamp: ``None``);
 # - a day field holding a moment's text reads as that moment's day; a row holds
 #   the day its first ten characters name (``…-03-01T24:00:00`` is March 1);
 # - a value another field's type refuses fails the whole node; a row reads only
@@ -195,25 +191,19 @@ class TaskCompletionRow:
 
 @dataclass(frozen=True)
 class GoalAchievementRow:
-    """What ``GoalAchieved`` reads of a goal the vault door completed.
-
-    ``created_at`` is a ``date`` when the node holds a calendar day there.
-    """
+    """What ``GoalAchieved`` reads of a goal the vault door completed."""
 
     user_uid: UserUID
     achieved_date: date | None
-    created_at: datetime | date | None
+    created_at: datetime | None
 
 
 @dataclass(frozen=True)
 class EventCompletionRow:
-    """What ``CalendarEventCompleted`` reads of an event the vault door completed.
-
-    ``completed_at`` is a ``date`` when the node holds a calendar day there.
-    """
+    """What ``CalendarEventCompleted`` reads of an event the vault door completed."""
 
     user_uid: UserUID
-    completed_at: datetime | date | None
+    completed_at: datetime | None
     event_date: date | None
 
 
