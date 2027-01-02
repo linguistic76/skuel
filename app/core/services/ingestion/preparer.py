@@ -41,8 +41,16 @@ logger = get_logger("skuel.ingestion.preparer")
 _TARGET_TEXT_LENGTH = 80
 
 # The moments a file's author dates, read on the vault owner's clock: an entity's
-# creation, and the completion of an Event, a Choice or a Habit.
-_AUTHORED_MOMENTS = ("created_at", "completed_at")
+# creation; the completion of an Event, a Choice or a Habit; a Choice's deadline and
+# decision; a Habit's start and last completion.
+_AUTHORED_MOMENTS = (
+    "created_at",
+    "completed_at",
+    "decision_deadline",
+    "decided_at",
+    "started_at",
+    "last_completed",
+)
 
 
 def yaml_value_kind(value: object) -> str:
@@ -479,7 +487,8 @@ def prepare_entity_data(
     #
     # A BLANK ``created_at:`` means "omitted", not "write null": PyYAML yields None,
     # and ``n += props`` removes a property assigned null, so the stored creation date
-    # would be lost. A blank ``completed_at:`` keeps its null, and removes the stamp.
+    # would be lost. Any other authored moment left blank keeps its null, and removes
+    # the stored value.
     if "created_at" in entity_data and entity_data["created_at"] is None:
         del entity_data["created_at"]
 
