@@ -39,6 +39,10 @@ from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 AUTHORED_MOMENT_FIELDS = [
     (EntityType.PATH_STEP, "created_at"),
     (EntityType.EVENT, "completed_at"),
+    (EntityType.CHOICE, "decision_deadline"),
+    (EntityType.CHOICE, "decided_at"),
+    (EntityType.HABIT, "started_at"),
+    (EntityType.HABIT, "last_completed"),
 ]
 
 # ============================================================================
@@ -324,14 +328,19 @@ class TestPathStepUsesKuWiring:
         )
         assert "created_at" not in result
 
-    def test_blank_completed_at_stays_a_null_that_erases_the_stamp(self):
-        """A blank ``created_at:`` means omitted; a blank ``completed_at:`` is the author
-        erasing the stamp, and the upsert removes a property assigned null."""
-        data = {"type": "event", "title": "T", "uid": "event.x", "completed_at": None}
-        result = prepare_entity_data(
-            EntityType.EVENT, data, "body", Path("t.md"), INGESTION_TEST_OWNER
-        )
-        assert result["completed_at"] is None
+    @pytest.mark.parametrize(
+        ("entity_type", "field_name"),
+        [field for field in AUTHORED_MOMENT_FIELDS if field[1] != "created_at"],
+    )
+    def test_any_other_blank_moment_stays_a_null_that_erases_the_stored_value(
+        self, entity_type: EntityType, field_name: str
+    ) -> None:
+        """A blank ``created_at:`` means omitted; any other moment left blank is the author
+        erasing it, and the upsert removes a property assigned null."""
+        data = {"title": "T", "uid": "x.y", field_name: None}
+        result = prepare_entity_data(entity_type, data, "body", Path("t.md"), INGESTION_TEST_OWNER)
+        assert field_name in result
+        assert result[field_name] is None
 
     @pytest.mark.parametrize(("entity_type", "field_name"), AUTHORED_MOMENT_FIELDS)
     @pytest.mark.parametrize(

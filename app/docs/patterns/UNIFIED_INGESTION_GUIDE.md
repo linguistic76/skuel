@@ -1027,8 +1027,9 @@ never meets non-canonical casing, an alias spelling, OR a non-member value in a
 registered field, and exact-match property filters (the faceted `sel_category`
 facet) stay sound.
 
-**An authored `created_at` or `completed_at` is read on the vault owner's clock.** An
-event, a choice and a habit have the second. Each is stored as one UTC text ending in `Z`. For an
+**The moments an author dates are read on the vault owner's clock:** any file's `created_at`; the
+`completed_at` of an event, a choice or a habit; a choice's `decision_deadline` and `decided_at`; a
+habit's `started_at` and `last_completed`. Each is stored as one UTC text ending in `Z`. For an
 owner in Vancouver, eight hours behind UTC on this date:
 
 | Written in the file | Stored | Meaning |
@@ -1039,9 +1040,10 @@ owner in Vancouver, eight hours behind UTC on this date:
 
 Quotes change nothing. The owner's clock is the zone chosen in Settings, else
 `SKUEL_TIMEZONE`, which is also the content vault's. A blank `created_at:` is the same as
-leaving it out; a blank `completed_at:` removes the stored stamp. A value the calendar cannot
-hold once converted to UTC refuses its file, naming the field. A file already synced keeps its
-stored value until it is next ingested: after an edit, or with `--force`. Every other datetime
+leaving it out; any of the others left blank removes the stored value. A value the calendar
+cannot hold once converted to UTC refuses its file, naming the field. A file already synced keeps
+its stored value until it is next ingested: after an edit, or with `--force`. It then stores what
+it says, over a `last_completed` or a `decided_at` the app has written since. Every other datetime
 field is stored as written, and one written without an offset is read as UTC.
 
 **Every other value a node's read would refuse is refused at the write.** The bulk

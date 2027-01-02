@@ -10,8 +10,9 @@ Covers five authoring-report and counting invariants across the ingestion pipeli
 3. Unhashable / non-string values in Edge file fields (``from``, ``to``, ``relationship``,
    ``temporality``, ``source``) are refused by ``validate_edge_data`` without raising
    ``TypeError: unhashable type``.
-4. An out-of-range ``created_at`` or ``completed_at`` refuses at the ``preparation`` stage
-   naming that field instead of falling through to ``stage='unknown'`` with bare
+4. An out-of-range moment an author dates (``created_at``, ``completed_at``, a choice's
+   deadline and decision, a habit's start and last completion) refuses at the ``preparation``
+   stage naming that field instead of falling through to ``stage='unknown'`` with bare
    ``'date value out of range'``.
 5. Non-string top-level keys in ``user_entry`` ``metadata:`` return a ``VALIDATION``
    result with ``field='metadata'`` (classified into ``ignored``, not ``errors``) instead
@@ -297,8 +298,18 @@ class TestEdgeNonStringAndUnhashableFields:
 
 
 # ============================================================================
-# 2. Out-of-range created_at and completed_at dates
+# 2. Out-of-range moments
 # ============================================================================
+
+# Each moment a file's author dates, on a type that holds it.
+_DATED_FIELDS = [
+    ("ku", "created_at"),
+    ("event", "completed_at"),
+    ("choice", "decision_deadline"),
+    ("choice", "decided_at"),
+    ("habit", "started_at"),
+    ("habit", "last_completed"),
+]
 
 
 def _dated_file(tmp_path: Path, kind: str, field_name: str, raw_value: str) -> Path:
@@ -317,9 +328,7 @@ def _dated_file(tmp_path: Path, kind: str, field_name: str, raw_value: str) -> P
 
 
 class TestOutOfRangeMoment:
-    @pytest.mark.parametrize(
-        ("kind", "field_name"), [("ku", "created_at"), ("event", "completed_at")]
-    )
+    @pytest.mark.parametrize(("kind", "field_name"), _DATED_FIELDS)
     @pytest.mark.parametrize(
         ("raw_value", "tz_name", "expected_snippet"),
         [
@@ -377,9 +386,7 @@ class TestOutOfRangeMoment:
         assert f"'{field_name}'" in sync_stats.ignored[0]
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        ("kind", "field_name"), [("ku", "created_at"), ("event", "completed_at")]
-    )
+    @pytest.mark.parametrize(("kind", "field_name"), _DATED_FIELDS)
     async def test_validate_file_names_the_field_of_an_out_of_range_date(
         self, tmp_path: Path, kind: str, field_name: str
     ) -> None:
@@ -390,9 +397,7 @@ class TestOutOfRangeMoment:
         assert not res.value.valid
         assert any(f"'{field_name}'" in err for err in res.value.errors)
 
-    @pytest.mark.parametrize(
-        ("kind", "field_name"), [("ku", "created_at"), ("event", "completed_at")]
-    )
+    @pytest.mark.parametrize(("kind", "field_name"), _DATED_FIELDS)
     @pytest.mark.parametrize(
         ("tz_name", "stored"),
         [
