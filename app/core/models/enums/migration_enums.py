@@ -9,7 +9,7 @@ whether they have moved, and the uid grammar's close, stamped once the uid censu
 passes. The guard and the scripts that write a record read and write its state
 through this vocabulary.
 
-See: /docs/roadmap/utc-instants-arc.md § Migration contract (PR 4)
+See: /docs/roadmap/done/utc-instants-arc.md § Migration contract (PR 4)
 """
 
 from __future__ import annotations

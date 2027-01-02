@@ -19,7 +19,7 @@ outside the tests it alone constructs a driver
 goes round it. A script that brings a graph forward opens requiring only the
 records of the migrations before its own.
 
-See: /docs/roadmap/utc-instants-arc.md § Migration contract (PR 4)
+See: /docs/roadmap/done/utc-instants-arc.md § Migration contract (PR 4)
 See: /docs/decisions/ADR-013-ku-uid-flat-identity.md § Amendment (2026-10-18)
 """
 
@@ -63,7 +63,7 @@ UTC_INSTANTS = DataMigration(
     remedy=(
         "The graph holds instants on the laptop's old clock, which this code reads as UTC. "
         "Migrate it in the deploy sitting (scripts/migrations/utc_instants_2026_10.py; "
-        "docs/roadmap/utc-instants-arc.md § Migration contract), or run the code that "
+        "docs/roadmap/done/utc-instants-arc.md § Migration contract), or run the code that "
         "predates the cutover against it."
     ),
 )

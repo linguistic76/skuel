@@ -11,7 +11,7 @@ One learner, three published steps of one SEL category, one mastery through each
 and one step left unmastered. A learner with no mastery is the control: the same reads
 offer all three steps and count none.
 
-See: /docs/roadmap/utc-instants-arc.md
+See: /docs/roadmap/done/utc-instants-arc.md
 """
 
 from __future__ import annotations

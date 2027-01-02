@@ -1,6 +1,6 @@
 ---
 title: "Habit-Completion Persistence Bundle — Orphans, UID Collisions, Non-Atomic Day Uniqueness"
-updated: 2027-01-01
+updated: 2027-01-02
 status: "ruled — build waits on the trigger"
 registered: 2026-08-28
 trigger: "lived habit-completion use, or the next touch of the completion write path"
@@ -345,7 +345,7 @@ caller.
 **The bundle keeps every write-side defect, and its trigger.** No write path was touched by the
 derivation. (One write-side defect the derivation read through was not this bundle's:
 `track_habit` stamped a bare-day `completion_date` a day early west of UTC — corrected
-2026-12-22, #1902, recorded in [utc-instants-arc.md](utc-instants-arc.md) § PR 7; the parse
+2026-12-22, #1902, recorded in [utc-instants-arc.md](done/utc-instants-arc.md) § PR 7; the parse
 alone, none of the defects above.) The derived rate counts nodes, so the defects above now reach it: a same-day
 double-tap or a same-second uid collision (defects 2 and 4) adds a node and inflates the day's
 count until the `(habit_uid, day)` invariant lands — bounded by the clamp at 1.0 — and an

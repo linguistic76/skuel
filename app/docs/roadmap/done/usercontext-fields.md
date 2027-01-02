@@ -1,6 +1,6 @@
 ---
 title: "UserContext's Fields: Each Has a Writer and a Reader, or Says It Is Staged — Ledger"
-updated: 2026-12-29
+updated: 2027-01-02
 status: "done 2026-12-29 — rows 0 to 9 with 4a, 4b and 6b, and the changes made between them (#1896–#1926, #1930–#1934); three small changes ruled for after the arc are named in § What the arc leaves"
 registered: 2026-12-22
 ---
@@ -926,7 +926,7 @@ it means the same thing.
      the one page control that records a completion) by a user west of UTC read pending on
      that day when this row merged, so it stayed offered. The defect was the parse of a bare
      day, corrected between this row and the next (#1902; the record is in
-     [utc-instants-arc.md](../utc-instants-arc.md) § PR 7): the day reads done in the user's zone
+     [utc-instants-arc.md](utc-instants-arc.md) § PR 7): the day reads done in the user's zone
      and the habit is no longer offered.
 - **For row 4a, a measurement.** "Done today" is already derivable at both depths: the row both
   builds read for each habit (`HabitAdherenceRow`) carries the window's completion stamps. "Due

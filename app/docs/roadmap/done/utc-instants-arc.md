@@ -1,35 +1,37 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
-updated: 2027-01-01
-status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud, 3a–6b one local session per row; PR 4 deployed and PRs 5, 6a and 6b merged 2026-09-28; from 2027-01-01 one orchestrator session runs the remaining rows: 7, 8a, 8b, 9, the close"
+updated: 2027-01-02
+status: "done 2027-01-02 — every row merged (#1431–#1441, #1448–#1450, #1955–#1959) and the walk-through passed; one change ruled for after the arc is in § What the arc leaves"
 registered: 2026-09-27
 ruled: 2026-09-27
 ---
 
 # UTC Instants Arc — Rulings & Contract
 
-**Status:** ACTIVE — ruled 2026-09-27 (founder rulings R1–R8). Every PR runs in a **fresh
+**Status:** CLOSED 2027-01-02 — ruled 2026-09-27 (founder rulings R1–R8). Every row of the
+[PR contract table](#pr-plan-contract) is merged, and the walk-through passed on the laptop on
+2027-01-02 ([§ Verification](#verification-arc-close)). [§ What the arc leaves](#what-the-arc-leaves)
+says what is true now, what was accepted and why, and what is open. Every PR ran in a **fresh
 context**: PRs 1–2b from the cloud ([§ Running the arc in the cloud](#running-the-arc-in-the-cloud)),
-PRs 3a–6b in one local session per row, and from 2027-01-01 the remaining rows (7, 8a, 8b, 9, the
-close) under one orchestrator session, a fresh builder per row
-([§ Running the arc locally](#running-the-arc-locally-from-pr-3)). This document is the single
-source of truth for the arc, and the **Status** column of the
-[PR contract table](#pr-plan-contract) is its progress ledger.
-**Decision record:** [ADR-089 — Instants Are UTC; Days Belong to a Zone](../decisions/ADR-089-instants-utc-days-in-a-zone.md).
+PRs 3a–6b in one local session per row, and rows D, 7, 8a, 8b, 9 and the close under one orchestrator
+session, a fresh builder per row ([§ Running the arc locally](#running-the-arc-locally-from-pr-3)).
+This document was the single source of truth for the arc, and the **Status** column of the table its
+progress ledger.
+**Decision record:** [ADR-089 — Instants Are UTC; Days Belong to a Zone](../../decisions/ADR-089-instants-utc-days-in-a-zone.md).
 **Closes:** [Naive-Local Timestamps Read as UTC](naive-local-timestamps-read-as-utc.md) (the case
-file that registered the defect; it moves to `done/` with this document).
+file that registered the defect).
 **Related:** the neo4j-cypher-patterns skill's Pattern 10 and Key Rules #17/#18
-(`.claude/skills/neo4j-cypher-patterns/PATTERNS.md`, rewritten in PR 9);
-[ADR-087](../decisions/ADR-087-status-guarded-conditional-writes.md) (completion stamps go through
-its guard); [ADR-070](../decisions/ADR-070-bidirectional-vault-bridge.md) (the vault's `✅ date`
-is a calendar value); [ADR-080](../decisions/ADR-080-auradb-three-horizon-strategy.md) (one AuraDB
+(`.claude/skills/neo4j-cypher-patterns/PATTERNS.md`, brought to the code in PRs 8a and 9);
+[ADR-087](../../decisions/ADR-087-status-guarded-conditional-writes.md) (completion stamps go through
+its guard); [ADR-070](../../decisions/ADR-070-bidirectional-vault-bridge.md) (the vault's `✅ date`
+is a calendar value); [ADR-080](../../decisions/ADR-080-auradb-three-horizon-strategy.md) (one AuraDB
 graph, written by the laptop and — once unparked — a UTC droplet).
 
 ---
 
 ## Intent
 
-SKUEL records two kinds of time and has treated them as one:
+SKUEL records two kinds of time, and treated them as one:
 
 - **Instants** — when something happened: created, updated, shared, submitted, completed, joined,
   viewed. A moment is the same everywhere; it should be stored once, in UTC, and never change when
@@ -38,14 +40,14 @@ SKUEL records two kinds of time and has treated them as one:
   note's date, a report's week) and how a moment reads to them ("3:40 PM", "2h ago"). These depend
   on where the person is.
 
-Most writers stamp instants with the host's naive wall clock. Neo4j reads an offset-less stamp as
-UTC, so on the development laptop (America/Vancouver, UTC−7) every such stamp reads seven hours
-old: the activity-report cooldown never fires and a share made a minute ago reads "7h ago". Two
-other clocks write true UTC — some into the same columns — and the laptop was at UTC+7 before
-2026-03-27, so the stored corpus holds four cohorts. The arc makes every instant UTC, migrates the
-stored cohorts, and makes every calendar concept ask one zone: the user's own, with an app default.
+When the arc was ruled, most writers stamped instants with the host's naive wall clock. Neo4j reads
+an offset-less stamp as UTC, so on the development laptop (America/Vancouver, UTC−7) every such stamp
+read seven hours old: the activity-report cooldown never fired and a share made a minute ago read
+"7h ago". Two other clocks wrote true UTC — some into the same columns — and the laptop was at UTC+7
+before 2026-03-27, so the stored corpus held four cohorts. The arc made every instant UTC, migrated
+the stored cohorts, and made every calendar concept ask one zone: the user's own, with an app default.
 
-Mike moves to Thailand (UTC+7) for about eight months from late November 2026. After this arc,
+Mike was to move to Thailand (UTC+7) for about eight months from late November 2026. Since the arc,
 switching zone in Settings changes what "today" is and how times read; nothing stored changes.
 
 ## Founder rulings (2026-09-27 — do not re-litigate)
@@ -61,7 +63,7 @@ switching zone in Settings changes what "today" is and how times read; nothing s
 | R7 | **The stopped local Docker sandbox is disposable** — not migrated. |
 | R8 | **The pin is removed at the end of the arc (PR 9)**, not kept as a boot assertion. Ruff `DTZ` and forced-zone tests are the standing guards. |
 
-## Architecture (target, at the close)
+## Architecture (at the close)
 
 1. **An instant in Python is an aware UTC `datetime`.** `now_utc()` in
    `core/utils/timestamp_helpers.py` is the one clock; default factories use it; a naive datetime
@@ -81,10 +83,9 @@ switching zone in Settings changes what "today" is and how times read; nothing s
    `core/utils/auth_context.py`). Work done for a named user outside a request (a vault sync for
    the vault's owner, a report generated for a user) resolves that user's zone explicitly.
 5. **Display** renders an instant in the current zone, absolute and relative.
-6. **Guards:** ruff `DTZ` over `core/`, `adapters/` and `ui/`, plus an AST check for uncalled
-   `datetime.now` and `date.today` references (`default_factory=datetime.now`, which `DTZ` does not
-   see); forced-
-   zone integration tests under `America/Vancouver` and `Asia/Bangkok`.
+6. **Guards:** ruff `DTZ` over every tree but `tests/` and `scripts/migrations/`, and SKUEL038 over the
+   same trees for an uncalled reference to the process's clock (`default_factory=datetime.now`, which
+   `DTZ` does not see); forced-zone tests under `America/Vancouver` and `Asia/Bangkok`.
 
 ## The bridge (from PR 4 to PR 9)
 
@@ -1615,9 +1616,9 @@ forced-zone guards pass; the two runs above are in the PR.
 
 ### Close — the walk-through (laptop)
 
-On the laptop, on `main` with PR 9 running: the pending laptop checks, then § Verification. When it
-passes, a docs-only PR marks ADR-089 implemented and moves this document and the case file to
-`done/` (updating every inbound reference).
+On the laptop, on `main` with PR 9 running: § Verification (no laptop check was pending). It passed
+on 2027-01-02, and the close PR marked ADR-089 implemented and moved this document and the case file
+to `done/`, with every inbound reference.
 
 **Acceptance:** § Verification.
 
@@ -1686,11 +1687,11 @@ as it bound the cloud: the per-PR sections, § Standing conventions, the fixed b
 (`claude/utc-arc-pr-<row>`, so a row's open PR stays findable), the ledger.
 
 **From 2027-01-01 (Mike): one orchestrator session runs the remaining rows**, as
-[Working Through an Arc](../development/ARC_WORKFLOW.md) § Orchestrator mode in detail describes:
+[Working Through an Arc](../../development/ARC_WORKFLOW.md) § Orchestrator mode in detail describes:
 a fresh builder per row, which stops before the merge; the orchestrator verifies and merges. What
 this section says of a local session holds for a builder, with two differences: the live graph is
-read-only for it, and its questions go to the orchestrator. The close still waits on Mike. The
-kickoff at the end of this section stays as the record of how rows 3a to 6b ran.
+read-only for it, and its questions go to the orchestrator. The close waited on Mike's walk-through.
+The kickoff at the end of this section stays as the record of how rows 3a to 6b ran.
 
 **What a local session may do itself.** It runs on the laptop, with Mike's `.env`, the graph and a
 browser, so it can do a PR's **(laptop)** items where they are safe, and asks Mike for the rest:
@@ -1713,7 +1714,7 @@ a final head no reviewer has read, red CI the session cannot fix. PR 4 stops bef
 
 **The kickoff** (Mike pastes it into a fresh session, filling in the row and any results):
 
-> Execute row `<row>` of `app/docs/roadmap/utc-instants-arc.md` as a local session (§ Running the
+> Execute row `<row>` of `app/docs/roadmap/done/utc-instants-arc.md` as a local session (§ Running the
 > arc locally). Read the whole document first; its § Standing conventions bind you. Laptop results
 > to record in the ledger: `<… | none>`. Work on the branch `claude/utc-arc-pr-<row>` from an
 > updated `origin/main`, or continue its open PR. Census before the first edit, and re-verify every
@@ -1833,7 +1834,7 @@ before it merges (strict status checks), so the sitting is prepared while the ap
    merges** (Renovate included).
 2. **The sitting** runs on the laptop in a local Claude Code session, with Mike present for the
    snapshot, the OK on counts and the restart. Its kickoff: *"Run the PR 4 deploy sitting in
-   `docs/roadmap/utc-instants-arc.md`: § Migration contract step 7, then the post-migration
+   `docs/roadmap/done/utc-instants-arc.md`: § Migration contract step 7, then the post-migration
    embedding check, then the ledger PR."* If PR 4's head moves after the census, the census runs
    again.
 3. **The ledger PR:** with the app running again, the local session opens a docs-only PR recording
@@ -1876,7 +1877,7 @@ and `./dev test-js` run (PRs 2a and 3 change pages, and CI checks the committed 
 
 ### The runner prompt (Mike pastes it once)
 
-> You are the arc runner for `app/docs/roadmap/utc-instants-arc.md`. Read the whole document, then
+> You are the arc runner for `app/docs/roadmap/done/utc-instants-arc.md`. Read the whole document, then
 > follow § Running the arc in the cloud exactly: loop over the ledger on `origin/main` and the rows'
 > open PRs, one row at a time, each in a fresh subagent given the PR kickoff prompt; verify each PR
 > from the repository; stop on any stop condition and tell me why in plain words; prepare PR 4 and
@@ -1892,7 +1893,7 @@ and `./dev test-js` run (PRs 2a and 3 change pages, and CI checks the committed 
 
 ### The PR kickoff prompt (the runner gives it to each subagent)
 
-> Execute row `<row>` of `app/docs/roadmap/utc-instants-arc.md` (continuing open PR `<#N | none>`;
+> Execute row `<row>` of `app/docs/roadmap/done/utc-instants-arc.md` (continuing open PR `<#N | none>`;
 > Mike's answer to its `BLOCKED:` question: `<answer | none>`; laptop results and deploy news to
 > record in the ledger: `<… | none>`). Read the whole document first; its § Standing conventions
 > bind you. From the repository root run `git config core.hooksPath app/scripts/git-hooks`, then
@@ -1947,8 +1948,8 @@ with a date; — for none).
 | 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00`; opens with the census of what landed since 6b | A mixed column reads back all aware | — | merged #1956, 2027-01-01 |
 | 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `now_local`, `.timestamp()` on a naive value, `as_stored_clock` retired, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | merged #1957, 2027-01-01 |
 | 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values written as what they are | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | merged #1958, 2027-01-01 |
-| 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | PR open #1959, 2027-01-01 |
-| close | § Verification on the laptop, then ADR-089 implemented and this document and the case file to `done/` (docs only) | § Verification | the walk-through | — |
+| 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | merged #1959, 2027-01-02 |
+| close | § Verification on the laptop, then ADR-089 implemented and this document and the case file to `done/` (docs only) | § Verification | the walk-through — done 2027-01-02 (Mike ran steps 1 to 4 and reported that it passes) | PR open |
 
 ## Verification (arc close)
 
@@ -1966,3 +1967,85 @@ A live walk-through as linguistic76, plus a second account set to Asia/Bangkok:
    `embedding_updated_at` changes on any later re-embed.)
 6. `uv run ruff check --select DTZ core adapters ui` and the uncalled-reference check read 0, and the
    forced-zone suite passes under `TZ=America/Vancouver` and `TZ=Asia/Bangkok`.
+
+### Live — 2027-01-02 (every step passed)
+
+Mike ran steps 1 to 4 on the laptop and reported that the walk-through passes. The app ran on `main`
+at `02f1f6ee0`, its first run there without the pin, and the laptop was on Asia/Bangkok.
+
+1. The second activity report within the hour was refused.
+2. A shared entry read "just now", and its notification showed the right time.
+3. With "Use this device's time zone", days and times were Bangkok's.
+4. Reworded, because Mike was in Bangkok. With the zone switched to America/Vancouver, between 07:00
+   and 14:00 Bangkok time (17:00 to midnight in Vancouver, when the UTC day is already the next one),
+   a task due on Vancouver's current date was not overdue.
+5. Read on the live graph, read-only: the record `utc_instants_2026_10` is in state `applied` and
+   carries the hash approved in the deploy sitting (`e095aab7…`). The manifest is still in
+   `~/.local/state/skuel/utc_instants_2026_10/`, and the file's SHA-256 is that hash.
+6. `DTZ` and SKUEL038 read 0. Both tiers passed whole on PR 9's head in a process on
+   America/Vancouver and in one on Asia/Bangkok: 22,595 unit tests and 6,991 integration tests in
+   each (#1959). `main`'s CI on `02f1f6ee0` is green.
+
+## What the arc leaves
+
+**What is true now.**
+
+- A writer stamps an instant as aware UTC (`now_utc()`), and a stored value without an offset reads as
+  UTC (`as_utc`). A process runs in its host's zone, and that zone decides nothing stored and nothing
+  a page shows. The one door that can store a moment without its offset is the vault's, below.
+- The stored corpus is UTC: 1,236 values were moved on 2026-09-28. `Neo4jConnection.connect` refuses a
+  graph that holds data unless the migration's record is `applied`, so an older snapshot is refused
+  rather than misread.
+- "Today", "overdue", a habit's day, a report's week and every time a page shows are in the user's
+  zone: the one chosen in Settings, else `SKUEL_TIMEZONE`. Changing it changes nothing stored.
+- The activity-report cooldown and a share's age are right on any host.
+- What holds it: ruff `DTZ` and SKUEL038 over every tree but `tests/` and `scripts/migrations/`;
+  `tests/unit/test_cypher_instant_ordering.py`, which refuses a raw Cypher ordering of an instant; and
+  tests of the cooldown, displayed times, today and overdue, and the day of an instant in processes
+  off UTC ([§ Left by PR 9](#left-by-pr-9)).
+
+**What was accepted, and why.**
+
+- *An instant has two storage shapes,* and text stamps with and without an offset sit in one column:
+  each writer keeps its shape, and one shape was not this arc (R5). So a Cypher ordering or comparison
+  reads a stamp through `datetime()`; ordered as text, such a column can be wrong. The unit test that
+  refuses a raw ordering sees neither a comparison nor an order key composed outside the `ORDER BY`
+  text.
+- *Rows the Docker app wrote in the sandbox era,* in a UTC process, with no server stamp beside them:
+  nothing tells them from the laptop's, so any there are were moved with them and read seven hours off
+  (R3).
+- *Authored days stored as UTC midnight, one authored `+07:00` edge stamp, and stamps inside JSON that
+  no code compares* were left as they were (R6). A file's authored-day `created_at` becomes that day's
+  first instant in the vault's zone when the file is next ingested.
+- *No prompt when a device's zone differs from the chosen one* (R2).
+- *The migration is not undone.* `--revert` served the deploy sitting; the app has written since, so a
+  fix goes forward.
+- *Naive clocks in `tests/` and in the one-shot `scripts/migrations/`* are outside the two lint rules:
+  the first are test data, the second record old patterns.
+- *A script's console lines show the host's time,* with no offset. Nothing is stored from them.
+
+**What is open, and where it lives.**
+
+- **Ruled for after the arc, not built** (Mike, 2027-01-02; a pull request of its own): a vault file's
+  `completed_at` given as a bare day, or as a time with no offset, is read in the owner's zone, as
+  `created_at` is. Until then the door stores it as authored, and the mapper reads it as UTC, a bare
+  day as that day's midnight in UTC. An Event, a Choice and a Habit have the field. No stored
+  `completed_at` came from a vault file (the live graph, 2027-01-02), so no stored value needs
+  changing.
+- **The same reading of a file's other datetime fields is not ruled.** The ruling names
+  `completed_at`. The door also stores as authored a Choice's `decision_deadline` and `decided_at`, a
+  Habit's `started_at` and `last_completed`, and the stamps the app writes itself if a file names one:
+  a deadline written as 17:00 in Bangkok is read as 17:00 UTC, which is midnight there. Found at the
+  close, by handing each field to the door's own functions.
+- **`POST /api/habits/track` reads a time without an offset as UTC,** where a request model's datetime
+  field is read on the user's clock. No page calls the door; the calendar's sends a day. Recorded here
+  only.
+- **A goal's date stored as a moment would name two days.** The user context reads a stored start or
+  target date with `day_named` (the moment's day in the user's zone), the mapper by its digits. The
+  UserContext arc left the question to this one ([its record](usercontext-fields.md)), and it is not
+  answered. The mapper stores a date field as its ISO day, so no door writes one in that shape.
+- **The staged `get_behavioral_insights` reads `task.completed_at`,** which `Task` does not have: its
+  PLANNED entry in `scripts/detect_bloat.py` holds the decision it waits on.
+- **`list_steps_raw` orders by an expression its caller composes,** so a caller that passed an instant
+  would order its text. Only `sequence` reaches it:
+  [Field-Name Guarding in Cypher](../field-name-guarding-in-cypher.md).

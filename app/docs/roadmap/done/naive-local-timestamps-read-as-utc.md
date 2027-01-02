@@ -1,24 +1,24 @@
 ---
 title: "Naive-Local Timestamps Read as UTC"
-updated: 2026-09-27
-status: "planned — the UTC Instants arc (ruled 2026-09-27); moves to done/ at the arc's close"
+updated: 2027-01-02
+status: "done 2027-01-02 — closed by the UTC Instants arc"
 registered: 2026-09-27
 ruled: 2026-09-27
-trigger: "fired 2026-09-27 — taken on as the UTC Instants arc (utc-instants-arc.md); its PR ledger is the schedule"
-check: "on the host: date +%z (non-zero = affected); live: MATCH (ar:ActivityReport) RETURN toString(ar.created_at), toString(datetime()) — a stamp minutes old reading hours old is the defect"
 ---
 
 # Naive-Local Timestamps Read as UTC
 
-*Case file for the [deferred-work.md](deferred-work.md) entry of the same name; move to `done/` when nothing in it remains open.*
+*Closed case file. It was the [deferred-work.md](../deferred-work.md) entry of the same name.*
 
-**Ruled 2026-09-27 — the fix is the [UTC Instants arc](utc-instants-arc.md)**, decided in
-[ADR-089](../decisions/ADR-089-instants-utc-days-in-a-zone.md): instants are stored and compared in
-UTC, calendar values belong to the user's zone (with an app default), and the stored cohorts are
-migrated row by row. The arc's verified ground truth supersedes the census below, which is the
-record as registered; this file moves to `done/` with the arc (its close row).
+**Closed 2027-01-02 by the [UTC Instants arc](utc-instants-arc.md)**, decided in
+[ADR-089](../../decisions/ADR-089-instants-utc-days-in-a-zone.md): instants are stored and compared in
+UTC, calendar values belong to the user's zone (with an app default), and the stored cohorts were
+migrated row by row on 2026-09-28. The arc's closing walk-through saw the cooldown refuse a second
+report within the hour, and a new share read "just now" with the right time in its notification. What
+follows is the record as registered on 2026-09-27; the arc's verified ground truth superseded its
+census.
 
-## The defect
+## The defect (as registered)
 
 Writers stamp naive local wall-clock time, and Neo4j reads an offset-less stamp as UTC:
 
@@ -30,7 +30,7 @@ Writers stamp naive local wall-clock time, and Neo4j reads an offset-less stamp 
 - A read that compares either against `datetime()` (the server's UTC now) is off by the host's UTC
   offset. On the development laptop (America/Vancouver, UTC−7) every stamp reads seven hours old.
 
-## What it breaks (observed)
+## What it broke (observed, as registered)
 
 - **The activity-report generation cooldown never fires on a host west of UTC.**
   `ActivityReportGeneratorBackend.check_cooldown` counts reports with
@@ -46,7 +46,7 @@ Writers stamp naive local wall-clock time, and Neo4j reads an offset-less stamp 
   window read over them inherits the same skew. (`MEMBER_OF.joined_at` has a local-clock writer too,
   `GroupService.add_member`, but both stored rows came from true-UTC writers — the arc's census.)
 
-## Why it waits
+## Why it waited (as registered)
 
 It is cross-cutting — every writer that stamps `datetime.now()`, and every stored stamp (a data-shape
 migration) — and no arc has owned time handling. A host running in UTC shows no skew, so the defect

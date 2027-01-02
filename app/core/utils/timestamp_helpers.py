@@ -76,7 +76,7 @@ def as_utc(value: datetime) -> datetime:
     Example:
         age = now_utc() - as_utc(goal.created_at)
 
-    See: /docs/roadmap/utc-instants-arc.md (the arc that routes every instant here)
+    See: /docs/roadmap/done/utc-instants-arc.md (the arc that routes every instant here)
     """
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)

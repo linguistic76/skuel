@@ -20,7 +20,7 @@ day), ``HabitsCompletionService.record_completion``, ``LifePathCoreService``, an
 back raw. A user's reads run in that user's zone (``zone_scope`` over
 ``UserService.get_user_zone``), as a request of theirs does.
 
-See: /docs/roadmap/utc-instants-arc.md § PR 2b
+See: /docs/roadmap/done/utc-instants-arc.md § PR 2b
 """
 
 from __future__ import annotations
