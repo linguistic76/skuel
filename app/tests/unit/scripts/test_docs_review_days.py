@@ -6,7 +6,7 @@ both in ``SKUEL_TIMEZONE``: a moment is the day it falls on there, and a value
 with an offset counts like any other. An unreadable value reads as never
 reviewed.
 
-See: /docs/roadmap/utc-instants-arc.md § PR 6
+See: /docs/roadmap/done/utc-instants-arc.md § PR 6
 """
 
 from __future__ import annotations

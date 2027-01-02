@@ -12,7 +12,7 @@ The last test is the other half of the contract: the shared container's
 ``clean_neo4j`` keeps the records, so a driver opened onto the graph after it
 cleared still opens.
 
-See: /docs/roadmap/utc-instants-arc.md § Migration contract (PR 4), step 7
+See: /docs/roadmap/done/utc-instants-arc.md § Migration contract (PR 4), step 7
 """
 
 from __future__ import annotations

@@ -14,7 +14,7 @@ the paired stamps together; a second ``--confirm`` and a census are refused;
 The census reads the whole graph, so the module runs on its own container
 (``scratch_neo4j_container``), emptied before each test.
 
-See: /docs/roadmap/utc-instants-arc.md § Migration contract (PR 4)
+See: /docs/roadmap/done/utc-instants-arc.md § Migration contract (PR 4)
 """
 
 from __future__ import annotations

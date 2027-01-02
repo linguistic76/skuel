@@ -8,7 +8,7 @@ tests put naive, aware and missing values in one list, and run under a process
 clock forced to America/Vancouver, where a reader still on the naive
 ``datetime.now()`` reads seven hours off.
 
-See: /docs/roadmap/utc-instants-arc.md § PR 5
+See: /docs/roadmap/done/utc-instants-arc.md § PR 5
 """
 
 from __future__ import annotations

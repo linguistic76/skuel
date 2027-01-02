@@ -14,7 +14,7 @@ The last three read a column of one shape whose raw order is still wrong: a
 string with an offset sorts by its digits, and a ``toString`` of natives ranks
 a whole second after its own fractions.
 
-See: /docs/roadmap/utc-instants-arc.md § PR 6
+See: /docs/roadmap/done/utc-instants-arc.md § PR 6
 """
 
 from __future__ import annotations

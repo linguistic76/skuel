@@ -1,6 +1,6 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
-updated: 2026-12-20
+updated: 2027-01-02
 status: "done"
 registered: 2026-12-15
 ruled: 2026-12-15
@@ -676,7 +676,7 @@ lacks):
     `user/` and `askesis/` rows, the `dto_helpers.py` row), `docs/patterns/UNIFIED_INGESTION_GUIDE.md`
     (`parse_enum_field`), `docs/patterns/DOMAIN_PATTERNS_CATALOG.md` (`domain_to_dto`),
     `docs/patterns/three_tier_type_system.md`, `docs/roadmap/request-models-no-door-reads.md`
-    (`UserDTO`), `docs/roadmap/utc-instants-arc.md` (`dto_helpers`, three lines),
+    (`UserDTO`), `docs/roadmap/done/utc-instants-arc.md` (`dto_helpers`, three lines),
     `docs/decisions/ADR-037-embedding-infrastructure-separation.md`,
     `docs/migrations/EMBEDDING_INFRASTRUCTURE_ALIGNMENT_2026-02-01.md`,
     `docs/roadmap/done/submission-sharing-arc.md` (`dto_helpers.py:110-129`, history) and
@@ -711,7 +711,7 @@ lacks):
   - The names for `stale_names` DELETED: `read_entity_fields`, `EVENT_SOURCE_FIELDS`,
     `REOPEN_EVENT_SOURCE_FIELDS`, and `status_transitions`' `_to_native`, `_as_date`,
     `_as_datetime`, `_as_int`, `_is_working_status` and `_stamp_of`.
-  - `docs/roadmap/utc-instants-arc.md` names `status_transitions._as_datetime` four times and
+  - `docs/roadmap/done/utc-instants-arc.md` names `status_transitions._as_datetime` four times and
     `_as_date` once, each in its record of what the arc found or a PR did; its PR 5 record points
     at the reader's name now, `_on_stored_clock`, for the arc's PR 8.
 - **Added by stage 8d.**

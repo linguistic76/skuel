@@ -1,6 +1,6 @@
 ---
 title: "Submit & Share Arc — Rulings & Contract"
-updated: 2026-09-27
+updated: 2027-01-02
 status: "done"
 registered: 2026-09-24
 ruled: 2026-09-24
@@ -1773,7 +1773,7 @@ every embedded exercise, Delete button included (#1427); and the review queue li
 feedback request twice (#1428). Readings ruled with them: step 4 runs in two phases (the text above
 now says so); step 5's cooldown is checked by a timezone-corrected read-only mirror, because the live
 `check_cooldown` can never fire on a host west of UTC — registered as
-[Naive-Local Timestamps Read as UTC](../naive-local-timestamps-read-as-utc.md); step 7's note is
+[Naive-Local Timestamps Read as UTC](naive-local-timestamps-read-as-utc.md); step 7's note is
 `pipeline: none` with no `private` line, because `private: true` refuses `user:` (PR 6a's journal
 rule) and would have refused the whole copy. uxsmoke's password was reset by Mike himself (the admin
 reset token) and stored in the credential store.

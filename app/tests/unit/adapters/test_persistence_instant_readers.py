@@ -5,7 +5,7 @@ an offset string, a Neo4j native, a ``datetime`` naive or aware. A reader here
 sorts them as instants and takes a moment's day in the current zone, never its
 digits' day.
 
-See: /docs/roadmap/utc-instants-arc.md § PR 6
+See: /docs/roadmap/done/utc-instants-arc.md § PR 6
 """
 
 from __future__ import annotations

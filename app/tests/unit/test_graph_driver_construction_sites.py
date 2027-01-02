@@ -7,7 +7,7 @@ built its own driver would go round that check, so this test reads every tracked
 Python source and lists each one that names a driver constructor. A test fixture may
 build a driver directly: it opens a container of its own.
 
-See: /docs/roadmap/utc-instants-arc.md § Migration contract (PR 4)
+See: /docs/roadmap/done/utc-instants-arc.md § Migration contract (PR 4)
 """
 
 from __future__ import annotations

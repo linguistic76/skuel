@@ -4,7 +4,7 @@ Migrate every stored instant to UTC
 ===================================
 
 The stored corpus holds instants on four clocks (ADR-089; the arc record,
-docs/roadmap/utc-instants-arc.md § Stored instants): the laptop's wall clock in
+docs/roadmap/done/utc-instants-arc.md § Stored instants): the laptop's wall clock in
 America/Vancouver, the same laptop at UTC+7 before 2026-03-27, and two writers
 that already stamp true UTC. This script moves every laptop-clock stamp's digits
 to UTC and leaves every other value as it is. It keeps each value's shape (R5):

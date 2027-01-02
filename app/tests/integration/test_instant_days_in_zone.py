@@ -20,7 +20,7 @@ day, or a client's wall clock for the host's, is red:
 Rows come from the real writers (the ingest door, ``record_completion``,
 ``create_choice``), and each test reads its premise back raw.
 
-See: /docs/roadmap/utc-instants-arc.md § PR 3
+See: /docs/roadmap/done/utc-instants-arc.md § PR 3
 """
 
 from __future__ import annotations

@@ -11,7 +11,7 @@ Two shapes, one per property, and a writer keeps the one it has (R5): text endin
 ``+00:00``, or a native ``ZONED DATETIME``. An instant inside a JSON property is read out
 of the JSON.
 
-See: /docs/roadmap/utc-instants-arc.md § PR 8,
+See: /docs/roadmap/done/utc-instants-arc.md § PR 8,
 /docs/decisions/ADR-089-instants-utc-days-in-a-zone.md
 """
 

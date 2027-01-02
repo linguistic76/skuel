@@ -2456,7 +2456,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[str, dict[str, Allow]]] = {
             "EventDTO": Allow(_dto_hub_residual)
         },
     },
-    "docs/roadmap/utc-instants-arc.md": {
+    "docs/roadmap/done/utc-instants-arc.md": {
         "and `ingestion/status_transitions._as_datetime` treat it as UTC (the last two also strip an aware": {
             "_as_datetime": Allow(_dto_utc_arc)
         },
@@ -2858,7 +2858,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[str, dict[str, Allow]]] = {
             "domain_to_dto": Allow(_dto_ledger),
             "parse_enum_field": Allow(_dto_ledger),
         },
-        "(`UserDTO`), `docs/roadmap/utc-instants-arc.md` (`dto_helpers`, three lines),": {
+        "(`UserDTO`), `docs/roadmap/done/utc-instants-arc.md` (`dto_helpers`, three lines),": {
             "UserDTO": Allow(_dto_ledger),
             "dto_helpers": Allow(_dto_ledger),
         },
@@ -2936,7 +2936,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[str, dict[str, Allow]]] = {
             "_is_working_status": Allow(_dto_ledger),
             "_stamp_of": Allow(_dto_ledger),
         },
-        "- `docs/roadmap/utc-instants-arc.md` names `status_transitions._as_datetime` four times and": {
+        "- `docs/roadmap/done/utc-instants-arc.md` names `status_transitions._as_datetime` four times and": {
             "_as_datetime": Allow(_dto_ledger)
         },
         "`_as_date` once, each in its record of what the arc found or a PR did; its PR 5 record points": {

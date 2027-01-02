@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-28
+updated: 2027-01-02
 ---
 
 # Deferred Work
@@ -194,10 +194,6 @@ renders them as a table in Obsidian, and a session derives the same table with
 ## AI Tier Consumer
 
 [AI Tier Consumer — the routed AI features wait for their first UI surface](ai-tier-consumer.md) — The eight AI services and their 34 `POST /api/{domain}/ai/*` routes are repaired, gated and tested, and nothing in `ui/` or `static/` calls one; ruled staged 2026-09-29, waiting on the first UI surface that does.
-
-## Naive-Local Timestamps Read as UTC
-
-[Naive-Local Timestamps Read as UTC](naive-local-timestamps-read-as-utc.md) — Writers stamp naive local time that Neo4j reads as UTC, so on a host west of UTC the generation cooldown never fires and share times read hours off; ruled 2026-09-27 and taken on as the [UTC Instants arc](utc-instants-arc.md).
 
 ## Vault-Authored LifePath and the Designation Model
 

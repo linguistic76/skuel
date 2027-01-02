@@ -17,7 +17,7 @@ instant, so a list that mixes them compares and sorts.
   would store one, naming the field.
 
 See: /docs/decisions/ADR-089-instants-utc-days-in-a-zone.md,
-/docs/roadmap/utc-instants-arc.md
+/docs/roadmap/done/utc-instants-arc.md
 """
 
 from __future__ import annotations

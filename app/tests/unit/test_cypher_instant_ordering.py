@@ -23,7 +23,7 @@ property every writer stores as a native stays raw by design (the session,
 token, retention and rate-limit windows; the SearchEvent window is indexed).
 Both are left to a census by hand.
 
-See: /docs/roadmap/utc-instants-arc.md § PR 6
+See: /docs/roadmap/done/utc-instants-arc.md § PR 6
 """
 
 from __future__ import annotations

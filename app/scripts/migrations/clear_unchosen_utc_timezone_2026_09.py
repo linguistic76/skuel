@@ -26,8 +26,8 @@ that changed since the census rolls the whole write back (exit 1, nothing
 written). Then the census again, which must show the six at null.
 
 Runs on the laptop, once, after Mike's OK on the census count — every AuraDB
-write needs one. The UTC Instants arc record (docs/roadmap/utc-instants-arc.md,
-row 2a) holds why the six hold "UTC" and what waits on this clear.
+write needs one. The UTC Instants arc record (docs/roadmap/done/utc-instants-arc.md,
+row 2a) holds why the six held "UTC" and what waited on this clear.
 
 Usage (from app/, with the laptop's .env loaded):
     uv run python scripts/migrations/clear_unchosen_utc_timezone_2026_09.py            # census

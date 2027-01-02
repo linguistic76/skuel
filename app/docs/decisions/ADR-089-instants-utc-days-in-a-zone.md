@@ -1,7 +1,7 @@
 ---
 title: "ADR-089: Instants Are UTC; Days Belong to a Zone"
-updated: 2027-01-01
-status: accepted
+updated: 2027-01-02
+status: implemented
 category: decisions
 tags: [adr, decisions, timestamps, timezone, utc, calendar, migration, neo4j]
 related: [ADR-070, ADR-080, ADR-087]
@@ -10,12 +10,15 @@ related_skills: [neo4j-cypher-patterns, pytest]
 
 # ADR-089: Instants Are UTC; Days Belong to a Zone
 
-**Status:** Accepted — founder-ratified 2026-09-27. **Implementation pending:** the UTC Instants
-arc builds it; its [PR contract table](../roadmap/utc-instants-arc.md#pr-plan-contract) is the ledger.
+**Status:** Accepted — founder-ratified 2026-09-27. **Implemented 2027-01-02:** built by the UTC
+Instants arc (#1431 to #1441, #1448 to #1450, #1955 to #1959), whose closing walk-through passed on
+the laptop that day; its [PR contract table](../roadmap/done/utc-instants-arc.md#pr-plan-contract) is
+the record, and [§ What the arc leaves](../roadmap/done/utc-instants-arc.md#what-the-arc-leaves) names
+what is open.
 **Date:** 2026-09-27
 **Deciders:** MCF
 **Decision Type:** ☑ Graph Schema  ☑ Pattern/Practice
-**Arc:** [UTC Instants — rulings & contract](../roadmap/utc-instants-arc.md) (rulings R1–R8).
+**Arc:** [UTC Instants — rulings & contract](../roadmap/done/utc-instants-arc.md) (rulings R1–R8; closed 2027-01-02).
 **Related ADRs:**
 - [ADR-087](ADR-087-status-guarded-conditional-writes.md) — completion stamps are written through
   its guard; this ADR decides the clock the stamp carries, not how the write is guarded.
@@ -158,11 +161,13 @@ naive stamps ambiguous the day it writes.
 
 ## Implementation Details
 
-The arc document carries the rulings, the verified census, the migration contract and the per-PR
-scope and acceptance. This ADR is marked implemented when the arc closes.
+The [arc document](../roadmap/done/utc-instants-arc.md) carries the rulings, the verified census, the
+migration contract, the per-PR scope and acceptance, and what the arc leaves.
 
 ## Changelog
 
 - 2026-09-27 — Accepted (UTC Instants arc PR 0).
 - 2027-01-01 — The process pin is removed and the standing guards are in (UTC Instants arc PR 9). The
   data-version guard stays.
+- 2027-01-02 — Implemented (UTC Instants arc close): the walk-through passed on the laptop, the first
+  run there without the pin.
