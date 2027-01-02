@@ -42,7 +42,7 @@ def test_month_and_day_are_read_in_utc() -> None:
     assert month_key(late_in_tokyo) == "2026-11"
     assert day_key(late_in_tokyo) == "2026-11-30"
     assert month_key(datetime(2026, 11, 30, 23, 59, tzinfo=UTC)) == "2026-11"
-    # A naive instant is already UTC: the process clock is pinned.
+    # A naive instant carries UTC digits.
     assert day_key(datetime(2026, 12, 1, 0, 0)) == "2026-12-01"
 
 

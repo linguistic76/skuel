@@ -142,9 +142,9 @@ class NeoLabel(StrEnum):
     # =========================================================================
     # Data Version — the graph's record of a whole-corpus data migration
     # =========================================================================
-    # One node per migration, keyed by ``name``. The graph driver refuses a graph
-    # that holds data unless the UTC instants migration's record is ``applied``
-    # (adapters/persistence/neo4j/graph_driver.py, ADR-089).
+    # One node per migration, keyed by ``name``. ``Neo4jConnection.connect`` refuses
+    # a graph that holds data unless each record it requires is ``applied``
+    # (adapters/persistence/neo4j/data_version_guard.py, ADR-089).
     MIGRATION_RECORD = "MigrationRecord"
 
     # =========================================================================

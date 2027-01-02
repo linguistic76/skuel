@@ -88,12 +88,17 @@ switching zone in Settings changes what "today" is and how times read; nothing s
 
 ## The bridge (from PR 4 to PR 9)
 
-The process clock is pinned to UTC at every entry point (the app, scripts, tests) and asserted by
-every graph driver factory, so naive `datetime.now()` is the UTC wall clock and every naive writer
-writes UTC.
-The stored corpus has been migrated to UTC. One constant, `STORED_INSTANT_CLOCK` (PR 3), tells the
-edge helpers what a stored stamp's digits mean; from PR 4 it says UTC. Every PR after the cutover
-is behaviour-neutral hygiene, so **the arc can pause at the bridge with no live defect** (R1).
+From PR 4 to PR 9 the process clock was pinned to UTC at every entry point (the app, scripts, tests)
+and asserted by every graph driver factory, so a naive `datetime.now()` was the UTC wall clock and
+every naive writer wrote UTC. The stored corpus was migrated to UTC in PR 4. One constant,
+`STORED_INSTANT_CLOCK` (PR 3), told the edge helpers what a stored stamp's digits mean; from PR 4 it
+said UTC. Every PR after the cutover was behaviour-neutral hygiene, so the arc could pause at the
+bridge with no live defect (R1).
+
+PR 9 took the bridge down: the pin, its assertion and the constant are gone. A process runs in its
+host's zone, every writer stamps aware UTC, and a stored value without an offset reads as UTC
+(`as_utc`). What stays is the data-version guard: `Neo4jConnection.connect` refuses a populated graph
+whose migrations are not applied.
 
 ---
 
@@ -1580,6 +1585,34 @@ graph on the first run without the pin. So the PR shows two things:
 0 with no exemption beyond the zone-reading lines (8b left no calendar value to exempt); the
 forced-zone guards pass; the two runs above are in the PR.
 
+#### Left by PR 9
+
+- **The pin** was called in 64 files, 59 of them under `scripts/` (25 migrations). With its check gone,
+  `open_async_driver` did nothing `AsyncGraphDatabase.driver` does not, so it went too, and its module,
+  which holds the applied-record guard alone, is `data_version_guard.py`. With the constant gone,
+  `to_wall_clock` was `shown_in` by another name, and went.
+- **`DTZ` covers every tree but `tests/`**, wider than the three trees of the scope above: a script that
+  lost the pin has nothing else to catch its next naive stamp. Ten hits in six scripts were corrected.
+  The uncalled-reference check is SKUEL038, over the same trees.
+- **`scripts/migrations/` is outside a whole-tree run of either** (`./dev quality`, CI): ruff's
+  `exclude` and the SKUEL linter's `EXCLUDED_PATH_PREFIXES` leave it out. Ruff reads a migration when it
+  is committed, because the pre-commit hook names each staged file; SKUEL038 never does. Read by hand on
+  2027-01-01, its 25 Python files have no `DTZ` hit and no uncalled reference.
+- **The forced-zone guards**, each in a process on UTC, America/Vancouver and Asia/Bangkok: the cooldown
+  (`test_report_cooldown_in_any_process_zone.py`, the two zones off UTC), a share's relative time with
+  every other instant a page shows (`test_stored_instant_display_golden.py`), today and overdue
+  (`test_calendar_today_in_zone.py`, `tests/unit/test_calendar_days_in_zone.py`), and the day of an
+  instant (`test_instant_days_in_zone.py`, `tests/unit/utils/test_timestamp_helpers.py`).
+- **Tests.** Fourteen modules leaned on the pin: the nine PR 8a named, two in the unit tier that
+  compared a naive now with an aware one, and three that hand a naive now to a reader that takes it for
+  UTC (`test_report_counters_from_writers.py`, `test_habits_completion_service.py`,
+  `test_goals_analytics_pipeline.py`). Two of those three fail only at some hours of the day, so a run in
+  a zone at one moment does not show them: run the files that read a naive clock at each third hour.
+  `tests/` still calls a naive `datetime.now()` or `date.today()` 486 times in 112 files.
+- **A script's console lines show the host's time.** A script does not call `setup_logging()`, so
+  structlog's own default stamps them on the host's clock, with no offset. Nothing is stored from them.
+  The app's log lines and files are UTC.
+
 ### Close — the walk-through (laptop)
 
 On the laptop, on `main` with PR 9 running: the pending laptop checks, then § Verification. When it
@@ -1913,8 +1946,8 @@ with a date; — for none).
 | D | The docs the remaining rows are built from: the 23 skills the cross-reference check called stale, each read against what changed in its docs; ADR-080's pointer to the `AURA-TEMPORARY` knobs; this document (the orchestrator, row 8's split, the field as the unit of change, figures of 2027-01-01) (docs only) | `./dev health-xref` names no stale skill and no missing link; the unit tier and `./dev quality` pass | — | merged #1955, 2027-01-01 |
 | 7 | Writers aware: default factories, the parse boundary, the mapper's `+00:00`; opens with the census of what landed since 6b | A mixed column reads back all aware | — | merged #1956, 2027-01-01 |
 | 8a | Writers aware, stored instants: services, backends, `_STAMP_SPECS` clocks, `now_local`, `.timestamp()` on a naive value, `as_stored_clock` retired, Cypher parameters, scripts that write | Each writer's stamp reads back aware UTC in the shape it had (R5); the forced-zone integration suite passes | — | merged #1957, 2027-01-01 |
-| 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values written as what they are | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | PR open #1958, 2027-01-02 |
-| 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | — |
+| 8b | The rest: duration timers, caches, `generated_at`, `strptime`, `combine` / `min` / `max`; calendar values written as what they are | `ruff --select DTZ` and the uncalled-reference check read 0, as § PR 8 exempts | — | merged #1958, 2027-01-01 |
+| 9 | Pin, its assertion and the constant removed (the applied-record check stays); `DTZ` in the lint; forced-zone guards; Pattern 10 / Key Rules #17–18 / CLAUDE.md | `DTZ` 0, as § PR 9 exempts; forced-zone guards pass; both tiers whole under Bangkok and Vancouver; the instrument that reads each test's stamps | — | PR open #1959, 2027-01-01 |
 | close | § Verification on the laptop, then ADR-089 implemented and this document and the case file to `done/` (docs only) | § Verification | the walk-through | — |
 
 ## Verification (arc close)

@@ -82,8 +82,8 @@ def sample_habit() -> Habit:
         success_rate=0.75,
         status=HabitStatus.ACTIVE,
         priority=Priority.HIGH,
-        created_at=datetime.now(),
-        updated_at=datetime.now(),
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
     )
 
 
@@ -94,8 +94,8 @@ def _habit(uid: str) -> Habit:
         user_uid="user_mike",
         title=f"Habit {uid}",
         entity_type=EntityType.HABIT,
-        created_at=datetime.now(),
-        updated_at=datetime.now(),
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
     )
 
 
@@ -113,12 +113,12 @@ def sample_completion() -> HabitCompletion:
         uid="hc.user.mike.habit.test.1.1729000000",
         habit_uid="habit.test.1",
         user_uid="user_mike",
-        completed_at=datetime.now(),
+        completed_at=datetime.now(UTC),
         quality=5,
         duration_actual=35,
         notes="Felt great!",
-        created_at=datetime.now(),
-        updated_at=datetime.now(),
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
     )
 
 
@@ -262,7 +262,7 @@ class TestRecordCompletion:
     ):
         """Test streak increments on consecutive day."""
         # Set last completion to yesterday
-        yesterday = datetime.now() - timedelta(days=1)
+        yesterday = datetime.now(UTC) - timedelta(days=1)
         habit_with_yesterday = Habit(**{**sample_habit.__dict__, "last_completed": yesterday})
 
         # Setup mocks — record_completion fetches the habit ONCE (domain model)
@@ -285,7 +285,7 @@ class TestRecordCompletion:
     ):
         """Test streak resets after gap."""
         # Set last completion to 3 days ago
-        three_days_ago = datetime.now() - timedelta(days=3)
+        three_days_ago = datetime.now(UTC) - timedelta(days=3)
         habit_with_gap = Habit(**{**sample_habit.__dict__, "last_completed": three_days_ago})
 
         # Setup mocks — record_completion fetches the habit ONCE (domain model)
@@ -309,7 +309,7 @@ class TestRecordCompletion:
         """Stats are computed BEFORE any write: if the backfill history read
         fails, no completion node is created — otherwise the day-idempotent
         calendar retry could never repair the stranded partial write."""
-        habit = Habit(**{**sample_habit.__dict__, "last_completed": datetime.now()})
+        habit = Habit(**{**sample_habit.__dict__, "last_completed": datetime.now(UTC)})
         mock_habits_backend.get.return_value = Result.ok(habit)
         # The backfill history read (completions find_by) fails.
         mock_completions_backend.find_by_date_range.return_value = Result.fail(
@@ -319,7 +319,7 @@ class TestRecordCompletion:
         result = await completion_service.record_completion(
             habit_uid="habit.test.1",
             user_uid="user_mike",
-            completed_at=datetime.now() - timedelta(days=2),
+            completed_at=datetime.now(UTC) - timedelta(days=2),
         )
 
         assert result.is_error
@@ -332,14 +332,14 @@ class TestRecordCompletion:
     ):
         """The bulk helper has the same write order as record_completion:
         stats compute before any write."""
-        habit = Habit(**{**sample_habit.__dict__, "last_completed": datetime.now()})
+        habit = Habit(**{**sample_habit.__dict__, "last_completed": datetime.now(UTC)})
         mock_habits_backend.get.return_value = Result.ok(habit)
         mock_completions_backend.find_by_date_range.return_value = Result.fail(
             {"code": "DATABASE", "message": "boom"}
         )
 
         result = await completion_service._record_completion_no_event(
-            "habit.test.1", "user_mike", datetime.now() - timedelta(days=2)
+            "habit.test.1", "user_mike", datetime.now(UTC) - timedelta(days=2)
         )
 
         assert result.is_error
@@ -353,7 +353,7 @@ class TestRecordCompletion:
         """A jump across a threshold reports the interior milestones too —
         exact-equality would skip the 7-day tier on a 5 → 8 jump... here the
         in-order +1 case and a crossing are both pinned via streak 6 → 7."""
-        yesterday = datetime.now() - timedelta(days=1)
+        yesterday = datetime.now(UTC) - timedelta(days=1)
         habit = Habit(
             **{
                 **sample_habit.__dict__,
@@ -367,7 +367,7 @@ class TestRecordCompletion:
         mock_habits_backend.update.return_value = Result.ok({})
 
         result = await completion_service._record_completion_no_event(
-            "habit.test.1", "user_mike", datetime.now()
+            "habit.test.1", "user_mike", datetime.now(UTC)
         )
 
         assert result.is_ok
@@ -795,12 +795,12 @@ class TestAnalytics:
                 uid=f"hc.user.mike.habit.test.1.{i}",
                 habit_uid="habit.test.1",
                 user_uid="user_mike",
-                completed_at=datetime.now() - timedelta(days=i),
+                completed_at=datetime.now(UTC) - timedelta(days=i),
                 quality=4 + (i % 2),  # Alternating 4 and 5
                 duration_actual=30,
                 notes=f"Completion {i}",
-                created_at=datetime.now(),
-                updated_at=datetime.now(),
+                created_at=datetime.now(UTC),
+                updated_at=datetime.now(UTC),
             )
             completions.append(comp)
 
@@ -833,8 +833,8 @@ class TestAnalytics:
             identity_votes_cast=25,
             is_identity_habit=True,
             reinforces_identity="I am consistent",
-            created_at=datetime.now(),
-            updated_at=datetime.now(),
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
         )
 
         mock_habits_backend.find_by.return_value = Result.ok([habit1])
@@ -845,10 +845,10 @@ class TestAnalytics:
                 uid=f"hc.{i}",
                 habit_uid="habit.1",
                 user_uid="user_mike",
-                completed_at=datetime.now() - timedelta(days=i),
+                completed_at=datetime.now(UTC) - timedelta(days=i),
                 quality=5,
-                created_at=datetime.now(),
-                updated_at=datetime.now(),
+                created_at=datetime.now(UTC),
+                updated_at=datetime.now(UTC),
             )
             for i in range(15)
         ]
@@ -897,8 +897,8 @@ class TestExport:
                 quality=4,
                 duration_actual=30,
                 notes=f"Note {i}",
-                created_at=datetime.now(),
-                updated_at=datetime.now(),
+                created_at=datetime.now(UTC),
+                updated_at=datetime.now(UTC),
             )
             completions.append(comp)
 
@@ -935,8 +935,8 @@ class TestExport:
                 quality=4,
                 duration_actual=30,
                 notes=f"Note {i}",
-                created_at=datetime.now(),
-                updated_at=datetime.now(),
+                created_at=datetime.now(UTC),
+                updated_at=datetime.now(UTC),
             )
             completions.append(comp)
 

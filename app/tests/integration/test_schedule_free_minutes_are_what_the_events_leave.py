@@ -72,13 +72,13 @@ TOO_LONG = "longer than the time you have"
 @pytest.fixture(scope="module")
 def at_noon_on_the_wednesday() -> Iterator[None]:
     """The clock stands on the Wednesday at noon in the module's zone, from before either
-    learner signs in to after the last read. The instant is handed over as a number, so
-    the process stays on UTC, as the app's is."""
+    learner signs in to after the last read. The instant is handed over as a number, which
+    leaves the process's zone alone."""
     with pytest.MonkeyPatch.context() as environment:
         environment.delenv(TIMEZONE_ENV_VAR, raising=False)
         assert current_zone() == ZONE
         with time_machine.travel(NOON.timestamp(), tick=False):
-            assert datetime.now() == NOON.astimezone(UTC).replace(tzinfo=None)
+            assert datetime.now(UTC) == NOON
             yield
 
 

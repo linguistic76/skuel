@@ -3,7 +3,7 @@ Migration Enums — where a whole-corpus data migration stands on the graph
 =========================================================================
 
 A whole-corpus data migration records its state on the graph itself, in a
-``:MigrationRecord`` node, so the graph driver's guard can refuse a graph the
+``:MigrationRecord`` node, so the data-version guard can refuse a graph the
 code would misread: the UTC instants migration (ADR-089), whose values cannot say
 whether they have moved, and the uid grammar's close, stamped once the uid census
 passes. The guard and the scripts that write a record read and write its state

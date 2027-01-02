@@ -37,10 +37,6 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # before any clock read (ADR-089)
-
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.neo_labels import NeoLabel
 

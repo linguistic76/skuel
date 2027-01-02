@@ -40,10 +40,6 @@ import asyncio
 import sys
 from typing import TYPE_CHECKING, Any
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 
@@ -141,7 +137,9 @@ async def _census(driver: AsyncDriver) -> tuple[list[Row], list[Row]]:
             f"turn_in_revision={row['turn_in_revision']}  title={row['title']!r}"
         )
     total = await _fetch(driver, _STAMPED_TOTAL)
-    print(f"\nTurn-ins already carrying turn_in_revision: {int(total[0]['stamped']) if total else 0}")
+    print(
+        f"\nTurn-ins already carrying turn_in_revision: {int(total[0]['stamped']) if total else 0}"
+    )
     return candidates, strays
 
 

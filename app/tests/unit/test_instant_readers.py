@@ -55,7 +55,7 @@ from core.utils.sort_functions import (
     get_updated_timestamp,
     make_attribute_sort_key,
 )
-from core.utils.timestamp_helpers import as_utc, now_utc, to_wall_clock
+from core.utils.timestamp_helpers import as_utc, now_utc, shown_in
 from core.utils.zone_context import current_zone_var
 from tests.helpers.forced_zone import forced_zone
 from tests.helpers.stored_node import STAMP
@@ -66,7 +66,7 @@ BANGKOK = ZoneInfo("Asia/Bangkok")
 
 @pytest.fixture
 def vancouver_process() -> Iterator[None]:
-    """The process clock off the pin, in Vancouver — a naive ``now()`` reads 7 h behind UTC."""
+    """A process in Vancouver — a naive ``now()`` there reads 7 or 8 h behind UTC."""
     with forced_zone("America/Vancouver"):
         yield
 
@@ -457,8 +457,8 @@ class TestClientDateTimeValidation:
     def test_a_future_check_reads_the_stored_instant(self, vancouver_user: None) -> None:
         """A ``datetime-local`` value is its instant, aware UTC, by the time the check
         runs, so it is compared as an instant — never with the zone's wall clock."""
-        ahead = to_wall_clock(now_utc() + timedelta(hours=1), VANCOUVER)
-        behind = to_wall_clock(now_utc() - timedelta(hours=1), VANCOUVER)
+        ahead = shown_in(now_utc() + timedelta(hours=1), VANCOUVER)
+        behind = shown_in(now_utc() - timedelta(hours=1), VANCOUVER)
 
         assert _DeadlineRequest(deadline=ahead).deadline is not None
         with pytest.raises(ValidationError, match="cannot be in the past"):

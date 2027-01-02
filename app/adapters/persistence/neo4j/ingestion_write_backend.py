@@ -41,7 +41,6 @@ from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
-from core.utils import timestamp_helpers
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.result_simplified import Errors, Result
 from core.utils.timestamp_helpers import is_instant_field, parse_stamp
@@ -64,34 +63,10 @@ if TYPE_CHECKING:
 _DONE_DAY = "substring(toString(n.completion_date), 0, 10)"
 
 
-# The day a ``created_at`` instant falls on in ``$zone``, and the ``YYYY-MM-DD``
-# digits of an offset-less stamp. A stamp carries an offset when it is a native
-# zoned temporal or a string ending in ``Z`` / ``±hh:mm``.
-_CREATED_DAY_IN_ZONE = (
-    "toString(date(datetime({datetime: datetime(n.created_at), timezone: $zone})))"
-)
-_CREATED_DIGITS_DAY = "substring(toString(n.created_at), 0, 10)"
-_CREATED_HAS_OFFSET = (
-    "(valueType(n.created_at) STARTS WITH 'ZONED' "
-    "OR toString(n.created_at) =~ '.*(Z|[+-][0-9]{2}:[0-9]{2})$')"
-)
-
-
-def _created_day_cypher() -> str:
-    """The calendar day the ``created_at`` instant falls on in ``$zone``, as an ISO date string.
-
-    Read like ``timestamp_helpers.day_of``: a stamp with an offset names its
-    instant, and its day is the zone's. An offset-less stamp is read on the
-    stored clock (``STORED_INSTANT_CLOCK``): on UTC, the constant's value, it is
-    read like any other instant; on the host's zone (``None``) its digits are
-    the host's wall clock and its day is its own ``YYYY-MM-DD``.
-    """
-    if timestamp_helpers.STORED_INSTANT_CLOCK is None:
-        return (
-            f"CASE WHEN {_CREATED_HAS_OFFSET} THEN {_CREATED_DAY_IN_ZONE} "
-            f"ELSE {_CREATED_DIGITS_DAY} END"
-        )
-    return _CREATED_DAY_IN_ZONE
+# The calendar day the ``created_at`` instant falls on in ``$zone``, as an ISO date
+# string — ``timestamp_helpers.day_of`` in Cypher: ``datetime()`` reads a stamp
+# without an offset as UTC, and one with an offset as the instant it names.
+_CREATED_DAY = "toString(date(datetime({datetime: datetime(n.created_at), timezone: $zone})))"
 
 
 def task_creation_due_date_cypher() -> str:
@@ -110,10 +85,9 @@ def task_creation_due_date_cypher() -> str:
     ``scripts/backfill_task_creation_due_dates.py`` so the live rule and the
     history backfill cannot drift.
     """
-    created_day = _created_day_cypher()
     return (
         f"CASE WHEN n.status = $completed_status AND n.completion_date IS NOT NULL "
-        f"AND {_DONE_DAY} < {created_day} THEN {_DONE_DAY} ELSE {created_day} END"
+        f"AND {_DONE_DAY} < {_CREATED_DAY} THEN {_DONE_DAY} ELSE {_CREATED_DAY} END"
     )
 
 

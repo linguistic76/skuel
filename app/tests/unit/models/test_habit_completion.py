@@ -272,9 +272,8 @@ class TestTimeDependentMethods:
     from one now() call and the model calling now() again could straddle
     midnight and flake (codex review finding on PR #704).
 
-    FROZEN_NOW and the completions are naive stamps on the stored clock — UTC
-    digits, as a pinned process writes them — for a user on the default zone
-    (America/Vancouver). 10:30Z is 03:30 there: the same Wednesday.
+    FROZEN_NOW and the completions are offset-less stamps, which carry UTC digits,
+    for a user on the default zone (America/Vancouver). 10:30Z is 03:30 there: the same Wednesday.
     """
 
     @pytest.fixture(autouse=True)

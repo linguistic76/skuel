@@ -9,13 +9,14 @@ This script:
 """
 
 import re
-from datetime import date
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from core.utils.frontmatter import parse_frontmatter as _parse_frontmatter
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import default_zone
 
 # Valid SKUEL skills (authoritative list from .claude/skills/)
 VALID_SKILLS = {
@@ -155,13 +156,13 @@ def standardize_frontmatter(
     # Extract or infer required fields
     if frontmatter:
         title = frontmatter.get("title", extract_title_from_body(body))
-        updated = frontmatter.get("updated", str(date.today()))
+        updated = frontmatter.get("updated", today_in(default_zone()).isoformat())
         existing_skills = frontmatter.get("related_skills", [])
         related = frontmatter.get("related", [])
         related_docs = frontmatter.get("related_docs", [])
     else:
         title = extract_title_from_body(body)
-        updated = str(date.today())
+        updated = today_in(default_zone()).isoformat()
         existing_skills = []
         related = []
         related_docs = []

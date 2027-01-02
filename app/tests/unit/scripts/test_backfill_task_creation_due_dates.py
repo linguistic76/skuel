@@ -20,8 +20,6 @@ import dataclasses
 import sys
 from pathlib import Path
 
-import pytest
-
 # scripts/ has no __init__.py — add it to sys.path for import
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
@@ -30,7 +28,6 @@ import backfill_task_creation_due_dates as migration  # type: ignore[import-not-
 from adapters.persistence.neo4j.ingestion_write_backend import task_creation_due_date_cypher
 from core.models.enums.entity_enums import EntityStatus
 from core.models.task.task import Task
-from core.utils import timestamp_helpers
 from core.utils.zone_context import default_zone
 
 TASK_FIELDS = {f.name for f in dataclasses.fields(Task)}
@@ -56,9 +53,9 @@ def test_the_projection_is_the_vault_doors_own():
     """One expression, imported — the backfill and the live vault-door rule
     cannot drift. Its shape: on a COMPLETED node, ``completion_date <
     created_at`` → the completion day; otherwise the creation day — the branch
-    order of ``Task.with_creation_due_date``, status guard included. The stored
-    clock is UTC, so an offset-less ``created_at`` holds UTC digits and every
-    stamp's creation day is the day its instant falls on in ``$zone``."""
+    order of ``Task.with_creation_due_date``, status guard included. An offset-less
+    ``created_at`` holds UTC digits, so every stamp's creation day is the day its
+    instant falls on in ``$zone``, never its digits' day."""
     assert task_creation_due_date_cypher() == migration.RULE_PROJECTION
     created_day = "toString(date(datetime({datetime: datetime(n.created_at), timezone: $zone})))"
     done_day = "substring(toString(n.completion_date), 0, 10)"
@@ -67,19 +64,6 @@ def test_the_projection_is_the_vault_doors_own():
         f"{done_day} < {created_day} THEN {done_day} ELSE {created_day} END"
     ) == migration.RULE_PROJECTION
     assert "substring(toString(n.created_at)" not in migration.RULE_PROJECTION
-
-
-def test_on_the_host_clock_an_offset_less_stamp_keeps_its_digits_day(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    """On the host-zone stored clock an offset-less ``created_at`` holds the host's
-    wall clock, so its creation day is its own digits' day; a stamp with an offset
-    still names its instant, whose day is the zone's."""
-    monkeypatch.setattr(timestamp_helpers, "STORED_INSTANT_CLOCK", None)
-    rule = task_creation_due_date_cypher()
-    assert "substring(toString(n.created_at), 0, 10)" in rule
-    assert "valueType(n.created_at) STARTS WITH 'ZONED'" in rule
-    assert "date(datetime({datetime: datetime(n.created_at), timezone: $zone}))" in rule
 
 
 def test_the_rule_parameter_is_the_completed_status():

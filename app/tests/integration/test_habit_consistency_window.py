@@ -46,13 +46,14 @@ Nothing here seeds an analytics node: every figure stands on the records alone.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 import pytest_asyncio
 
 from core.constants import HabitConsistencyWindow
-from core.utils.timestamp_helpers import now_utc
+from core.utils.timestamp_helpers import from_wall_clock, now_utc
+from core.utils.zone_context import current_zone
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.run_clock import RUN_TODAY
 from tests.helpers.seed_uids import seed_user_uid
@@ -73,14 +74,14 @@ def _score_for(count: int) -> float:
     return round(count / HabitConsistencyWindow.WEEKS, 2)
 
 
-def _at(day: date, hour: int = 9) -> str:
-    """The ISO datetime string every live writer produces for ``completed_at``."""
-    return datetime.combine(day, time(hour=hour)).isoformat()
-
-
 def _moment(day: date, hour: int = 9) -> datetime:
-    """The instant ``_at`` stores, as the read returns it, aware UTC."""
-    return datetime.combine(day, time(hour=hour), tzinfo=UTC)
+    """``hour`` o'clock on ``day`` in the zone the window's days are read in, aware UTC."""
+    return from_wall_clock(datetime.combine(day, time(hour=hour)), current_zone())
+
+
+def _at(day: date, hour: int = 9) -> str:
+    """That moment as the ISO datetime string every live writer produces for ``completed_at``."""
+    return _moment(day, hour).isoformat()
 
 
 async def _seed_completion(
@@ -374,8 +375,8 @@ class TestHabitConsistencyWindow:
         assert created.is_ok, created
         service = HabitsCompletionService(habits_backend, completions_backend)
 
-        earlier = datetime.combine(TODAY - timedelta(days=3), time(hour=7))
-        later = datetime.combine(TODAY - timedelta(days=1), time(hour=8))
+        earlier = _moment(TODAY - timedelta(days=3), hour=7)
+        later = _moment(TODAY - timedelta(days=1), hour=8)
         for moment in (earlier, later):
             logged = await service.record_completions_bulk([habit_uid], BULK, completed_at=moment)
             assert logged.is_ok and len(logged.value) == 1, logged
@@ -384,8 +385,8 @@ class TestHabitConsistencyWindow:
 
         assert row["total_completions"] == 2
         assert row["completions_in_window"] == 2
-        assert row["first_completed_at"] == earlier.replace(tzinfo=UTC)
-        assert row["last_completed_at"] == later.replace(tzinfo=UTC)
+        assert row["first_completed_at"] == earlier
+        assert row["last_completed_at"] == later
 
     # ====================================================================
     # THE PAYLOAD, END TO END

@@ -44,10 +44,6 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 from core.models.enums.neo_labels import NeoLabel
 
 if TYPE_CHECKING:

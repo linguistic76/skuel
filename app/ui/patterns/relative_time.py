@@ -22,11 +22,7 @@ def format_relative_time(value: object) -> str:
     if not isinstance(dt, datetime):
         return ""
 
-    age = age_of(dt)
-    if age is None:
-        return shown_in(dt, current_zone()).strftime("%b %d")
-
-    seconds = int(age.total_seconds())
+    seconds = int(age_of(dt).total_seconds())
     if seconds < 60:
         return "just now"
     minutes = seconds // 60

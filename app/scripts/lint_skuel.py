@@ -32,6 +32,8 @@ ERROR (blocks CI):
             decorator authenticated and fetched the caller; read current_user.uid
   SKUEL037: Errors.not_found takes a resource NAME — not an f-string, a call, a
             concatenation or a sentence; the diagnosis goes in reason=
+  SKUEL038: No uncalled datetime.now / date.today (default_factory=date.today) — the
+            process-clock read ruff's DTZ, which sees only calls, does not see
 
 WARNING (blocks `./dev lint` / `./dev quality` via --strict; plain runs report only):
   SKUEL005: Result[T] return types on service methods
@@ -1417,6 +1419,31 @@ File-level: # skuel-lint: disable-file=SKUEL037 -- <reason>""",
     Errors.not_found(f"Teacher {teacher_uid} does not have review access to submission {report_uid}")
 )""",
     },
+    "SKUEL038": {
+        "title": "No Uncalled Reference to the Process Clock",
+        "severity": "ERROR",
+        "description": """Ruff's `DTZ` rules see a *call*: `date.today()`, `datetime.now()`. A reference
+handed on uncalled — `Field(default_factory=date.today)`, a stamp factory in a table, a
+callable default — reads the process's clock just the same, and no ruff rule sees it. On a
+laptop seven hours east of UTC, such a stamp is stored seven hours ahead (ADR-089).
+
+Flags every `date.today`, `datetime.now`, `datetime.utcnow` and `datetime.today` that is
+not the function of a call, at the reference's line. The names are resolved through the
+file's own imports: `from datetime import date as _d`, `import datetime as dt`.
+
+Scope: the trees `DTZ` covers in pyproject.toml — all but `tests/` — as far as this linter
+reads them (`scripts/migrations/` is outside every SKUEL rule).
+
+Fix: the present moment is `now_utc` (core.utils.timestamp_helpers); "today" is today in a
+zone — `today_in_current_zone` (core.utils.zone_context), or `today_in(zone)`.
+
+Suppress: # skuel-lint: disable=SKUEL038 -- <reason>
+File-level: # skuel-lint: disable-file=SKUEL038 -- <reason>""",
+        "good": """created_at: datetime = field(default_factory=now_utc)
+start_date: date = Field(default_factory=today_in_current_zone)""",
+        "bad": """created_at: datetime = field(default_factory=datetime.now)  # the host's wall clock
+start_date: date = Field(default_factory=date.today)  # the host's day""",
+    },
 }
 
 
@@ -1631,6 +1658,7 @@ class SkuelLinter:
             "SKUEL035",
             "SKUEL036",
             "SKUEL037",
+            "SKUEL038",
         }
     )
 
@@ -1681,6 +1709,7 @@ class SkuelLinter:
             "SKUEL035",
             "SKUEL036",
             "SKUEL037",
+            "SKUEL038",
         }
     )
 
@@ -1707,6 +1736,12 @@ class SkuelLinter:
     ROUTE_LAYER_PREFIX: ClassVar[str] = "adapters/inbound/"
     # SKUEL037: every first-party tree that builds an error a client can read.
     NOT_FOUND_SHAPE_TREES: ClassVar[tuple[str, ...]] = ("core/", "adapters/", "ui/")
+
+    # SKUEL038: what reads the process's clock on each class of the `datetime` module.
+    CLOCK_READS: ClassVar[dict[str, frozenset[str]]] = {
+        "date": frozenset({"today"}),
+        "datetime": frozenset({"now", "utcnow", "today"}),
+    }
 
     # SKUEL019: Credential keys that must route through get_credential().
     #
@@ -2438,6 +2473,8 @@ class SkuelLinter:
             ("SKUEL036", runs_route_layer, self._check_role_gated_reauth, ast_args),
             # Error-shape rule — every tree that builds a client-readable error.
             ("SKUEL037", runs_skuel037, self._check_not_found_resource_shape, ast_args),
+            # DTZ's blind spot — the same trees as DTZ in pyproject.toml: all but tests.
+            ("SKUEL038", not is_test, self._check_uncalled_clock_reads, ast_args),
             (
                 "SKUEL008",
                 is_persistence,
@@ -4748,6 +4785,79 @@ class SkuelLinter:
                     suggestion=(
                         'Errors.not_found("Task", uid) — put the diagnosis in reason=, '
                         "which never reaches the client"
+                    ),
+                    line_content=line.strip(),
+                )
+            )
+
+    def _datetime_bindings(self, tree: ast.Module) -> tuple[dict[str, str], set[str]]:
+        """The local names bound to ``date`` / ``datetime``, each with its class, and to the module."""
+        classes: dict[str, str] = {}
+        modules: set[str] = set()
+        for node in self._nodes(tree, ast.ImportFrom):
+            if node.module == "datetime":
+                for alias in node.names:
+                    if alias.name in self.CLOCK_READS:
+                        classes[alias.asname or alias.name] = alias.name
+        for statement in self._nodes(tree, ast.Import):
+            for alias in statement.names:
+                if alias.name == "datetime":
+                    modules.add(alias.asname or "datetime")
+        return classes, modules
+
+    def _check_uncalled_clock_reads(
+        self,
+        file_path: Path,
+        rel_path: Path,
+        content: str,
+        lines: list[str],
+        tree: ast.Module | None,
+    ) -> None:
+        """
+        SKUEL038 [ERROR]: no ``datetime.now`` or ``date.today`` handed on uncalled.
+
+        Ruff's ``DTZ`` flags a naive call and sees nothing in
+        ``default_factory=datetime.now``. Flags each ``CLOCK_READS`` attribute of
+        a name the module bound to one of the two classes that is not the function
+        of a call — a call is ``DTZ``'s.
+        """
+        if tree is None or "datetime" not in content:
+            return
+        if self._is_file_suppressed(content, "SKUEL038"):
+            return
+        classes, modules = self._datetime_bindings(tree)
+        called = {id(call.func) for call in self._nodes(tree, ast.Call)}
+        for node in self._nodes(tree, ast.Attribute):
+            owner: str | None = None
+            if isinstance(node.value, ast.Name):
+                owner = classes.get(node.value.id)
+            elif (
+                isinstance(node.value, ast.Attribute)
+                and isinstance(node.value.value, ast.Name)
+                and node.value.value.id in modules
+            ):
+                owner = node.value.attr
+            if (
+                owner is None
+                or node.attr not in self.CLOCK_READS.get(owner, frozenset())
+                or id(node) in called
+            ):
+                continue
+            line_num = node.lineno
+            line = lines[line_num - 1] if 0 < line_num <= len(lines) else ""
+            if self._is_line_suppressed(line, "SKUEL038"):
+                continue
+            self.result.violations.append(
+                Violation(
+                    file_path=rel_path,
+                    line_number=line_num,
+                    column=node.col_offset,
+                    severity=Severity.ERROR,
+                    rule_id="SKUEL038",
+                    message=f"{owner}.{node.attr} handed on uncalled reads the process's clock",
+                    suggestion=(
+                        "now_utc (core.utils.timestamp_helpers) for the present moment; "
+                        "today_in_current_zone (core.utils.zone_context) for today"
                     ),
                     line_content=line.strip(),
                 )

@@ -6,11 +6,10 @@ The app-wide Neo4j connection. ``get_connection()`` is the singleton accessor us
 at the composition root (``services_bootstrap``) to build the shared ``AsyncDriver``,
 and ``Neo4jConnection`` is also instantiated directly by migration / index scripts.
 
-``connect()`` opens the graph in three steps: the driver is built by
-``open_async_driver`` (``graph_driver.py`` — refused unless the process clock is
-pinned to UTC), the server is probed until it answers (``connect_with_retry`` — a
-paused AuraDB Free instance wakes), and the graph's data version is checked
-(``require_migration_records`` — a graph holding data that a migration in
+``connect()`` opens the graph in three steps: the driver is built, the server is
+probed until it answers (``connect_with_retry`` — a paused AuraDB Free instance
+wakes), and the graph's data version is checked (``require_migration_records``,
+``data_version_guard.py`` — a graph holding data that a migration in
 ``DATA_MIGRATIONS`` has not been applied to is refused; an empty one is stamped).
 A script that brings a graph forward opens requiring only the records of the
 migrations before its own (``requires=``): the UTC instants migration none; the
@@ -37,12 +36,11 @@ import asyncio
 import os
 from typing import Any
 
-from neo4j import AsyncDriver, Record
+from neo4j import AsyncDriver, AsyncGraphDatabase, Record
 
-from adapters.persistence.neo4j.graph_driver import (
+from adapters.persistence.neo4j.data_version_guard import (
     DATA_MIGRATIONS,
     DataMigration,
-    open_async_driver,
     require_migration_records,
 )
 from core.config.settings import get_settings
@@ -131,9 +129,9 @@ class Neo4jConnection:
         self._opened = False
 
     def _build_driver(self) -> AsyncDriver:
-        """The driver, built on first use — refused unless the process clock is pinned."""
+        """The driver, built on first use."""
         if self.driver is None:
-            self.driver = open_async_driver(
+            self.driver = AsyncGraphDatabase.driver(
                 self.uri, auth=(self.username, self.password), **self._driver_config
             )
         return self.driver

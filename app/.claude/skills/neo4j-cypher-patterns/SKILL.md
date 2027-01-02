@@ -447,15 +447,12 @@ await connect_with_retry(
 )
 ```
 
-The same `connect()` holds the two other checks on the seam (ADR-089): the driver is built only by
-`open_async_driver` (`graph_driver.py`) — the one construction site, held by
-`tests/unit/test_graph_driver_construction_sites.py` — which refuses a process whose clock is not
-pinned to UTC (`pin_process_clock_to_utc()` from `core/utils/process_clock.py`, called by every
-entry point **before its first first-party import**: `main.py`, `tests/conftest.py`, each
-graph-opening script; `./dev` exports `TZ=UTC`); and after the probe answers,
-`require_migration_records` refuses a graph that holds data unless each `:MigrationRecord` in
-`DATA_MIGRATIONS` — the UTC instants migration's, the uid grammar's — is `applied` (an empty graph is
-stamped with every one; a clear-the-graph fixture keeps those nodes). A script that writes a record
+The same `connect()` holds the data-version check (ADR-089): after the probe answers,
+`require_migration_records` (`data_version_guard.py`) refuses a graph that holds data unless each
+`:MigrationRecord` in `DATA_MIGRATIONS` — the UTC instants migration's, the uid grammar's — is
+`applied` (an empty graph is stamped with every one; a clear-the-graph fixture keeps those nodes).
+Outside the tests `Neo4jConnection` is the only code that constructs a driver, so every opener runs
+the check (`tests/unit/test_graph_driver_construction_sites.py`). A script that writes a record
 opens requiring only the ones before it: the UTC migration `Neo4jConnection(requires=())`; the uid
 migrations, the uid census and the uid grammar's stamp `requires=(UTC_INSTANTS,)`.
 

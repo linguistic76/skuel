@@ -7,7 +7,7 @@ hand-writing digits that would read seven or eight hours off.
 
     completed_at = laptop_wall(2026, 7, 21, 8, 30)  # 08:30 in Vancouver, 15:30Z
 
-See: /docs/roadmap/utc-instants-arc.md § The bridge
+See: /docs/decisions/ADR-089-instants-utc-days-in-a-zone.md
 """
 
 from __future__ import annotations

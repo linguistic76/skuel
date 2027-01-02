@@ -1,29 +1,23 @@
 """
-The Graph Driver — one construction site, two refusals
-======================================================
+The Data-Version Guard — which graph this code may open
+=======================================================
 
-Every Neo4j driver in the tree is built by ``open_async_driver``: the app's
-connection (``Neo4jConnection``), every script, every test fixture. A test
-(``tests/unit/test_graph_driver_construction_sites.py``) holds it that way — no
-other file constructs ``AsyncGraphDatabase.driver`` or ``GraphDatabase.driver``.
-Two checks live on this one path:
+``require_migration_records`` refuses a graph that holds data unless each
+whole-corpus migration the code reads it through has its record
+(``:MigrationRecord``) in state ``applied``. ``DATA_MIGRATIONS`` names them: the
+UTC instants migration (``UTC_INSTANTS``) — an un-migrated graph holds
+laptop-clock stamps this code would read as UTC; and the uid grammar
+(``UID_GRAMMAR``) — an un-migrated graph holds uids in retired shapes, which the
+code reads as other nodes or as none (a default group no longer read as default,
+a periodic note minted twice). A graph that holds nothing (a fresh install, a
+test database) never held the old values, so it is stamped with every record it
+lacks at once and opens.
 
-- **The process clock** (ADR-089). ``open_async_driver`` refuses a process whose
-  clock is not pinned to UTC (``core/utils/process_clock.py``): a naive writer in
-  an unpinned process stamps the host's wall clock, which a UTC corpus cannot
-  tell from its own stamps.
-- **The data version.** ``require_migration_records`` refuses a graph that holds
-  data unless each whole-corpus migration the code reads it through has its
-  record (``:MigrationRecord``) in state ``applied``. ``DATA_MIGRATIONS`` names
-  them: the UTC instants migration (``UTC_INSTANTS``) — an un-migrated graph holds
-  laptop-clock stamps the pinned code would read as UTC; and the uid grammar
-  (``UID_GRAMMAR``) — an un-migrated graph holds uids in retired shapes, which
-  the code reads as other nodes or as none (a default group no longer read as
-  default, a periodic note minted twice). A graph that holds nothing (a fresh
-  install, a test database) never held the old values, so it is stamped with
-  every record it lacks at once and opens. ``Neo4jConnection.connect`` runs the
-  check on every connection it opens; a script that brings a graph forward opens
-  requiring only the records of the migrations before its own.
+``Neo4jConnection.connect`` runs the check on every connection it opens, and
+outside the tests it alone constructs a driver
+(``tests/unit/test_graph_driver_construction_sites.py``), so no production opener
+goes round it. A script that brings a graph forward opens requiring only the
+records of the migrations before its own.
 
 See: /docs/roadmap/utc-instants-arc.md § Migration contract (PR 4)
 See: /docs/decisions/ADR-013-ku-uid-flat-identity.md § Amendment (2026-10-18)
@@ -32,13 +26,10 @@ See: /docs/decisions/ADR-013-ku-uid-flat-identity.md § Amendment (2026-10-18)
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
-
-from neo4j import AsyncGraphDatabase
+from typing import TYPE_CHECKING
 
 from core.models.enums.migration_enums import MigrationState
 from core.models.enums.neo_labels import NeoLabel
-from core.utils.process_clock import process_clock_is_pinned
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver, AsyncManagedTransaction
@@ -116,34 +107,8 @@ ON CREATE SET r.state = $applied, r.stamped = $stamped, r.applied_at = datetime(
 """
 
 
-class ProcessClockNotPinnedError(RuntimeError):
-    """A driver was asked for in a process whose clock is not pinned to UTC."""
-
-
 class GraphNotMigratedError(RuntimeError):
     """The graph holds data and a migration the code requires is not applied to it."""
-
-
-def open_async_driver(
-    uri: str,
-    *,
-    auth: tuple[str, str | None] | None,
-    **config: Any,  # boundary: neo4j driver keyword config (timeouts, pool size) — heterogeneous
-) -> AsyncDriver:
-    """Construct a Neo4j driver — refused unless the process clock is pinned to UTC.
-
-    ``config`` passes through to ``AsyncGraphDatabase.driver`` (timeouts, pool
-    size). The driver opens no connection here; the data-version check is
-    ``require_migration_records``, which needs the server.
-    """
-    if not process_clock_is_pinned():
-        raise ProcessClockNotPinnedError(
-            "Refusing to open a Neo4j driver: the process clock is not pinned to UTC. "
-            "Every entry point calls pin_process_clock_to_utc() "
-            "(core/utils/process_clock.py) before it reads a clock — this one did not, "
-            "and its naive stamps would carry the host's wall clock into a UTC graph."
-        )
-    return AsyncGraphDatabase.driver(uri, auth=auth, **config)
 
 
 async def _create_record_name_constraint(tx: AsyncManagedTransaction) -> None:

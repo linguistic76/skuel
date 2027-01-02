@@ -22,14 +22,11 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from core.utils.process_clock import pin_process_clock_to_utc
+from neo4j import AsyncGraphDatabase
 
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
-from adapters.persistence.neo4j.graph_driver import open_async_driver  # noqa: E402
-from core.config.unified_config import VectorSearchConfig  # noqa: E402
-from core.services.neo4j_vector_search_service import Neo4jVectorSearchService  # noqa: E402
-from tests.helpers.production_backends import build_production_backends  # noqa: E402
+from core.config.unified_config import VectorSearchConfig
+from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
+from tests.helpers.production_backends import build_production_backends
 
 
 @dataclass
@@ -195,7 +192,7 @@ async def run_benchmarks():
     """Run all benchmark tests."""
 
     # Connect to Neo4j (assumes local instance running)
-    driver = open_async_driver(
+    driver = AsyncGraphDatabase.driver(
         "neo4j://localhost:7687",
         auth=("neo4j", "password"),  # Update with your credentials
     )

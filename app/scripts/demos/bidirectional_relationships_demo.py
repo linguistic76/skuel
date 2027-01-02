@@ -22,7 +22,6 @@ Key Architecture Points:
 """
 
 import asyncio
-from datetime import date
 from typing import Any
 
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
@@ -34,7 +33,8 @@ from core.services.tasks.tasks_core_service import TasksCoreService
 from core.services.tasks.tasks_scheduling_service import TasksSchedulingService
 from core.services.user import UserContext
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import now_utc
+from core.utils.timestamp_helpers import now_utc, today_in
+from core.utils.zone_context import default_zone
 
 
 class BiDirectionalDemo:
@@ -83,7 +83,7 @@ class BiDirectionalDemo:
             title="Master Advanced Python",
             description="Deep dive into advanced Python concepts",
             priority=Priority.HIGH,
-            due_date=date.today(),
+            due_date=today_in(default_zone()),
             duration_minutes=240,
             project="Learning",
             tags=["python", "advanced", "programming"],

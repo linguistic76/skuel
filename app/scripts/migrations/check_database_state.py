@@ -8,10 +8,6 @@ Shows all node labels, relationship types, and sample data.
 import asyncio
 from pathlib import Path
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 
 
@@ -20,6 +16,7 @@ async def check_database():
     # Load .env file
     try:
         from dotenv import load_dotenv
+
         env_path = Path(__file__).parent.parent.parent / ".env"
         load_dotenv(env_path)
     except ImportError:
@@ -42,8 +39,7 @@ async def check_database():
 
         # Get all node labels
         labels_result = await driver.execute_query(
-            "CALL db.labels() YIELD label RETURN label ORDER BY label",
-            routing_="r"
+            "CALL db.labels() YIELD label RETURN label ORDER BY label", routing_="r"
         )
 
         print("NODE LABELS:")
@@ -54,8 +50,7 @@ async def check_database():
                 label = record["label"]
                 # Count nodes with this label
                 count_result = await driver.execute_query(
-                    f"MATCH (n:{label}) RETURN count(n) as count",
-                    routing_="r"
+                    f"MATCH (n:{label}) RETURN count(n) as count", routing_="r"
                 )
                 count = count_result.records[0]["count"]
                 print(f"  {label}: {count} nodes")
@@ -65,7 +60,7 @@ async def check_database():
         # Get all relationship types
         rels_result = await driver.execute_query(
             "CALL db.relationshipTypes() YIELD relationshipType RETURN relationshipType ORDER BY relationshipType",
-            routing_="r"
+            routing_="r",
         )
 
         print("RELATIONSHIP TYPES:")
@@ -76,8 +71,7 @@ async def check_database():
                 rel_type = record["relationshipType"]
                 # Count relationships of this type
                 count_result = await driver.execute_query(
-                    f"MATCH ()-[r:{rel_type}]->() RETURN count(r) as count",
-                    routing_="r"
+                    f"MATCH ()-[r:{rel_type}]->() RETURN count(r) as count", routing_="r"
                 )
                 count = count_result.records[0]["count"]
                 print(f"  {rel_type}: {count} relationships")

@@ -84,10 +84,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # before any clock read (ADR-089)
-
 from core.models.enums.neo_labels import NeoLabel
 from core.models.group.group import default_group_uid
 from core.models.ps_content.content_chunks import ChunkStore, chunk_uid
@@ -638,7 +634,7 @@ async def main() -> int:
     parser.add_argument("--manifest", type=Path, help="Write every planned write to this JSON file")
     args = parser.parse_args()
 
-    from adapters.persistence.neo4j.graph_driver import UTC_INSTANTS
+    from adapters.persistence.neo4j.data_version_guard import UTC_INSTANTS
     from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 
     # The uid grammar's record is stamped only after the uid migrations.

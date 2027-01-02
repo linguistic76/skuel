@@ -88,8 +88,8 @@ class TestRecencyAcrossStampShapes:
     def test_a_naive_and_an_aware_stamp_of_one_moment_score_alike(self) -> None:
         """An offset-less stored stamp holds UTC digits and is read as UTC: the two
         shapes of one moment are one age."""
-        naive_hour_ago = datetime.now() - timedelta(hours=1)
         aware_hour_ago = datetime.now(UTC) - timedelta(hours=1)
+        naive_hour_ago = aware_hour_ago.replace(tzinfo=None)
         naive_score = PersistedInsight.from_dict(
             _node(created_at=naive_hour_ago.isoformat())
         ).priority_score()

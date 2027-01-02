@@ -23,12 +23,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
+from neo4j import AsyncGraphDatabase
 
-from adapters.persistence.neo4j.graph_driver import (
+from adapters.persistence.neo4j.data_version_guard import (
     UID_GRAMMAR_MIGRATION,
     UTC_INSTANTS_MIGRATION,
     DataMigration,
-    open_async_driver,
 )
 from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 from core.models.enums.migration_enums import MigrationState
@@ -64,7 +64,7 @@ stamp = _load()
 @pytest_asyncio.fixture(loop_scope="session")
 async def graph(scratch_neo4j_container: Neo4jContainer) -> AsyncIterator[AsyncDriver]:
     """A driver onto the scratch container, emptied but for an applied UTC record."""
-    driver = open_async_driver(
+    driver = AsyncGraphDatabase.driver(
         scratch_neo4j_container.get_connection_url(), auth=("neo4j", "unused")
     )
     await driver.execute_query("MATCH (n) DETACH DELETE n")

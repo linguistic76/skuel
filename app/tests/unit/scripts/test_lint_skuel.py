@@ -141,6 +141,10 @@ def lint_content(
     ):
         linter._check_not_found_resource_shape(fp, rel, content, lines, tree)
 
+    # The process clock handed on uncalled (SKUEL038) — every tree but the tests.
+    if linter._should_run_rule("SKUEL038") and not is_test:
+        linter._check_uncalled_clock_reads(fp, rel, content, lines, tree)
+
     # Boundary rules (ADR-044): SKUEL001 (APOC) + SKUEL021 (raw Cypher) run on all of
     # core/, any /services/ path, AND the inbound/presentation layers — mirror
     # _lint_file's is_above_boundary.
@@ -8162,6 +8166,67 @@ class TestSKUEL037:
     def test_line_suppression_is_honoured(self) -> None:
         content = "Errors.not_found(str(e))  # skuel-lint: disable=SKUEL037 -- why\n"
         assert self._rules(content) == []
+
+
+# ============================================================================
+# SKUEL038 — No Uncalled Reference to the Process Clock
+# ============================================================================
+
+
+class TestSKUEL038:
+    """``default_factory=datetime.now`` reads the process's clock, and ruff's DTZ sees
+    only calls. Fixtures: every spelling of the reference, what is DTZ's or nobody's,
+    the trees the rule reads, and suppression.
+    """
+
+    @pytest.mark.parametrize(
+        ("source", "lines"),
+        [
+            ("from datetime import date\nx = Field(default_factory=date.today)\n", [2]),
+            ("from datetime import date as _d\nf = _d.today\n", [2]),
+            ("import datetime\nspec = (1, datetime.date.today)\n", [2]),
+            ("import datetime as dt\nf = dt.date.today\n", [2]),
+            ("from datetime import datetime\nx = field(default_factory=datetime.now)\n", [2]),
+            ("from datetime import datetime as _dt\nf = (_dt.utcnow, _dt.today)\n", [2, 2]),
+            ("import datetime\nspec = {'at': datetime.datetime.now}\n", [2]),
+            # A call is ruff's, not this rule's; an unrelated `today` or `now` is nobody's.
+            ("from datetime import date\nx = date.today()\n", []),
+            ("from datetime import date\nx = report.today\n", []),
+            ("from datetime import datetime\nx = datetime.now(UTC)\n", []),
+            ("from datetime import datetime\nx = self.clock.now\n", []),
+            ("x = date.today\n", []),  # no `date` imported from datetime here
+        ],
+    )
+    def test_every_spelling_of_an_uncalled_reference_is_flagged(
+        self, source: str, lines: list[int]
+    ) -> None:
+        violations = lint_content(make_linter(["SKUEL038"]), source)
+        assert [(v.rule_id, v.line_number) for v in violations] == [
+            ("SKUEL038", line) for line in lines
+        ]
+
+    def test_it_reads_every_tree_but_the_tests(self, tmp_path: Path) -> None:
+        """Through the production dispatch: the trees ruff's DTZ covers in pyproject.toml."""
+        planted = "from datetime import datetime\n\nSTAMP = datetime.now\n"
+        guarded = {
+            "main.py",
+            "core/models/x.py",
+            "adapters/inbound/x.py",
+            "ui/x.py",
+            "services_bootstrap/x.py",
+            "scripts/x.py",
+        }
+        _write_tree(tmp_path, dict.fromkeys({*guarded, "tests/unit/x.py"}, planted))
+        result = SkuelLinter(root_dir=tmp_path, rules_filter=["SKUEL038"]).lint()
+        assert {v.file_path.as_posix() for v in result.violations} == guarded
+        assert {v.severity for v in result.violations} == {Severity.ERROR}
+
+    def test_suppression_is_honoured(self) -> None:
+        reference = "from datetime import date\nf = date.today"
+        on_the_line = f"{reference}  # skuel-lint: disable=SKUEL038 -- why\n"
+        on_the_file = f"# skuel-lint: disable-file=SKUEL038 -- why\n{reference}\n"
+        assert lint_content(make_linter(["SKUEL038"]), on_the_line) == []
+        assert lint_content(make_linter(["SKUEL038"]), on_the_file) == []
 
 
 class TestSuppressibleRulesDrift:

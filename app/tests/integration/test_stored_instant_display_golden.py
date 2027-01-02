@@ -1,15 +1,16 @@
 """Every surface that shows a stored instant renders as its golden file (testcontainer Neo4j).
 
 Each display of a stored instant goes through the helpers in
-``core/utils/timestamp_helpers.py`` (``shown_in``, ``age_of``, ``parse_stamp``),
-which read ``STORED_INSTANT_CLOCK``. The golden files hold what the pages show
-on the UTC stored clock, to a user on the default zone (America/Vancouver, the
-laptop's); a change that alters what a user sees fails here.
+``core/utils/timestamp_helpers.py`` (``shown_in``, ``age_of``, ``parse_stamp``).
+The golden files hold what the pages show a user on the default zone
+(America/Vancouver); a change that alters what a user sees fails here. The
+process's own zone is no part of it: the whole test runs in a process on UTC, on
+America/Vancouver and on Asia/Bangkok, against the same files, so a writer or a
+display that read the host's clock fails in two of the three.
 
 One classroom — a teacher who owns a group, a student in it — is seeded through
-the real writers, each under a frozen clock (``time_machine``, given a timestamp
-so the process zone stays pinned to UTC, as the app's is — its writers stamp
-UTC digits, the digits the migrated corpus holds): a turn-in, a group share, the
+the real writers, each under a frozen clock (``time_machine``, given a timestamp,
+which leaves the process's zone alone): a turn-in, a group share, the
 teacher's feedback, a personal share, a notification and an activity report
 written for the student. Then the clock moves to the render moment and the
 GradeBook, the recipient's card, the exchange thread, the Shared page, the
@@ -25,6 +26,7 @@ of what it changes. The shares read "7h ago", their age at the render moment.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -45,6 +47,7 @@ from core.services.report.report_relationship_service import ReportRelationshipS
 from core.services.report.teacher_review_service import TeacherReviewService
 from core.services.sharing.unified_sharing_service import UnifiedSharingService
 from core.services.user_entry.user_entry_service import UserEntryService
+from tests.helpers.forced_zone import forced_zone
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 from ui.gradebook.recipient_card import RecipientEntryCard
@@ -129,6 +132,14 @@ def _render(node: Any, names: dict[str, str]) -> str:
     return html
 
 
+@pytest.fixture(params=["UTC", "America/Vancouver", "Asia/Bangkok"])
+def host(request: pytest.FixtureRequest) -> Iterator[None]:
+    """The process's own zone, which no page shows."""
+    with forced_zone(request.param):
+        yield
+
+
+@pytest.mark.usefixtures("host")
 async def test_every_stored_instant_renders_as_it_did(clean_neo4j, neo4j_driver) -> None:
     backends = build_production_backends(neo4j_driver)
     user_entry_backend = backends["user_entry_backend"]

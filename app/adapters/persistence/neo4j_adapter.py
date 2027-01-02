@@ -71,9 +71,9 @@ class Neo4jAdapter:
         if not NEO4J_AVAILABLE:
             raise RuntimeError("Neo4j driver not installed. Run: uv sync")
 
-        # Neo4jConnection.connect() is the one way a graph is opened: the driver
-        # built only in a UTC-pinned process, a paused AuraDB Free instance waited
-        # out (ADR-080 Horizon 0), the graph's data version checked (ADR-089).
+        # Neo4jConnection.connect() is the one way a graph is opened: a paused
+        # AuraDB Free instance waited out (ADR-080 Horizon 0), the graph's data
+        # version checked (ADR-089).
         if self._uri or self._user or self._password:
             # Explicit credentials provided — create a dedicated connection
             self.connection = Neo4jConnection(

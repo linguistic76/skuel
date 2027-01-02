@@ -28,7 +28,7 @@ real ``GoalsProgressService`` — its velocity helpers read the context the meth
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
@@ -395,7 +395,7 @@ async def _seed_supporting_habit(
     )
     for n in range(kept_days):
         recorded = await completions.record_completion(
-            habit_uid, GL_OWNER, completed_at=datetime.now() - timedelta(days=n)
+            habit_uid, GL_OWNER, completed_at=datetime.now(UTC) - timedelta(days=n)
         )
         assert recorded.is_ok, recorded
 

@@ -10,7 +10,7 @@ recommendations.
 
 Each test reads the real services over a real graph; nothing is stubbed. Each completion is
 recorded by the habits' own writer, at an instant the clock is travelled to. The clock is
-travelled by a number, so the process stays on UTC, as the app's is.
+travelled by a number, which leaves the process's zone alone.
 
 **Two learners who differ only in how many habits they have.** Each has one active daily
 habit, created at the habits' real create door, beside paused daily ones: three, and forty.
@@ -440,14 +440,13 @@ async def test_the_premise_a_late_and_an_early_completion_are_on_another_utc_day
     name: str,
 ) -> None:
     """West of UTC the late completion is on the next UTC day, east of it the early one is
-    on the UTC day before; the process clock is UTC's throughout."""
+    on the UTC day before."""
     zone = ZONES[name]
     utc_days: dict[str, date] = {}
     for title in ("late", "early"):
         ((day, hour, minute),) = COMPLETED[title]
         with zone_scope(zone), travelled(at(day, hour, minute, zone)):
             assert today_in(current_zone()) == W
-            assert datetime.now().date() == datetime.now(UTC).date(), "the process clock is UTC's"
             utc_days[title] = datetime.now(UTC).date()
 
     assert (

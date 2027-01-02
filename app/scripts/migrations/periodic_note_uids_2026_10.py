@@ -73,10 +73,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # before any clock read (ADR-089)
-
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.user_entry.user_entry import PERIODIC_NOTE_KINDS, periodic_note_uid
@@ -486,7 +482,7 @@ async def main() -> int:
     )
     args = parser.parse_args()
 
-    from adapters.persistence.neo4j.graph_driver import UTC_INSTANTS
+    from adapters.persistence.neo4j.data_version_guard import UTC_INSTANTS
     from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 
     # The uid grammar's record is stamped only after the uid migrations.

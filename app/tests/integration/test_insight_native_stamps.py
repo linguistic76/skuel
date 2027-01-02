@@ -19,7 +19,7 @@ own premise.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -125,7 +125,7 @@ class TestExpiryIsANative:
             impact=InsightImpact.MEDIUM,
             entity_uid="habit.utc-native",
         )
-        lapsed = _insight("insight.utc.expired", expires_at=datetime.now() - timedelta(hours=1))
+        lapsed = _insight("insight.utc.expired", expires_at=datetime.now(UTC) - timedelta(hours=1))
         forever = _insight("insight.utc.no-expiry")
         for insight in (live, lapsed, forever):
             created = await store.create_insight(insight)

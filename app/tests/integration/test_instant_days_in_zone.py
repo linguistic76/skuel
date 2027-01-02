@@ -1,9 +1,8 @@
 """An instant's day is its day in the zone, at the doors and in the graph (UTC arc, PR 3b).
 
-Two halves, each on a UTC process (CI's host, and the pinned app's) whose default
-zone is America/Vancouver — so the host's clock is not the zone's, and a read that
-still takes a stamp's digits for its day, or a client's wall clock for the host's,
-is red:
+Two halves, each in a process on UTC, on America/Vancouver and on Asia/Bangkok, the
+default zone being America/Vancouver — so a read that takes a stamp's digits for its
+day, or a client's wall clock for the host's, is red:
 
 - **The ingest door** reads an authored offset-less ``created_at`` on the vault
   owner's clock (the sync's ``zone_scope``) and a bare day as that day's first
@@ -57,11 +56,11 @@ OWNER_UID = seed_user_uid("test_integration")  # seeded by the ensure_test_users
 _RUN_ID = uuid.uuid4().hex[:8]
 
 
-@pytest.fixture
-def utc_host(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A UTC process; the default zone is Vancouver."""
+@pytest.fixture(params=["UTC", "America/Vancouver", "Asia/Bangkok"])
+def host(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The process's own zone, which decides nothing; the default zone is Vancouver."""
     monkeypatch.delenv("SKUEL_TIMEZONE", raising=False)
-    with forced_zone("UTC"):
+    with forced_zone(request.param):
         yield
 
 
@@ -107,7 +106,7 @@ async def _ingested(neo4j_driver, uid: str) -> dict[str, object]:
     return rows[0]
 
 
-@pytest.mark.usefixtures("utc_host")
+@pytest.mark.usefixtures("host")
 class TestTheIngestDoorReadsTheOwnersClock:
     async def test_an_offset_less_created_at_is_the_owners_wall_clock(
         self, clean_neo4j, neo4j_driver, door, tmp_path: Path
@@ -183,7 +182,7 @@ async def _zone_of(users: UserService, uid: UserUID) -> ZoneInfo:
     return zone.value
 
 
-@pytest.mark.usefixtures("utc_host")
+@pytest.mark.usefixtures("host")
 class TestAnInstantsDayInTheGraph:
     async def test_a_vancouver_evening_completion_is_in_that_days_window(
         self, neo4j_driver, users

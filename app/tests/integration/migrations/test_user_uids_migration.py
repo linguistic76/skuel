@@ -22,11 +22,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import pytest_asyncio
+from neo4j import AsyncGraphDatabase
 
-from adapters.persistence.neo4j.graph_driver import (
+from adapters.persistence.neo4j.data_version_guard import (
     UTC_INSTANTS_MIGRATION,
     DataMigration,
-    open_async_driver,
 )
 from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 from core.models.enums.migration_enums import MigrationState
@@ -121,7 +121,7 @@ _SEED_PARAMS: dict[str, Any] = {  # boundary: cypher parameters
 @pytest_asyncio.fixture(loop_scope="session")
 async def graph(scratch_neo4j_container: Any) -> AsyncIterator[Any]:
     """An unguarded driver onto the scratch container, seeded, emptied after each test."""
-    driver = open_async_driver(
+    driver = AsyncGraphDatabase.driver(
         scratch_neo4j_container.get_connection_url(), auth=("neo4j", "unused")
     )
     await driver.execute_query("MATCH (n) DETACH DELETE n")

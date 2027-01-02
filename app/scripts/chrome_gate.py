@@ -51,7 +51,6 @@ import json
 import subprocess
 import sys
 import traceback
-from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -64,6 +63,8 @@ from starlette.testclient import TestClient
 
 from core.utils.auth_context import AuthState
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import default_zone
 from scripts.smoke_test import WALL_TIMEOUT_S, find_chrome
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/chrome_gate")
@@ -140,7 +141,7 @@ import adapters.inbound.today_routes as tr
 
 tr.require_authenticated_user = fake_user
 today_ctx = {
-    "today_iso": date.today().isoformat(),
+    "today_iso": today_in(default_zone()).isoformat(),
     "date_label": "Saturday · September 19",
     "heading": "Today",
     "is_today": True,
@@ -261,7 +262,7 @@ search_ku = MagicMock()
 search_ku.list_nous_topics = AsyncMock(return_value=Result.ok([]))
 sru.create_search_api_routes(rt, search_router, ku_service=search_ku)
 
-today = date.today()
+today = today_in(default_zone())
 PAGES = {
     "today": "/today",
     "tasks": "/tasks",

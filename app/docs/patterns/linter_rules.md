@@ -1,6 +1,6 @@
 ---
 title: Code Quality Enforcement - Linter Rules
-updated: 2026-12-21
+updated: 2027-01-01
 category: patterns
 related_skills:
 - python
@@ -28,7 +28,7 @@ For implementation guidance, see:
 5. **Cypher Linter** (`scripts/cypher_linter.py`) - Static analysis for Neo4j queries (CYP001–CYP012), covering Cypher embedded in Python strings AND standalone `.cypher` files (indexes, migrations — semicolon-split statements, comment-masked; since PR #710)
 
 **Unit Tests:** Both custom linters have comprehensive unit test coverage:
-- `tests/unit/scripts/test_lint_skuel.py` — covers all active SKUEL rules (SKUEL001–034; SKUEL004 deleted, IDs not renumbered), LintResult, suppression + the SKUEL026 audit
+- `tests/unit/scripts/test_lint_skuel.py` — covers all active SKUEL rules (SKUEL001–038; SKUEL004 deleted, IDs not renumbered), LintResult, suppression + the SKUEL026 audit
 - `tests/unit/scripts/test_cypher_linter.py` — covers CYP001–CYP006, CYP009, CYP011, CYP012, Python query extraction (admission, docstring exemption, Python + Cypher comment masking), `.cypher` statement extraction, file discovery, helpers
 
 ## SKUEL-Specific Rules
@@ -92,6 +92,7 @@ warnings without failing, which is the on-ramp for prototyping a new rule.
 | **SKUEL035** | `Request` imported into `adapters/inbound/` from anywhere but `adapters.inbound.fasthtml_types` (`fasthtml.common`, `fasthtml.core`, `starlette.requests`) | `from adapters.inbound.fasthtml_types import Request` — the one boundary re-export (AST rule; the re-export module itself is exempt) |
 | **SKUEL036** | `require_authenticated_user(...)` called inside a handler that carries `@require_admin` / `@require_teacher` / `@require_role` | Read the caller the decorator injected — `UserUID(current_user.uid)` — or delete the call (AST rule, AUTH_PATTERNS § Pattern 3 "do not mix"; ungated handlers are Pattern 1 and untouched) |
 | **SKUEL037** | `Errors.not_found` whose `resource` is an f-string, a call, a built string or a literal containing "found", or whose `identifier` text contains "not found" | Pass the resource NAME and the lookup key — `Errors.not_found("Task", uid)`; the diagnosis goes in `reason=`, which reaches `details` only (AST rule; `core/`, `adapters/`, `ui/`) |
+| **SKUEL038** | `datetime.now` / `date.today` (or `utcnow`, `datetime.today`) handed on uncalled — `default_factory=datetime.now` | `now_utc` for the present moment, `today_in_current_zone` / `today_in(zone)` for today (AST rule; ruff's `DTZ` sees the calls, over the same trees) |
 
 ## Inline Suppression
 
@@ -105,7 +106,7 @@ route_count = len(app.routes) if hasattr(app, "routes") else 0  # skuel-lint: di
 # skuel-lint: disable-file=SKUEL005 -- Cache service, raw values not Result[T]
 ```
 
-**Supported rules:** SKUEL005, SKUEL011, SKUEL012, SKUEL013, SKUEL014, SKUEL015, SKUEL016, SKUEL017, SKUEL018, SKUEL019, SKUEL020, SKUEL021, SKUEL022, SKUEL023, SKUEL024, SKUEL025, SKUEL027, SKUEL028, SKUEL029, SKUEL030, SKUEL031, SKUEL032, SKUEL033, SKUEL034, SKUEL035, SKUEL036, SKUEL037 — the `SUPPRESSIBLE_RULES` set in `lint_skuel.py`. Two pins, two subjects: `TestSuppressibleRulesDrift` pins that *set* to the checkers' suppression-helper call sites, and `tests/unit/docs/test_suppressible_rules_docs.py` pins every "Supported rules:" list in the docs to the set — a member added to one and not the other fails the build (SKUEL033 was once missing here for a month with the set-side pin green). Write the list explicitly, in ascending order; range notation is refused. A comment naming any other rule does nothing and is flagged by SKUEL026.
+**Supported rules:** SKUEL005, SKUEL011, SKUEL012, SKUEL013, SKUEL014, SKUEL015, SKUEL016, SKUEL017, SKUEL018, SKUEL019, SKUEL020, SKUEL021, SKUEL022, SKUEL023, SKUEL024, SKUEL025, SKUEL027, SKUEL028, SKUEL029, SKUEL030, SKUEL031, SKUEL032, SKUEL033, SKUEL034, SKUEL035, SKUEL036, SKUEL037, SKUEL038 — the `SUPPRESSIBLE_RULES` set in `lint_skuel.py`. Two pins, two subjects: `TestSuppressibleRulesDrift` pins that *set* to the checkers' suppression-helper call sites, and `tests/unit/docs/test_suppressible_rules_docs.py` pins every "Supported rules:" list in the docs to the set — a member added to one and not the other fails the build (SKUEL033 was once missing here for a month with the set-side pin green). Write the list explicitly, in ascending order; range notation is refused. A comment naming any other rule does nothing and is flagged by SKUEL026.
 
 **SKUEL017** additionally recognizes `# intentional-broad: <reason>` and `# safety-net: <reason>` (anywhere in the except-clause header, or the line above — both survive formatter wrapping).
 
@@ -890,6 +891,22 @@ The tempting generalisation — walk the whole right-hand side for any uid-ish n
 - `# skuel-lint: disable=SKUEL037 -- <reason>` (line)
 - `# skuel-lint: disable-file=SKUEL037 -- <reason>` (file)
 
+## Rule: SKUEL038 - No Uncalled Reference to the Process Clock
+
+**Pattern:** `date.today`, `datetime.now`, `datetime.utcnow` or `datetime.today` used as a value rather than called — `Field(default_factory=date.today)`, a clock handed to a parameter, a stamp factory in a table. Reported at the reference's line.
+
+**Why it exists:** a process runs in its host's zone, so each of these reads the host's wall clock; on a laptop seven hours east of UTC the digits are seven hours ahead of the instant ([ADR-089](../decisions/ADR-089-instants-utc-days-in-a-zone.md)). Ruff's `DTZ` rules catch the *call*, `datetime.now()`. They see nothing when the function is passed on uncalled, and the value is wrong the same way.
+
+**Scope:** every tree but `tests/`, the trees `DTZ` covers in `pyproject.toml`. A whole-tree run of either linter (`./dev quality`, CI) leaves out `scripts/migrations/`: ruff's `exclude` and this linter's `EXCLUDED_PATH_PREFIXES`. The pre-commit hook hands ruff each staged file by name, so `DTZ` reads a migration when it is committed. The two class names are resolved through the file's own imports (`from datetime import date as _d`, `import datetime as dt`), and an attribute called `now` or `today` on anything else is untouched.
+
+**Fix:** `default_factory=now_utc` (`core.utils.timestamp_helpers`) for an instant; `default_factory=today_in_current_zone` (`core.utils.zone_context`) for a day, or `today_in(zone)` where the zone is known.
+
+**Guard test:** `tests/unit/scripts/test_lint_skuel.py::TestSKUEL038` — each spelling of the reference, the calls and look-alikes that are not the rule's, the trees it reads (through the production dispatch), and both suppressions.
+
+**Suppression:**
+- `# skuel-lint: disable=SKUEL038 -- <reason>` (line)
+- `# skuel-lint: disable-file=SKUEL038 -- <reason>` (file)
+
 ## Rule: SKUEL024 - No cls= / **kwargs Collision in FT Helpers
 
 **Pattern:** A UI/FT helper that hardcodes a `cls=` keyword **and** splats `**kwargs` into the same call, without declaring an explicit `cls` parameter, is a latent crash. When any caller passes `cls=`, that value lands in `**kwargs` and collides with the hardcoded keyword: `TypeError: <fn>() got multiple values for keyword argument 'cls'`.
@@ -1324,7 +1341,7 @@ Add to pre-commit hooks or CI pipeline:
 ## Linter Configuration Files
 
 - **pyproject.toml** - Main configuration for ruff, mypy, pyright
-- **scripts/lint_skuel.py** - Custom SKUEL pattern enforcement (35 rules)
+- **scripts/lint_skuel.py** - Custom SKUEL pattern enforcement (37 rules)
 - **scripts/cypher_linter.py** - Cypher query static analysis (11 rules, 2 disabled)
 - **Exceptions documented in:** `pyproject.toml` section `[tool.ruff.lint.per-file-ignores]`
 
@@ -1358,5 +1375,5 @@ The linter automatically excludes certain files from specific rules. Per-file ex
 
 ---
 
-**Last Updated:** 2026-08-07
-**Status:** Active - 36 rules (SKUEL001–SKUEL037; SKUEL004 deleted 2026-07, IDs not renumbered) enforcing SKUEL architectural patterns, unified inline suppression via `# skuel-lint: disable=SKUELXXX` with a per-run unused-suppression audit (SKUEL026). Files are parsed ONCE per run — `_lint_file` hands a shared AST to every tree-based rule — and a sweep shards its per-file work across worker processes, merged in file order (`--jobs`; serial below 32 files). Unit tests cover both linters.
+**Last Updated:** 2027-01-01
+**Status:** Active - 37 rules (SKUEL001–SKUEL038; SKUEL004 deleted 2026-07, IDs not renumbered) enforcing SKUEL architectural patterns, unified inline suppression via `# skuel-lint: disable=SKUELXXX` with a per-run unused-suppression audit (SKUEL026). Files are parsed ONCE per run — `_lint_file` hands a shared AST to every tree-based rule — and a sweep shards its per-file work across worker processes, merged in file order (`--jobs`; serial below 32 files). Unit tests cover both linters.

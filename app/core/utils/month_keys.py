@@ -8,22 +8,19 @@ sort as their months do.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 
-
-def _in_utc(instant: datetime) -> datetime:
-    """The instant read in UTC; a naive one is already UTC (the process clock is pinned)."""
-    return instant if instant.tzinfo is None else instant.astimezone(UTC)
+from core.utils.timestamp_helpers import as_utc
 
 
 def month_key(instant: datetime) -> str:
     """The UTC calendar month an instant falls in, as ``YYYY-MM``."""
-    return _in_utc(instant).strftime("%Y-%m")
+    return as_utc(instant).strftime("%Y-%m")
 
 
 def day_key(instant: datetime) -> str:
     """The UTC calendar day an instant falls in, as ``YYYY-MM-DD``."""
-    return _in_utc(instant).strftime("%Y-%m-%d")
+    return as_utc(instant).strftime("%Y-%m-%d")
 
 
 def shift_month(key: str, months: int) -> str:

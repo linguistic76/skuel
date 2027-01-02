@@ -1,6 +1,6 @@
 ---
 title: "Dependency Catch-up — Ledger"
-updated: 2026-12-19
+updated: 2027-01-01
 status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 5 (the Anthropic SDK 2, #1866), 7 (the staged packages, #1860), 8 (the JS development majors, #1236 and #1785) and 9 (Python 3.15, #1867) done; row 6 (Hugging Face 2) held until the BGE embeddings work, by Mike's ruling of 2026-12-19; rows 10 and 11 open; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
@@ -74,7 +74,7 @@ integration tier was run on the laptop on the same lock as well.
 | `isort` 9 | Nothing runs `isort`: Ruff sorts imports. It is declared in the development group and configured in `pyproject.toml`, and that is all. |
 | `openai`, 3.37.0 to 3.66.0 | The tests mock the client, and no suite makes a real call. No real call was made here either: one in FULL tier is Mike's to ask for. |
 | The seven first-number changes | As recorded below: all without a ceiling by design. `stripe` is 17.1.0, not that day's 17.2.0 (the waiting period). |
-| The boot smoke test (ADR-067 § 4) | Passed. The command as written refused to open the driver: a bare `python -c` does not pin the clock to UTC. § 4 now writes `TZ=UTC` before it. |
+| The boot smoke test (ADR-067 § 4) | Passed, with `TZ=UTC` written before the command: the driver then refused a process whose clock was not pinned to UTC, and a bare `python -c` pinned nothing. |
 
 **The JS half was done by hand** (#1859), because #1141 could not carry it.
 

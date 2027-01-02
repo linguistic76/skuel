@@ -95,6 +95,8 @@ from typing import ClassVar, NamedTuple
 
 from core.models.enums.entity_enums import EntityType
 from core.utils.terminal_colors import Colors
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import default_zone
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -1580,7 +1582,7 @@ def _with_ready_aging(entry: PlannedEntry, awaiting: Finding) -> list[Finding]:
     """
     findings = [awaiting]
     if entry.readiness is Readiness.READY:
-        age = (date.today() - entry.since).days
+        age = (today_in(default_zone()) - entry.since).days
         if age > READY_AGING_DAYS:
             findings.append(
                 Finding(
@@ -3493,7 +3495,7 @@ def print_planned_aging(summaries: list[PlannedAging]) -> None:
         f"\n{Colors.BOLD}◷ PLANNED-tier aging (backlog size + oldest staging "
         f"decision, per readiness){Colors.RESET}"
     )
-    today = date.today()
+    today = today_in(default_zone())
     for summary in summaries:
         if summary.oldest is None:
             print(f"  {summary.tier}: 0 entries — empty")

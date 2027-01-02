@@ -13,8 +13,8 @@ answers the day that was asked for. Two doors hand ``HabitsService.track_habit``
 
 Each test reads the real services over a real graph; nothing is stubbed. Every habit is
 created at the habits' real create door and then dated by a typed ``SET`` (the door has no
-field for when a habit began). The clock is travelled by a number, so the process stays on
-UTC, as the app's is.
+field for when a habit began). The clock is travelled by a number, which leaves the
+process's zone alone.
 
 **One learner per zone** (``America/Vancouver``, ``UTC``, ``Asia/Tokyo``), each at a local
 time whose UTC day is another day where the zone has one: the service method runs in the
@@ -240,12 +240,11 @@ async def test_the_premise_the_door_is_used_when_utc_is_on_the_day_the_table_nam
     name: str,
 ) -> None:
     """In Vancouver the door is used when UTC is a day ahead, in Tokyo when UTC is a day
-    behind; the process clock is UTC's throughout."""
+    behind."""
     zone, local_time, utc_day = ZONES[name]
     with zone_scope(zone), travelled(datetime.combine(W, local_time, tzinfo=zone)):
         assert today_in(current_zone()) == W
         assert datetime.now(UTC).date() == utc_day
-        assert datetime.now().date() == utc_day, "the process clock is UTC's"
     assert {utc_day - W for _, _, utc_day in ZONES.values()} == {
         timedelta(days=-1),
         timedelta(0),
@@ -305,7 +304,7 @@ async def test_a_day_completed_at_the_door_extends_the_streak_it_follows(env: En
         with travelled(at(FRIDAY, 20)):
             kept = await env.services.habits.completions.record_completion(habit, FEEDS)
             assert kept.is_ok, kept
-            assert datetime.now().date() == SATURDAY, "Friday evening is Saturday in UTC"
+            assert datetime.now(UTC).date() == SATURDAY, "Friday evening is Saturday in UTC"
         with travelled(at(SATURDAY, 23, 45)):
             done = await env.services.calendar.record_habit_occurrence(
                 FEEDS, habit, SATURDAY.isoformat()

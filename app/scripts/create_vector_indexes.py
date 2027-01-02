@@ -42,9 +42,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
 
 from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 from adapters.persistence.neo4j.neo4j_schema_manager import Neo4jSchemaManager

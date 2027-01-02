@@ -4,8 +4,8 @@
 The real writers run once in a process whose local zone is Asia/Bangkok (UTC+7), and
 each property they stamp is then read raw: its stored type, its offset, and how far it is
 from the moment the writers ran. In that process a writer that reads the local clock
-leaves text with no offset, or a native seven hours ahead — neither is visible while the
-process is pinned to UTC.
+leaves text with no offset, or a native seven hours ahead — neither is visible in a
+process on UTC.
 
 Two shapes, one per property, and a writer keeps the one it has (R5): text ending in
 ``+00:00``, or a native ``ZONED DATETIME``. An instant inside a JSON property is read out

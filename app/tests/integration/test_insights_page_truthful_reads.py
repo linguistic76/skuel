@@ -19,7 +19,7 @@ import html
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
@@ -158,7 +158,7 @@ async def store(neo4j_driver, clean_neo4j) -> InsightStore:
     # Written last-first, so a read that leaves ties to storage order is not in uid order.
     insights = [_persisted(seed) for seed in reversed(ACTIVE)]
     insights.append(
-        _persisted(_inactive("expired"), expires_at=datetime.now() - timedelta(hours=1))
+        _persisted(_inactive("expired"), expires_at=datetime.now(UTC) - timedelta(hours=1))
     )
     insights.append(_persisted(_inactive("dismissed")))
     insights.append(_persisted(_inactive("actioned")))

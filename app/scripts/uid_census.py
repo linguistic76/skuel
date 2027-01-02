@@ -33,10 +33,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from core.utils.process_clock import pin_process_clock_to_utc
-
-pin_process_clock_to_utc()  # the UTC arc's bridge: before any clock read (ADR-089)
-
 from core.utils.result_simplified import Result
 from core.utils.uid_grammar import (
     UID_EXEMPTIONS,
@@ -225,7 +221,7 @@ async def closing_census(driver: AsyncDriver) -> ClosingVerdict:
 
 async def run() -> int:
     """Connect, read every uid, print the census, return the exit code."""
-    from adapters.persistence.neo4j.graph_driver import UTC_INSTANTS
+    from adapters.persistence.neo4j.data_version_guard import UTC_INSTANTS
     from adapters.persistence.neo4j.neo4j_connection import Neo4jConnection
 
     print("Connecting to Neo4j...", file=sys.stderr)

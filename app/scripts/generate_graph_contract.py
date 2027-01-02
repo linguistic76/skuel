@@ -44,7 +44,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
@@ -302,8 +302,8 @@ def sanctioned_semantic_edge_properties() -> list[str]:
     """
     probe = RelationshipMetadata(
         source="registry",
-        valid_from=datetime(2000, 1, 1),
-        valid_until=datetime(2000, 1, 1),
+        valid_from=datetime(2000, 1, 1, tzinfo=UTC),
+        valid_until=datetime(2000, 1, 1, tzinfo=UTC),
         evidence=["registry"],
         notes="registry",
     )
