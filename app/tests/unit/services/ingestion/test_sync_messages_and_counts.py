@@ -323,7 +323,12 @@ class TestOutOfRangeMoment:
     @pytest.mark.parametrize(
         ("raw_value", "tz_name", "expected_snippet"),
         [
-            pytest.param("9999-12-31", "America/Vancouver", "9999-12-31", id="max-date-neg-offset"),
+            pytest.param(
+                "9999-12-31T20:00:00",
+                "America/Vancouver",
+                "9999-12-31T20:00:00",
+                id="max-moment-neg-offset",
+            ),
             pytest.param("0001-01-01", "Asia/Tokyo", "0001-01-01", id="min-date-pos-offset"),
             pytest.param(
                 '"9999-12-31T20:00:00"',
@@ -378,12 +383,34 @@ class TestOutOfRangeMoment:
     async def test_validate_file_names_the_field_of_an_out_of_range_date(
         self, tmp_path: Path, kind: str, field_name: str
     ) -> None:
-        file_path = _dated_file(tmp_path, kind, field_name, "9999-12-31")
-        with zone_scope(ZoneInfo("America/Vancouver")):
+        file_path = _dated_file(tmp_path, kind, field_name, "0001-01-01")
+        with zone_scope(ZoneInfo("Asia/Tokyo")):
             res = await validate_file(file_path, INGESTION_TEST_OWNER)
         assert res.is_ok
         assert not res.value.valid
         assert any(f"'{field_name}'" in err for err in res.value.errors)
+
+    @pytest.mark.parametrize(
+        ("kind", "field_name"), [("ku", "created_at"), ("event", "completed_at")]
+    )
+    @pytest.mark.parametrize(
+        ("tz_name", "stored"),
+        [
+            ("America/Vancouver", "9999-12-31T07:00:00Z"),
+            ("Asia/Bangkok", "9999-12-30T17:00:00Z"),
+        ],
+    )
+    @pytest.mark.parametrize("written", ["9999-12-31", "'9999-12-31'"])
+    def test_the_last_day_has_a_start_quoted_or_not(
+        self, tmp_path: Path, written: str, tz_name: str, stored: str, kind: str, field_name: str
+    ) -> None:
+        """The day's end is past the calendar; the moment a bare day names is its start."""
+        file_path = _dated_file(tmp_path, kind, field_name, written)
+        with zone_scope(ZoneInfo(tz_name)):
+            _, entity_data, error = parse_file_sync(file_path, INGESTION_TEST_OWNER)
+
+        assert error is None and entity_data is not None
+        assert entity_data[field_name] == stored
 
     def test_valid_created_at_still_canonicalizes_to_utc_z(self) -> None:
         with zone_scope(ZoneInfo("America/Vancouver")):

@@ -15,7 +15,7 @@ asynchronously.
 Extracted from unified_ingestion_service.py for separation of concerns.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ from core.models.templates.offset_helpers import (
 )
 from core.models.type_hints import TypeConverter, UserUID
 from core.utils.logging import get_logger
-from core.utils.timestamp_helpers import local_day_bounds, now_utc
+from core.utils.timestamp_helpers import now_utc
 from core.utils.uid_grammar import authored_uid_problem, slugify
 from core.utils.zone_context import current_zone
 
@@ -264,7 +264,7 @@ def _authored_moment_in_utc(field_name: str, value: object) -> str | None:
         if isinstance(value, datetime):
             parsed = value
         elif isinstance(value, date):
-            parsed, _ = local_day_bounds(value, zone)
+            parsed = datetime.combine(value, time.min)
         elif isinstance(value, str):
             try:
                 parsed = datetime.fromisoformat(value)
